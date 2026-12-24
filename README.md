@@ -40,6 +40,7 @@ Docker Compose (PostgreSQL, Valkey, object storage…) is added in STORY-0003.
 
 ```bash
 dotnet build ChatCore.slnx
+dotnet test --solution ChatCore.slnx
 dotnet run --project src/ChatCore.Host --urls http://localhost:5080
 ```
 
@@ -63,6 +64,7 @@ npm run format:check
 |---|---|
 | `src/ChatCore.Host/` | Single entry point for the `api`, `gateway` and `worker` roles |
 | `src/Modules/<Module>/` | Each module has `ChatCore.<Module>.Contracts` (public API) and `ChatCore.<Module>` (ADR-0002) |
+| `tests/ChatCore.ArchitectureTests/` | Module boundary rules (ADR-0002, coding-guidelines §2.2), checked against every module |
 | `web/` | React + TypeScript + Vite, with React Compiler enabled |
 | `docs/` | All product, architecture and operations documentation |
 

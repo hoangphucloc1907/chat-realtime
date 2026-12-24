@@ -21,7 +21,7 @@ related:
 |---|---|
 | **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
 | **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
-| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). Next: STORY-0002, then STORY-0003 |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). Next: STORY-0003 |
 
 | Gate | Name | Status | Date |
 |---|---|---|---|

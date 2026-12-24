@@ -31,4 +31,7 @@
     <Project Path="src/Modules/TrustSafety/ChatCore.TrustSafety.Contracts/ChatCore.TrustSafety.Contracts.csproj" />
     <Project Path="src/Modules/TrustSafety/ChatCore.TrustSafety/ChatCore.TrustSafety.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ChatCore.ArchitectureTests/ChatCore.ArchitectureTests.csproj" />
+  </Folder>
 </Solution>

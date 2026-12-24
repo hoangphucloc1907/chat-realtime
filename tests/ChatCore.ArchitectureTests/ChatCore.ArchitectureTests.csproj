@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Module boundary rules (NFR-040, ADR-0002, CG-05, CG-11–CG-13), run against the assemblies of every module. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Used only by the deliberately broken modules that prove the rules work. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Mono.Cecil" />
+    <PackageReference Include="TngTech.ArchUnitNET" />
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Brings every module assembly into the output folder. -->
+    <ProjectReference Include="..\..\src\ChatCore.Host\ChatCore.Host.csproj" />
+  </ItemGroup>
+</Project>

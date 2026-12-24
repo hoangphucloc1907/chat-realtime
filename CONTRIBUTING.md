@@ -47,7 +47,9 @@ Decisions that are hard to reverse or affect several modules need a new ADR base
 
 ## Running tests
 
-Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors) and `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Automated tests (`dotnet test` with Testcontainers, `npm test`) are added from STORY-0002 and STORY-0004.
+Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors), `dotnet test --solution ChatCore.slnx` (architecture tests), `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Integration tests (Testcontainers) and `npm test` are added by later stories.
+
+When an architecture test fails, the message names the rule, the type and the forbidden dependency. A new module must be referenced by `ChatCore.Host` and added with its schema to `_schemaByModule` in [ModuleBoundaries.cs](tests/ChatCore.ArchitectureTests/ModuleBoundaries.cs).
 
 ## Security
 

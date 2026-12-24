@@ -1,4 +1,4 @@
-// Stop hook: runs the build, lint and documentation checks for the parts of the repo that changed since they last passed.
+// Stop hook: runs the build, lint, test and documentation checks for the parts of the repo that changed since they last passed.
 // Exit code 2 sends the output back to Claude. State is kept in .claude/.cache/ (ignored by git).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -23,6 +23,7 @@ const parts = {
     commands: [
       'dotnet build ChatCore.slnx --nologo -v quiet',
       'dotnet format ChatCore.slnx --verify-no-changes',
+      'dotnet test --solution ChatCore.slnx --no-build',
     ],
   },
   web: {

@@ -11,11 +11,12 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Part | Command (from the repo root) |
 |---|---|
 | Backend | `dotnet build ChatCore.slnx` · `dotnet format ChatCore.slnx --verify-no-changes` |
+| Backend tests | all: `dotnet test --solution ChatCore.slnx` · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
 | Web | `npm --prefix web run build` (typecheck, lint, build) · `npm --prefix web run format:check` |
 | Documentation | `node scripts/check-docs.mjs` (links, IDs, contracts, backlog.csv) |
 | Web, new checkout | `npm --prefix web ci` |
 
-A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on, or to quote it as evidence. There are no automated tests yet (backend: STORY-0002, CI: STORY-0004); when they exist, add the full-run and single-test commands here and to the hook.
+A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on, or to quote it as evidence. There are no web tests and no CI yet (CI: STORY-0004); when web tests exist, add the full-run and single-test commands here and to the hook.
 
 - Do not benchmark or compare old and new, except on hot paths (`CG-58`) or when asked.
 - Message delivery core, security, migrations and hard-to-reproduce bugs: check until you are confident.
