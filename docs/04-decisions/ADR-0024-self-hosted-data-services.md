@@ -1,7 +1,7 @@
 ---
 title: "ADR-0024: Self-hosted data services: Garage, PostgreSQL 18, Valkey 9.1"
-status: review
-adr_status: proposed
+status: approved
+adr_status: accepted
 related:
   - ./ADR-0005-gateway-pubsub.md
   - ./ADR-0006-message-storage.md
@@ -72,7 +72,7 @@ End of support: PostgreSQL 18 in 2030-11, PostgreSQL 19 in 2031-11, Valkey 8.1 i
 
 ## Decision
 
-Proposed: **A + F**.
+Choose **A + F** (approved by the EM/PO on 2026-12-25).
 
 1. **Object storage:** Garage 2.6 for `local`, `demo` and CI, behind the existing `ObjectStorage` port. SeaweedFS is the named fallback.
 2. **PostgreSQL 18** and **Valkey 9.1**, always on the latest patch release, with images pinned by digest.
@@ -80,15 +80,15 @@ Proposed: **A + F**.
 4. UUIDv7 values are still generated in the application (ADR-0007), not by the PostgreSQL 18 `uuidv7()` function.
 5. The reference topology (ADR-0019) keeps managed services; the provider must offer PostgreSQL 18 or later, or this decision is reviewed with `OQ-016`.
 
-**Acceptance check in STORY-0003, before the choice is final:** against the running Garage container, a presigned POST larger than the limit is rejected, one within the limit succeeds, a presigned GET works, and CORS allows only the application's origin. If any check fails, use SeaweedFS and record the result here.
+**Check in STORY-0003, before Garage is final:** against the running Garage container, a presigned POST larger than the limit is rejected, one within the limit succeeds, a presigned GET works, and CORS allows only the application's origin. If any check fails, use SeaweedFS and record the result here.
 
-When accepted, this ADR replaces the MinIO, PostgreSQL 17 and Valkey 8 choices in ADR-0005, ADR-0012 and ADR-0023; the rest of those decisions stays in force. It also closes `OQ-020`.
+This ADR replaces the MinIO, PostgreSQL 17 and Valkey 8 choices in ADR-0005, ADR-0012 and ADR-0023; the rest of those decisions stays in force. It also closes `OQ-020`.
 
 ## Consequences
 
 - Positive: every service stays supported beyond the worst-case end of Phase 1; the ADR-0012 upload flow is unchanged.
 - Negative: Garage has a smaller community than MinIO had, and no bucket versioning. Backups that need versioning must use the off-host bucket (ADR-0023).
-- Follow-up when accepted: update `environments-and-config.md`, `data-model.md`, `extensibility.md` §1, the backlog (STORY-0003), CLAUDE.md §2 and `docs/README.md`. Mount the PostgreSQL volume at `/var/lib/postgresql`, as the PostgreSQL 18 image requires.
+- Follow-up in STORY-0003: mount the PostgreSQL volume at `/var/lib/postgresql`, as the PostgreSQL 18 image requires.
 
 **Not verified yet:** StackExchange.Redis and Npgsql against these exact versions (covered by the integration tests of STORY-0009), and which managed providers offer them.
 
@@ -115,4 +115,4 @@ Checked on 2026-12-24.
 
 ## Open questions
 
-`OQ-020` is defined in [ADR-0023](./ADR-0023-demo-on-demand-deployment.md) and closes when this ADR is accepted.
+None. `OQ-020`, defined in [ADR-0023](./ADR-0023-demo-on-demand-deployment.md), is closed by this ADR.

@@ -39,3 +39,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `/story` adds red/green TDD, trying the result by hand, and a code walkthrough for core stories; `oss-research` adds reading the source at a release tag and throwaway prototypes.
 - Practices adopted from other chat projects: state convergence test (test-strategy §2; STORY-0305, STORY-0402, STORY-0404), UI checklist (`.claude/rules/ui-checklist.md`), triage of review findings in `/story`; `actionlint` and `zizmor` added to STORY-0004 and ci-cd-and-release §2.
 - STORY-0304 also needs an approved `docs/03-design/ui/design.md` before it starts.
+- ADR-0024 `accepted`: Garage, PostgreSQL 18 and Valkey 9.1 replace MinIO, PostgreSQL 17 and Valkey 8; `OQ-020` closed.

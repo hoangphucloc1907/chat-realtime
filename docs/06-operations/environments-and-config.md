@@ -29,7 +29,7 @@ Per the G1 decision (ADR-0023), there is no production running 24/7. "Demo" is b
 | `demo` | Staging + showcase + load/chaos tests | One host (personal computer or free VM), Compose profile `demo` | Invited testers; generated data for load tests | Signed images from GHCR, by digest | During demos and tests |
 | `reference-production` | Reference design | Not run in Phase 1 | — | Same images | When there are real users (ADR-0023) |
 
-**Parity:** `demo` uses the **same images** (digest) as the build that passed CI, the same Compose file as `local` (different profile), and the same PostgreSQL 17, Valkey 8 and Traefik; the only differences are environment variables and secrets. This is how 12-Factor "dev/prod parity" is applied within the budget.
+**Parity:** `demo` uses the **same images** (digest) as the build that passed CI, the same Compose file as `local` (different profile), and the same PostgreSQL 18, Valkey 9.1 and Traefik; the only differences are environment variables and secrets. This is how 12-Factor "dev/prod parity" is applied within the budget.
 
 ## 2. Compose topology
 
@@ -41,7 +41,7 @@ Per the G1 decision (ADR-0023), there is no production running 24/7. "Demo" is b
 | `worker` | 1 | 1 (2 when testing the standby relay) | |
 | `postgres` | 1 | 1 + WAL-G | Durable volume |
 | `valkey` | 1 | 1, AOF | Durable volume |
-| `objectstore` | 1 | 1 | `OQ-020` |
+| `objectstore` | 1 | 1 | Garage ([ADR-0024](../04-decisions/ADR-0024-self-hosted-data-services.md)) |
 | `mailpit` | 1 | 1 | UI on `localhost` only |
 | `lgtm` | 1 | 1 | Grafana on `localhost` only |
 | `toxiproxy` | optional | optional (chaos tests) | |
@@ -115,5 +115,4 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
-| `OQ-020` | Object storage software (defined in ADR-0023) | `objectstore` service | MinIO or Garage | Principal Engineer, M0 |
 | `OQ-021` | Own domain or Quick Tunnel (defined in ADR-0023) | `Public__*Url` | Own domain if a stable link is wanted | EM/PO, before M3 |

@@ -28,7 +28,7 @@ A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that ch
 ## 2. Phase and stack
 
 - **Phase 1 (in progress):** CORE messaging, milestones M0-M4. **Phase 2 (not started):** AI agents as members; do not write Phase 2 code, only keep the hooks in `docs/02-architecture/extensibility.md` §5.
-- **Fixed stack:** .NET 10, React + TypeScript + Vite, PostgreSQL 17, Valkey 8, S3-compatible storage, Traefik, Docker Compose. Changing it requires a new ADR.
+- **Fixed stack:** .NET 10, React + TypeScript + Vite, PostgreSQL 18, Valkey 9.1, S3-compatible storage (Garage locally), Traefik, Docker Compose. Changing it requires a new ADR.
 - The user is the Engineering Manager and Product Owner (EM/PO); you are the Principal Engineer.
 
 ## 3. Gates

@@ -9,6 +9,8 @@ related:
 
 # ADR-0012: Store files in S3-compatible object storage, uploaded directly through presigned POST
 
+> **Partly superseded by [ADR-0024](./ADR-0024-self-hosted-data-services.md):** Garage instead of MinIO as the local and CI adapter. The rest stays in force.
+
 ## Purpose & audience
 
 Fixes where files are stored, how they are uploaded/downloaded and how they are checked. Audience: engineers, Security Engineer. Revisit when adding malware scanning or changing provider.

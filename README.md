@@ -13,7 +13,7 @@ A realtime messaging platform (1-1 and group) that runs across multiple servers 
 
 ## Stack
 
-.NET 10 (ASP.NET Core) · React + TypeScript + Vite · PostgreSQL 17 · Valkey 8 · S3-compatible storage · Traefik · Docker Compose · GitHub Actions · OpenTelemetry + Grafana LGTM · k6 · Playwright
+.NET 10 (ASP.NET Core) · React + TypeScript + Vite · PostgreSQL 18 · Valkey 9.1 · S3-compatible storage (Garage) · Traefik · Docker Compose · GitHub Actions · OpenTelemetry + Grafana LGTM · k6 · Playwright
 
 ## Documentation
 

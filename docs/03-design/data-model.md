@@ -20,7 +20,7 @@ related:
 | **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
 | **When to update** | Every migration that changes the schema must update this file in the same PR. |
 
-**Conventions:** PostgreSQL 17; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the migration folder in the repo (ADR-0020).
+**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the migration folder in the repo (ADR-0020).
 
 ## 1. ERD
 
@@ -531,7 +531,7 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 **Rules (MUST), checked in migration review:**
 1. `SET lock_timeout = '2s'` and a `statement_timeout` for every migration.
 2. Indexes: `CREATE INDEX CONCURRENTLY` (outside a transaction).
-3. New columns: allow `NULL` or have a constant `DEFAULT`; no varying `DEFAULT` (e.g. `now()` on large tables before PostgreSQL 11 — fine in PostgreSQL 17, but still avoid a `DEFAULT` that calls a volatile function).
+3. New columns: allow `NULL` or have a constant `DEFAULT`; no varying `DEFAULT` (e.g. `now()` on large tables before PostgreSQL 11 — fine in PostgreSQL 18, but still avoid a `DEFAULT` that calls a volatile function).
 4. New constraints: `NOT VALID` first, `VALIDATE CONSTRAINT` later.
 5. Do not rename a column or change its type directly: add a new column + dual writes.
 6. Backfill in batches of ≤ 5,000 rows, with pauses, and rerunnable.

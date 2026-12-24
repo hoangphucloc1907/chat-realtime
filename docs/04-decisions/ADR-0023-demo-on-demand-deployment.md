@@ -12,6 +12,8 @@ related:
 
 # ADR-0023: On-demand demo deployment profile at near-zero cost
 
+> **Partly superseded by [ADR-0024](./ADR-0024-self-hosted-data-services.md):** Garage, PostgreSQL 18 and Valkey 9.1 instead of MinIO, PostgreSQL 17 and Valkey 8. The rest stays in force.
+
 ## Purpose & audience
 
 Records how the system **actually runs** in Phase 1 after the EM/PO's G1 decision: a near-zero budget, started only when needed for a demo or testing. Audience: engineers, SRE. Revisit when there are real users or 24/7 operation is needed.
@@ -105,5 +107,5 @@ Choose **A as the default**, **B as an option** when an always-available demo ad
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
-| `OQ-020` | Which self-hosted object storage software (MinIO or Garage/SeaweedFS), after checking current distribution and licensing | `ObjectStorage` adapter, presigned POST | MinIO if a usable official image still exists; otherwise Garage | Principal Engineer, M0 |
+| `OQ-020` | Which self-hosted object storage software (MinIO or Garage/SeaweedFS), after checking current distribution and licensing | `ObjectStorage` adapter, presigned POST | **Closed on 2026-12-25** by [ADR-0024](./ADR-0024-self-hosted-data-services.md): Garage, with SeaweedFS as the fallback | Principal Engineer, M0 |
 | `OQ-021` | A custom domain (a few USD/year) or a free temporary Cloudflare Quick Tunnel hostname (changes on every start, no guarantees) for public demos? | Web Push (subscriptions are tied to the origin), sharing demo links | A custom domain if a stable link is wanted; Quick Tunnel for quick demos | EM/PO, before M3 |

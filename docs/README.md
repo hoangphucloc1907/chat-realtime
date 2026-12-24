@@ -21,7 +21,7 @@ related:
 |---|---|
 | **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
 | **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
-| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). Next: STORY-0002, then STORY-0003 (needs [ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md) approved) |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). Next: STORY-0002, then STORY-0003 |
 
 | Gate | Name | Status | Date |
 |---|---|---|---|
@@ -47,6 +47,7 @@ related:
 | Web client architecture | Keep ADR-0018; add the `data/` layer, one-way imports, no cross-feature imports, pure `sync/core/` (coding-guidelines 1.4.0, `CG-42`–`CG-44`, `CG-61`); record the risk of the browser evicting the local store (`FM-24`). Prefer Base UI over Radix for dialogs and menus; check `LICENSE` and bundle size before installing | EM/PO, 2026-12-24 |
 | Documentation upkeep | Front matter reduced to `title`, `status`, `related`; empty sections removed; one `runbooks.md` instead of 15 files; RFC-0001, design-review-log and chat-oss-research marked `historical` | EM/PO, 2026-12-25 |
 | Branching model | `main` stays stable; work starts from `dev` and returns to it; `dev` → `main` at a release (replaces the trunk-based part of ADR-0020) | EM/PO, 2026-12-25; ADR-0025 |
+| Self-hosted data services | Garage, PostgreSQL 18 and Valkey 9.1 for `local`, `demo` and CI; SeaweedFS if Garage fails the check in STORY-0003 | EM/PO, 2026-12-25; ADR-0024 |
 | Unknown request fields | The server ignores them and counts a metric instead of returning `400`, per ADR-0016; strict checking moves to contract tests. Changes api-guidelines §1, security-requirements, `openapi.yaml`, `message.schema.json` | EM/PO, 2026-12-24 |
 | Documentation language | All documents, contracts and code comments are in English; the application itself still supports vi/en (`FR-110`) | EM/PO, 2026-12-24 |
 | Architecture review | Architecture unchanged. Fixed the event loss gap when Valkey loses data (`FM-23`, `CE-06`, RB-06; STORY-0302 adds outbox replay, 2.5 → 3 days); annotated the post-G1 context in RFC-0001 §6.3; enabled React Compiler (`CG-62`) | EM/PO, 2026-12-19 |
@@ -75,11 +76,9 @@ related:
 
 The `status` field at the top of each file is the source of truth. This table lists only the files that are still `draft` or `review`.
 
-| File | Waiting for |
-|---|---|
-| [ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md) (`proposed`) | EM/PO, before STORY-0003 |
+None.
 
-### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0025 on 2026-12-25)
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024 and 0025 on 2026-12-25)
 
 | ADR | Topic | ADR | Topic |
 |---|---|---|---|
@@ -95,6 +94,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | [0010](./04-decisions/ADR-0010-receipts-read-pointers.md) | Receipts with pointers | [0022](./04-decisions/ADR-0022-data-retention-deletion.md) | Data retention and deletion |
 | [0011](./04-decisions/ADR-0011-presence.md) | Presence | [0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | **~Zero-cost demo profile** |
 | [0012](./04-decisions/ADR-0012-file-storage.md) | File storage | [0025](./04-decisions/ADR-0025-branching-model.md) | Branches: stable `main`, `dev` for integration |
+| [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | | |
 
 ## 6. Conventions
 
@@ -194,7 +194,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | `OQ-017` | Is keeping message content (anonymised) after account deletion lawful? | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |
 | `OQ-018` | Bots/agents: `users.kind` or a principal table? | [domain-model.md](./03-design/domain-model.md) | Step 6 | Closed: `users.kind` |
 | `OQ-019` | Rate limiter when Valkey is lost | [failure-modes.md](./02-architecture/failure-modes.md) | G1 | Closed: fail open with local limits |
-| `OQ-020` | Self-hosted object storage software (MinIO or Garage) | [ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | M0 (STORY-0003) | **Open** (technical); proposal: Garage, [ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md) |
+| `OQ-020` | Self-hosted object storage software (MinIO or Garage) | [ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | M0 (STORY-0003) | Closed (2026-12-25): Garage ([ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md)) |
 | `OQ-021` | Own domain or Quick Tunnel for the public demo | [ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | Before M3 | **Open** |
 | `OQ-022` | Source code licence | [api-guidelines.md](./03-design/api-guidelines.md) | G2 | Closed: MIT |
 | `OQ-023` | Specific obligations under the guiding documents of Law 91/2025 | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |

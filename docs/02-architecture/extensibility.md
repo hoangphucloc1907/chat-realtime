@@ -36,7 +36,7 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 | `EphemeralBus` | Gateway, Presence | Transient signals (typing, presence) | Redis Pub/Sub | NATS core | 0011 |
 | `ConnectionRegistry` | Gateway | Device → gateway | Redis/Valkey | NATS KV; separate registry service | 0005 |
 | `PresenceStore` | Presence | Online state by TTL | Redis/Valkey TTL | — | 0011 |
-| `ObjectStorage` | Media | Presign, read, delete objects | S3-compatible (MinIO locally) | AWS S3; GCS (through the S3 compatibility layer) | 0012 |
+| `ObjectStorage` | Media | Presign, read, delete objects | S3-compatible (Garage locally) | AWS S3; GCS (through the S3 compatibility layer) | 0012, 0024 |
 | `MalwareScanner` | Media | Scan files | `NoopScanner` | ClamAV; a provider's scanning service | 0012 |
 | `ImageProcessor` | Media | Safe decoding, metadata removal, thumbnails | NetVips (libvips) | Managed image processing service | 0012 |
 | `PushProvider` | Notification | Send notifications to devices | Web Push (VAPID) | FCM; APNs | — |

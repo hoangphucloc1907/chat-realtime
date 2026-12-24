@@ -12,6 +12,8 @@ related:
 
 # ADR-0005: Fan-out between gateways through per-gateway Redis Streams
 
+> **Partly superseded by [ADR-0024](./ADR-0024-self-hosted-data-services.md):** Valkey 9.1 instead of Valkey 8. The rest stays in force.
+
 ## Purpose & audience
 
 Fixes how a message stored by the API reaches exactly the gateways holding the recipients' connections. Audience: engineers, SRE. Revisit when the number of gateways or the fan-out volume exceeds the thresholds at the end of the file.
