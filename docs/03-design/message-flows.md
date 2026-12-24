@@ -1,0 +1,598 @@
+---
+title: "Message flows"
+status: approved
+related:
+  - ./realtime-protocol.md
+  - ./contracts/openapi.yaml
+  - ./contracts/asyncapi.yaml
+  - ./data-model.md
+  - ../02-architecture/architecture.md
+---
+
+# Message flows
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | Sequence diagrams for the 13 mandatory flows (prompt §13.3) and 6 additional ones, so that every Must FR has at least one diagram. Each flow lists the related FRs, the endpoints/frames used and the failure points. |
+| **Who reads it** | Implementing engineers; QA writing test scenarios; reviewers checking consistency with the contracts. |
+| **When to update** | When a flow, endpoint or frame changes; checked again in the consistency step (step 9). |
+
+**Common notation:** `C` client (sync engine), `API` api role, `GW` gateway role, `WK` worker role, `PG` PostgreSQL, `R` Redis/Valkey, `S3` object storage. Endpoint and frame names match [openapi.yaml](./contracts/openapi.yaml) and [asyncapi.yaml](./contracts/asyncapi.yaml).
+
+| ID | Flow | Main FRs |
+|---|---|---|
+| F01 | Sign in and open the WebSocket | FR-003, FR-070 |
+| F02 | Send a 1-1 message across two gateways | FR-040, FR-041, FR-049, FR-060 |
+| F03 | Group fan-out | FR-041, FR-060 |
+| F04 | Retry after a lost ACK | FR-050 |
+| F05 | Reconnection, catch-up and history | FR-027, FR-042, FR-072 |
+| F06 | Multi-device sync | FR-070, FR-071 |
+| F07 | Read receipts | FR-060, FR-061 |
+| F08 | Presence | FR-062, FR-063, FR-064 |
+| F09 | Upload a file | FR-043, FR-044 |
+| F10 | Push when offline | FR-080, FR-081, FR-082 |
+| F11 | Gateway crash | FR-072 |
+| F12 | Deploy with draining | FR-072 |
+| F13 | Event bus interruption | FR-040 |
+| F14 | Registration, email verification, profile | FR-001, FR-002, FR-006 |
+| F15 | Forgotten password, change password | FR-005, FR-009 |
+| F16 | Session list, sign-out, remote sign-out | FR-004, FR-007, FR-008 |
+| F17 | Data export, account deletion | FR-010, FR-011 |
+| F18 | Find people, open a 1-1, manage groups | FR-020–FR-025 |
+| F19 | Blocking, reports, rate limits, audit | FR-090–FR-092, FR-095 |
+
+---
+
+## F01. Sign in and open the WebSocket
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant GW as gateway
+
+    C->>API: POST /v1/auth/login {email, password, device}
+    API->>R: Sign-in rate limit (account, IP)
+    API->>PG: Read users + credentials; verify Argon2id
+    alt Wrong credentials
+        API->>PG: Increment failed_login_count; audit auth.login.failed
+        API-->>C: 401 (generic message)
+    else Correct
+        API->>PG: Upsert devices; INSERT sessions; audit auth.login.succeeded
+        API-->>C: 200 {access_token (5 minutes)} + Set-Cookie refresh (HttpOnly)
+    end
+    C->>API: POST /v1/realtime/tickets (Bearer)
+    API->>R: SET rt:ticket:{t} {user, session, device} EX 30
+    API-->>C: 201 {ticket, url}
+    C->>GW: WSS /rt/v1?ticket=t (chatcore.v1)
+    GW->>GW: Check Origin
+    GW->>R: GETDEL rt:ticket:{t}
+    alt Invalid ticket
+        GW-->>C: close 4001
+    else Valid
+        C->>GW: hello {client, capabilities}
+        GW->>R: HSET rt:route:{user} device→gateway; SET presence:{user} EX 60
+        GW-->>C: hello_ok {capabilities, heartbeat 25 s}
+        Note over C: Run sync (F05)
+    end
+```
+
+Failure points: Argon2id is CPU-intensive → rate limit before hashing; administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa`.
+
+## F02. Send a 1-1 message across two gateways
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Client A (gateway-1)
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant G2 as gateway-2
+    participant B as Client B
+    participant WK as worker
+
+    A->>A: client_msg_id = UUIDv7; store in pending_messages (IndexedDB)
+    A->>API: POST /v1/conversations/{c}/messages {client_msg_id, type:text, content}
+    API->>R: Rate limit (user, conversation)
+    API->>API: before_persist: schema by type registry, size, IBlockQuery, generate fallback
+    API->>PG: BEGIN; UPDATE conversations SET last_seq+1 RETURNING seq, membership_version
+    API->>PG: Check A's window; INSERT messages; update A's last_read_seq; INSERT outbox; COMMIT
+    API-->>A: 201 Message {seq} (ACK)
+    A->>A: pending → sent; show "sent"
+    par after_persist
+        API->>R: HGET conv:members:{c} (used if the version matches, otherwise read PG)
+        API->>R: Look up the members' rt:route; gateway alive?
+        API->>R: XADD rt:gw:gateway-2 {targets:[B.dev], frame: message.new}
+        API->>R: XADD rt:gw:gateway-1 {targets:[A's other devices], frame: message.new}
+        API->>R: SET fanout:done:{c}:{seq} EX 60
+    end
+    G2->>R: XREAD BLOCK rt:gw:gateway-2
+    G2->>B: message.new
+    alt seq = L+1
+        B->>B: Apply, display
+    else unknown type
+        B->>B: Show fallback (FR-049)
+    else seq > L+1
+        B->>API: GET …/messages?after_seq=L (fill the gap)
+    end
+    B->>G2: ack_delivered {c, seq}
+    G2->>R: XADD cmd:receipts
+    WK->>R: Relay outbox → XADD events:messaging (message.created)
+```
+
+## F03. Group fan-out
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Sender
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant G1 as gateway-1
+    participant G2 as gateway-2
+    participant M as 150 online devices
+
+    S->>API: POST …/messages (group of 500 people)
+    API->>PG: Send transaction (as in F02) → seq = 1201, membership_version = 9
+    API-->>S: 201 (ACK)
+    API->>R: HGETALL conv:members:{c}
+    alt cached version = 9
+        API->>API: Use the cached list
+    else Different (RV-006)
+        API->>PG: SELECT members with an open window
+        API->>R: Overwrite conv:members:{c} (version 9)
+    end
+    API->>API: before_deliver (blocked flag for collapsing the message)
+    API->>R: Pipelined HMGET rt:route:{u} for 499 people → 150 devices
+    API->>R: XADD rt:gw:gateway-1 {targets: 80 devices}
+    API->>R: XADD rt:gw:gateway-2 {targets: 70 devices}
+    G1->>M: message.new ×80 (per-connection send queue)
+    G2->>M: message.new ×70
+```
+
+The number of `XADD` commands is proportional to the number of gateways (2), not devices (150). Push for the 349 offline people goes through F10.
+
+## F04. Retry after a lost ACK
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Client A
+    participant API as api
+    participant PG as PostgreSQL
+
+    A->>API: POST …/messages {client_msg_id: X}
+    API->>PG: Send transaction, COMMIT (seq = 42)
+    API--xA: Response lost (network drop)
+    Note over A: The message is still in pending_messages (survives page reloads)
+    A->>A: Timeout 10 s; wait random(0, min(30 s, 1 s×2^n))
+    A->>API: POST …/messages {client_msg_id: X} (2nd attempt)
+    API->>PG: BEGIN; allocate seq 43; INSERT … ON CONFLICT DO NOTHING → 0 rows
+    API->>PG: ROLLBACK (seq 43 is not used); SELECT the message by (c, A, X)
+    API-->>A: 200 Message {seq: 42}
+    A->>A: pending → sent; if message.new seq 42 arrived earlier, match by client_msg_id
+    Note over A: Permanent error (4xx other than 408/429) → "failed" state, no automatic resend
+```
+
+## F05. Reconnection, catch-up and history
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant GW as gateway
+
+    Note over C: Connection lost; backoff with jitter
+    C->>API: POST /v1/realtime/tickets
+    C->>GW: WSS + hello → hello_ok
+    Note over C: Buffer all realtime events until catch-up is done
+    loop Inbox pages until a page matches completely and is older than the previous sync − 5 minutes
+        C->>API: GET /v1/sync/inbox?cursor=…
+        API-->>C: items[] {head, me.last_read_seq, me.unread_count, last_message}
+    end
+    loop Each conversation that differs, the open one first
+        C->>API: GET …/messages?after_seq=L&limit=100
+        Note over C: Stop at 1,000 messages; beyond that, load the latest page (before_seq) and mark "older messages available"
+        C->>API: GET …/changes?after_mod_seq=M
+    end
+    C->>C: Apply the catch-up, then the buffered events (deduplicate by seq/mod_seq)
+    Note over C: Scrolling up in the conversation
+    C->>API: GET …/messages?before_seq=S&limit=50
+    API-->>C: items, has_more_before (only within the read window)
+```
+
+## F06. Multi-device sync
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D1 as Device 1 (laptop)
+    participant G1 as gateway-1
+    participant R as Redis/Valkey
+    participant WK as worker
+    participant PG as PostgreSQL
+    participant G2 as gateway-2
+    participant D2 as Device 2 (phone)
+
+    D1->>G1: mark_read {c, seq: 57}
+    G1->>R: XADD cmd:receipts {user, c, read: 57}
+    WK->>R: XREADGROUP cmd:receipts (batch ≤ 500 or 200 ms)
+    WK->>WK: Merge by (c, user), keep the max
+    WK->>PG: UPDATE conversation_members SET last_read_seq = GREATEST(…, 57), last_delivered_seq = GREATEST(…) WHERE the window is valid
+    WK->>R: Look up rt:route:{user} → D2 on gateway-2
+    WK->>R: XADD rt:gw:gateway-2 {targets:[D2], frame: read_marker {c, 57}}
+    G2->>D2: read_marker
+    D2->>D2: unread = last_seq − 57 (≤ 2 s, QS-019)
+    Note over D1,D2: Messages sent from D1 reach D2 through message.new (F02, "my other devices")
+```
+
+## F07. Read receipts
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Reader
+    participant WK as worker
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant A as Sender (online)
+
+    Note over B,WK: mark_read travels to the worker as in F06
+    WK->>PG: Update B's pointer (only increases)
+    alt 1-1 or group ≤ 50 people
+        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, frame: receipt {B, delivered, read}}
+        R-->>A: receipt
+        A->>A: Messages with seq ≤ everyone else's read → "read"
+    else Group > 50 people
+        WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
+        WK->>R: XADD {targets: the sender's devices, frame: receipt.summary}
+    end
+    Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
+```
+
+## F08. Presence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Viewer
+    participant GV as V's gateway
+    participant R as Redis/Valkey
+    participant GU as U's gateway
+    participant U as User U
+
+    V->>GV: presence_subscribe {user_ids:[U, …]} (≤ 100)
+    GV->>R: SISMEMBER user:shares:{V} U; U not hidden, no blocking (BR-016)
+    GV->>R: SUBSCRIBE ch:presence:{U}
+    GV->>R: GET presence:{U}
+    GV-->>V: presence {U, online}
+    Note over U: U closes the tab normally
+    U->>GU: close 1000
+    GU->>R: DEL the device's route; any other devices? no
+    GU->>R: PUBLISH ch:presence:{U} offline (≤ once/10 s); store last_seen (PG through the worker)
+    R-->>GV: offline
+    GV-->>V: presence {U, offline, last_seen_at}
+    Note over U: Abrupt network loss: presence:{U} reaches its 60 s TTL → publish offline (≤ 75 s, FR-062)
+    Note over V: U hides their status (FR-063): no publish; V receives status "hidden"
+    Note over V,U: Typing (FR-064): typing {c, start} → PUBLISH ch:typing:{c} → typing to members with the conversation open
+```
+
+## F09. Upload a file
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant S3 as Object storage
+    participant WK as worker
+
+    C->>API: POST /v1/attachments {name, size, mime, purpose: message}
+    API->>API: BR-012: size, declared type, quota
+    API->>PG: INSERT attachments (pending)
+    API-->>C: 201 {attachment, upload {url, fields (policy: content-length-range ≤ 25 MB), expires 10 minutes}}
+    C->>S3: POST multipart (presigned) — show progress
+    S3-->>C: 204
+    C->>API: POST /v1/attachments/{id}/complete
+    API->>S3: HEAD (size); GET range 0–8 KB (magic bytes)
+    alt Real type not allowed or different from declared
+        API->>S3: DELETE object
+        API-->>C: 415
+    else Valid
+        API->>PG: status = uploaded; outbox attachment.uploaded
+        API-->>C: 200 AttachmentInfo
+    end
+    C->>API: POST …/messages {type: media, content: [attachment, text?]}
+    Note over API: before_persist: IAttachmentQuery (mine, uploaded|ready, not attached)
+    API-->>C: 201 Message (attachments[].status = uploaded)
+    WK->>WK: media-processing: safe decoding, remove EXIF, thumbnail → media/
+    WK->>PG: status = ready; outbox attachment.ready
+    WK->>WK: media-binding (message.created): bound_at, conversation_id, seq
+    WK->>WK: attachment.ready → fan-out message.updated {change: attachments}
+    Note over C: Recipient: GET /v1/attachments/{id}/download → check the read window → 302 presigned GET 5 minutes (file domain)
+```
+
+## F10. Push when offline
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser B (Service Worker)
+    participant API as api
+    participant WK as worker (notification)
+    participant R as Redis/Valkey
+    participant PG as PostgreSQL
+    participant PS as Web Push service
+
+    B->>API: GET /v1/push/vapid-public-key
+    B->>B: pushManager.subscribe (after the user taps to enable)
+    B->>API: POST /v1/push/subscriptions {endpoint, keys}
+    API->>API: HTTPS endpoint, host on the allowlist (INV-40)
+    API-->>B: 201
+    Note over WK: There is a message.created for B's conversation
+    WK->>R: XREADGROUP events:messaging (group notification)
+    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled
+    WK->>R: HGETALL presence:active:{B} (device visible ≤ 30 s ago?)
+    alt Active, muted, or already read up to seq
+        WK->>WK: Skip (BR-020)
+    else Push needed
+        WK->>R: Already pushed for (B, c) within 10 s? → group, only update the counter
+        WK->>PS: Web Push (VAPID, payload RFC 8291, Topic = c, TTL 5 minutes)
+        alt 404/410 from the push service
+            WK->>PG: Delete the subscription
+        end
+    end
+    PS-->>B: push
+    B->>B: showNotification (tag = c replaces the old notification); preview by setting
+    B->>B: Tap → open /c/{conversation_id}?seq=…
+```
+
+## F11. Gateway crash
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client (previously on gateway-1)
+    participant G1 as gateway-1
+    participant R as Redis/Valkey
+    participant API as api
+    participant G2 as gateway-2
+    participant WK as worker
+
+    Note over G1: kill -9
+    G1--xC: TCP broken (or no more pong)
+    Note over R: rt:gw:gateway-1:alive reaches its 30 s TTL
+    API->>R: Fan-out of a new message: the route points to gateway-1 but the liveness key is gone → skip
+    C->>C: Backoff with jitter (FM-01)
+    C->>API: POST /v1/realtime/tickets
+    C->>G2: WSS + hello → hello_ok; route updated to gateway-2
+    C->>API: Sync (F05): recover messages missed while disconnected
+    WK->>R: After 10 minutes: DEL rt:gw:gateway-1 (stream cleanup)
+```
+
+## F12. Deploy with draining
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CD as Deploy script
+    participant T as Traefik
+    participant Gold as gateway (old)
+    participant Gnew as gateway (new)
+    participant C as Client
+
+    CD->>Gnew: docker compose up gateway (new version)
+    Gnew-->>T: /health/ready = 200 → accepts new connections
+    CD->>Gold: SIGTERM
+    Gold->>Gold: /health/ready = 503 → Traefik stops routing new connections
+    loop Each connection
+        Gold->>C: reconnect {after_ms: random[0, 60000)}
+    end
+    C->>C: Wait after_ms
+    C->>Gnew: New connection (ticket, hello) → hello_ok
+    C->>Gold: close 1000 on the old connection
+    C->>C: Catch-up (in case messages went through the old gateway during the switch)
+    Note over Gold: After 60 s: close the rest with 1012, exit
+```
+
+## F13. Event bus interruption
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker (relay)
+    participant R as Redis/Valkey
+
+    Note over R: Cannot write to events:* (or Redis/Valkey is down)
+    A->>API: POST …/messages
+    API->>PG: Send transaction + outbox → COMMIT
+    API-->>A: 201 (the ACK still succeeds)
+    API-xR: Fan-out fails → log, metric (FM-04/FM-13)
+    WK-xR: XADD events:messaging fails → keep published_at = NULL, retry with backoff
+    Note over WK: "Outbox backlog" alert when the oldest event is > 60 s old (QS-018)
+    Note over A: Client without a WebSocket → poll REST /v1/sync/inbox every 15 s
+    Note over R: Recovery
+    WK->>PG: SELECT … WHERE published_at IS NULL ORDER BY id LIMIT 500
+    WK->>R: XADD in batches; WAIT 1; UPDATE published_at
+    R-->>WK: Consumers process the backlog (pushes older than 5 minutes are dropped, BR-020)
+    Note over WK: fanout-repair replays fan-out for messages without a fanout:done mark
+```
+
+## F14. Registration, email verification, profile
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker (identity-mailer)
+    participant M as Email (Mailpit in the demo)
+
+    C->>API: POST /v1/auth/register {email, password, display_name, locale}
+    API->>API: BR-002: length, breached password list (k-anonymity)
+    alt Email already exists
+        API->>WK: (asynchronous) "someone tried to register with your email" message
+    else New
+        API->>PG: INSERT users (unverified), credentials; outbox user.registered
+    end
+    API-->>C: 202 (identical in every case)
+    WK->>PG: Create verification_token (stored hashed, 24 hours)
+    WK->>M: Email with the link (the token is only in the email, not in the event)
+    C->>API: POST /v1/auth/verify-email {token}
+    API->>PG: Check hash, expiry, unused → users.active; outbox user.email_verified
+    API-->>C: 204
+    C->>API: PUT /v1/me/username {username} (BR-001) → 200
+    C->>API: POST /v1/attachments {purpose: avatar} → upload the image as in F09 → PATCH /v1/me {avatar_attachment_id}
+```
+
+## F15. Forgotten password, change password
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant M as EmailSender
+
+    C->>API: POST /v1/auth/password/forgot {email}
+    API->>PG: Find an active user; create a password_reset token (hashed, 1 hour)
+    API->>M: Send the email directly (timeout 5 s; the token does not go through the event bus)
+    API-->>C: 202 (always identical)
+    C->>API: POST /v1/auth/password/reset {token, new_password}
+    API->>PG: Check the token; update password_hash; revoke ALL sessions; audit; outbox session.revoked ×N
+    API-->>C: 204
+    Note over C,API: Change password while signed in (FR-009)
+    C->>API: POST /v1/auth/password/change {current, new, revoke_other_sessions: true}
+    API->>PG: Check current; update; revoke other sessions; audit
+    API->>M: Password change notification email
+    API-->>C: 204
+```
+
+## F16. Session list, sign-out, remote sign-out
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C1 as Current device
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant WK as worker (realtime-control)
+    participant GW as gateway
+    participant C2 as Signed-out device
+
+    C1->>API: GET /v1/me/sessions
+    API-->>C1: items[] (device, approximate location, last activity, current)
+    C1->>API: DELETE /v1/me/sessions/{s2}
+    API->>PG: sessions.revoked_at = now, reason remote_logout; audit; outbox session.revoked
+    API->>R: SET auth:revoked:{s2} EX 300 (REST refuses immediately)
+    API-->>C1: 204
+    WK->>R: events:identity → look up the route of s2's device → XADD rt:gw:* {kind: control, close_session}
+    GW->>C2: close 4003
+    C2->>C2: Delete IndexedDB, return to the sign-in screen (≤ 5 s, QS-014)
+    Note over C1: Signing oneself out (FR-004): POST /v1/auth/logout → as above for the current session; the client deletes local data
+```
+
+## F17. Data export, account deletion
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker
+    participant S3 as Object storage
+
+    C->>API: POST /v1/me/data-exports (Idempotency-Key)
+    API->>PG: privacy_requests (export, queued, due = +48 hours); audit
+    API-->>C: 202
+    WK->>WK: Call each module's IPersonalDataHandler.ExportAsync
+    WK->>S3: exports/{id}.zip (JSON + my files)
+    WK->>PG: completed; email with a link (presigned, 7 days)
+    C->>API: POST /v1/me/deletion {password}
+    API->>PG: users.pending_deletion; revoke all sessions; privacy_requests (erase, due +30 days); audit
+    API-->>C: 202
+    Note over WK: 30 days elapsed (scheduled job)
+    loop Each module (idempotent, records progress)
+        WK->>WK: IPersonalDataHandler.EraseAsync(user)
+    end
+    Note over WK: Identity deletes email, password, sessions; keeps the users row "deleted". Messaging leaves groups (BR-007), keeps sent messages (anonymised). Media deletes files. Notification deletes push subscriptions.
+    WK->>PG: erasure_log; privacy_requests completed; outbox user.deleted
+```
+
+## F18. Find people, open a 1-1, manage groups
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant O as Owner
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant N as New member
+
+    O->>API: GET /v1/users/lookup?username=lan (30/minute)
+    API-->>O: UserPublic (or 404 if nonexistent / blocked / suspended)
+    O->>API: POST /v1/conversations/direct {user_id}
+    API->>PG: INSERT … direct_key = "{min}:{max}" ON CONFLICT → return the existing conversation (INV-14)
+    API-->>O: 201 or 200
+    O->>API: POST /v1/conversations/groups {title, member_ids}
+    API->>PG: Transaction: conversations; system.group_created message (seq 1); members (joined_at_seq = 0, owner = O); membership_version = 1; outbox
+    API-->>O: 201
+    O->>API: POST /v1/conversations/{c}/members {user_ids:[N]}
+    API->>PG: Lock the row; check role, ≤ 500, blocks; system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added
+    API->>R: Fan-out message.new (system) to everyone; membership.changed {added} to N
+    API-->>O: 200 {added, rejected}
+    O->>API: PATCH …/members/{N} {role: admin} → tin system.role_changed
+    O->>API: DELETE …/members/{N}
+    API->>PG: tin system.member_removed (seq r); left_at_seq = r; membership_version + 1; outbox member.removed
+    API->>R: membership.changed {removed} to N (N can still read up to seq r)
+```
+
+## F19. Blocking, reports, rate limits, audit
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Victim
+    participant API as api
+    participant PG as PostgreSQL
+    participant X as Harasser
+    participant AD as Administrator (TOTP)
+
+    X->>API: POST …/messages ×25 trong 10 s
+    API-->>X: 429 Retry-After (BR-025, FR-092)
+    V->>API: POST /v1/reports {target_user_id: X, message_id, reason: harassment}
+    API->>PG: Snapshot the reported message + ≤ 20 preceding messages within V's window (BR-023); reports (open); audit; outbox report.created
+    API-->>V: 201 → suggest blocking
+    V->>API: PUT /v1/me/blocks/{X}
+    API->>PG: blocks; outbox user.blocked; audit
+    API-->>V: 204
+    X->>API: POST …/messages to the 1-1 conversation with V
+    API->>API: before_persist: IBlockQuery → blocked
+    API-->>X: 422 generic message (does not reveal the block)
+    AD->>API: GET /v1/admin/reports?status=open (amr contains otp)
+    AD->>API: POST /v1/admin/reports/{id}/resolve {status: actioned, action: user_locked}
+    API->>PG: users.locked; revoke X's sessions; audit admin.user.locked; outbox user.locked, report.resolved
+    Note over X: All of X's connections close with 4003 (≤ 5 s)
+```
+
+## Recommendations & future extensions
+
+1. Each diagram is an integration or e2e test scenario with the same flow ID (F01–F19), mapped in `traceability-matrix.md`.
+2. Phase 2: add flows for an agent receiving `message.created`, streaming `message.delta`, and action approval cards.

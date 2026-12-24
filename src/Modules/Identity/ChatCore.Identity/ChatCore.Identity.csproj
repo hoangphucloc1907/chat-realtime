@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Identity module: users, sign-in, sessions, devices. Layers are separated by the namespaces Domain, Application, Application.Ports,
+       Infrastructure, Endpoints (CG-11, CG-13). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChatCore.Identity.Contracts\ChatCore.Identity.Contracts.csproj" />
+  </ItemGroup>
+</Project>

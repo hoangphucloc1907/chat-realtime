@@ -1,0 +1,386 @@
+asyncapi: 3.0.0
+info:
+  title: chat-core Realtime Gateway
+  version: 1.0.0-draft
+  description: |
+    The `chatcore.v1` WebSocket protocol between the client and the gateway role (ADR-0004, realtime-protocol.md).
+    This document describes the **gateway application**: `receive` is a frame sent up by the client, `send` a frame pushed down by the gateway.
+    All frames share the envelope `ws-frames.schema.json#/$defs/Envelope`; each `payload` below describes the envelope
+    with a fixed `type` and per-frame `data`. Both sides MUST ignore unknown frames and fields (ADR-0016).
+
+    The internal channels between API/worker and gateway (Redis Streams `rt:gw:{gateway_id}`, `cmd:receipts`)
+    are public contracts between roles, described in the `gatewayInbox` and `receiptCommands` channels.
+  license:
+    name: MIT
+defaultContentType: application/json
+
+servers:
+  local:
+    host: localhost:8080
+    pathname: /rt/v1
+    protocol: ws
+    description: Local qua Traefik
+  demo:
+    host: '{demoHost}'
+    pathname: /rt/v1
+    protocol: wss
+    description: Demo profile (ADR-0023)
+    variables:
+      demoHost:
+        default: chat-core-demo.example
+  redis:
+    host: valkey:6379
+    protocol: redis
+    description: Internal Valkey/Redis (not public)
+
+channels:
+  realtime:
+    address: /rt/v1
+    servers:
+      - $ref: '#/servers/local'
+      - $ref: '#/servers/demo'
+    title: Realtime connection of one device
+    description: |
+      Opened with `wss://{host}/rt/v1?ticket={ticket}` and `Sec-WebSocket-Protocol: chatcore.v1`.
+      The ticket comes from `POST /v1/realtime/tickets` (valid for 30 s, single use).
+    bindings:
+      ws:
+        method: GET
+        query:
+          type: object
+          required: [ticket]
+          properties:
+            ticket: { type: string, description: 'Masked in all logs' }
+        headers:
+          type: object
+          properties:
+            Sec-WebSocket-Protocol: { type: string, const: chatcore.v1 }
+    messages:
+      hello: { $ref: '#/components/messages/hello' }
+      ping: { $ref: '#/components/messages/ping' }
+      activity: { $ref: '#/components/messages/activity' }
+      ackDelivered: { $ref: '#/components/messages/ackDelivered' }
+      markRead: { $ref: '#/components/messages/markRead' }
+      typingClient: { $ref: '#/components/messages/typingClient' }
+      presenceSubscribe: { $ref: '#/components/messages/presenceSubscribe' }
+      helloOk: { $ref: '#/components/messages/helloOk' }
+      pong: { $ref: '#/components/messages/pong' }
+      messageNew: { $ref: '#/components/messages/messageNew' }
+      messageUpdated: { $ref: '#/components/messages/messageUpdated' }
+      conversationUpdated: { $ref: '#/components/messages/conversationUpdated' }
+      membershipChanged: { $ref: '#/components/messages/membershipChanged' }
+      readMarker: { $ref: '#/components/messages/readMarker' }
+      receipt: { $ref: '#/components/messages/receipt' }
+      receiptSummary: { $ref: '#/components/messages/receiptSummary' }
+      typingServer: { $ref: '#/components/messages/typingServer' }
+      presence: { $ref: '#/components/messages/presence' }
+      resyncRequired: { $ref: '#/components/messages/resyncRequired' }
+      reconnect: { $ref: '#/components/messages/reconnect' }
+      notice: { $ref: '#/components/messages/notice' }
+      error: { $ref: '#/components/messages/error' }
+
+  gatewayInbox:
+    address: 'rt:gw:{gateway_id}'
+    servers: [{ $ref: '#/servers/redis' }]
+    title: Event delivery stream of one gateway (Redis Stream)
+    description: API and worker `XADD`; the gateway `XREAD`s from the last processed ID (ADR-0005).
+    parameters:
+      gateway_id: { description: 'Gateway instance ID, changes on every start' }
+    messages:
+      delivery: { $ref: '#/components/messages/gatewayDelivery' }
+
+  receiptCommands:
+    address: 'cmd:receipts'
+    servers: [{ $ref: '#/servers/redis' }]
+    title: Receipt commands from the gateway to the worker (Redis Stream)
+    messages:
+      receiptCommand: { $ref: '#/components/messages/receiptCommand' }
+
+operations:
+  receiveHello:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    summary: First frame from the client, within 10 s of opening; answered with hello_ok
+    messages: [{ $ref: '#/channels/realtime/messages/hello' }]
+    reply:
+      channel: { $ref: '#/channels/realtime' }
+      messages: [{ $ref: '#/channels/realtime/messages/helloOk' }]
+  receivePing:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    summary: Heartbeat every 25 s
+    messages: [{ $ref: '#/channels/realtime/messages/ping' }]
+    reply:
+      channel: { $ref: '#/channels/realtime' }
+      messages: [{ $ref: '#/channels/realtime/messages/pong' }]
+  receiveActivity:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    messages: [{ $ref: '#/channels/realtime/messages/activity' }]
+  receiveAckDelivered:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    messages: [{ $ref: '#/channels/realtime/messages/ackDelivered' }]
+  receiveMarkRead:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    messages: [{ $ref: '#/channels/realtime/messages/markRead' }]
+  receiveTyping:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    messages: [{ $ref: '#/channels/realtime/messages/typingClient' }]
+  receivePresenceSubscribe:
+    action: receive
+    channel: { $ref: '#/channels/realtime' }
+    messages: [{ $ref: '#/channels/realtime/messages/presenceSubscribe' }]
+  sendEvents:
+    action: send
+    channel: { $ref: '#/channels/realtime' }
+    summary: Events pushed down to the client
+    messages:
+      - $ref: '#/channels/realtime/messages/messageNew'
+      - $ref: '#/channels/realtime/messages/messageUpdated'
+      - $ref: '#/channels/realtime/messages/conversationUpdated'
+      - $ref: '#/channels/realtime/messages/membershipChanged'
+      - $ref: '#/channels/realtime/messages/readMarker'
+      - $ref: '#/channels/realtime/messages/receipt'
+      - $ref: '#/channels/realtime/messages/receiptSummary'
+      - $ref: '#/channels/realtime/messages/typingServer'
+      - $ref: '#/channels/realtime/messages/presence'
+      - $ref: '#/channels/realtime/messages/resyncRequired'
+      - $ref: '#/channels/realtime/messages/reconnect'
+      - $ref: '#/channels/realtime/messages/notice'
+      - $ref: '#/channels/realtime/messages/error'
+  consumeGatewayInbox:
+    action: receive
+    channel: { $ref: '#/channels/gatewayInbox' }
+    messages: [{ $ref: '#/channels/gatewayInbox/messages/delivery' }]
+  publishReceiptCommands:
+    action: send
+    channel: { $ref: '#/channels/receiptCommands' }
+    messages: [{ $ref: '#/channels/receiptCommands/messages/receiptCommand' }]
+
+components:
+  messages:
+    hello:
+      name: hello
+      title: Client greets and declares capabilities
+      payload: { $ref: '#/components/schemas/HelloFrame' }
+    ping:
+      name: ping
+      payload: { $ref: '#/components/schemas/PingFrame' }
+    activity:
+      name: activity
+      summary: Whether the page is visible or hidden (Page Visibility); used for push decisions (BR-020)
+      payload: { $ref: '#/components/schemas/ActivityFrame' }
+    ackDelivered:
+      name: ack_delivered
+      summary: Received up to seq (batched, ≤ 1/second per conversation)
+      payload: { $ref: '#/components/schemas/AckDeliveredFrame' }
+    markRead:
+      name: mark_read
+      payload: { $ref: '#/components/schemas/MarkReadFrame' }
+    typingClient:
+      name: typing
+      summary: Requires capability typing.v1; at most once per 3 s (BR-017)
+      payload: { $ref: '#/components/schemas/TypingClientFrame' }
+    presenceSubscribe:
+      name: presence_subscribe
+      summary: Replaces the presence subscription list; requires presence.v1
+      payload: { $ref: '#/components/schemas/PresenceSubscribeFrame' }
+    helloOk:
+      name: hello_ok
+      payload: { $ref: '#/components/schemas/HelloOkFrame' }
+    pong:
+      name: pong
+      payload: { $ref: '#/components/schemas/PongFrame' }
+    messageNew:
+      name: message.new
+      payload: { $ref: '#/components/schemas/MessageNewFrame' }
+    messageUpdated:
+      name: message.updated
+      payload: { $ref: '#/components/schemas/MessageUpdatedFrame' }
+    conversationUpdated:
+      name: conversation.updated
+      payload: { $ref: '#/components/schemas/ConversationUpdatedFrame' }
+    membershipChanged:
+      name: membership.changed
+      payload: { $ref: '#/components/schemas/MembershipChangedFrame' }
+    readMarker:
+      name: read_marker
+      summary: My own read pointer from another device
+      payload: { $ref: '#/components/schemas/ReadMarkerFrame' }
+    receipt:
+      name: receipt
+      summary: Another member's pointers; requires receipts.v1
+      payload: { $ref: '#/components/schemas/ReceiptFrame' }
+    receiptSummary:
+      name: receipt.summary
+      summary: Delivered/read counts for my messages in groups > 50 people
+      payload: { $ref: '#/components/schemas/ReceiptSummaryFrame' }
+    typingServer:
+      name: typing
+      payload: { $ref: '#/components/schemas/TypingServerFrame' }
+    presence:
+      name: presence
+      payload: { $ref: '#/components/schemas/PresenceFrame' }
+    resyncRequired:
+      name: resync_required
+      payload: { $ref: '#/components/schemas/ResyncRequiredFrame' }
+    reconnect:
+      name: reconnect
+      summary: Draining; open a new connection after after_ms and only then close the old one
+      payload: { $ref: '#/components/schemas/ReconnectFrame' }
+    notice:
+      name: notice
+      payload: { $ref: '#/components/schemas/NoticeFrame' }
+    error:
+      name: error
+      payload: { $ref: '#/components/schemas/ErrorFrame' }
+    gatewayDelivery:
+      name: gateway_delivery
+      summary: Entry in the rt:gw:{gateway_id} stream
+      payload: { $ref: '#/components/schemas/GatewayDelivery' }
+    receiptCommand:
+      name: receipt_command
+      payload: { $ref: '#/components/schemas/ReceiptCommand' }
+
+  schemas:
+    # Each frame = Envelope + fixed type + data per ws-frames.schema.json
+    HelloFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: hello }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/HelloData' } }
+          required: [data]
+    PingFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: ping }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PingData' } }
+    ActivityFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: activity }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ActivityData' } }
+          required: [data]
+    AckDeliveredFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: ack_delivered }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/AckDeliveredData' } }
+          required: [data]
+    MarkReadFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: mark_read }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/MarkReadData' } }
+          required: [data]
+    TypingClientFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: typing }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/TypingClientData' } }
+          required: [data]
+    PresenceSubscribeFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: presence_subscribe }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PresenceSubscribeData' } }
+          required: [data]
+    HelloOkFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: hello_ok }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/HelloOkData' } }
+          required: [data, ts]
+    PongFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: pong }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PongData' } }
+          required: [data, ts, ref]
+    MessageNewFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: message.new }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/MessageNewData' } }
+          required: [data, ts]
+    MessageUpdatedFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: message.updated }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/MessageUpdatedData' } }
+          required: [data, ts]
+    ConversationUpdatedFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: conversation.updated }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ConversationUpdatedData' } }
+          required: [data, ts]
+    MembershipChangedFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: membership.changed }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/MembershipChangedData' } }
+          required: [data, ts]
+    ReadMarkerFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: read_marker }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ReadMarkerData' } }
+          required: [data, ts]
+    ReceiptFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: receipt }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ReceiptData' } }
+          required: [data, ts]
+    ReceiptSummaryFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: receipt.summary }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ReceiptSummaryData' } }
+          required: [data, ts]
+    TypingServerFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: typing }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/TypingServerData' } }
+          required: [data, ts]
+    PresenceFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: presence }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PresenceData' } }
+          required: [data, ts]
+    ResyncRequiredFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: resync_required }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ResyncRequiredData' } }
+          required: [data, ts]
+    ReconnectFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: reconnect }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ReconnectData' } }
+          required: [data, ts]
+    NoticeFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: notice }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/NoticeData' } }
+          required: [data, ts]
+    ErrorFrame:
+      allOf:
+        - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
+        - properties: { type: { const: error }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/ErrorData' } }
+          required: [data, ts]
+
+    GatewayDelivery:
+      type: object
+      description: Fields of the Redis Stream entry (string values)
+      required: [kind, targets, frame]
+      properties:
+        kind: { type: string, enum: [deliver, control] }
+        targets:
+          type: string
+          description: 'JSON array of target device_ids; for control it may be session_id or user_id'
+        frame:
+          type: string
+          description: 'Serialised frame (Envelope) that the gateway writes straight to the socket'
+        control:
+          type: string
+          enum: [close_session, close_user, drop_conversation_subscriptions]
+          description: Only when kind = control (session.revoked, user.locked, member.removed)
+        traceparent: { type: string }
+    ReceiptCommand:
+      type: object
+      required: [user_id, conversation_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        device_id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        delivered_seq: { type: integer }
+        read_seq: { type: integer }
+        at: { type: string, format: date-time }

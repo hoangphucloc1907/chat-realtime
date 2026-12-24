@@ -1,0 +1,548 @@
+---
+title: "Data model"
+status: approved
+related:
+  - ./domain-model.md
+  - ./contracts/openapi.yaml
+  - ../04-decisions/ADR-0006-message-storage.md
+  - ../04-decisions/ADR-0007-ids-and-ordering.md
+  - ../04-decisions/ADR-0022-data-retention-deletion.md
+  - ../05-security-privacy/data-inventory-and-retention.md
+---
+
+# Data model
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | The storage specification: ERD, illustrative PostgreSQL DDL, indexes, constraints, the key structure in Redis/Valkey, partitioning, retention and the plan for uninterrupted migrations. |
+| **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
+| **When to update** | Every migration that changes the schema must update this file in the same PR. |
+
+**Conventions:** PostgreSQL 17; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the migration folder in the repo (ADR-0020).
+
+## 1. ERD
+
+```mermaid
+erDiagram
+    WORKSPACES ||--o{ USERS : has
+    USERS ||--|| CREDENTIALS : has
+    USERS ||--o{ DEVICES : owns
+    USERS ||--o{ SESSIONS : has
+    DEVICES ||--o{ SESSIONS : "signs in"
+    USERS ||--o{ VERIFICATION_TOKENS : has
+    USERS ||--o{ PRIVACY_REQUESTS : files
+    WORKSPACES ||--o{ CONVERSATIONS : has
+    CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : has
+    USERS ||--o{ CONVERSATION_MEMBERS : "is"
+    CONVERSATIONS ||--o{ MESSAGES : contains
+    USERS ||--o{ MESSAGES : sends
+    MESSAGES ||--o{ REACTIONS : has
+    MESSAGES ||--o{ ATTACHMENTS : "references"
+    USERS ||--o{ ATTACHMENTS : uploads
+    USERS ||--o{ BLOCKS : "blocks"
+    USERS ||--o{ REPORTS : files
+    USERS ||--o{ PUSH_SUBSCRIPTIONS : has
+    DEVICES ||--o{ PUSH_SUBSCRIPTIONS : "receives on"
+    USERS ||--o{ AUDIT_LOGS : "acts in"
+```
+
+Cross-schema relationships (e.g. `messaging.messages.sender_id → identity.users.id`) do **not** use DB foreign keys, so that modules can be split (ADR-0002 rule 2); integrity is ensured by the application and events. Foreign keys are used only **within** a schema.
+
+## 2. Illustrative DDL
+
+### 2.1. `identity`
+
+```sql
+CREATE SCHEMA identity;
+CREATE EXTENSION IF NOT EXISTS citext;
+
+CREATE TABLE identity.workspaces (
+  id          uuid PRIMARY KEY,
+  slug        text NOT NULL UNIQUE,
+  name        text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE identity.users (
+  id                     uuid PRIMARY KEY,
+  workspace_id           uuid NOT NULL REFERENCES identity.workspaces(id),
+  kind                   text NOT NULL DEFAULT 'user' CHECK (kind IN ('user','bot','agent')),
+  status                 text NOT NULL CHECK (status IN ('unverified','active','locked','pending_deletion','deleted')),
+  platform_role          text NOT NULL DEFAULT 'none' CHECK (platform_role IN ('none','admin')),
+  email                  citext,                 -- NULL after account deletion
+  email_verified_at      timestamptz,
+  username               citext CHECK (username ~ '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$'),
+  username_changed_at    timestamptz,
+  display_name           text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
+  avatar_attachment_id   uuid,
+  locale                 text NOT NULL DEFAULT 'vi' CHECK (locale IN ('vi','en')),
+  presence_hidden        boolean NOT NULL DEFAULT false,
+  push_preview_enabled   boolean NOT NULL DEFAULT true,
+  locked_reason          text,
+  deletion_requested_at  timestamptz,
+  deleted_at             timestamptz,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  updated_at             timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX users_email_uq    ON identity.users (workspace_id, email)    WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX users_username_uq ON identity.users (workspace_id, username) WHERE username IS NOT NULL;
+CREATE INDEX users_unverified_idx ON identity.users (created_at) WHERE status = 'unverified';
+CREATE INDEX users_pending_deletion_idx ON identity.users (deletion_requested_at) WHERE status = 'pending_deletion';
+
+CREATE TABLE identity.credentials (
+  user_id              uuid PRIMARY KEY REFERENCES identity.users(id) ON DELETE CASCADE,
+  password_hash        text NOT NULL,          -- Argon2id, PHC format
+  password_changed_at  timestamptz NOT NULL,
+  totp_secret_enc      bytea,                  -- encrypted with the application key
+  totp_enabled_at      timestamptz,
+  failed_login_count   int NOT NULL DEFAULT 0,
+  last_failed_login_at timestamptz
+);
+
+CREATE TABLE identity.devices (
+  id            uuid PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+  name          text NOT NULL,                 -- "Chrome on Windows"
+  platform      text NOT NULL DEFAULT 'web',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_seen_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX devices_user_idx ON identity.devices (user_id);
+
+CREATE TABLE identity.sessions (
+  id                           uuid PRIMARY KEY,
+  user_id                      uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+  device_id                    uuid NOT NULL REFERENCES identity.devices(id) ON DELETE CASCADE,
+  refresh_token_hash           bytea NOT NULL,  -- SHA-256 of the current token
+  previous_refresh_token_hash  bytea,           -- for reuse detection (ADR-0013)
+  amr                          text[] NOT NULL DEFAULT '{pwd}',
+  ip_last                      inet,
+  user_agent                   text,
+  created_at                   timestamptz NOT NULL DEFAULT now(),
+  last_seen_at                 timestamptz NOT NULL DEFAULT now(),
+  idle_expires_at              timestamptz NOT NULL,   -- +30 days, sliding (BR-026)
+  absolute_expires_at          timestamptz NOT NULL,   -- +90 days
+  revoked_at                   timestamptz,
+  revoke_reason                text CHECK (revoke_reason IN ('logout','remote_logout','password_changed','reuse_detected','account_locked','account_deleted','limit_exceeded','expired'))
+);
+CREATE UNIQUE INDEX sessions_refresh_uq ON identity.sessions (refresh_token_hash);
+CREATE INDEX sessions_user_active_idx ON identity.sessions (user_id) WHERE revoked_at IS NULL;
+
+CREATE TABLE identity.verification_tokens (
+  id          uuid PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
+  purpose     text NOT NULL CHECK (purpose IN ('email_verify','password_reset')),
+  token_hash  bytea NOT NULL UNIQUE,
+  expires_at  timestamptz NOT NULL,
+  used_at     timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE identity.privacy_requests (
+  id             uuid PRIMARY KEY,
+  user_id        uuid NOT NULL,                -- kept after the user is deleted, as proof of execution
+  kind           text NOT NULL CHECK (kind IN ('export','erase')),
+  status         text NOT NULL CHECK (status IN ('queued','running','completed','cancelled','failed')),
+  progress       jsonb NOT NULL DEFAULT '{}',  -- state per module
+  export_object_key text,
+  requested_at   timestamptz NOT NULL DEFAULT now(),
+  due_at         timestamptz NOT NULL,
+  completed_at   timestamptz
+);
+CREATE UNIQUE INDEX privacy_requests_active_uq ON identity.privacy_requests (user_id, kind)
+  WHERE status IN ('queued','running');
+
+CREATE TABLE identity.erasure_log (            -- IDs only; replayed after restoring a backup (ADR-0022)
+  user_id    uuid PRIMARY KEY,
+  erased_at  timestamptz NOT NULL
+);
+```
+
+### 2.2. `messaging`
+
+```sql
+CREATE SCHEMA messaging;
+
+CREATE TABLE messaging.conversations (
+  id                  uuid PRIMARY KEY,
+  workspace_id        uuid NOT NULL,
+  kind                text NOT NULL CHECK (kind IN ('direct','group')),
+  direct_key          text,          -- "{smaller uuid}:{larger uuid}" for direct (INV-14, RV-010)
+  title               text CHECK (title IS NULL OR char_length(title) BETWEEN 1 AND 100),
+  avatar_attachment_id uuid,
+  created_by          uuid NOT NULL,
+  status              text NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  last_seq            bigint NOT NULL DEFAULT 0,
+  last_mod_seq        bigint NOT NULL DEFAULT 0,
+  membership_version  bigint NOT NULL DEFAULT 0,
+  member_count        int NOT NULL DEFAULT 0 CHECK (member_count BETWEEN 0 AND 500),
+  last_activity_at    timestamptz NOT NULL DEFAULT now(),
+  settings            jsonb NOT NULL DEFAULT '{}',   -- rate_limits, agent_budget (reserved)
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  CHECK ((kind = 'direct') = (direct_key IS NOT NULL))
+);
+CREATE UNIQUE INDEX conversations_direct_uq ON messaging.conversations (workspace_id, direct_key)
+  WHERE direct_key IS NOT NULL;
+
+CREATE TABLE messaging.conversation_members (
+  conversation_id     uuid NOT NULL REFERENCES messaging.conversations(id),
+  user_id             uuid NOT NULL,
+  workspace_id        uuid NOT NULL,
+  member_type         text NOT NULL DEFAULT 'user' CHECK (member_type IN ('user','bot','agent')),
+  role                text NOT NULL DEFAULT 'member' CHECK (role IN ('owner','admin','member')),
+  joined_at_seq       bigint NOT NULL,
+  left_at_seq         bigint,
+  last_delivered_seq  bigint NOT NULL DEFAULT 0,
+  last_read_seq       bigint NOT NULL DEFAULT 0,
+  muted_until         timestamptz,                -- 'infinity' = muted until turned back on
+  pinned_at           timestamptz,
+  archived_at         timestamptz,
+  request_state       text NOT NULL DEFAULT 'none' CHECK (request_state IN ('none','pending','accepted','declined')),
+  joined_at           timestamptz NOT NULL DEFAULT now(),
+  left_at             timestamptz,
+  PRIMARY KEY (conversation_id, user_id),
+  CHECK (left_at_seq IS NULL OR left_at_seq > joined_at_seq),
+  CHECK (last_read_seq <= last_delivered_seq)
+);
+CREATE INDEX members_user_idx ON messaging.conversation_members (user_id) INCLUDE (conversation_id, left_at_seq);
+-- The number of pins per person (BR-029) is checked in the application.
+
+CREATE TABLE messaging.messages (
+  conversation_id  uuid   NOT NULL,
+  seq              bigint NOT NULL,
+  id               uuid   NOT NULL,
+  workspace_id     uuid   NOT NULL,
+  sender_id        uuid   NOT NULL,
+  client_msg_id    uuid,                         -- NULL for system messages
+  type             text   NOT NULL,
+  content          jsonb,                        -- NULL when recalled
+  fallback         text,                         -- NULL when recalled
+  metadata         jsonb  NOT NULL DEFAULT '{}',
+  status           text   NOT NULL DEFAULT 'completed'
+                   CHECK (status IN ('pending','streaming','completed','cancelled','failed')),
+  reply_to_seq     bigint,                       -- the prompt's "reply_to" field, stored by seq
+  mod_seq          bigint NOT NULL DEFAULT 0,
+  edited_at        timestamptz,
+  deleted_at       timestamptz,
+  deleted_by       uuid,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (conversation_id, seq),
+  UNIQUE (conversation_id, id),
+  UNIQUE (conversation_id, sender_id, client_msg_id),
+  CHECK (octet_length(content::text) <= 16384),
+  CHECK (fallback IS NULL OR char_length(fallback) <= 1000),
+  CHECK (octet_length(metadata::text) <= 4096)
+);
+CREATE INDEX messages_mod_idx ON messaging.messages (conversation_id, mod_seq) WHERE mod_seq > 0;
+CREATE INDEX messages_id_idx  ON messaging.messages (id);          -- lookup by id (reports, replies)
+
+CREATE TABLE messaging.reactions (
+  conversation_id  uuid   NOT NULL,
+  message_seq      bigint NOT NULL,
+  user_id          uuid   NOT NULL,
+  emoji            text   NOT NULL CHECK (char_length(emoji) BETWEEN 1 AND 16),
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (conversation_id, message_seq, user_id, emoji),
+  FOREIGN KEY (conversation_id, message_seq) REFERENCES messaging.messages (conversation_id, seq)
+);
+```
+
+**Hot path statements (sending a message)** — illustrating ADR-0007:
+
+```sql
+BEGIN;
+UPDATE messaging.conversations
+   SET last_seq = last_seq + 1, last_activity_at = now(), updated_at = now()
+ WHERE id = $conversation_id AND status = 'active'
+RETURNING last_seq, membership_version;          -- locks the conversation row
+
+SELECT joined_at_seq, left_at_seq, request_state
+  FROM messaging.conversation_members
+ WHERE conversation_id = $conversation_id AND user_id = $sender_id;   -- window open?
+
+INSERT INTO messaging.messages (conversation_id, seq, id, workspace_id, sender_id, client_msg_id,
+                                type, content, fallback, metadata, reply_to_seq)
+VALUES (...)
+ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
+RETURNING seq;
+-- No row returned → duplicate: ROLLBACK (gives the seq back), read the old message, return 200.
+
+UPDATE messaging.conversation_members
+   SET last_read_seq = $seq, last_delivered_seq = GREATEST(last_delivered_seq, $seq)
+ WHERE conversation_id = $conversation_id AND user_id = $sender_id;
+
+INSERT INTO platform.outbox_events (...) VALUES (...);   -- message.created
+COMMIT;
+```
+
+A duplicate resend is detected with `ON CONFLICT DO NOTHING` followed by `ROLLBACK`, so the `last_seq` counter rolls back: no gaps (`INV-10`). Duplicates can be checked beforehand with a `SELECT` on the unique index to avoid locking the conversation row for resends (an optional optimisation).
+
+### 2.3. `media`, `notification`, `trust`, `presence`, `search`
+
+```sql
+CREATE SCHEMA media;
+CREATE TABLE media.attachments (
+  id                     uuid PRIMARY KEY,
+  workspace_id           uuid NOT NULL,
+  uploader_id            uuid NOT NULL,
+  purpose                text NOT NULL CHECK (purpose IN ('message','avatar','group_avatar')),
+  status                 text NOT NULL CHECK (status IN ('pending','uploaded','processing','ready','rejected','deleted')),
+  original_name          text NOT NULL CHECK (char_length(original_name) <= 255),
+  declared_mime          text NOT NULL,
+  detected_mime          text,
+  size_bytes             bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 26214400),   -- 25 MB
+  sha256                 bytea,
+  object_key             text NOT NULL UNIQUE,      -- uploads/{workspace}/{random}
+  processed_object_key   text,
+  thumbnail_object_key   text,
+  width                  int,
+  height                 int,
+  scan_status            text NOT NULL DEFAULT 'not_scanned' CHECK (scan_status IN ('not_scanned','clean','infected')),
+  conversation_id        uuid,
+  message_seq            bigint,
+  reject_reason          text,
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  uploaded_at            timestamptz,
+  ready_at               timestamptz,
+  bound_at               timestamptz,
+  deleted_at             timestamptz,
+  CHECK ((conversation_id IS NULL) = (message_seq IS NULL))
+);
+CREATE INDEX attachments_unbound_idx ON media.attachments (created_at)
+  WHERE bound_at IS NULL AND status IN ('pending','uploaded','processing','ready');
+CREATE INDEX attachments_message_idx ON media.attachments (conversation_id, message_seq);
+CREATE INDEX attachments_uploader_idx ON media.attachments (uploader_id);
+
+CREATE SCHEMA notification;
+CREATE TABLE notification.push_subscriptions (
+  id               uuid PRIMARY KEY,
+  user_id          uuid NOT NULL,
+  device_id        uuid NOT NULL,
+  provider         text NOT NULL DEFAULT 'webpush' CHECK (provider IN ('webpush','fcm','apns')),
+  endpoint         text NOT NULL UNIQUE,     -- host on the allowlist (INV-40)
+  p256dh           text NOT NULL,
+  auth             text NOT NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  last_success_at  timestamptz,
+  failure_count    int NOT NULL DEFAULT 0
+);
+CREATE INDEX push_user_idx ON notification.push_subscriptions (user_id);
+
+CREATE SCHEMA trust;
+CREATE TABLE trust.blocks (
+  blocker_id  uuid NOT NULL,
+  blocked_id  uuid NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX blocks_blocked_idx ON trust.blocks (blocked_id);
+
+CREATE TABLE trust.reports (
+  id               uuid PRIMARY KEY,
+  workspace_id     uuid NOT NULL,
+  reporter_id      uuid,                       -- NULL after the reporter deletes their account
+  target_user_id   uuid NOT NULL,
+  conversation_id  uuid,
+  message_seq      bigint,
+  reason           text NOT NULL CHECK (reason IN ('spam','harassment','illegal','other')),
+  note             text CHECK (char_length(note) <= 1000),
+  snapshot         jsonb NOT NULL,              -- reported message + ≤ 20 preceding messages (BR-023)
+  status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
+  action           text CHECK (action IN ('none','message_removed','user_locked')),
+  handled_by       uuid,
+  handled_at       timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX reports_queue_idx ON trust.reports (status, created_at);
+
+CREATE SCHEMA presence;
+CREATE TABLE presence.last_seen (
+  user_id       uuid PRIMARY KEY,
+  last_seen_at  timestamptz NOT NULL
+);
+
+CREATE SCHEMA search;   -- Could (FR-100)
+CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE TABLE search.message_index (
+  conversation_id  uuid NOT NULL,
+  seq              bigint NOT NULL,
+  workspace_id     uuid NOT NULL,
+  sender_id        uuid NOT NULL,
+  tsv              tsvector NOT NULL,           -- to_tsvector('simple', unaccent(text blocks))
+  created_at       timestamptz NOT NULL,
+  PRIMARY KEY (conversation_id, seq)
+);
+CREATE INDEX message_index_tsv_idx ON search.message_index USING gin (tsv);
+```
+
+Vietnamese search with/without diacritics: both the content and the query go through `unaccent` with the `simple` configuration (PostgreSQL has no Vietnamese dictionary). Sufficient for the Could level; upgraded through the `SearchIndex` port.
+
+### 2.4. `platform`
+
+```sql
+CREATE SCHEMA platform;
+
+CREATE TABLE platform.outbox_events (
+  id              uuid PRIMARY KEY,             -- also the CloudEvents id
+  aggregate_type  text NOT NULL,
+  aggregate_id    uuid NOT NULL,
+  type            text NOT NULL,                -- chatcore.messaging.message.created.v1
+  stream          text NOT NULL,                -- events:messaging
+  payload         jsonb NOT NULL,               -- data of the CloudEvent
+  traceparent     text,
+  occurred_at     timestamptz NOT NULL DEFAULT now(),
+  published_at    timestamptz
+);
+CREATE INDEX outbox_unpublished_idx ON platform.outbox_events (id) WHERE published_at IS NULL;
+CREATE INDEX outbox_published_idx   ON platform.outbox_events (published_at) WHERE published_at IS NOT NULL;
+
+CREATE TABLE platform.system_settings (       -- a single row
+  id          boolean PRIMARY KEY DEFAULT true CHECK (id),
+  data_epoch  int NOT NULL DEFAULT 1           -- incremented when restoring from a backup (RB-07)
+);
+
+CREATE TABLE platform.processed_events (
+  consumer      text NOT NULL,
+  event_id      uuid NOT NULL,
+  processed_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (consumer, event_id)
+);
+
+CREATE TABLE platform.idempotency_keys (
+  user_id        uuid NOT NULL,
+  key            text NOT NULL CHECK (char_length(key) BETWEEN 8 AND 128),
+  method_path    text NOT NULL,
+  request_hash   bytea NOT NULL,               -- same key with a different body → 422
+  status_code    int,
+  response_body  jsonb,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  expires_at     timestamptz NOT NULL,         -- +24 hours
+  PRIMARY KEY (user_id, key)
+);
+
+CREATE TABLE platform.audit_logs (
+  id           uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  actor_id     uuid,                            -- NULL = system
+  actor_type   text NOT NULL CHECK (actor_type IN ('user','admin','system')),
+  action       text NOT NULL,                   -- auth.login.succeeded, conversation.member.removed, admin.user.locked...
+  target_type  text,
+  target_id    uuid,
+  ip           inet,
+  user_agent   text,
+  metadata     jsonb NOT NULL DEFAULT '{}',     -- contains no message content, passwords or tokens
+  occurred_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX audit_actor_idx  ON platform.audit_logs (actor_id, occurred_at);
+CREATE INDEX audit_target_idx ON platform.audit_logs (target_type, target_id, occurred_at);
+-- Append-only: the application role has no UPDATE/DELETE rights; only the maintenance role deletes by retention period.
+REVOKE UPDATE, DELETE ON platform.audit_logs FROM app_rw;
+```
+
+### 2.5. Database roles (least privilege)
+
+| Role | Used by | Rights |
+|---|---|---|
+| `app_migrator` | Migration pipeline | DDL on all schemas |
+| `app_rw` | Role `api`, `worker` | DML on the business schemas; `INSERT`, `SELECT` on `platform.audit_logs` |
+| `app_maintenance` | Retention jobs | `DELETE` by retention period on `audit_logs`, `outbox_events` |
+| `app_readonly` | Debugging | `SELECT` except `identity.credentials` |
+
+The `gateway` role has no database credentials (ADR-0004, 0021).
+
+## 3. Mapping to the prompt's minimum table list
+
+| Prompt | Table | Notes |
+|---|---|---|
+| `workspaces`, `users`, `sessions`, `devices` | `identity.*` | `users.kind` for bots/agents |
+| `conversations (settings)` | `messaging.conversations` | Adds `last_seq`, `last_mod_seq`, `membership_version`, `direct_key` |
+| `conversation_members (member_type, role, joined_at_seq, last_delivered_seq, last_read_seq, muted_until)` | `messaging.conversation_members` | Adds `left_at_seq`, `request_state`, `pinned_at`, `archived_at` |
+| `messages (id, conversation_id, seq, sender_id, client_msg_id, type, content, status, metadata, reply_to, edited_at, deleted_at, created_at)` | `messaging.messages` | `reply_to` is stored as `reply_to_seq`; adds `fallback`, `mod_seq`; primary key `(conversation_id, seq)`; `UNIQUE(conversation_id, sender_id, client_msg_id)` (ADR-0008) |
+| `attachments`, `reactions`, `blocks`, `reports`, `push_subscriptions`, `outbox_events`, `audit_logs` | as above | |
+
+## 4. Redis/Valkey
+
+No data exists only in Redis/Valkey without being rebuildable (principle 1, architecture §4), except the unprocessed `cmd:receipts` stream (if lost, the client sends again at the next read).
+
+| Key | Type | TTL | Written by | Read by | Contents |
+|---|---|---|---|---|---|
+| `rt:ticket:{ticket}` | hash | 30 s | api | gateway (`GETDEL` through Lua) | `user_id`, `session_id`, `device_id`, `workspace_id` |
+| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000` | api, worker | gateway | Delivery entry: `kind`, `targets` (device IDs), `payload` (frame) |
+| `rt:gw:{gateway_id}:alive` | string | 30 s | gateway | api, worker | Liveness key (ADR-0005 §8) |
+| `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|expires_epoch` |
+| `presence:{user_id}` | string | 60 s | gateway | gateway, api | `online` |
+| `presence:active:{user_id}` | hash | 120 s | gateway | worker (Notification) | `device_id → epoch of the last visible time` |
+| `ch:presence:{user_id}` | Pub/Sub | — | gateway | gateway | Presence changes |
+| `ch:typing:{conversation_id}` | Pub/Sub | — | gateway | gateway | Typing signals |
+| `conv:members:{conversation_id}` | hash | 1 hour | api, worker | api, gateway | `version`, `members` (JSON: user_id, member_type, window) |
+| `user:shares:{user_id}` | set | 10 minutes | api | gateway | IDs of users sharing a conversation (presence rights, `BR-016`) |
+| `auth:revoked:{session_id}` | string | 300 s | api, worker | api | Revoked session (ADR-0013) |
+| `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`) |
+| `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |
+| `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events |
+| `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |
+| `fanout:done:{conversation_id}:{seq}` | string | 60 s | api | worker (FanoutRepair) | "Fanned out" mark |
+| `inbox:cache:{user_id}:{cursor}` | string | 2 s | api | api | Inbox page (reconnect storm protection) |
+| `system:data_epoch` | string | none | api (at startup, read from `platform.system_settings`) | gateway | `data_epoch` for `hello_ok` (the gateway does not access the DB) |
+
+Valkey has AOF enabled (`appendfsync everysec`) in the demo profile so that streams survive a restart (ADR-0023).
+
+## 5. Partitioning
+
+| Table | Trigger threshold | Strategy |
+|---|---|---|
+| `messaging.messages` | > 200 million rows or indexes exceeding memory (ADR-0006) | `PARTITION BY HASH (conversation_id)`, 32 partitions (`ASSUMPTION`). Every unique index already contains `conversation_id` |
+| `messaging.reactions` | Together with `messages` | Same partition key |
+| `platform.outbox_events` | > 10 million retained rows | `PARTITION BY RANGE (occurred_at)` by day; drop partitions instead of `DELETE` |
+| `platform.audit_logs` | > 50 million rows | `PARTITION BY RANGE (occurred_at)` by month |
+
+Moving to partitions: create a new partitioned table, dual-write, backfill in batches, and rename in one short transaction (following the expand → migrate → contract process in section 7).
+
+## 6. Retention
+
+Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05-security-privacy/data-inventory-and-retention.md). Cleanup jobs run in the `worker` role, in batches of 1,000 rows, off-peak.
+
+| Data | Deletion condition | Method |
+|---|---|---|
+| Unverified `identity.users` | `created_at` > 7 days | Hard delete |
+| `identity.sessions` | `revoked_at` or expired > 30 days | Hard delete |
+| `identity.verification_tokens` | `expires_at` > 1 day | Hard delete |
+| Unattached `media.attachments` | `created_at` > 24 hours | Delete the object, then mark as `deleted` (ADR-0012) |
+| `messaging.*` of `archived` groups without members | 90 days | Hard delete messages, reactions, files |
+| Published `platform.outbox_events` | 7 days | Delete |
+| `platform.processed_events` | 30 days | Delete |
+| `platform.idempotency_keys` | `expires_at` | Delete |
+| `platform.audit_logs` | 1 year | Deleted by `app_maintenance` |
+| `trust.reports` | 1 year after closing | Delete |
+| Data export packages (`exports/`) | 7 days | Bucket lifecycle rule |
+
+## 7. Uninterrupted migrations
+
+| Phase | Contents | Example: moving `muted_until` to a separate settings table |
+|---|---|---|
+| **Expand** | Add the new structure, compatible with the old code | Create the new table; the old code does not know about it |
+| **Migrate** | New code writes both, backfill in batches, read from the new one | Release N: dual writes; backfill job |
+| **Contract** | Remove the old structure when no old code remains (≥ 1 release later) | Release N+1: drop the old column |
+
+**Rules (MUST), checked in migration review:**
+1. `SET lock_timeout = '2s'` and a `statement_timeout` for every migration.
+2. Indexes: `CREATE INDEX CONCURRENTLY` (outside a transaction).
+3. New columns: allow `NULL` or have a constant `DEFAULT`; no varying `DEFAULT` (e.g. `now()` on large tables before PostgreSQL 11 — fine in PostgreSQL 17, but still avoid a `DEFAULT` that calls a volatile function).
+4. New constraints: `NOT VALID` first, `VALIDATE CONSTRAINT` later.
+5. Do not rename a column or change its type directly: add a new column + dual writes.
+6. Backfill in batches of ≤ 5,000 rows, with pauses, and rerunnable.
+7. Migrations are numbered, forward-only SQL scripts; there are no "down" scripts (ADR-0020).
+
+## Recommendations & future extensions
+
+1. Integration tests for the hot path statements with 50 concurrent transactions into one conversation, checking `INV-10` (no gaps) and `INV-19` (no duplicates).
+2. Enable `pg_stat_statements` from M0 to have data for FM-08 and FM-10.
+3. Phase 2: a separate `agents` schema (`agent_runs`, `agent_steps`, `action_requests`), adding no columns to `messaging` beyond `metadata`.
+
+## Open questions
+
+No new questions. `OQ-018` is closed in [domain-model.md](./domain-model.md).

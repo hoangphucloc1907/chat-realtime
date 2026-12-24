@@ -1,0 +1,1173 @@
+openapi: 3.1.0
+info:
+  title: chat-core REST API
+  version: 1.0.0-draft
+  summary: REST API v1 of chat-core (Phase 1, CORE messaging)
+  description: |
+    Contract-first: this file is the source of truth for REST (ADR-0003, ADR-0016).
+    General conventions are in `docs/03-design/api-guidelines.md`:
+    - Errors follow RFC 9457 (`application/problem+json`), with `trace_id`.
+    - Every POST with side effects accepts an `Idempotency-Key` header (except sending messages, which uses `client_msg_id`).
+    - Cursor-based pagination, `limit` ≤ 100.
+    - No rights on the resource → `404` (existence is not revealed).
+    - Only additive changes within `/v1`; clients tolerate unknown fields and enum values.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8080
+    description: Local (Docker Compose qua Traefik)
+  - url: https://{demoHost}
+    description: Demo profile (ADR-0023)
+    variables:
+      demoHost:
+        default: chat-core-demo.example
+tags:
+  - name: auth
+  - name: me
+  - name: users
+  - name: realtime
+  - name: sync
+  - name: conversations
+  - name: members
+  - name: messages
+  - name: attachments
+  - name: push
+  - name: trust
+  - name: admin
+  - name: search
+security:
+  - bearerAuth: []
+
+paths:
+  # ---------------------------------------------------------------- auth
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Register with email (FR-001)
+      security: []
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, display_name, locale]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 12, maxLength: 128 }
+                display_name: { type: string, minLength: 1, maxLength: 64 }
+                locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
+      responses:
+        '202':
+          description: Always returns 202 even if the email already exists (prevents account enumeration)
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/PasswordRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Verify email with the token from the link (FR-002)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
+      responses:
+        '204': { description: Verified }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+
+  /v1/auth/verify-email/resend:
+    post:
+      tags: [auth]
+      operationId: resendVerification
+      summary: Resend the verification email (≤ 5 times/hour)
+      responses:
+        '202': { description: Queued for sending }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Sign in, creating a session for the device (FR-003)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, device]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, maxLength: 128 }
+                device:
+                  type: object
+                  required: [name]
+                  properties:
+                    id: { $ref: './schemas/common.schema.json#/$defs/Uuid', description: 'Send the previous device_id of the browser if available' }
+                    name: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Success. Refresh token in the cookie `HttpOnly; Secure; SameSite=Strict; Path=/v1/auth`
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '202':
+          description: MFA step required (administrator accounts, BR-027)
+          content:
+            application/json:
+              schema: { type: object, required: [mfa_token], properties: { mfa_token: { type: string } } }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/login/mfa:
+    post:
+      tags: [auth]
+      operationId: loginMfa
+      summary: Complete sign-in with a TOTP code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [mfa_token, code], properties: { mfa_token: { type: string }, code: { type: string, pattern: '^[0-9]{6}$' } } }
+      responses:
+        '200':
+          description: Success
+          content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refresh
+      summary: Rotate the refresh token, issue a new access token (ADR-0013)
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: New token; new refresh cookie
+          content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Sign out of the current session (FR-004)
+      responses:
+        '204': { description: 'Session revoked, cookie deleted' }
+
+  /v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Request a password reset (FR-005)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
+      responses:
+        '202': { description: Always returns 202 }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Reset the password with a token (FR-005); revokes all sessions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token, new_password], properties: { token: { type: string }, new_password: { type: string, minLength: 12, maxLength: 128 } } }
+      responses:
+        '204': { description: Reset }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '422': { $ref: '#/components/responses/PasswordRejected' }
+
+  /v1/auth/password/change:
+    post:
+      tags: [auth]
+      operationId: changePassword
+      summary: Change password (FR-009)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 12, maxLength: 128 }
+                revoke_other_sessions: { type: boolean, default: true }
+      responses:
+        '204': { description: Changed }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '422': { $ref: '#/components/responses/PasswordRejected' }
+
+  # ---------------------------------------------------------------- me
+  /v1/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      responses:
+        '200': { description: My profile, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Update profile and settings (FR-006, FR-063, FR-082, FR-110)
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string, minLength: 1, maxLength: 64 }
+                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }] }
+                locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
+                presence_hidden: { type: boolean }
+                push_preview_enabled: { type: boolean }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /v1/me/username:
+    put:
+      tags: [me]
+      operationId: setUsername
+      summary: Set or change username (BR-001)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [username], properties: { username: { type: string, pattern: '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$' } } } } }
+      responses:
+        '200': { description: Set, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/me/sessions:
+    get:
+      tags: [me]
+      operationId: listSessions
+      summary: List sessions (FR-007)
+      responses:
+        '200':
+          description: Active sessions
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Session' } } } }
+
+  /v1/me/sessions/{session_id}:
+    delete:
+      tags: [me]
+      operationId: revokeSession
+      summary: Remote sign-out (FR-008)
+      parameters:
+        - { name: session_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '204': { description: Revoked; the session's realtime connections are closed within ≤ 5 s }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/me/sessions/revoke-others:
+    post:
+      tags: [me]
+      operationId: revokeOtherSessions
+      responses:
+        '204': { description: All other sessions revoked }
+
+  /v1/me/data-exports:
+    post:
+      tags: [me]
+      operationId: requestDataExport
+      summary: Request a data export (FR-010, BR-022)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      responses:
+        '202': { description: Queued, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/me/data-exports/{request_id}:
+    get:
+      tags: [me]
+      operationId: getDataExport
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '200': { description: Status; includes `download_url` (valid for 7 days) when done, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/me/deletion:
+    post:
+      tags: [me]
+      operationId: requestAccountDeletion
+      summary: Request account deletion, 30-day grace period (FR-011, BR-021)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string } } } } }
+      responses:
+        '202': { description: Now in pending_deletion; all sessions revoked, content: { application/json: { schema: { $ref: '#/components/schemas/PrivacyRequest' } } } }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+    delete:
+      tags: [me]
+      operationId: cancelAccountDeletion
+      summary: Cancel the deletion request during the grace period
+      responses:
+        '204': { description: Cancelled }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/me/mfa/totp:
+    post:
+      tags: [me]
+      operationId: setupTotp
+      summary: Start TOTP enrolment (mandatory for administrators, BR-027)
+      responses:
+        '200':
+          description: Secret and otpauth URI to scan
+          content: { application/json: { schema: { type: object, required: [otpauth_uri], properties: { otpauth_uri: { type: string } } } } }
+  /v1/me/mfa/totp/confirm:
+    post:
+      tags: [me]
+      operationId: confirmTotp
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+      responses:
+        '204': { description: TOTP enabled }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/me/blocks:
+    get:
+      tags: [trust]
+      operationId: listBlocks
+      responses:
+        '200':
+          description: People I have blocked
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/UserPublic' } } } } } }
+  /v1/me/blocks/{user_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+    put:
+      tags: [trust]
+      operationId: blockUser
+      summary: Block a user (FR-090); idempotent
+      responses:
+        '204': { description: Blocked }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [trust]
+      operationId: unblockUser
+      responses:
+        '204': { description: Unblocked }
+
+  # ---------------------------------------------------------------- users
+  /v1/users/lookup:
+    get:
+      tags: [users]
+      operationId: lookupUser
+      summary: Find a user by exact username (FR-020); 30 times/minute
+      parameters:
+        - { name: username, in: query, required: true, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200': { description: Found, content: { application/json: { schema: { $ref: './schemas/common.schema.json#/$defs/UserPublic' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ---------------------------------------------------------------- realtime
+  /v1/realtime/tickets:
+    post:
+      tags: [realtime]
+      operationId: createRealtimeTicket
+      summary: Get a single-use ticket, valid for 30 s, to open the WebSocket (ADR-0013)
+      responses:
+        '201':
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, url, expires_at]
+                properties:
+                  ticket: { type: string, minLength: 43, maxLength: 64 }
+                  url: { type: string, format: uri, description: 'Full WebSocket URL, e.g. wss://host/rt/v1' }
+                  expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ---------------------------------------------------------------- sync
+  /v1/sync/inbox:
+    get:
+      tags: [sync]
+      operationId: syncInbox
+      summary: Conversation list by latest activity, with conversation heads (FR-027, FR-072, ADR-0009)
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: filter, in: query, schema: { type: string, enum: [main, archived, requests], default: main } }
+      responses:
+        '200':
+          description: One page; pinned conversations come first on the first page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } }
+                  next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+                  server_time: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+                  data_epoch: { type: integer, minimum: 1, description: 'Same as hello_ok.data_epoch; clients without a WebSocket use this value (RB-07)' }
+
+  # ---------------------------------------------------------------- conversations
+  /v1/conversations/direct:
+    post:
+      tags: [conversations]
+      operationId: openDirectConversation
+      summary: Open or create a 1-1 conversation (FR-021, INV-14)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [user_id], properties: { user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } }
+      responses:
+        '200': { description: Already exists, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '201': { description: Created, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/conversations/groups:
+    post:
+      tags: [conversations]
+      operationId: createGroup
+      summary: Create a group (FR-022)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, member_ids]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 100 }
+                member_ids: { type: array, maxItems: 499, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/conversations/{conversation_id}:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    get:
+      tags: [conversations]
+      operationId: getConversation
+      responses:
+        '200': { description: Conversation, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [conversations]
+      operationId: updateGroup
+      summary: Update the group name or image (FR-026); owner/admin
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 1, maxLength: 100 }
+                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }] }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/conversations/{conversation_id}/me:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    patch:
+      tags: [conversations]
+      operationId: updateMyConversationSettings
+      summary: Mute, pin, archive (FR-028–030)
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              properties:
+                muted_until: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { const: infinity }, { type: 'null' }] }
+                pinned: { type: boolean }
+                archived: { type: boolean }
+      responses:
+        '200': { description: Updated; my other devices receive conversation.updated, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/conversations/{conversation_id}/request:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    post:
+      tags: [conversations]
+      operationId: respondMessageRequest
+      summary: Accept or decline a message request (FR-031)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [accept, decline] } } } } }
+      responses:
+        '204': { description: Processed }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/conversations/{conversation_id}/read:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    post:
+      tags: [conversations]
+      operationId: advanceReceipts
+      summary: Report delivered/read over REST when there is no WebSocket (ADR-0010)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                delivered_seq: { $ref: './schemas/common.schema.json#/$defs/Seq' }
+                read_seq: { $ref: './schemas/common.schema.json#/$defs/Seq' }
+      responses:
+        '202': { description: Accepted; applied asynchronously and only increases }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- members
+  /v1/conversations/{conversation_id}/members:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    get:
+      tags: [members]
+      operationId: listMembers
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Current members of the conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: './schemas/conversation.schema.json#/$defs/Member' } }
+                  next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [members]
+      operationId: addMembers
+      summary: Add members (FR-023); owner/admin
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [user_ids], properties: { user_ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } } }
+      responses:
+        '200':
+          description: Result per person
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, rejected]
+                properties:
+                  added: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+                  rejected:
+                    type: array
+                    items: { type: object, properties: { user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }, reason: { type: string, enum: [cannot_add, already_member] } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/conversations/{conversation_id}/members/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - { name: user_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+    patch:
+      tags: [members]
+      operationId: changeMemberRole
+      summary: Change role (FR-025); owner only; role=owner means transferring ownership
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: './schemas/conversation.schema.json#/$defs/Role' } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/Member' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [members]
+      operationId: removeMember
+      summary: Remove a member, or leave the group if user_id is me (FR-024)
+      responses:
+        '204': { description: Removed/left }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  # ---------------------------------------------------------------- messages
+  /v1/conversations/{conversation_id}/messages:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    post:
+      tags: [messages]
+      operationId: sendMessage
+      summary: Send a message (FR-040, 043, 044, 045); the response is the ACK after durable storage (ADR-0008)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/MessageDraft' } } }
+      responses:
+        '201': { description: Stored; has a seq, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
+        '200': { description: Duplicate client_msg_id; returns the message stored the first time, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    get:
+      tags: [messages]
+      operationId: listMessages
+      summary: History by seq (FR-042, FR-072); exactly one of after_seq, before_seq, around_seq
+      parameters:
+        - { name: after_seq, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Seq' } }
+        - { name: before_seq, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Seq' } }
+        - { name: around_seq, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Seq' } }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Messages in ascending seq order, only within the read window (BR-008)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more_before, has_more_after]
+                properties:
+                  items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
+                  has_more_before: { type: boolean }
+                  has_more_after: { type: boolean }
+                  head: { $ref: './schemas/conversation.schema.json#/$defs/Head' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/conversations/{conversation_id}/changes:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    get:
+      tags: [sync]
+      operationId: listChanges
+      summary: Messages edited, recalled or with changed reactions after a mod_seq (ADR-0009)
+      parameters:
+        - { name: after_mod_seq, in: query, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Seq' } }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Current state of the changed messages, ordered by mod_seq
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
+                  has_more: { type: boolean }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/conversations/{conversation_id}/messages/{message_id}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      tags: [messages]
+      operationId: getMessage
+      responses:
+        '200': { description: Tin, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [messages]
+      operationId: editMessage
+      summary: Edit a text message within 15 minutes (FR-047, BR-010)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: array, minItems: 1, maxItems: 1, items: { $ref: './schemas/message.schema.json#/$defs/TextBlock' } }
+      responses:
+        '200': { description: Edited; new mod_seq, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/conversations/{conversation_id}/messages/{message_id}/recall:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [messages]
+      operationId: recallMessage
+      summary: Recall a message (FR-048, BR-011); idempotent
+      responses:
+        '200': { description: The message as a tombstone, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - $ref: '#/components/parameters/MessageId'
+      - { name: emoji, in: path, required: true, description: Percent-encoded emoji, schema: { type: string, maxLength: 64 } }
+    put:
+      tags: [messages]
+      operationId: addReaction
+      summary: Add a reaction (FR-046); idempotent
+      responses:
+        '204': { description: Added }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+    delete:
+      tags: [messages]
+      operationId: removeReaction
+      responses:
+        '204': { description: Removed }
+
+  /v1/conversations/{conversation_id}/messages/{message_id}/receipts:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      tags: [messages]
+      operationId: getMessageReceipts
+      summary: Who has received and who has read (FR-061); groups > 50 people get counts only
+      responses:
+        '200':
+          description: Receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivered_count, read_count]
+                properties:
+                  delivered_count: { type: integer }
+                  read_count: { type: integer }
+                  delivered_user_ids: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+                  read_user_ids: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- attachments
+  /v1/attachments:
+    post:
+      tags: [attachments]
+      operationId: createAttachment
+      summary: Request an upload; returns a presigned POST (ADR-0012)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, size_bytes, mime, purpose]
+              properties:
+                name: { type: string, maxLength: 255 }
+                size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+                mime: { type: string, maxLength: 127 }
+                purpose: { type: string, enum: [message, avatar, group_avatar] }
+      responses:
+        '201':
+          description: Pending record and upload form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachment, upload]
+                properties:
+                  attachment: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' }
+                  upload:
+                    type: object
+                    required: [url, fields, expires_at]
+                    properties:
+                      url: { type: string, format: uri }
+                      fields: { type: object, additionalProperties: { type: string } }
+                      expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/attachments/{attachment_id}/complete:
+    parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
+    post:
+      tags: [attachments]
+      operationId: completeAttachment
+      summary: Report upload completion; the server checks size and magic bytes
+      responses:
+        '200': { description: uploaded, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/attachments/{attachment_id}:
+    parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
+    get:
+      tags: [attachments]
+      operationId: getAttachment
+      responses:
+        '200': { description: Attachment information, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/attachments/{attachment_id}/download:
+    parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
+    get:
+      tags: [attachments]
+      operationId: downloadAttachment
+      summary: Redirect to a presigned GET valid for 5 minutes on the file domain (FR-044)
+      parameters:
+        - { name: variant, in: query, schema: { type: string, enum: [original, thumbnail], default: original } }
+      responses:
+        '302':
+          description: Redirect
+          headers:
+            Location: { schema: { type: string, format: uri } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- push
+  /v1/push/vapid-public-key:
+    get:
+      tags: [push]
+      operationId: getVapidPublicKey
+      responses:
+        '200': { description: VAPID public key (base64url), content: { application/json: { schema: { type: object, required: [public_key], properties: { public_key: { type: string } } } } } }
+
+  /v1/push/subscriptions:
+    post:
+      tags: [push]
+      operationId: createPushSubscription
+      summary: Store the Web Push subscription for the current device (FR-080); the endpoint must belong to an allowed host (INV-40)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri, maxLength: 2048 }
+                keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }
+      responses:
+        '201': { description: Stored, content: { application/json: { schema: { type: object, required: [id], properties: { id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } } }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/push/subscriptions/{subscription_id}:
+    delete:
+      tags: [push]
+      operationId: deletePushSubscription
+      parameters:
+        - { name: subscription_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '204': { description: Deleted }
+
+  # ---------------------------------------------------------------- trust
+  /v1/reports:
+    post:
+      tags: [trust]
+      operationId: createReport
+      summary: Report a message or user (FR-091, BR-023)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_user_id, reason]
+              properties:
+                target_user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                conversation_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                message_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                reason: { type: string, enum: [spam, harassment, illegal, other] }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Recorded, content: { application/json: { schema: { type: object, required: [id], properties: { id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  # ---------------------------------------------------------------- admin
+  /v1/admin/reports:
+    get:
+      tags: [admin]
+      operationId: adminListReports
+      summary: Report queue (FR-093); requires an amr claim containing otp
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, actioned, dismissed], default: open } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+                  next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/reports/{report_id}/resolve:
+    post:
+      tags: [admin]
+      operationId: adminResolveReport
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, action]
+              properties:
+                status: { type: string, enum: [actioned, dismissed] }
+                action: { type: string, enum: [none, message_removed, user_locked] }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/users/{user_id}/lock:
+    post:
+      tags: [admin]
+      operationId: adminLockUser
+      summary: Suspend an account (FR-094, BR-024)
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 500 }, report_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } }
+      responses:
+        '204': { description: Suspended; all sessions revoked within ≤ 5 s }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/users/{user_id}/unlock:
+    post:
+      tags: [admin]
+      operationId: adminUnlockUser
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '204': { description: Suspension lifted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ---------------------------------------------------------------- search
+  /v1/search/messages:
+    get:
+      tags: [search]
+      operationId: searchMessages
+      summary: Search messages with/without diacritics (FR-100, Could); behind feature flag search.messages
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - { name: conversation_id, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Results within the searcher's read window
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
+                  next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 5-minute access token (ADR-0013). Claim sub, sid, did, wid, amr.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Secure-chatcore_refresh
+      description: Cookie HttpOnly; Secure; SameSite=Strict; Path=/v1/auth. Uses the __Secure- prefix (not __Host-, because the cookie has a Path other than "/").
+
+  parameters:
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+    AttachmentId:
+      name: attachment_id
+      in: path
+      required: true
+      schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6).
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { $ref: './schemas/common.schema.json#/$defs/Cursor' }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+
+  schemas:
+    Problem:
+      description: RFC 9457 Problem Details
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference, examples: ['/problems/validation-error'] }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, description: 'Stable code for the client to translate (i18n)' }
+        trace_id: { type: string }
+        errors:
+          type: array
+          description: Per-field errors (validation)
+          items: { type: object, properties: { pointer: { type: string }, code: { type: string }, detail: { type: string } } }
+        retry_after_seconds: { type: integer }
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token: { type: string }
+        token_type: { const: Bearer }
+        expires_in: { type: integer, examples: [300] }
+        session_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        device_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        user: { $ref: '#/components/schemas/Me' }
+        deletion_pending: { type: boolean, description: 'true if the account is in pending_deletion; the client asks whether to cancel (FR-011)' }
+    Me:
+      type: object
+      required: [id, status, display_name, locale, presence_hidden, push_preview_enabled]
+      properties:
+        id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        status: { type: string, enum: [unverified, active, locked, pending_deletion, deleted] }
+        email: { type: string, format: email }
+        email_verified: { type: boolean }
+        username: { type: ['string', 'null'] }
+        display_name: { type: string }
+        avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }] }
+        locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
+        presence_hidden: { type: boolean }
+        push_preview_enabled: { type: boolean }
+        platform_role: { type: string, enum: [none, admin] }
+        mfa_enabled: { type: boolean }
+    Session:
+      type: object
+      required: [id, device_name, created_at, last_seen_at, current]
+      properties:
+        id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        device_name: { type: string }
+        user_agent: { type: string }
+        approx_location: { type: ['string', 'null'], description: 'Country/city derived from the IP' }
+        created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        last_seen_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        current: { type: boolean }
+    PrivacyRequest:
+      type: object
+      required: [id, kind, status, requested_at, due_at]
+      properties:
+        id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        kind: { type: string, enum: [export, erase] }
+        status: { type: string, enum: [queued, running, completed, cancelled, failed] }
+        requested_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        due_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        completed_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
+        download_url: { type: ['string', 'null'], format: uri }
+    Report:
+      type: object
+      required: [id, reason, status, target_user, created_at]
+      properties:
+        id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+        reason: { type: string, enum: [spam, harassment, illegal, other] }
+        note: { type: ['string', 'null'] }
+        status: { type: string, enum: [open, actioned, dismissed] }
+        action: { type: ['string', 'null'], enum: [none, message_removed, user_locked, null] }
+        target_user: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
+        snapshot:
+          type: array
+          description: Reported message and ≤ 20 preceding messages (BR-023)
+          items: { $ref: './schemas/message.schema.json#/$defs/Message' }
+        created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        handled_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
+
+  responses:
+    ValidationError:
+      description: Invalid input
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unauthorized:
+      description: Missing or invalid token
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    InvalidCredentials:
+      description: Wrong credentials (generic message)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Forbidden:
+      description: A member, but without a sufficient role for the operation
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    NotFound:
+      description: Does not exist or no access (not distinguished)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict:
+      description: State conflict (e.g. username already taken)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    TokenExpired:
+      description: Verification/reset token expired or already used
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    PayloadTooLarge:
+      description: Size limit exceeded (BR-009, BR-012)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    UnsupportedMediaType:
+      description: File type not allowed or does not match the content
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    BusinessRuleViolation:
+      description: Business rule violation (code tells which BR)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    PasswordRejected:
+      description: Password does not satisfy BR-002 (too short, breached)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    RateLimited:
+      description: Rate limit exceeded (BR-025)
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unavailable:
+      description: Dependency temporarily failing (e.g. hook timeout); may be retried
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }

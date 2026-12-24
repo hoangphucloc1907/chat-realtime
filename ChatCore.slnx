@@ -1,0 +1,34 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ChatCore.Host/ChatCore.Host.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/ChatCore.Identity.Contracts/ChatCore.Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/ChatCore.Identity/ChatCore.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Media/">
+    <Project Path="src/Modules/Media/ChatCore.Media.Contracts/ChatCore.Media.Contracts.csproj" />
+    <Project Path="src/Modules/Media/ChatCore.Media/ChatCore.Media.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Messaging/">
+    <Project Path="src/Modules/Messaging/ChatCore.Messaging.Contracts/ChatCore.Messaging.Contracts.csproj" />
+    <Project Path="src/Modules/Messaging/ChatCore.Messaging/ChatCore.Messaging.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notification/">
+    <Project Path="src/Modules/Notification/ChatCore.Notification.Contracts/ChatCore.Notification.Contracts.csproj" />
+    <Project Path="src/Modules/Notification/ChatCore.Notification/ChatCore.Notification.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Presence/">
+    <Project Path="src/Modules/Presence/ChatCore.Presence.Contracts/ChatCore.Presence.Contracts.csproj" />
+    <Project Path="src/Modules/Presence/ChatCore.Presence/ChatCore.Presence.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Realtime/">
+    <Project Path="src/Modules/Realtime/ChatCore.Realtime.Contracts/ChatCore.Realtime.Contracts.csproj" />
+    <Project Path="src/Modules/Realtime/ChatCore.Realtime/ChatCore.Realtime.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/TrustSafety/">
+    <Project Path="src/Modules/TrustSafety/ChatCore.TrustSafety.Contracts/ChatCore.TrustSafety.Contracts.csproj" />
+    <Project Path="src/Modules/TrustSafety/ChatCore.TrustSafety/ChatCore.TrustSafety.csproj" />
+  </Folder>
+</Solution>

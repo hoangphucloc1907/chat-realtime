@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Realtime module: WebSocket connections and routing to devices (gateway role; no PostgreSQL access). Layers are separated by the namespaces Domain, Application, Application.Ports,
+       Infrastructure, Endpoints (CG-11, CG-13). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChatCore.Realtime.Contracts\ChatCore.Realtime.Contracts.csproj" />
+  </ItemGroup>
+</Project>

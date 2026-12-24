@@ -1,0 +1,74 @@
+---
+title: "Load test and chaos test plan"
+status: approved
+related:
+  - ../01-requirements/quality-attributes.md
+  - ./test-strategy.md
+  - ../02-architecture/failure-modes.md
+  - ../06-operations/capacity-and-cost.md
+---
+
+# Load test and chaos test plan
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | For **every** quality scenario `QS-xxx`: the measure, how to measure it, tools, environment, pass criteria and when it is run. Plus chaos experiments for important failure modes. |
+| **Who reads it** | Engineers running tests; the person doing the PRR (G3). |
+| **When to update** | After each test round (record the results); when adding a QS. |
+
+## 1. Environment and tools
+
+- **Environment:** the demo profile on a measurable host (ADR-0023), with k6 running **inside the local network**, not through the Tunnel. The `QS-002` stretch target (10,000 connections) may use an hourly VPS.
+- **Tools:** k6 (HTTP, WebSocket module) with the shared client protocol library to apply the `seq` rules; Toxiproxy between the application and PostgreSQL/Valkey; `docker kill`/`docker compose restart`; the reconciliation tool (test-strategy §4); the "Load test" dashboard.
+- **Data:** a generator of users/conversations following the distribution in `quality-attributes.md §1`.
+- **Schedule:** M2 for the first time (early detection), M4 officially (G3 evidence), a shortened 5-minute version nightly.
+
+## 2. Scenarios by QS
+
+| QS | Type | How it is measured | Load / stimulus | Pass criteria | Run at |
+|---|---|---|---|---|---|
+| `QS-001` Latency | Load | `chat_delivery_latency_seconds`, `http.server.request.duration` of sending messages; client-side k6 figures | 1,000 connections (2 gateways), 100 messages/second, 30 minutes, standard conversation distribution | Send-to-receive p95 < 300 ms, p99 < 800 ms; ACK p95 < 150 ms; errors < 0.1%; clean reconciliation | M2, M4, nightly (5 minutes) |
+| `QS-002` Concurrent connections | Load | `chat_ws_connections`, gateway CPU/memory | Ramp up to 1,000 connections held for 30 minutes; stretch 10,000 | 1,000: QS-001 met, gateway CPU < 50%; stretch: no connection errors, memory/connection ≤ 64 KiB (`NFR-006`) | M2, M4 |
+| `QS-003` Durability during failures | Chaos | Reconciliation tool | (a) `docker kill` one `api` every 30 s under QS-001 load for 10 minutes; (b) Toxiproxy cuts PostgreSQL connections for 10 s | 0 acknowledged messages lost, 0 duplicates, 0 out of order | M2, M4 |
+| `QS-004` Gateway crash | Chaos | Reconnection time (k6), reconciliation | `docker kill -s KILL` one gateway under load | ≥ 99% of clients reconnect in ≤ 30 s; clean reconciliation; remaining gateway CPU < 80% | M2, M4 |
+| `QS-005` Reconnect storm | Chaos | New connections/second, API 5xx, stabilisation time | Restart Traefik (cuts 1,000 connections at once) | 100% reconnected in ≤ 60 s; 5xx < 1%; no manual intervention | M2, M4 |
+| `QS-006` Add a gateway | Operation | Time from the command to accepting connections | `docker compose up --scale gateway=3` under load | ≤ 5 minutes, no other configuration changes; messages delivered correctly through 3 gateways | M2 |
+| `QS-007` Redis/Valkey restart | Chaos | Realtime recovery time; ACKs during the failure; reconciliation | `docker compose restart valkey` under load | REST still ACKs; realtime recovers in ≤ 60 s; 0 messages lost | M2, M4 |
+| `QS-008b` Restore from backup | DR drill | RTO, RPO, reconciliation | Delete the PostgreSQL volume after 10 minutes of load; restore with WAL-G (RB-07) | RTO ≤ 30 minutes; RPO ≤ 1 minute; reconciliation lists exactly the messages lost within the RPO; clients resync thanks to `data_epoch` | M4 |
+| `QS-009` Deploy with draining | Chaos | "Failed" messages on clients, new connections/second | Deploy a new version of every role under load (ci-cd §4) | 0 user-visible failed messages; new connections/second ≤ 3× baseline | M2, M4 |
+| `QS-010` Hot conversation | Load | Latency per conversation; `chat_seq_lock_wait_seconds` | A group of 500 people, 20 messages/second into the group for 5 minutes + QS-001 background load | Hot group p95 < 500 ms; other conversations still < 300 ms; no `seq` allocation timeouts; lock wait p95 < 50 ms | M2, M4 |
+| `QS-011` Slow clients | Load | Gateway memory, `chat_ws_slow_consumer_total`, latency of normal clients | 50 k6 clients reading very slowly (pausing reads) + QS-001 load | Gateway memory grows ≤ 20%; slow clients are closed with `4008` and then sync by themselves; p95 of normal clients unchanged | M2, M4 |
+| `QS-012` IDOR | Security | Negative authorization test suite; alert | Call every endpoint/frame with other people's IDs | 0 data exposed; the `AuthzDeniedSpike` alert fires at > 20 times/5 minutes | Every PR; M4 |
+| `QS-013` Stolen token | Security | Integration test | Use a rotated refresh token | 100% detected, session revoked, audited | Every PR |
+| `QS-014` Session revocation | Integration | Time from `DELETE /v1/me/sessions/{id}` to `401` and close `4003` | Two test devices | ≤ 5 s | Every PR (realtime integration) |
+| `QS-015` Add a message type | Code change | `git diff` of the PR adding the sample message type | PR adding a new `system.*` at M1 and a sample `poll` at M4 | 0 lines changed in the send/store/fan-out pipeline; old clients show the fallback; ≤ 2 days | M1, M4 |
+| `QS-016` Replace the event bus | Code change | `IEventBus` contract tests with a second adapter | Experimental NATS JetStream adapter (spike) | 0 domain/application changes; contract tests pass | After M4 (optional spike, STORY-1210) |
+| `QS-017` Screen reader | Accessibility | axe-core; manual checklist with NVDA/VoiceOver | Journeys UJ-01, UJ-02 | 0 serious/critical errors; checklist passes | M3, M4 |
+| `QS-018` Event bus interruption | Chaos | Outbox age, alerts, consumer lag, lost events | Toxiproxy blocks worker → Valkey (relay path only) for 15 minutes under load | Alert in ≤ 5 minutes; sending still meets its target; 0 events lost; drained in ≤ 15 minutes | M2, M4 |
+| `QS-019` Multi-device sync | Small load | Time from `mark_read` on A to `read_marker` on B | 100 users, 2 connections each, within QS-001 load | p95 ≤ 2 s | M2, M4 |
+| `QS-020` Notification storm | Load | Pushes per person per conversation; push queue delay | A group of 500 people, 400 offline with fake push subscriptions (fake endpoint on the test environment's allowlist), 20 messages/second for 5 minutes | ≤ 1 push/10 s per person for the group; queue delay ≤ 60 s | M3, M4 |
+| `QS-021` Large table migration | Load + migration | Lock waits, p95 of sending during the migration | `messages` with 50 million rows (generator, `STORY-1205`); migration adding a column + a `CONCURRENTLY` index under QS-001 load | No lock > 1 s; send-to-receive p95 < 300 ms | M4 |
+| `QS-022` Cost | Check | Invoices, quota tables | One month with demos and load tests | 0 USD; quotas < 80% | Monthly |
+
+**DoD of this document:** every `QS` from `QS-001` to `QS-022` (including the variant `QS-008b`) has a row in the table above with a measure and a measurement method. `QS-008` (failover with a standby) applies only to the reference topology and is not run in Phase 1.
+
+## 3. Additional chaos experiments
+
+| ID | Failure mode | Stimulus | Expected result |
+|---|---|---|---|
+| `CE-01` | FM-17 | Cut the DB connection of the worker holding the relay advisory lock | The second relay instance takes over; events may be duplicated but not lost |
+| `CE-02` | FM-16 | Put an event with a payload that violates the schema on the stream | The consumer moves it to the DLQ after 10 attempts; other events keep flowing |
+| `CE-03` | FM-06 | Toxiproxy adds 2 s of latency to PostgreSQL | Timeouts, circuit breaker; no retry storm; recovery when removed |
+| `CE-04` | FM-04 | Cut the gateway stream `MAXLEN` to a very small value + pause the gateway | The gateway detects the trimmed stream and sends `resync_required`; clients sync correctly |
+| `CE-05` | FM-09 | Skew the api container clock by +5 minutes | Ordering unchanged; JWTs still valid within the tolerance or clearly rejected |
+| `CE-06` | FM-23 | Under message-sending load: `docker kill -s KILL valkey`, with a variant that deletes the Valkey volume; restart, then replay the outbox from the kill time minus 5 minutes (RB-06) | Consumers recreate their groups; every event in the outbox for that interval is processed by every consumer (event reconciliation: compare `id` in the outbox with each consumer's `processed_events`); 0 acknowledged messages lost. Run in STORY-0302's integration tests, repeated in the official M4 round |
+
+## 4. Report template
+
+Each round: version, host configuration, time, load, result per criterion (pass/fail), dashboard screenshots, reconciliation results, issues and resulting stories. Stored in `docs/07-quality/reports/YYYY-MM-DD-<round>.md`.
+
+## Recommendations & future extensions
+
+- Move the shortened versions of QS-004 and QS-009 to nightly once they are stable.

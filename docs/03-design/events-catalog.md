@@ -1,0 +1,117 @@
+---
+title: "Domain events catalogue"
+status: approved
+related:
+  - ./contracts/schemas/events.schema.json
+  - ../04-decisions/ADR-0014-transactional-outbox.md
+  - ./domain-model.md
+---
+
+# Domain events catalogue
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | Lists every domain event (`EVT-xxx`): who emits it, when, on which stream, its schema, consumers, ordering rules and privacy. It is the contract for all current and future consumers (search, AI pipeline, webhooks, analytics). |
+| **Who reads it** | Engineers writing producers or consumers; Phase 2 designers. |
+| **When to update** | When adding an event, a version or a consumer; in the same PR as `events.schema.json`. |
+
+## 1. Conventions
+
+- **CloudEvents 1.0** envelope (JSON): `specversion`, `id` (= `outbox_events.id`), `source` (`/chat-core/{context}`), `type`, `subject` (aggregate ID), `time`, `datacontenttype`, `dataschema`, `data`; extensions `workspaceid`, `traceparent` (ADR-0014).
+- `type` = `chatcore.{context}.{entity}.{action}.v{n}`; `dataschema` = `https://schemas.chat-core.local/events.schema.json#/$defs/{Name}V{n}`.
+- Redis Streams: `events:identity`, `events:messaging`, `events:media`, `events:trust`.
+- **At-least-once**; consumers are idempotent by `id`. **No strict ordering is promised** between events (`RV-007`); consumers that need ordering use `seq`, `mod_seq`, `membership_version` in `data`.
+- Additive changes stay within the same `v{n}`; breaking changes are published in parallel as `v{n+1}` for at least one release.
+- Events are written in the **same transaction** as the change (outbox). High-frequency signals that are not important state (receipts, presence, typing) are **not** domain events.
+
+## 2. Catalogue
+
+| ID | `type` | Producer | When | `data` (schema) | Consumers |
+|---|---|---|---|---|---|
+| `EVT-001` | `chatcore.identity.user.registered.v1` | Identity | Registration succeeded | `UserRegisteredV1` | Identity (sends the verification email), Analytics |
+| `EVT-002` | `chatcore.identity.user.email_verified.v1` | Identity | Verification completed | `UserEmailVerifiedV1` | Analytics (`KPI-02`, `03`) |
+| `EVT-003` | `chatcore.identity.user.profile_updated.v1` | Identity | Name, username, picture or status hiding changed | `UserProfileUpdatedV1` | Presence (status hiding), profile cache |
+| `EVT-004` | `chatcore.identity.session.revoked.v1` | Identity | Sign-out, remote sign-out, password change, token reuse detected, suspension, deletion | `SessionRevokedV1` | RealtimeControl (closes connections with `4003`), Notification (deletes the device's push subscription on sign-out) |
+| `EVT-005` | `chatcore.identity.user.locked.v1` | Identity (command from Trust & Safety) | Suspended by an administrator | `UserLockedV1` | RealtimeControl (closes all connections with `4003`); user lookup (`/v1/users/lookup`) reads `status` directly, so it needs no consumer |
+| `EVT-006` | `chatcore.identity.user.unlocked.v1` | Identity | Suspension lifted | `UserUnlockedV1` | — |
+| `EVT-007` | `chatcore.identity.user.deletion_requested.v1` | Identity | Account deletion requested | `UserDeletionRequestedV1` | Analytics |
+| `EVT-008` | `chatcore.identity.user.deletion_cancelled.v1` | Identity | Cancelled during the grace period | `UserDeletionCancelledV1` | — |
+| `EVT-009` | `chatcore.identity.user.deleted.v1` | Identity | Deletion completed in every module (ADR-0022) | `UserDeletedV1` | Cache (deletes the profile), Analytics |
+| `EVT-010` | `chatcore.messaging.conversation.created.v1` | Messaging | 1-1 or group created | `ConversationCreatedV1` | Analytics |
+| `EVT-011` | `chatcore.messaging.conversation.updated.v1` | Messaging | Name, image, state or `settings` changed | `ConversationUpdatedV1` | Media (attaches the group image) |
+| `EVT-012` | `chatcore.messaging.member.added.v1` | Messaging | Member added | `MemberAddedV1` | Presence (updates `user:shares`), Analytics |
+| `EVT-013` | `chatcore.messaging.member.removed.v1` | Messaging | Removed, left, account deleted | `MemberRemovedV1` | RealtimeControl (removes typing subscriptions), Presence |
+| `EVT-014` | `chatcore.messaging.member.role_changed.v1` | Messaging | Role changed, ownership transferred | `MemberRoleChangedV1` | Audit (already recorded in the transaction; the event is for integrations) |
+| `EVT-015` | `chatcore.messaging.message.created.v1` | Messaging | Message sent (including system messages) | `MessageCreatedV1` | Notification (push), Media (attaches files), Search (indexes), FanoutRepair, Analytics (`KPI-01`) |
+| `EVT-016` | `chatcore.messaging.message.edited.v1` | Messaging | Message edited | `MessageEditedV1` | Search |
+| `EVT-017` | `chatcore.messaging.message.recalled.v1` | Messaging | Message recalled | `MessageRecalledV1` | Media (deletes files), Search (removes from the index), Notification (withdraws the push if possible) |
+| `EVT-018` | `chatcore.messaging.reaction.changed.v1` | Messaging | Reaction added/removed | `ReactionChangedV1` | Analytics |
+| `EVT-020` | `chatcore.media.attachment.uploaded.v1` | Media | `complete` passed the checks | `AttachmentUploadedV1` | Media worker (scanning, image processing) |
+| `EVT-021` | `chatcore.media.attachment.ready.v1` | Media | Processing completed | `AttachmentReadyV1` | Messaging (fan-out `message.updated` with `change = attachments` if attached to a message) |
+| `EVT-022` | `chatcore.media.attachment.rejected.v1` | Media | Rejected during processing | `AttachmentRejectedV1` | Messaging (as above) |
+| `EVT-030` | `chatcore.trust.user.blocked.v1` | Trust & Safety | User blocked | `UserBlockedV1` | Presence (removes presence subscriptions between the two people) |
+| `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
+| `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
+| `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
+
+Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
+
+## 3. Consumers and consumer groups
+
+| Consumer (group) | Role | Stream | Idempotency | Notes |
+|---|---|---|---|---|
+| `notification` | worker | `events:messaging` | By `(user_id, conversation_id, seq)` | Decides on push per `BR-020` |
+| `media-binding` | worker | `events:messaging` | Conditional update `bound_at IS NULL` | ADR-0012 (`RV-008`) |
+| `media-processing` | worker | `events:media` | By attachment state | Image processing, scanning |
+| `search-indexer` | worker | `events:messaging` | Upsert by `(conversation_id, seq)` | Could; behind flag `search.messages` |
+| `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
+| `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
+| `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
+| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email |
+| `analytics` | worker | all streams | `processed_events` | Aggregate tables for `KPI-xx` |
+
+## 4. Privacy
+
+- Only `message.created.v1` and `message.edited.v1` carry message content; consumers MUST NOT write content to logs, traces or metrics (`NFR-030`).
+- Events contain no emails, passwords or tokens.
+- Event streams are kept for 7 days; after an account is deleted, old events containing the `user_id` expire with the stream (ADR-0022).
+- Phase 2: AI consumers MUST implement `IPersonalDataHandler` for derived data.
+
+## 5. Example
+
+```json
+{
+  "specversion": "1.0",
+  "id": "0193b0e4-8a00-7c11-b3a2-9d1e0f2a3b4c",
+  "source": "/chat-core/messaging",
+  "type": "chatcore.messaging.message.created.v1",
+  "subject": "0193b0d1-1111-7aaa-8bbb-ccccdddd0001",
+  "time": "2026-11-17T08:30:00.120Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://schemas.chat-core.local/events.schema.json#/$defs/MessageCreatedV1",
+  "workspaceid": "0193b0d1-0000-7000-8000-000000000001",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "data": {
+    "conversation_id": "0193b0d1-1111-7aaa-8bbb-ccccdddd0001",
+    "conversation_kind": "group",
+    "seq": 42,
+    "message_id": "0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e5f",
+    "sender_id": "0193b0d1-2222-7aaa-8bbb-ccccdddd0002",
+    "sender_type": "user",
+    "type": "text",
+    "content": [{ "type": "text", "text": "Let's meet at 3 o'clock" }],
+    "fallback": "Let's meet at 3 o'clock",
+    "attachment_ids": [],
+    "reply_to_seq": null,
+    "membership_version": 7,
+    "created_at": "2026-11-17T08:30:00.118Z"
+  }
+}
+```
+
+## Recommendations & future extensions
+
+- A command-line tool to replay events from the DLQ and re-read streams by time range (needed for operations, M2).
+- Phase 2: events `agent.run.*`, `action.requested/approved/executed`; outbound webhooks are a consumer of this catalogue.

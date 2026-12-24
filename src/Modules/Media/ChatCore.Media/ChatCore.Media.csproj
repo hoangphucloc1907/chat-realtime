@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Media module: files, presigned URLs, image processing. Layers are separated by the namespaces Domain, Application, Application.Ports,
+       Infrastructure, Endpoints (CG-11, CG-13). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ChatCore.Media.Contracts\ChatCore.Media.Contracts.csproj" />
+  </ItemGroup>
+</Project>

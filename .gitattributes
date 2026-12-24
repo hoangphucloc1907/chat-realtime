@@ -1,0 +1,11 @@
+# Normalise line endings to LF in the repo; Windows checkouts still work because editors honour .editorconfig.
+* text=auto eol=lf
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

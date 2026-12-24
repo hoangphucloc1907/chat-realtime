@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chat-core.local/message.schema.json",
+  "title": "Messages and content blocks (ADR-0015)",
+  "$defs": {
+    "MessageType": {
+      "description": "Message type in the type registry. Clients MUST display the fallback for unknown types (FR-049). The agent.* and bot.* prefixes are reserved for Phase 2.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
+      "maxLength": 64,
+      "examples": ["text", "media", "file", "system.group_created", "system.member_added", "system.member_removed", "system.member_left", "system.role_changed", "system.owner_transferred", "system.conversation_renamed", "system.avatar_changed"]
+    },
+    "MessageStatus": {
+      "type": "string",
+      "enum": ["pending", "streaming", "completed", "cancelled", "failed"]
+    },
+    "TextBlock": {
+      "type": "object",
+      "required": ["type", "text"],
+      "properties": {
+        "type": { "const": "text" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "mentions": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["user_id", "start", "length"],
+            "properties": {
+              "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+              "start": { "type": "integer", "minimum": 0 },
+              "length": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "AttachmentBlock": {
+      "type": "object",
+      "required": ["type", "attachment_id"],
+      "properties": {
+        "type": { "const": "attachment" },
+        "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" }
+      }
+    },
+    "SystemBlock": {
+      "description": "Structured data of a system message; the client builds the displayed sentence in its own language.",
+      "type": "object",
+      "required": ["type", "event"],
+      "properties": {
+        "type": { "const": "system" },
+        "event": { "type": "string" },
+        "actor_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "target_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Uuid" } },
+        "data": { "type": "object" }
+      }
+    },
+    "UnknownBlock": {
+      "description": "Block with an unknown type. The client skips it and uses the message's fallback.",
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "ContentBlock": {
+      "anyOf": [
+        { "$ref": "#/$defs/TextBlock" },
+        { "$ref": "#/$defs/AttachmentBlock" },
+        { "$ref": "#/$defs/SystemBlock" },
+        { "$ref": "#/$defs/UnknownBlock" }
+      ]
+    },
+    "AttachmentInfo": {
+      "type": "object",
+      "required": ["id", "status"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "status": { "type": "string", "enum": ["pending", "uploaded", "processing", "ready", "rejected", "deleted"] },
+        "name": { "type": "string" },
+        "mime": { "type": "string" },
+        "size_bytes": { "type": "integer" },
+        "width": { "type": ["integer", "null"] },
+        "height": { "type": ["integer", "null"] },
+        "scan_status": { "type": "string", "enum": ["not_scanned", "clean", "infected"] },
+        "has_thumbnail": { "type": "boolean" }
+      }
+    },
+    "ReactionSummary": {
+      "type": "object",
+      "required": ["emoji", "count", "me"],
+      "properties": {
+        "emoji": { "type": "string", "maxLength": 16 },
+        "count": { "type": "integer", "minimum": 1 },
+        "me": { "type": "boolean", "description": "The current viewer has reacted with this emoji" }
+      }
+    },
+    "Message": {
+      "type": "object",
+      "required": ["id", "conversation_id", "seq", "mod_seq", "sender_id", "type", "status", "created_at"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "mod_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "sender_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "sender_type": { "$ref": "common.schema.json#/$defs/PrincipalKind" },
+        "client_msg_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }], "description": "Returned only to the sender; null for others and for system messages" },
+        "type": { "$ref": "#/$defs/MessageType" },
+        "content": { "oneOf": [{ "type": "array", "items": { "$ref": "#/$defs/ContentBlock" } }, { "type": "null" }], "description": "null when the message has been recalled" },
+        "fallback": { "type": ["string", "null"], "maxLength": 1000 },
+        "metadata": { "type": "object" },
+        "status": { "$ref": "#/$defs/MessageStatus" },
+        "reply_to": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["seq"],
+              "properties": {
+                "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+                "id": { "$ref": "common.schema.json#/$defs/Uuid" },
+                "preview": { "type": ["string", "null"], "maxLength": 200, "description": "null if the replied-to message has been recalled or is outside the read window" }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "attachments": { "type": "array", "items": { "$ref": "#/$defs/AttachmentInfo" } },
+        "reactions": { "type": "array", "items": { "$ref": "#/$defs/ReactionSummary" } },
+        "created_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "edited_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
+        "deleted_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
+        "deleted_by_role": { "type": ["string", "null"], "enum": ["sender", "admin", null] }
+      }
+    },
+    "MessageDraft": {
+      "description": "Send message request body. The server validates content against the schema of the type in the registry.",
+      "type": "object",
+      "required": ["client_msg_id", "type", "content"],
+      "properties": {
+        "client_msg_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "type": { "type": "string", "enum": ["text", "media", "file"], "description": "Phase 1: users can create only these 3 types" },
+        "content": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 11,
+          "items": { "anyOf": [{ "$ref": "#/$defs/TextBlock" }, { "$ref": "#/$defs/AttachmentBlock" }] }
+        },
+        "reply_to_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "metadata": { "type": "object" }
+      }
+    }
+  }
+}

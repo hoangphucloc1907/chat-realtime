@@ -1,0 +1,76 @@
+# chat-core
+
+A realtime messaging platform (1-1 and group) that runs across multiple servers and is built to production standards. It is a **learning/portfolio project** that simulates the full process of a product company: PRD → design → design review → approval gates → implementation → operations.
+
+> **Status:** passed gate **G2 (Implementation Ready)** on 2026-11-22; currently in milestone **M0 Foundation**, with the solution skeleton and web client in place (STORY-0001). See [docs/README.md](docs/README.md).
+
+## Design highlights
+
+- **No loss, no duplicates, correct order:** every message has a contiguous per-conversation `seq`, allocated in the same transaction that stores the message; at-least-once + `client_msg_id`; ACK only after commit ([ADR-0007](docs/04-decisions/ADR-0007-ids-and-ordering.md), [ADR-0008](docs/04-decisions/ADR-0008-delivery-semantics.md)).
+- **Realtime across multiple gateways:** send over REST, receive over WebSocket; fan-out through per-gateway Redis Streams; draining with jitter during deploys ([ADR-0004](docs/04-decisions/ADR-0004-realtime-protocol.md), [ADR-0005](docs/04-decisions/ADR-0005-gateway-pubsub.md)).
+- **Open architecture for AI agents (Phase 2):** modular monolith with ports & adapters, transactional outbox + CloudEvents, type registry, hook pipeline ([extensibility.md](docs/02-architecture/extensibility.md)).
+- **Near-zero infrastructure cost:** a single Docker Compose host started on demand, using the same image as the reference production topology ([ADR-0023](docs/04-decisions/ADR-0023-demo-on-demand-deployment.md)).
+
+## Stack
+
+.NET 10 (ASP.NET Core) · React + TypeScript + Vite · PostgreSQL 17 · Valkey 8 · S3-compatible storage · Traefik · Docker Compose · GitHub Actions · OpenTelemetry + Grafana LGTM · k6 · Playwright
+
+## Documentation
+
+| Start here | |
+|---|---|
+| [PRD](docs/00-product/prd.md) | What, for whom, and why |
+| [Architecture (arc42 + C4)](docs/02-architecture/architecture.md) | Architecture details |
+| [ADRs](docs/04-decisions/) | Architecture decisions and their rationale |
+| [Backlog](docs/08-delivery/backlog.md) · [Roadmap](docs/08-delivery/roadmap-and-milestones.md) | Implementation plan |
+
+## Run locally
+
+### Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| .NET SDK | 10.0.100 or later | Pinned by [global.json](global.json) |
+| Node.js | 22.12+ or 24+ | Includes npm |
+| Git | any recent version | |
+
+Docker Compose (PostgreSQL, Valkey, object storage…) is added in STORY-0003.
+
+### Backend
+
+```bash
+dotnet build ChatCore.slnx
+dotnet run --project src/ChatCore.Host --urls http://localhost:5080
+```
+
+The host starts and listens on `http://localhost:5080`. There are no endpoints yet, so every path returns `404`; health checks and role selection (`APP_ROLE`) arrive in STORY-0008.
+
+The build treats every warning as an error: .NET analyzers, code style ([.editorconfig](.editorconfig)) and banned APIs ([BannedSymbols.txt](BannedSymbols.txt)), as described in [coding-guidelines.md](docs/03-design/coding-guidelines.md) §8.
+
+### Web client
+
+```bash
+cd web
+npm ci
+npm run dev        # http://localhost:5173
+npm run build      # typecheck + lint + production build
+npm run format:check
+```
+
+### Repo layout
+
+| Path | Contents |
+|---|---|
+| `src/ChatCore.Host/` | Single entry point for the `api`, `gateway` and `worker` roles |
+| `src/Modules/<Module>/` | Each module has `ChatCore.<Module>.Contracts` (public API) and `ChatCore.<Module>` (ADR-0002) |
+| `web/` | React + TypeScript + Vite, with React Compiler enabled |
+| `docs/` | All product, architecture and operations documentation |
+
+## Contributing and security
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): branching, commit and review process.
+- [SECURITY.md](SECURITY.md): how to report vulnerabilities.
+
+## License
+
+[MIT](LICENSE).

@@ -1,0 +1,44 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+coverage*/
+BenchmarkDotNet.Artifacts/
+*.binlog
+
+# Node / web
+node_modules/
+web/dist/
+*.tsbuildinfo
+.eslintcache
+playwright-report/
+test-results/
+
+# Environment files and secrets (ADR-0021: secrets are never stored in the repo)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.pfx
+
+# Database dumps (may contain user data)
+*.dump
+
+# Tools and operating systems
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
+
+# Claude Code: personal settings, hook state, worktrees (the rest of .claude/ is committed)
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/.cache/
+.claude/worktrees/

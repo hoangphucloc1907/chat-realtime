@@ -1,0 +1,209 @@
+---
+title: "chat-core documentation map"
+status: approved
+related:
+  - ../README.md
+---
+
+# chat-core documentation map
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | The entry point to the documentation: which files exist, in which order to read them, the status of each file and the current gate. Contains the shared glossary, ID conventions and open questions index. |
+| **Who reads it** | Everyone who reads the documentation. The AI reads this file first when starting a new session to learn the status. |
+| **When to update** | After every step of the process: when creating a file, changing a file's status, passing a gate, or adding/closing an `OQ`. |
+
+## 1. Current status
+
+| | |
+|---|---|
+| **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
+| **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 in progress (solution skeleton, web client and convention-enforcing configuration done; [coding-guidelines.md](./03-design/coding-guidelines.md) approved 2026-12-24; remaining: try the README on a clean machine); then STORY-0002, STORY-0003 |
+
+| Gate | Name | Status | Date |
+|---|---|---|---|
+| G0 | Discovery approved | **Approved** | 2026-11-17 |
+| G1 | Design Review approved | **Approved** (with the decision on a near-zero budget, running only when needed → ADR-0023) | 2026-11-17 |
+| G2 | Implementation Ready | **Approved** (with `OQ-022`: MIT licence) | 2026-11-22 |
+| G3 | Production Readiness Review | Checklist ready: [production-readiness-checklist.md](./06-operations/production-readiness-checklist.md) | |
+| G4 | Launch | Checklist ready: [launch-checklist.md](./06-operations/launch-checklist.md) | |
+
+## 2. Input decisions and gate decisions
+
+| Topic | Decision | Source |
+|---|---|---|
+| Nature of the project | Learning/portfolio, simulating a company process; production standards kept | EM/PO, 2026-11-17 |
+| Backend | .NET 10 LTS (ASP.NET Core) | EM/PO; ADR-0003 |
+| Folder structure | Numbered names per the prompt; Discovery in `00-product/` | G0 (`OQ-001`) |
+| Budget and operating mode | Near zero, free options preferred; on only when needed for demos/learning | G1 (`OQ-003`, `OQ-004`, `OQ-013`); ADR-0023 |
+| Other G1 questions | As proposed: plain WebSocket, MFA for administrators only, history kept when removed from a group, no sticky sessions, rate limiter fails open | G1 |
+| Source code licence | MIT | G2 (`OQ-022`) |
+| Capacity | 1 part-time engineer, 20 hours/week | EM/PO, 2026-11-22 (`OQ-025`, `OQ-026`) |
+| Code conventions | Add coding-guidelines (principles, .NET, React/TS, performance, security checklist) to STORY-0001 (+0.5 days); JS bundle size check (`NFR-007`) in STORY-0004 | EM/PO, 2026-12-19 |
+| Approval of the code conventions | coding-guidelines 1.3.0 moved to `approved` | EM/PO, 2026-12-24 |
+| Web client architecture | Keep ADR-0018; add the `data/` layer, one-way imports, no cross-feature imports, pure `sync/core/` (coding-guidelines 1.4.0, `CG-42`–`CG-44`, `CG-61`); record the risk of the browser evicting the local store (`FM-24`). Prefer Base UI over Radix for dialogs and menus; check `LICENSE` and bundle size before installing | EM/PO, 2026-12-24 |
+| Documentation upkeep | Front matter reduced to `title`, `status`, `related`; empty sections removed; one `runbooks.md` instead of 15 files; RFC-0001, design-review-log and chat-oss-research marked `historical` | EM/PO, 2026-12-25 |
+| Branching model | `main` stays stable; work starts from `dev` and returns to it; `dev` → `main` at a release (replaces the trunk-based part of ADR-0020) | EM/PO, 2026-12-25; ADR-0025 |
+| Unknown request fields | The server ignores them and counts a metric instead of returning `400`, per ADR-0016; strict checking moves to contract tests. Changes api-guidelines §1, security-requirements, `openapi.yaml`, `message.schema.json` | EM/PO, 2026-12-24 |
+| Documentation language | All documents, contracts and code comments are in English; the application itself still supports vi/en (`FR-110`) | EM/PO, 2026-12-24 |
+| Architecture review | Architecture unchanged. Fixed the event loss gap when Valkey loses data (`FM-23`, `CE-06`, RB-06; STORY-0302 adds outbox replay, 2.5 → 3 days); annotated the post-G1 context in RFC-0001 §6.3; enabled React Compiler (`CG-62`) | EM/PO, 2026-12-19 |
+| Open source research | For complex parts (correctness core, security, concurrency, protocols), research reputable OSS projects, compare ≥ 2 options and check the licence in `LICENSE` before building in-house; record it in an ADR or the PR's "Research" section | EM/PO, 2026-12-19; CLAUDE.md §6 |
+
+## 3. Reading order
+
+1. [00-product/prd.md](./00-product/prd.md): what, for whom, why.
+2. [02-architecture/architecture.md](./02-architecture/architecture.md): the current design; details of each decision are in the ADRs.
+3. [04-decisions/ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md): how the system actually runs in Phase 1.
+4. [03-design/realtime-protocol.md](./03-design/realtime-protocol.md), [03-design/message-flows.md](./03-design/message-flows.md), [03-design/data-model.md](./03-design/data-model.md): details for implementation.
+5. [08-delivery/roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md), [08-delivery/backlog.md](./08-delivery/backlog.md): the work to do.
+
+## 4. Diátaxis map
+
+| Type | The reader needs | Files |
+|---|---|---|
+| **Explanation** (understand why) | Context, reasons, trade-offs | [prd](./00-product/prd.md), [personas-and-jtbd](./00-product/personas-and-jtbd.md), [architecture](./02-architecture/architecture.md), [failure-modes](./02-architecture/failure-modes.md), ADRs (section 5.1), [threat-model](./05-security-privacy/threat-model.md), [domain-model](./03-design/domain-model.md) |
+| **Reference** (look up) | Exact facts | [success-metrics](./00-product/success-metrics.md), [srs](./01-requirements/srs.md), [quality-attributes](./01-requirements/quality-attributes.md), [traceability-matrix](./01-requirements/traceability-matrix.md), [data-model](./03-design/data-model.md), [realtime-protocol](./03-design/realtime-protocol.md), [message-flows](./03-design/message-flows.md), [api-guidelines](./03-design/api-guidelines.md), [coding-guidelines](./03-design/coding-guidelines.md), [events-catalog](./03-design/events-catalog.md), contracts ([openapi.yaml](./03-design/contracts/openapi.yaml), [asyncapi.yaml](./03-design/contracts/asyncapi.yaml), [schemas/](./03-design/contracts/schemas/)), [security-requirements](./05-security-privacy/security-requirements.md), [data-inventory-and-retention](./05-security-privacy/data-inventory-and-retention.md), [environments-and-config](./06-operations/environments-and-config.md), [observability-and-slos](./06-operations/observability-and-slos.md), [capacity-and-cost](./06-operations/capacity-and-cost.md), glossary (section 7) |
+| **How-to** (do a task) | Concrete steps | [extensibility](./02-architecture/extensibility.md) §4, [privacy-requests](./05-security-privacy/privacy-requests.md), [runbooks](./06-operations/runbooks.md), [ci-cd-and-release](./06-operations/ci-cd-and-release.md), [incident-response](./06-operations/incident-response.md), [backup-and-disaster-recovery](./06-operations/backup-and-disaster-recovery.md), [postmortem-template](./06-operations/postmortem-template.md), [production-readiness-checklist](./06-operations/production-readiness-checklist.md), [launch-checklist](./06-operations/launch-checklist.md), [test-strategy](./07-quality/test-strategy.md), [performance-and-chaos-plan](./07-quality/performance-and-chaos-plan.md), [adr-template](./04-decisions/adr-template.md) |
+| **Tutorial** (learn for the first time) | From start to result | [README.md](../README.md) at the repo root (run locally), walking skeleton |
+| **Delivery** | What to do next | [roadmap-and-milestones](./08-delivery/roadmap-and-milestones.md), [backlog](./08-delivery/backlog.md), [definition-of-ready-and-done](./08-delivery/definition-of-ready-and-done.md), [risks](./08-delivery/risks.md), [engineering-metrics](./08-delivery/engineering-metrics.md) |
+| **Historical** (not updated) | How the design was reviewed | [rfc-0001-chat-core-design](./02-architecture/rfc-0001-chat-core-design.md), [design-review-log](./02-architecture/design-review-log.md), [chat-oss-research](./02-architecture/chat-oss-research.md) |
+
+## 5. Documents not yet approved
+
+The `status` field at the top of each file is the source of truth. This table lists only the files that are still `draft` or `review`.
+
+| File | Waiting for |
+|---|---|
+| [ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md) (`proposed`) | EM/PO, before STORY-0003 |
+
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0025 on 2026-12-25)
+
+| ADR | Topic | ADR | Topic |
+|---|---|---|---|
+| [0001](./04-decisions/ADR-0001-record-architecture-decisions.md) | ADRs with MADR | [0013](./04-decisions/ADR-0013-authentication-sessions.md) | Authentication, sessions, WebSocket |
+| [0002](./04-decisions/ADR-0002-modular-monolith.md) | Modular monolith, 3 roles | [0014](./04-decisions/ADR-0014-transactional-outbox.md) | Transactional outbox |
+| [0003](./04-decisions/ADR-0003-backend-language-framework.md) | .NET 10 | [0015](./04-decisions/ADR-0015-message-content-model.md) | Message content model |
+| [0004](./04-decisions/ADR-0004-realtime-protocol.md) | Plain WebSocket, writes over REST | [0016](./04-decisions/ADR-0016-protocol-api-versioning.md) | Versioning |
+| [0005](./04-decisions/ADR-0005-gateway-pubsub.md) | Redis Streams fan-out per gateway | [0017](./04-decisions/ADR-0017-observability-stack.md) | Observability stack |
+| [0006](./04-decisions/ADR-0006-message-storage.md) | PostgreSQL | [0018](./04-decisions/ADR-0018-client-state-sync.md) | Web client and sync |
+| [0007](./04-decisions/ADR-0007-ids-and-ordering.md) | UUIDv7, contiguous `seq` | [0019](./04-decisions/ADR-0019-hosting-platform.md) | Reference topology |
+| [0008](./04-decisions/ADR-0008-delivery-semantics.md) | At-least-once + idempotent | [0020](./04-decisions/ADR-0020-cicd-release-strategy.md) | CI/CD, release |
+| [0009](./04-decisions/ADR-0009-reconnect-multidevice-sync.md) | Sync, multi-device | [0021](./04-decisions/ADR-0021-secrets-management.md) | Secret management |
+| [0010](./04-decisions/ADR-0010-receipts-read-pointers.md) | Receipts with pointers | [0022](./04-decisions/ADR-0022-data-retention-deletion.md) | Data retention and deletion |
+| [0011](./04-decisions/ADR-0011-presence.md) | Presence | [0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | **~Zero-cost demo profile** |
+| [0012](./04-decisions/ADR-0012-file-storage.md) | File storage | [0025](./04-decisions/ADR-0025-branching-model.md) | Branches: stable `main`, `dev` for integration |
+
+## 6. Conventions
+
+### 6.1. IDs
+
+| Prefix | Meaning | Defined in |
+|---|---|---|
+| `FR-`, `BR-`, `CON-` | Functional requirements, business rules, constraints | srs.md |
+| `NFR-`, `QS-`, `W-` | Non-functional requirements, quality scenarios, load parameters | quality-attributes.md |
+| `ADR-` | Architecture decisions | 04-decisions/ |
+| `RV-` | Design review comments | design-review-log.md |
+| `FM-` | Failure modes | failure-modes.md |
+| `INV-` | Domain invariants | domain-model.md |
+| `EVT-` | Domain events | events-catalog.md |
+| `F` + number (F01–F19) | Sequence flows | message-flows.md |
+| `TH-` | Threats | threat-model.md |
+| `SEC-` | Security requirements | security-requirements.md |
+| `SLO-` | Service level objectives | observability-and-slos.md |
+| `RB-` | Runbooks | runbooks.md |
+| `CE-` | Chaos experiments | performance-and-chaos-plan.md |
+| `AT-FRxxx`, `E2E-UJxx`, `PERF-`, `CHAOS-`, `SEC-QS`, `IT-`, `CHG-`, `A11Y-`, `DR-`, `OPS-` | Tests | test-strategy.md, traceability-matrix.md |
+| `CK-` | Consistency check results | traceability-matrix.md §4 |
+| `CG-` | Code convention rules | coding-guidelines.md |
+| `STORY-EENN`, `EP-` | Stories, epics | backlog.md |
+| `RISK-` | Risks | risks.md |
+| `OQ-` | Open questions | The file where they arise; index in section 8 |
+| `PER-`, `JTBD-`, `UJ-`, `KPI-` | Personas, jobs, journeys, metrics | 00-product/ |
+
+### 6.2. Writing
+
+- YAML front matter with `title`, `status`, `related` (ADRs also `adr_status`); git records versions and dates. "Purpose & audience" at the start; "Recommendations & future extensions" and "Open questions" only when they have content.
+- Unsupported numbers are marked `ASSUMPTION` with a plan for measuring them; no "TBD" outside `OQ` items.
+- Mermaid for diagrams; relative links; RFC 3339 UTC times.
+- Changes made because of a review are marked "(changed after comment `RV-xxx`)"; changes from the consistency check are recorded in traceability-matrix §4.
+
+## 7. Glossary
+
+| Term | Meaning |
+|---|---|
+| Conversation | Holds messages between a set of members; `direct` (1-1) or `group` |
+| Member | A participant in a conversation; `member_type` is `user`, `bot`, `agent` (the core uses only `user`) |
+| Principal | A party with an identity (user, bot, agent); `users.kind` |
+| Message | The unit of content in a conversation, with a `seq` |
+| `seq` | Increasing, contiguous sequence number within a conversation, allocated in the transaction that stores the message |
+| `mod_seq` | Sequence number of changes per conversation (edits, recalls, reactions) |
+| `membership_version` | Version of the member set; used to check the cache during fan-out |
+| `data_epoch` | System-wide data version; incremented when restoring from a backup so that clients resync |
+| Head (conversation head) | The tuple `last_seq`, `last_mod_seq`, `membership_version` |
+| `client_msg_id` | ID generated by the client for each message, for deduplicating resends |
+| ACK | The HTTP response after the message has been committed |
+| Receipt | Delivered/read state: `last_delivered_seq`, `last_read_seq` per member |
+| Read window | The interval `joined_at_seq < seq ≤ left_at_seq` that a member may read |
+| Catch-up | Fetching missed messages and changes by `seq`/`mod_seq` |
+| Presence | Online status, last seen |
+| Gateway | The role that holds WebSocket connections; does not access PostgreSQL |
+| Role (process) | How the same image is run: `api`, `gateway`, `worker` |
+| Gateway stream | Redis Stream `rt:gw:{gateway_id}` with the events to deliver to devices on that gateway |
+| Ticket | Single-use code, valid for 30 s, for opening the WebSocket |
+| Fan-out | Sending an event to every device of every member |
+| Draining | A gateway stops accepting connections and spreads `reconnect` with jitter before shutting down |
+| Tombstone | A recalled message: keeps its `seq`, has no content |
+| Capability | A protocol feature the client declares in `hello` |
+| Device / Session | A signed-in browser / the device's sign-in state, which can be revoked |
+| Workspace | The tenancy unit; the core uses one default workspace |
+| Outbox | Table that records domain events in the same transaction; the relay publishes them afterwards |
+| Port / Adapter | Interface hiding an infrastructure dependency / its implementation |
+| Hook | `before_persist`, `after_persist`, `before_deliver` in the send pipeline |
+| Type registry | Catalogue of message types; each type has a handler, a schema and a way to generate `fallback` |
+| `fallback` | Mandatory plain text of each message, displayed when the client does not understand the message type |
+| Demo profile | How Phase 1 actually runs: one Compose host started on demand (ADR-0023) |
+| Reference topology | The full production design (ADR-0019), used when there are real users |
+| Active window | The period during which the demo environment is on; SLOs are computed within it |
+| Reconciliation tool | Compares client ACKs with server history to prove 0 lost/duplicated/out-of-order messages |
+| WAC | Weekly Active Conversations, the north-star metric (`KPI-01`) |
+| Gate (G0–G4) | A stopping point waiting for EM/PO approval |
+
+## 8. Open questions index
+
+| ID | Summary | Defined in | Decided at | Status |
+|---|---|---|---|---|
+| `OQ-001` | Folder names | (G0 version of the README) | G0 | Closed: numbered names |
+| `OQ-002` | Message requests from strangers: Must or Should? | [prd.md](./00-product/prd.md) | G0 | Interim value: Should; revisit before M3 |
+| `OQ-003` | Does PostgreSQL have a synchronous replica? | [ADR-0006](./04-decisions/ADR-0006-message-storage.md) | G1 | Closed: single-node demo profile (ADR-0023) |
+| `OQ-004` | Run 24/7? | [ADR-0019](./04-decisions/ADR-0019-hosting-platform.md) | G1 | Closed: on only when needed |
+| `OQ-005` | Will the closed beta have real users? | [prd.md](./00-product/prd.md) | Before M4 | **Open** |
+| `OQ-006` | SignalR or plain WebSocket? | [ADR-0004](./04-decisions/ADR-0004-realtime-protocol.md) | G1 | Closed: plain WebSocket |
+| `OQ-007` | How do E2EE and AI agents coexist? | [extensibility.md](./02-architecture/extensibility.md) | Before Phase 2 | **Open** |
+| `OQ-008` | Business limits | [prd.md](./00-product/prd.md) | G0 | Interim value: `BR-009`–`BR-015` |
+| `OQ-009` | Thresholds for `KPI-15`–`17` | [success-metrics.md](./00-product/success-metrics.md) | G0 | Interim value: `NFR-003`, `NFR-004` |
+| `OQ-010` | Is there user research? | [personas-and-jtbd.md](./00-product/personas-and-jtbd.md) | Before M3 | **Open** |
+| `OQ-011` | MFA for whom? | [srs.md](./01-requirements/srs.md) | G1 | Closed: administrators only |
+| `OQ-012` | Keep history when removed from a group? | [srs.md](./01-requirements/srs.md) | G1 | Closed: keep |
+| `OQ-013` | Infrastructure budget | [quality-attributes.md](./01-requirements/quality-attributes.md) | G1 | Closed: near zero |
+| `OQ-014` | Drop sticky sessions? | [ADR-0004](./04-decisions/ADR-0004-realtime-protocol.md) | G1 | Closed: dropped |
+| `OQ-015` | Real malware scanning before the beta? | [ADR-0012](./04-decisions/ADR-0012-file-storage.md) | G3 | **Open** |
+| `OQ-016` | Cloud provider and region | [ADR-0019](./04-decisions/ADR-0019-hosting-platform.md) | — | Deferred: reference topology only |
+| `OQ-017` | Is keeping message content (anonymised) after account deletion lawful? | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |
+| `OQ-018` | Bots/agents: `users.kind` or a principal table? | [domain-model.md](./03-design/domain-model.md) | Step 6 | Closed: `users.kind` |
+| `OQ-019` | Rate limiter when Valkey is lost | [failure-modes.md](./02-architecture/failure-modes.md) | G1 | Closed: fail open with local limits |
+| `OQ-020` | Self-hosted object storage software (MinIO or Garage) | [ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | M0 (STORY-0003) | **Open** (technical); proposal: Garage, [ADR-0024](./04-decisions/ADR-0024-self-hosted-data-services.md) |
+| `OQ-021` | Own domain or Quick Tunnel for the public demo | [ADR-0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | Before M3 | **Open** |
+| `OQ-022` | Source code licence | [api-guidelines.md](./03-design/api-guidelines.md) | G2 | Closed: MIT |
+| `OQ-023` | Specific obligations under the guiding documents of Law 91/2025 | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |
+| `OQ-024` | Public demo schedule | [launch-checklist.md](./06-operations/launch-checklist.md) | Before G4 | **Open** |
+| `OQ-025` | Actual time available per week (full-time/part-time) | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): part-time |
+| `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
+
+## Recommendations & future extensions
+
+1. Run the consistency check script and generate the traceability matrix in CI (STORY-0004) so that this map does not drift from reality.
+2. Split the glossary into `glossary.md` when it exceeds about 40 entries (currently 36).
+3. The documents of steps 6–9 were `approved` at G2; all changes from now on go through PRs together with the code.

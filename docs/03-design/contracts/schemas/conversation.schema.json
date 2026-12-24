@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chat-core.local/conversation.schema.json",
+  "title": "Conversations, members, conversation heads",
+  "$defs": {
+    "ConversationKind": { "type": "string", "enum": ["direct", "group"] },
+    "Role": { "type": "string", "enum": ["owner", "admin", "member"] },
+    "RequestState": { "type": "string", "enum": ["none", "pending", "accepted", "declined"] },
+    "Head": {
+      "description": "Conversation head used for sync (ADR-0009)",
+      "type": "object",
+      "required": ["last_seq", "last_mod_seq", "membership_version"],
+      "properties": {
+        "last_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "last_mod_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "membership_version": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "MyMembership": {
+      "type": "object",
+      "required": ["role", "member_type", "joined_at_seq", "last_read_seq", "last_delivered_seq", "unread_count", "request_state"],
+      "properties": {
+        "role": { "$ref": "#/$defs/Role" },
+        "member_type": { "$ref": "common.schema.json#/$defs/PrincipalKind" },
+        "joined_at_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "left_at_seq": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Seq" }, { "type": "null" }] },
+        "last_read_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "last_delivered_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "unread_count": { "type": "integer", "minimum": 0, "description": "last_seq − last_read_seq, limited to the read window (BR-013)" },
+        "muted_until": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "const": "infinity" }, { "type": "null" }] },
+        "pinned_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
+        "archived_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
+        "request_state": { "$ref": "#/$defs/RequestState" }
+      }
+    },
+    "ConversationSummary": {
+      "type": "object",
+      "required": ["id", "kind", "status", "head", "last_activity_at", "member_count", "me"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "kind": { "$ref": "#/$defs/ConversationKind" },
+        "title": { "type": ["string", "null"], "maxLength": 100 },
+        "avatar_attachment_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "peer": { "oneOf": [{ "$ref": "common.schema.json#/$defs/UserPublic" }, { "type": "null" }], "description": "The other person in a direct conversation" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "head": { "$ref": "#/$defs/Head" },
+        "last_activity_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "member_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "last_message": { "oneOf": [{ "$ref": "message.schema.json#/$defs/Message" }, { "type": "null" }] },
+        "me": { "$ref": "#/$defs/MyMembership" }
+      }
+    },
+    "Member": {
+      "type": "object",
+      "required": ["user", "member_type", "role", "joined_at"],
+      "properties": {
+        "user": { "$ref": "common.schema.json#/$defs/UserPublic" },
+        "member_type": { "$ref": "common.schema.json#/$defs/PrincipalKind" },
+        "role": { "$ref": "#/$defs/Role" },
+        "joined_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "left_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] }
+      }
+    },
+    "ReceiptState": {
+      "description": "Receipt pointers of one member (ADR-0010)",
+      "type": "object",
+      "required": ["user_id", "last_delivered_seq", "last_read_seq"],
+      "properties": {
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "last_delivered_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "last_read_seq": { "$ref": "common.schema.json#/$defs/Seq" }
+      }
+    }
+  }
+}

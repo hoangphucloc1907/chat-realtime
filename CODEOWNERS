@@ -1,0 +1,14 @@
+# CODEOWNERS: required reviewers by path.
+# Replace "github-username" with the maintainer's real GitHub username, then remove the leading #.
+# With a one-person team, this file mainly keeps the process ready for additional people.
+#
+# Default
+# *                                   @github-username
+#
+# Contracts and architecture decisions: changes need careful review
+# /docs/03-design/contracts/          @github-username
+# /docs/04-decisions/                 @github-username
+#
+# Security and operations
+# /docs/05-security-privacy/          @github-username
+# /.github/workflows/                 @github-username

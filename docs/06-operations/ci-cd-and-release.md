@@ -1,0 +1,97 @@
+---
+title: "CI/CD and release"
+status: approved
+related:
+  - ../04-decisions/ADR-0020-cicd-release-strategy.md
+  - ../04-decisions/ADR-0023-demo-on-demand-deployment.md
+  - ../03-design/data-model.md
+  - ./environments-and-config.md
+---
+
+# CI/CD and release
+
+## Purpose & audience
+
+| | |
+|---|---|
+| **What this document covers** | Details of the pipeline, quality gates, branching strategy, versioning, release process, deployment by role (blue-green, draining), and code and migration rollback. |
+| **Who reads it** | Engineers; demo operators. |
+| **When to update** | When changing the CI workflow, release process or deployment strategy. |
+
+## 1. Branching and commit strategy
+
+- **Branches ([ADR-0025](../04-decisions/ADR-0025-branching-model.md)):** `main` is stable and always deployable; `dev` integrates finished stories. Short story branches (≤ 2 days) start from `dev` and return to it by PR (squash); `dev` goes into `main` by PR (merge commit) at a release; unfinished features stay behind a feature flag.
+- **Branch protection** on `main` and `dev`: PR required, all checks green, no force push, signed commits (recommended).
+- **Review with a team of one:** self-review with the PR checklist (`.github/pull_request_template.md`) **and** an AI review (e.g. `/code-review`) before merging; record the results in the PR.
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `perf:`, `BREAKING CHANGE:`) to generate the CHANGELOG and bump versions.
+
+## 2. Pipeline
+
+```mermaid
+flowchart LR
+    PR["Story PR"] --> CI["CI (every PR)"]
+    CI --> DEV["Merge into dev"]
+    DEV --> R["Release PR: dev into main + CI"]
+    R --> M["Merge into main"]
+    M --> B["Build + sign images (once)"]
+    B --> N["Nightly: deploy demo, e2e, short load test<br/>(when the host is on)"]
+    B --> T["Tag vX.Y.Z (release)"]
+    T --> D["Deploy demo on demand<br/>(manual approval)"]
+```
+
+| Stage | Jobs | Blocking gate |
+|---|---|---|
+| **PR** | `dotnet build` (warnings as errors); `dotnet format --verify-no-changes`; unit tests; integration tests (Testcontainers: PostgreSQL, Valkey, object storage); architecture tests; contract tests (OpenAPI, AsyncAPI, JSON Schema); breaking contract diff (oasdiff + schema comparison); OpenAPI/AsyncAPI lint; web: typecheck, lint, unit tests, build, check that the initial JS bundle is ≤ 250 KB compressed (`NFR-007`, size-limit or equivalent); CodeQL (C#, TypeScript); dependency scanning (NuGet audit, `npm audit`, Dependabot); NuGet and npm dependency licence check per the table in [CLAUDE.md](../../CLAUDE.md) §6 (`RISK-014`); gitleaks; `actionlint` and `zizmor` on the workflows; `scripts/check-docs.mjs` for `docs/`; migration checks (section 5) | Any failure; High/Critical vulnerabilities without an exception; licences not on the list |
+| **main** | Build multi-platform images (`linux/amd64`, `linux/arm64` for the free ARM VM); Trivy image scan; CycloneDX SBOM (syft) attached as an attestation; cosign keyless signing (GitHub OIDC) + provenance; push to GHCR with tag `sha-<commit>` | Critical vulnerabilities; signing failure |
+| **Release** | Tag `vX.Y.Z` from a commit that already has images; generate the CHANGELOG (release-please or equivalent); GitHub Release with the SBOM attached | The commit's image has not passed the main stage |
+| **Deploy demo** | `workflow_dispatch` or running `scripts/demo up --version vX.Y.Z` on the host: check the cosign signature → pull by digest → migration → deploy by role (section 4) → smoke test | Bad signature; migration failure; smoke test failure |
+| **Nightly** (when the demo host is on) | Playwright e2e; short k6 load test (5 minutes, scaled-down `QS-001`); ZAP baseline | Reports, does not block; failures create an issue |
+
+Target duration of the PR stage ≤ 15 minutes (`NFR-044`). Third-party actions are pinned by SHA; minimal `permissions` for `GITHUB_TOKEN`.
+
+## 3. Versioning and release
+
+- **SemVer** for releases: `MAJOR` for a new API/protocol version (`/v2`, `chatcore.v2`), `MINOR` for features, `PATCH` for fixes.
+- Contract versions (`openapi.yaml`, `asyncapi.yaml`) are separate from the application version: `info.version` increases when the contract changes.
+- `CHANGELOG.md` follows Keep a Changelog, generated from Conventional Commits and then edited by hand.
+- Cadence: release when a valuable group of stories is done (usually 1–2 weeks); the prompt asks for "weekly production releases after launch", which for the demo profile means "a weekly release if there are changes".
+
+## 4. Deployment by role
+
+Applies to the demo profile (one host, local Traefik) and the reference topology (one VM at a time).
+
+| Step | Action | Check |
+|---|---|---|
+| 1 | Check image signatures (`cosign verify`) | Invalid → stop |
+| 2 | Run migrations (role `app_migrator`) | Failure or `lock_timeout` exceeded → stop, the old code keeps running (migrations are expand) |
+| 3 | **`worker`**: start the new version; the old one receives `SIGTERM`, stops taking work, finishes within ≤ 30 s, exits | The new relay holds the advisory lock |
+| 4 | **`api` blue-green**: start the new colour, wait for `/health/ready`; Traefik routes to both; change the old colour's label to stop routing; keep the old colour for 10 minutes | 5xx errors rise → switch the label back to the old colour |
+| 5 | **`gateway` rolling with draining**, one instance at a time: start a new instance; `SIGTERM` the old one → not ready → `reconnect` spread over 60 s → close with `1012` | New connections/second ≤ 3× baseline (`QS-009`) |
+| 6 | Smoke test: sign in with a test account, send a message through two gateways, receive it | Failure → rollback |
+| 7 | After 10 stable minutes: stop the old `api` colour; clean up old images | |
+
+## 5. Migrations
+
+- Tool: numbered SQL scripts run by a migration tool (DbUp or Grate, settled in M0) in step 2.
+- **Automated checks in the PR** (a script or Squawk for PostgreSQL): forbid `CREATE INDEX` without `CONCURRENTLY`, `ALTER COLUMN TYPE`, `ADD CONSTRAINT` without `NOT VALID` on large tables, and `DROP COLUMN` in the same release as code that still uses it; require `SET lock_timeout`.
+- The expand → migrate → contract process and rules are in [data-model.md §7](../03-design/data-model.md#7-uninterrupted-migrations).
+- Migrations with long backfills run as a separate job in the worker, in batches, resumable after a stop.
+
+## 6. Rollback
+
+| What to roll back | How | Time |
+|---|---|---|
+| `api` within 10 minutes of the deploy | Switch the Traefik label back to the old colour | < 1 minute |
+| Any role after that | `scripts/demo up --version <previous version>` (redeploys the old digest, still with draining) | ~5 minutes |
+| Migrations | The schema is **not** reversed. Because every migration is a backward-compatible expand, the old code runs on the new schema. If a migration corrupts data: PITR restore (RB-07) | — |
+| Features | Turn off the feature flag | As soon as the configuration is reloaded |
+
+## 7. Progressive delivery
+
+- New features are enabled by flag: first for the engineer's account, then testers, then everyone.
+- Infrastructure-level "canary" does not apply to the single-host demo profile; the reference topology does canary by deploying `app-1` first, monitoring for 15 minutes, then `app-2`.
+
+## Recommendations & future extensions
+
+- Automatically roll back the API when the 5xx rate > 2% within 5 minutes of a deploy.
+- Measure DORA from GitHub (`engineering-metrics.md`).

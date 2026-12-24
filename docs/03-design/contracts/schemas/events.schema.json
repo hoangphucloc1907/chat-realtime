@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chat-core.local/events.schema.json",
+  "title": "Domain events: CloudEvents 1.0 envelope and data per type (events-catalog.md)",
+  "$defs": {
+    "CloudEvent": {
+      "type": "object",
+      "required": ["specversion", "id", "source", "type", "time", "datacontenttype", "dataschema", "data"],
+      "properties": {
+        "specversion": { "const": "1.0" },
+        "id": { "$ref": "common.schema.json#/$defs/Uuid", "description": "= platform.outbox_events.id; consumers deduplicate by this field" },
+        "source": { "type": "string", "pattern": "^/chat-core/(identity|messaging|media|trust)$" },
+        "type": { "type": "string", "pattern": "^chatcore\\.[a-z_]+\\.[a-z_]+\\.[a-z_]+\\.v[0-9]+$" },
+        "subject": { "type": "string", "description": "Aggregate ID" },
+        "time": { "$ref": "common.schema.json#/$defs/Timestamp" },
+        "datacontenttype": { "const": "application/json" },
+        "dataschema": { "type": "string", "format": "uri-reference" },
+        "workspaceid": { "$ref": "common.schema.json#/$defs/Uuid", "description": "Extension attribute" },
+        "traceparent": { "type": "string", "description": "CloudEvents Distributed Tracing extension" },
+        "data": { "type": "object" }
+      }
+    },
+
+    "UserRegisteredV1": {
+      "type": "object", "required": ["user_id", "locale"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" }, "locale": { "$ref": "common.schema.json#/$defs/Locale" } }
+    },
+    "UserEmailVerifiedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserProfileUpdatedV1": {
+      "type": "object", "required": ["user_id", "changed"],
+      "properties": {
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "changed": { "type": "array", "items": { "type": "string", "enum": ["display_name", "username", "avatar", "presence_hidden"] } }
+      }
+    },
+    "SessionRevokedV1": {
+      "type": "object", "required": ["user_id", "session_id", "device_id", "reason"],
+      "properties": {
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "session_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "device_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "reason": { "type": "string" }
+      }
+    },
+    "UserLockedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" }, "report_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserUnlockedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserDeletionRequestedV1": {
+      "type": "object", "required": ["user_id", "erase_after"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" }, "erase_after": { "$ref": "common.schema.json#/$defs/Timestamp" } }
+    },
+    "UserDeletionCancelledV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserDeletedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+
+    "ConversationCreatedV1": {
+      "type": "object", "required": ["conversation_id", "kind", "created_by", "member_ids"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "kind": { "type": "string", "enum": ["direct", "group"] },
+        "created_by": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "member_ids": { "type": "array", "maxItems": 500, "items": { "$ref": "common.schema.json#/$defs/Uuid" } }
+      }
+    },
+    "ConversationUpdatedV1": {
+      "type": "object", "required": ["conversation_id", "changed", "seq"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "changed": { "type": "array", "items": { "type": "string", "enum": ["title", "avatar", "status", "settings"] } },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" }
+      }
+    },
+    "MemberAddedV1": {
+      "type": "object", "required": ["conversation_id", "user_ids", "added_by", "seq", "membership_version"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "user_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Uuid" } },
+        "added_by": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "membership_version": { "type": "integer" }
+      }
+    },
+    "MemberRemovedV1": {
+      "type": "object", "required": ["conversation_id", "user_id", "reason", "seq", "membership_version"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "removed_by": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "reason": { "type": "string", "enum": ["removed", "left", "account_deleted"] },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq", "description": "= left_at_seq" },
+        "membership_version": { "type": "integer" }
+      }
+    },
+    "MemberRoleChangedV1": {
+      "type": "object", "required": ["conversation_id", "user_id", "role", "changed_by", "seq"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "changed_by": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" }
+      }
+    },
+    "MessageCreatedV1": {
+      "description": "Carries message content because Search and Notification (previews) need it; consumers MUST NOT log the content.",
+      "type": "object",
+      "required": ["conversation_id", "seq", "message_id", "sender_id", "sender_type", "type", "fallback", "attachment_ids", "membership_version", "created_at"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "conversation_kind": { "type": "string", "enum": ["direct", "group"] },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "message_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "sender_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "sender_type": { "$ref": "common.schema.json#/$defs/PrincipalKind" },
+        "type": { "$ref": "message.schema.json#/$defs/MessageType" },
+        "content": { "type": "array", "items": { "$ref": "message.schema.json#/$defs/ContentBlock" } },
+        "fallback": { "type": "string" },
+        "attachment_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Uuid" } },
+        "reply_to_seq": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Seq" }, { "type": "null" }] },
+        "membership_version": { "type": "integer" },
+        "created_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "MessageEditedV1": {
+      "type": "object", "required": ["conversation_id", "seq", "mod_seq", "message_id", "content", "fallback", "edited_at"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "mod_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "message_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "content": { "type": "array", "items": { "$ref": "message.schema.json#/$defs/ContentBlock" } },
+        "fallback": { "type": "string" },
+        "edited_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "MessageRecalledV1": {
+      "type": "object", "required": ["conversation_id", "seq", "mod_seq", "message_id", "attachment_ids", "recalled_by", "recalled_by_role", "recalled_at"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "mod_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "message_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "attachment_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Uuid" } },
+        "recalled_by": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "recalled_by_role": { "type": "string", "enum": ["sender", "admin"] },
+        "recalled_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
+      }
+    },
+    "ReactionChangedV1": {
+      "type": "object", "required": ["conversation_id", "seq", "mod_seq", "user_id", "emoji", "action"],
+      "properties": {
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "mod_seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "emoji": { "type": "string" },
+        "action": { "type": "string", "enum": ["added", "removed"] }
+      }
+    },
+
+    "AttachmentUploadedV1": {
+      "type": "object", "required": ["attachment_id", "uploader_id", "purpose", "detected_mime", "size_bytes"],
+      "properties": {
+        "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "uploader_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "purpose": { "type": "string", "enum": ["message", "avatar", "group_avatar"] },
+        "detected_mime": { "type": "string" },
+        "size_bytes": { "type": "integer" }
+      }
+    },
+    "AttachmentReadyV1": {
+      "type": "object", "required": ["attachment_id"],
+      "properties": {
+        "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "conversation_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "message_seq": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Seq" }, { "type": "null" }] }
+      }
+    },
+    "AttachmentRejectedV1": {
+      "type": "object", "required": ["attachment_id", "reason"],
+      "properties": {
+        "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "reason": { "type": "string", "enum": ["mime_not_allowed", "mime_mismatch", "too_large", "decode_failed", "too_many_pixels", "infected"] }
+      }
+    },
+
+    "UserBlockedV1": {
+      "type": "object", "required": ["blocker_id", "blocked_id"],
+      "properties": { "blocker_id": { "$ref": "common.schema.json#/$defs/Uuid" }, "blocked_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserUnblockedV1": {
+      "type": "object", "required": ["blocker_id", "blocked_id"],
+      "properties": { "blocker_id": { "$ref": "common.schema.json#/$defs/Uuid" }, "blocked_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "ReportCreatedV1": {
+      "type": "object", "required": ["report_id", "reason", "target_user_id"],
+      "properties": {
+        "report_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "reason": { "type": "string", "enum": ["spam", "harassment", "illegal", "other"] },
+        "target_user_id": { "$ref": "common.schema.json#/$defs/Uuid" }
+      }
+    },
+    "ReportResolvedV1": {
+      "type": "object", "required": ["report_id", "status", "action"],
+      "properties": {
+        "report_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "status": { "type": "string", "enum": ["actioned", "dismissed"] },
+        "action": { "type": "string", "enum": ["none", "message_removed", "user_locked"] }
+      }
+    }
+  }
+}
