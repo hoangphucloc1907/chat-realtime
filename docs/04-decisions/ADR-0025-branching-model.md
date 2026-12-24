@@ -10,6 +10,8 @@ related:
 
 # ADR-0025: Branching model: stable main, dev for integration
 
+> **Branch names changed on 2026-12-25 (EM/PO):** `<type>/<story number>-<slug>` and `hotfix/issue-<n>-<slug>` replace the name patterns in the table below; see [CONTRIBUTING.md](../../CONTRIBUTING.md). The branches and their roles are unchanged.
+
 ## Purpose & audience
 
 Decides which branches exist, where work starts and when it reaches `main`. Audience: everyone who commits to the repo, including AI sessions. It replaces only the trunk-based part of ADR-0020; the pipeline, deploy, draining and rollback decisions there stay in force.

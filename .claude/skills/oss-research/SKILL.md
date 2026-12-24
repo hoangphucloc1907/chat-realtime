@@ -52,7 +52,7 @@ Parts that an ADR has already decided to build in-house (dispatcher ADR-0002, pr
 
 | Use | Allowed |
 |---|---|
-| Library linked into the code | MIT, Apache-2.0, BSD-2/3, ISC; MPL-2.0 if its files are not modified; LGPL only when dynamically loading an unmodified native library (e.g. libvips). **Forbidden:** GPL, AGPL, SSPL, BSL, source-available, commercial or revenue-based licences |
+| Library linked into the code | MIT, Apache-2.0, BSD-2/3, ISC, PostgreSQL (keep the copyright notice; e.g. Npgsql); MPL-2.0 if its files are not modified; LGPL only when dynamically loading an unmodified native library (e.g. libvips). **Forbidden:** GPL, AGPL, SSPL, BSL, source-available, commercial or revenue-based licences |
 | Service/tool run separately (container, CLI) | GPL/AGPL also allowed if the code is not modified and not distributed with the product (e.g. k6) |
 | Reading to learn from the design | Any licence. Do not copy code from GPL/AGPL projects or repos without a licence. When copying a snippet from MIT/Apache-2.0, keep the copyright notice (plus `NOTICE` for Apache-2.0 if present) and cite the source in a comment |
 

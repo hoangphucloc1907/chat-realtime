@@ -55,7 +55,7 @@ Before designing or writing the correctness core, security, concurrency, distrib
 ## 7. Git
 
 - Commit, push or open a PR only when the EM/PO asks or has allowed it in the session. Exception: `/story` allows creating and committing to that story's branch. Never merge on your own.
-- **Branches (ADR-0025):** `main` is stable and only receives `dev` at a release, or a hotfix; `dev` is the integration branch. Start every work branch from `dev` and open its PR into `dev`: `<phase>/<id>-<slug>`, e.g. `m0/STORY-0002-architecture-tests`; live ≤ 2 days. No direct commits to `main` or `dev` (except the initial commit). `dev` → `main` only when the EM/PO asks.
+- **Branches (ADR-0025):** `main` is stable and only receives `dev` at a release, or a hotfix; `dev` is the integration branch. Start every work branch from `dev` and open its PR into `dev`: `<type>/<story number>-<slug>`, e.g. `feat/0301-send-text` (details: CONTRIBUTING.md); live ≤ 2 days. No direct commits to `main` or `dev` (except the initial commit). `dev` → `main` only when the EM/PO asks.
 - Conventional Commits in English. Commit messages have no `Co-Authored-By`, no Claude Code or other AI attribution and no `Story:` line; PR descriptions name the story but carry no attribution either. One purpose per PR, < 400 changed lines recommended, using the PR template.
 - Update affected documents and `CHANGELOG.md` `[Unreleased]` in the same PR as the code.
 - Parallel sessions each use their own worktree (`claude -w <name>`).

@@ -42,3 +42,4 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - STORY-0304 also needs an approved `docs/03-design/ui/design.md` before it starts.
 - ADR-0024 `accepted`: Garage, PostgreSQL 18 and Valkey 9.1 replace MinIO, PostgreSQL 17 and Valkey 8; `OQ-020` closed.
 - Licence exception accepted by the EM/PO on 2026-12-25: `CycleDetection` 2.0.0, a dependency of ArchUnitNET used only when running tests, has no LICENSE file; its author declares MIT in the NuGet metadata. STORY-0004's licence check allows exactly this package and version.
+- Branch names are now `<type>/<story number>-<slug>`. The PostgreSQL licence is on the allowed list (`LICENSE` of Npgsql and Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4 read).
