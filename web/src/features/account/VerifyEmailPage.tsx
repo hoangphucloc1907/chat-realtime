@@ -9,7 +9,7 @@ import styles from './account.module.css';
 import { AccountForm } from './AccountForm';
 import { AccountFrame } from './AccountFrame';
 import { LinkRequest } from './LinkRequest';
-import { useRequest } from './useRequest';
+import { useRequest } from '../../data/useRequest';
 import { checkDisplayName, checkNewPassword, checkUsername } from './validate';
 import { refuseLink, useVerificationLink, type Refusal } from './verificationToken';
 

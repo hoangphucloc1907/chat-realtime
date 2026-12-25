@@ -154,6 +154,29 @@ export function createSession() {
     return problem;
   }
 
+  /**
+   * Sends a request with the access token. The token may have expired although the timer above replaces it in time, for
+   * example while the computer was asleep. Then one refresh serves all requests that are waiting, and each is sent once
+   * more. That is safe for every request: the server has refused the first one before doing anything.
+   */
+  async function send(request: Request): Promise<Response> {
+    const token = accessToken;
+    const user = userId();
+    if (token === null) throw new Error('Nobody is signed in');
+    const again = request.clone();
+    const answer = await fetch(withToken(request, token));
+    if (!(await isUnauthorized(answer))) return answer;
+
+    if (accessToken === token) await refresh();
+    const newToken = currentToken();
+    // No session, no answer, or by now the session of somebody else, who did not ask for this.
+    if (newToken === null || newToken === token || userId() !== user) return answer;
+    return fetch(withToken(again, newToken));
+  }
+
+  const currentToken = () => accessToken;
+  const userId = () => (state.status === 'signedIn' ? state.user.id : null);
+
   function tell(news: News) {
     tabs?.postMessage(news);
   }
@@ -185,6 +208,7 @@ export function createSession() {
     refresh,
     signIn,
     signOut,
+    send,
     current: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -193,6 +217,21 @@ export function createSession() {
       };
     },
   };
+}
+
+function withToken(request: Request, token: string) {
+  request.headers.set('Authorization', `Bearer ${token}`);
+  return request;
+}
+
+/** Only this code speaks about the token. `auth.invalid_credentials` is a wrong password in a request that has one. */
+async function isUnauthorized(answer: Response) {
+  if (answer.status !== 401) return false;
+  const body = (await answer
+    .clone()
+    .json()
+    .catch(() => null)) as Partial<Schema<'Problem'>> | null;
+  return body?.code === 'unauthorized';
 }
 
 /** Something in between may answer 200 with a page of its own. */

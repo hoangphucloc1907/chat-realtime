@@ -6,8 +6,8 @@ import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
 import { AccountFrame } from './AccountFrame';
-import { useProblemText } from './problemText';
-import { useRequest } from './useRequest';
+import { useProblemText } from '../../data/problemText';
+import { useRequest } from '../../data/useRequest';
 
 /** After the request for a link. It never says whether the address has an account (TH-11). */
 export function OpenEmail({ email, onChange }: { email: string; onChange: () => void }) {
