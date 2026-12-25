@@ -268,6 +268,30 @@ public sealed class AT_FR003_SignIn(AccountSystem accounts)
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
     }
 
+    [Fact]
+    public async Task Failure_is_recorded_also_when_the_client_does_not_wait_for_the_answer()
+    {
+        using var hasher = new BlockingHasher(accounts.Api.Services.GetRequiredService<IPasswordHasher>());
+        var api = accounts.Start("api", services => services.AddSingleton<IPasswordHasher>(hasher));
+        var email = await accounts.RegisterVerifiedAsync();
+        var user = await accounts.UserIdAsync(email);
+        using var client = new CancellationTokenSource();
+        using var content = global::System.Net.Http.Json.JsonContent.Create(
+            new { email, password = WrongPassword, device = new { name = "x" } });
+        var request = api.Client.PostAsync("/v1/auth/login", content, client.Token);
+        await EventSystem.EventuallyAsync(() => Task.FromResult(hasher.IsBusy), "the password is being checked");
+
+        await client.CancelAsync();
+        await Task.WhenAny(request);
+        await Task.Delay(500, TestContext.Current.CancellationToken); // Until the server has noticed.
+        hasher.Release();
+
+        await EventSystem.EventuallyAsync(
+            async () => await accounts.QueryAsync<long>(
+                $"SELECT count(*) FROM platform.audit_logs WHERE action = 'auth.login.failed' AND target_id = '{user}'") == 1,
+            "the failure is in the audit log");
+    }
+
     [Theory]
     [InlineData("UPDATE identity.credentials SET password_hash = 'changed' WHERE user_id = '{0}'")]
     [InlineData("UPDATE identity.users SET status = 'locked' WHERE id = '{0}'")]

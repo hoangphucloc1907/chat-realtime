@@ -177,12 +177,12 @@ paths:
       description: >-
         Several requests with one cookie at the same time all get the same new cookie. A replaced cookie is accepted for 10
         seconds; after that, using any earlier cookie of the session revokes the session. A cookie younger than 20 seconds
-        is not replaced yet. The request needs an `Origin` header with the origin of the web client.
+        is not replaced yet, and the answer has no `Set-Cookie`. The request needs an `Origin` header with the origin of the web client.
       security:
         - refreshCookie: []
       responses:
         '200':
-          description: New access token; refresh cookie as for signing in
+          description: New access token; refresh cookie as for signing in, if it was replaced
           headers:
             Set-Cookie: { schema: { type: string } }
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }

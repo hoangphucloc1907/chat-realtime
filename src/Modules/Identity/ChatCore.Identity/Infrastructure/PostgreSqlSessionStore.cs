@@ -83,7 +83,8 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
             IdentityAudit.SignInSucceeded(account.WorkspaceId, account.UserId, session.SessionId, device, session.Origin),
             transaction,
             cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // Not cancelled halfway, or nobody would know whether the replaced sessions have ended.
+        await transaction.CommitAsync(CancellationToken.None);
         return new SessionOutcome(
             new ActiveSession(session.SessionId, device, account, ["pwd"], session.Token, SessionLimits.Idle), ended);
     }
@@ -99,10 +100,12 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
             return new SessionOutcome(null, []);
         }
 
-        var (current, lifetime) = (token, row.Lifetime);
+        RefreshToken? current = null;
+        var lifetime = row.Lifetime;
         switch (RefreshRotation.Decide(token.Hash, row.TokenHash, row.PreviousHash, row.TokenAge))
         {
             case RefreshDecision.Keep:
+                // The answer has no cookie: a late one must not overwrite that of the next request, which may replace it.
                 break;
             case RefreshDecision.Repeat:
                 current = token.Open(row.SealedToken);
@@ -112,8 +115,9 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
                 lifetime = await ReplaceTokenAsync(row.SessionId, token, current, origin, transaction, cancellationToken);
                 break;
             default:
-                await EndAsync(row, SessionRevocation.ReuseDetected, origin, transaction, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                // Also when the client has gone: a thief must not be able to stop this by hanging up.
+                await EndAsync(row, SessionRevocation.ReuseDetected, origin, transaction, CancellationToken.None);
+                await transaction.CommitAsync(CancellationToken.None);
                 return new SessionOutcome(null, [new EndedSession(row.SessionId, SessionRevocation.ReuseDetected)]);
         }
 

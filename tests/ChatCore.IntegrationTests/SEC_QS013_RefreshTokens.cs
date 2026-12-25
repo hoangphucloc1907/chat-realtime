@@ -145,6 +145,22 @@ public sealed class SEC_QS013_RefreshTokens(AccountSystem accounts)
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(19)]
+    public async Task Answer_that_does_not_replace_the_token_does_not_touch_the_cookie(int age)
+    {
+        // Sent just before the token is 20 seconds old, it could otherwise overwrite the cookie of the next request, which
+        // does replace the token, when it arrives a few milliseconds late.
+        var session = await accounts.SignInNewAsync();
+        await AgeAsync(session, age);
+
+        using var response = await accounts.PostSessionAsync("refresh", session.Cookie);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("x")]
@@ -210,7 +226,7 @@ public sealed class SEC_QS013_RefreshTokens(AccountSystem accounts)
     }
 
     private async Task<TestSession> RefreshAsync(string cookie, RoleHost? api = null) =>
-        await TestSession.ReadAsync(await accounts.PostSessionAsync("refresh", cookie, api: api));
+        await TestSession.ReadAsync(await accounts.PostSessionAsync("refresh", cookie, api: api), sent: cookie);
 
     /// <summary>Lets time pass for the current token.</summary>
     private Task AgeAsync(TestSession session, int seconds) => accounts.System.ExecuteAsync(

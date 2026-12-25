@@ -109,7 +109,7 @@ sequenceDiagram
         API->>PG: New token: hash, and sealed for the old one; idle expiry +30 days
         API-->>C: 200 {access_token} + Set-Cookie with the new token
     else Current token, younger
-        API-->>C: 200 {access_token} + Set-Cookie with the same token
+        API-->>C: 200 {access_token}, no Set-Cookie: the client has the right one
     else Replaced at most 10 s ago
         API-->>C: 200 {access_token} + Set-Cookie with the current token
     else Any earlier token

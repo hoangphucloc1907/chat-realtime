@@ -265,7 +265,7 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** New access token; refresh cookie as for signing in */
+        /** New access token; refresh cookie as for signing in, if it was replaced */
         200: {
           "content": {
             "application/json": Schemas["TokenResponse"];

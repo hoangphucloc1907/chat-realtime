@@ -50,14 +50,14 @@ internal sealed record OwnAccount(
 /// <param name="DeviceId">Its device.</param>
 /// <param name="Account">Its owner.</param>
 /// <param name="AuthenticationMethods">How the owner signed in, for the claim amr.</param>
-/// <param name="Token">The current refresh token.</param>
-/// <param name="TokenLifetime">How long it can be used if nothing happens.</param>
+/// <param name="Token">The refresh token that the client has to store; null when it already has the current one.</param>
+/// <param name="TokenLifetime">How long the token can be used if nothing happens.</param>
 internal sealed record ActiveSession(
     Guid SessionId,
     Guid DeviceId,
     OwnAccount Account,
     IReadOnlyList<string> AuthenticationMethods,
-    RefreshToken Token,
+    RefreshToken? Token,
     TimeSpan TokenLifetime);
 
 /// <summary>A session that this call ended.</summary>

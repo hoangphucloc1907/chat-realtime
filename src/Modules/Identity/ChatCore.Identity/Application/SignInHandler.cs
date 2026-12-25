@@ -71,7 +71,7 @@ internal sealed class SignInHandler(
 
         if (Refuse(account, isRight) is { } reason)
         {
-            return await FailAsync(account?.UserId, reason, command.Origin, cancellationToken);
+            return await FailAsync(account?.UserId, reason, command.Origin);
         }
 
         var outcome = await sessions.SignInAsync(
@@ -88,7 +88,7 @@ internal sealed class SignInHandler(
         if (outcome.Session is null)
         {
             // Suspended, or the password changed, during the last milliseconds.
-            return await FailAsync(account.UserId, SignInFailure.WrongPassword, command.Origin, cancellationToken);
+            return await FailAsync(account.UserId, SignInFailure.WrongPassword, command.Origin);
         }
 
         // Committed. Only failures count towards the limits (FR-003).
@@ -169,10 +169,10 @@ internal sealed class SignInHandler(
             : null;
     }
 
-    private async Task<Failure> FailAsync(
-        Guid? user, SignInFailure reason, RequestOrigin origin, CancellationToken cancellationToken)
+    private async Task<Failure> FailAsync(Guid? user, SignInFailure reason, RequestOrigin origin)
     {
-        await sessions.RecordFailureAsync(user, reason, origin, cancellationToken);
+        // Also when the client has gone: nobody can guess unnoticed by not waiting for the answer.
+        await sessions.RecordFailureAsync(user, reason, origin, CancellationToken.None);
         return Fail("failed", new Failure(
             FailureKind.Unauthenticated, "auth.invalid_credentials", "The email or the password is wrong."));
     }

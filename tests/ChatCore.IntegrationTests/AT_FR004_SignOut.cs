@@ -56,6 +56,37 @@ public sealed class AT_FR004_SignOut(AccountSystem accounts)
     }
 
     [Fact]
+    public async Task Goes_on_when_the_client_does_not_wait_for_the_answer()
+    {
+        // The page is left right after the click. The second session is locked, so that the first has ended by then.
+        var (tab, browser) = (await accounts.SignInNewAsync(), await accounts.SignInNewAsync());
+        var token = TestContext.Current.CancellationToken;
+        await using var connection = new Npgsql.NpgsqlConnection(accounts.System.AdminConnectionString);
+        await connection.OpenAsync(token);
+        await using (var transaction = await connection.BeginTransactionAsync(token))
+        {
+            await using var command = new Npgsql.NpgsqlCommand(
+                $"SELECT 1 FROM identity.sessions WHERE id = '{tab.SessionId}' FOR UPDATE", connection, transaction);
+            await command.ExecuteNonQueryAsync(token);
+            using var client = new CancellationTokenSource();
+            var request = accounts.PostSessionAsync("logout", browser.Cookie, tab.AccessToken, cancellation: client.Token);
+            await EventSystem.EventuallyAsync(
+                async () => await accounts.QueryAsync<bool>(
+                    "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database())"),
+                "the sign-out waits for the second session");
+            await client.CancelAsync();
+            await Task.WhenAny(request);
+            await Task.Delay(500, token); // Until the server has noticed.
+            await transaction.CommitAsync(token);
+        }
+
+        await EventSystem.EventuallyAsync(
+            async () => await accounts.UseAsync(tab.AccessToken) == HttpStatusCode.Unauthorized
+                && await accounts.UseAsync(browser.AccessToken) == HttpStatusCode.Unauthorized,
+            "both access tokens are refused");
+    }
+
+    [Fact]
     public async Task Given_no_session_any_more_the_answer_is_the_same_and_nothing_is_written()
     {
         var session = await accounts.SignInNewAsync();

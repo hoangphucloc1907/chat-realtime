@@ -173,7 +173,12 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
 
     /// <summary>A request to refresh or logout; by default with the origin that a browser would send.</summary>
     public async Task<HttpResponseMessage> PostSessionAsync(
-        string action, string? cookie, string? accessToken = null, string? origin = AppUrl, RoleHost? api = null)
+        string action,
+        string? cookie,
+        string? accessToken = null,
+        string? origin = AppUrl,
+        RoleHost? api = null,
+        CancellationToken? cancellation = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/auth/{action}");
         if (cookie is not null)
@@ -191,7 +196,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
             request.Headers.Add("Origin", origin);
         }
 
-        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return await (api ?? Api).Client.SendAsync(request, cancellation ?? TestContext.Current.CancellationToken);
     }
 
     /// <summary>The status of a request that needs a signed-in user.</summary>
@@ -287,12 +292,19 @@ public sealed record TestSession(string AccessToken, string Cookie, string SetCo
 
     public Guid UserId => Body.GetProperty("user").GetProperty("id").GetGuid();
 
-    public static async Task<TestSession> ReadAsync(HttpResponseMessage response)
+    /// <param name="response">Disposed afterwards.</param>
+    /// <param name="sent">The cookie of the request, which stays when the answer has none, as in a browser.</param>
+    public static async Task<TestSession> ReadAsync(HttpResponseMessage response, string? sent = null)
     {
         using (response)
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            if (sent is not null && !response.Headers.Contains("Set-Cookie"))
+            {
+                return new TestSession(body.GetProperty("access_token").GetString()!, sent, "", body);
+            }
+
             var header = Assert.Single(response.Headers.GetValues("Set-Cookie"));
             var pair = header.Split(';')[0].Split('=', 2);
             Assert.Equal(CookieName, pair[0]);

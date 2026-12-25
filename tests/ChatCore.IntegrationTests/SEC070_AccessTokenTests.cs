@@ -98,7 +98,7 @@ public sealed class SEC070_AccessTokenTests(AccountSystem accounts)
             var changed = accounts.Start("api");
 
             var refreshed = await TestSession.ReadAsync(
-                await accounts.PostSessionAsync("refresh", session.Cookie, api: changed));
+                await accounts.PostSessionAsync("refresh", session.Cookie, api: changed), sent: session.Cookie);
 
             Assert.Equal("test-2", (string?)Read(refreshed.AccessToken).Header["kid"]);
             // Both processes run side by side during the deployment, and both tokens work with both.

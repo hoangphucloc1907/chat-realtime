@@ -29,17 +29,19 @@ internal sealed class RefreshHandler(
         new(FailureKind.Unauthenticated, "auth.session_ended", "The session has ended. Sign in again.");
 }
 
-/// <summary>Signing out (FR-004, flow F16).</summary>
+/// <summary>
+/// Signing out (FR-004, flow F16). It does not stop when the client goes away: people leave the page right after the click.
+/// </summary>
 internal sealed class SignOutHandler(ISessionStore sessions, IRevokedSessions revoked, IdentityMetrics metrics)
 {
     /// <param name="session">The session of the access token; null without a valid one.</param>
     /// <param name="cookie">The refresh token. It counts too, because the client loses it by signing out.</param>
     /// <param name="origin">Where the request came from.</param>
-    /// <param name="cancellationToken">Only used before the commit.</param>
-    public async Task HandleAsync(
-        Guid? session, string? cookie, RequestOrigin origin, CancellationToken cancellationToken) =>
+    public async Task HandleAsync(Guid? session, string? cookie, RequestOrigin origin) =>
         await EndedSessions.PublishAsync(
-            await sessions.SignOutAsync(session, RefreshToken.Parse(cookie), origin, cancellationToken), revoked, metrics);
+            await sessions.SignOutAsync(session, RefreshToken.Parse(cookie), origin, CancellationToken.None),
+            revoked,
+            metrics);
 }
 
 file static class EndedSessions

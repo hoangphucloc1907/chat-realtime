@@ -3,14 +3,16 @@ using ChatCore.Identity.Application.Ports;
 
 namespace ChatCore.Identity.Application;
 
-/// <summary>What the client needs to go on (ADR-0013). The refresh token belongs only into the cookie.</summary>
-internal sealed record SignedIn(string RefreshToken, TimeSpan RefreshTokenLifetime, TokenView Body)
+/// <summary>
+/// What the client needs to go on (ADR-0013). The refresh token belongs only into the cookie; without one the cookie stays.
+/// </summary>
+internal sealed record SignedIn(string? RefreshToken, TimeSpan RefreshTokenLifetime, TokenView Body)
 {
     public static SignedIn From(ActiveSession session, IAccessTokenIssuer accessTokens)
     {
         var (text, lifetime) = accessTokens.Issue(session);
         return new SignedIn(
-            session.Token.Reveal(),
+            session.Token?.Reveal(),
             session.TokenLifetime,
             new TokenView(
                 text,

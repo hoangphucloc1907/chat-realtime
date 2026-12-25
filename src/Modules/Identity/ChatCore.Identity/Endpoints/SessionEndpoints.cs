@@ -70,14 +70,12 @@ internal static class SessionEndpoints
         Answer(http, await handler.HandleAsync(
             http.Request.Cookies[RefreshCookie], RequestOrigin.Of(http), cancellationToken));
 
-    private static async Task<IResult> SignOutAsync(
-        HttpContext http, SignOutHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> SignOutAsync(HttpContext http, SignOutHandler handler)
     {
         await handler.HandleAsync(
             http.User.Identity is { IsAuthenticated: true } ? Caller.From(http.User).SessionId : null,
             http.Request.Cookies[RefreshCookie],
-            RequestOrigin.Of(http),
-            cancellationToken);
+            RequestOrigin.Of(http));
         http.Response.Cookies.Delete(RefreshCookie, CookieFor(lifetime: null));
         return TypedResults.NoContent();
     }
@@ -90,7 +88,11 @@ internal static class SessionEndpoints
         }
 
         var signedIn = result.Value;
-        http.Response.Cookies.Append(RefreshCookie, signedIn.RefreshToken, CookieFor(signedIn.RefreshTokenLifetime));
+        if (signedIn.RefreshToken is { } refreshToken)
+        {
+            http.Response.Cookies.Append(RefreshCookie, refreshToken, CookieFor(signedIn.RefreshTokenLifetime));
+        }
+
         return TypedResults.Ok(signedIn.Body);
     }
 
