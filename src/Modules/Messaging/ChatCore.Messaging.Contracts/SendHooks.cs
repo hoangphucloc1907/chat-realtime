@@ -15,7 +15,11 @@ public sealed record MessageDraft(
 
 public sealed record SendContext(Caller Sender, PrincipalKinds SenderKind);
 
-/// <summary>A stored message. ClientMsgId is null when no client sent it, as for system messages (ADR-0028).</summary>
+/// <summary>
+/// A stored message. ClientMsgId is null when no client sent it, as for system messages (ADR-0028). MembershipVersion is the
+/// one of the conversation in the transaction that stored the message, so nobody came or went between the two; null when
+/// that is not known (ADR-0005 §2).
+/// </summary>
 public sealed record PersistedMessage(
     Guid Id,
     Guid ConversationId,
@@ -28,7 +32,8 @@ public sealed record PersistedMessage(
     JsonElement Metadata,
     string Fallback,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ReceivedAt);
+    DateTimeOffset ReceivedAt,
+    long? MembershipVersion = null);
 
 /// <summary>
 /// Runs before the transaction, in <see cref="Order"/>, and may reject the message or change the draft. Security checks

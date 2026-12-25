@@ -95,7 +95,8 @@ internal sealed class SendMessageHandler(
                 message.Metadata,
                 message.Fallback!,
                 message.CreatedAt,
-                receivedAt));
+                receivedAt,
+                stored.MembershipVersion));
         }
 
         return new SentMessage(MessageView.For(command.Sender.UserId, stored.Message), stored.Created);

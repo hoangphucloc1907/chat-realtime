@@ -13,5 +13,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ChatCore.Messaging.Tests" />
+    <InternalsVisibleTo Include="ChatCore.IntegrationTests" />
   </ItemGroup>
 </Project>

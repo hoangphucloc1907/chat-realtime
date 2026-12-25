@@ -68,9 +68,14 @@ internal sealed class PostgreSqlMessageStore(
          ORDER BY seq
         """;
 
-    private const string ListRecipients = """
-        SELECT user_id FROM messaging.conversation_members
-         WHERE conversation_id = @conversation AND joined_at_seq < @seq AND (left_at_seq IS NULL OR @seq <= left_at_seq)
+    // mod_seq > 0 is the condition of the partial index messages_mod_idx.
+    private const string ReadChanges = """
+        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
+               deleted_at
+          FROM messaging.messages
+         WHERE conversation_id = @conversation AND mod_seq > 0 AND mod_seq > @after AND seq > @joined AND seq <= @last
+         ORDER BY mod_seq
+         LIMIT @limit
         """;
 
     public async Task<StoredMessage?> AppendAsync(NewMessage message, CancellationToken cancellationToken)
@@ -97,7 +102,7 @@ internal sealed class PostgreSqlMessageStore(
                 // Not the token of the request: a client that disconnects during the commit would leave a message that is
                 // stored but never delivered (CG-31).
                 await transaction.CommitAsync(CancellationToken.None);
-                return new StoredMessage(stored, Created: true);
+                return new StoredMessage(stored, Created: true, membershipVersion);
             }
 
             // This client_msg_id is already stored. Rolling back gives the seq back, so there is no gap (INV-10).
@@ -184,6 +189,24 @@ internal sealed class PostgreSqlMessageStore(
         command.Parameters.AddWithValue("conversation", conversationId);
         command.Parameters.AddWithValue("first", firstSeq);
         command.Parameters.AddWithValue("last", lastSeq);
+        return await ReadMessagesAsync(command, conversationId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Message>> ReadChangesAsync(
+        Guid conversationId, ReadWindow window, long afterModSeq, int limit, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(ReadChanges);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("after", afterModSeq);
+        command.Parameters.AddWithValue("joined", window.JoinedAtSeq);
+        command.Parameters.AddWithValue("last", window.LastSeq);
+        command.Parameters.AddWithValue("limit", limit);
+        return await ReadMessagesAsync(command, conversationId, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<Message>> ReadMessagesAsync(
+        NpgsqlCommand command, Guid conversationId, CancellationToken cancellationToken)
+    {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var messages = new List<Message>();
         while (await reader.ReadAsync(cancellationToken))
@@ -192,22 +215,6 @@ internal sealed class PostgreSqlMessageStore(
         }
 
         return messages;
-    }
-
-    public async Task<IReadOnlyList<Guid>> ListRecipientsAsync(
-        Guid conversationId, long seq, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand(ListRecipients);
-        command.Parameters.AddWithValue("conversation", conversationId);
-        command.Parameters.AddWithValue("seq", seq);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        var users = new List<Guid>();
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            users.Add(reader.GetGuid(0));
-        }
-
-        return users;
     }
 
     private async Task<(long Seq, long MembershipVersion, string Kind)?> AllocateSeqAsync(

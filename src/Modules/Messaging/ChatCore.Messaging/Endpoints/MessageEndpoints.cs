@@ -22,11 +22,13 @@ internal sealed record SendMessageRequest(
 internal static class MessageEndpoints
 {
     private const string Route = "/v1/conversations/{conversation_id:guid}/messages";
+    private const string ChangesRoute = "/v1/conversations/{conversation_id:guid}/changes";
 
     public static void MapMessages(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(Route, SendAsync);
         endpoints.MapGet(Route, ReadHistoryAsync);
+        endpoints.MapGet(ChangesRoute, ListChangesAsync);
     }
 
     private static async Task<IResult> SendAsync(
@@ -71,6 +73,19 @@ internal static class MessageEndpoints
         var result = await handler.HandleAsync(
             new ReadHistoryQuery(Caller.From(user), conversation_id, after_seq, before_seq, around_seq, limit),
             cancellationToken);
+        return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
+    }
+
+    private static async Task<IResult> ListChangesAsync(
+        Guid conversation_id,
+        long? after_mod_seq,
+        int? limit,
+        ClaimsPrincipal user,
+        ListChangesHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(
+            new ListChangesQuery(Caller.From(user), conversation_id, after_mod_seq, limit), cancellationToken);
         return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
     }
 }

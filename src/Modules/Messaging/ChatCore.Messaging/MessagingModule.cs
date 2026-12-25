@@ -25,8 +25,11 @@ public static class MessagingModule
             services.AddSingleton<MessageStoreMetrics>();
             services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
             services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+            services.AddSingleton<IRecipients, CachedRecipients>();
+            services.AddSingleton<RealtimeUpdates>();
             services.AddSendPipeline();
             services.AddSingleton<ReadHistoryHandler>();
+            services.AddSingleton<ListChangesHandler>();
             services.AddSingleton<ReadInboxHandler>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
             services.AddSingleton<OpenDirectHandler>();
