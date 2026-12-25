@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using ChatCore.Platform.Outbox;
+using ChatCore.Platform.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
@@ -384,6 +385,74 @@ public sealed class AT_FR021_DirectConversation(Cluster cluster) : IClassFixture
     }
 
     [Fact]
+    public async Task BR025_a_request_without_a_permit_opens_what_its_twin_has_created_with_the_last_one()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var id = Guid.Empty;
+        await using var api = cluster.Start("api", services => services.AddSingleton<IRateLimiter>(
+            new RefusingLimiter(async () =>
+                id = (await OpenedAsync(alice, bob, HttpStatusCode.Created)).GetProperty("id").GetGuid())));
+
+        using var response = await OpenAsync(alice, bob, api);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(id, (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task SEC003_nobody_can_test_without_a_limit_which_accounts_are_active()
+    {
+        await using var api = cluster.Start(
+            "api", ("RateLimits:CheckPeoplePerUser:Permits", "4"), ("RateLimits:CheckPeoplePerUser:Seconds", "3600"));
+        var (alice, bob, locked) = (User.Create(), User.Create(), User.Create());
+        await OpenedAsync(alice, bob, HttpStatusCode.Created);
+        await cluster.SetStatusAsync(locked, "locked");
+        var group = new { title = "x", member_ids = new[] { locked.Id } };
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var direct = await OpenAsync(alice, locked, api);
+            using var asGroup = await cluster.CallAsync(HttpMethod.Post, "/v1/conversations/groups", alice, group, api: api);
+            Assert.Equal(HttpStatusCode.NotFound, direct.StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, asGroup.StatusCode);
+        }
+
+        using var directAgain = await OpenAsync(alice, locked, api);
+        using var groupAgain = await cluster.CallAsync(HttpMethod.Post, "/v1/conversations/groups", alice, group, api: api);
+        using var existing = await OpenAsync(alice, bob, api);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, directAgain.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, groupAgain.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, existing.StatusCode);
+    }
+
+    [Fact]
+    public async Task FM08_the_members_of_a_group_are_not_read_for_the_list()
+    {
+        var alice = User.Create();
+        await cluster.CreateConversationAsync([alice.Id, .. Enumerable.Range(0, 400).Select(_ => Cluster.NewId())]);
+        const string RowsRead = """
+            SELECT (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes WHERE relname = 'conversation_members')::bigint
+                 + (SELECT seq_tup_read FROM pg_stat_user_tables WHERE relname = 'conversation_members')
+            """;
+        // PostgreSQL adds the numbers of a connection when it ends, so this host has connections of its own.
+        var before = await cluster.QueryAsync<long>(RowsRead);
+        await using (var api = cluster.Start("api"))
+        {
+            using var response = await cluster.GetAsync(alice, "/v1/sync/inbox", api);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        var read = 0L;
+        for (var attempt = 0; read == 0 && attempt < 500; attempt++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            read = await cluster.QueryAsync<long>(RowsRead) - before;
+        }
+
+        Assert.InRange(read, 1, 100);
+    }
+
+    [Fact]
     public async Task Given_the_flag_is_off_nothing_new_is_created_but_what_exists_still_opens()
     {
         await using var api = cluster.Start("api", ("Features:conversations.create_direct", "false"));
@@ -466,6 +535,24 @@ public sealed class AT_FR021_DirectConversation(Cluster cluster) : IClassFixture
                   AND payload ->> 'kind' = 'direct' AND jsonb_array_length(payload -> 'member_ids') = 2),
               min(direct_key)) FROM c
             """));
+
+    /// <summary>Has no permit left for a new conversation; just before it says so, something happens.</summary>
+    private sealed class RefusingLimiter(Func<Task> meanwhile) : IRateLimiter
+    {
+        public async ValueTask<RateLimitDecision> AcquireAsync(
+            IReadOnlyList<RateLimitKey> keys, CancellationToken cancellationToken)
+        {
+            if (keys.All(key => key.Scope is not RateLimitScope.CreateDirectPerUser))
+            {
+                return default;
+            }
+
+            await meanwhile();
+            return new RateLimitDecision(RateLimitScope.CreateDirectPerUser, TimeSpan.FromMinutes(2));
+        }
+
+        public ValueTask ReturnAsync(RateLimitKey key, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+    }
 
     private sealed class BrokenOutbox : IOutboxWriter
     {

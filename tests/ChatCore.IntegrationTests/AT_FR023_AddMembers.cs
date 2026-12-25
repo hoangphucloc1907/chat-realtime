@@ -181,7 +181,7 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
         var group = await cluster.CreateGroupAsync(alice);
         var asked = 0;
         await using var api = cluster.Start("api", services => services.AddSingleton<IUserDirectory>(
-            new SlowDirectory(cluster.Api.Services.GetRequiredService<IUserDirectory>(), async () =>
+            new InterruptedDirectory(cluster.Api.Services.GetRequiredService<IUserDirectory>(), async () =>
             {
                 asked++;
                 // Needs the same lock; would not end if the addition held it.
@@ -408,16 +408,6 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
             SELECT payload::text FROM platform.outbox_events
              WHERE aggregate_id = '{group}' AND type = '{type}' AND payload ->> 'seq' = '{seq}'
             """))!).RootElement;
-
-    private sealed class SlowDirectory(IUserDirectory inner, Func<Task> meanwhile) : IUserDirectory
-    {
-        public async Task<IReadOnlyDictionary<Guid, DirectoryEntry>> FindAsync(
-            Guid workspaceId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
-        {
-            await meanwhile().WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
-            return await inner.FindAsync(workspaceId, userIds, cancellationToken);
-        }
-    }
 
     /// <summary>Fails at the last event, when everything else has been written.</summary>
     private sealed class BrokenOutbox : IOutboxWriter

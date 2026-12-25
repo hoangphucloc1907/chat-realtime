@@ -77,9 +77,11 @@ internal sealed class CreateGroupHandler(
             }
         }
 
-        if (await FindRefusedAsync(command, cancellationToken) is { } refused)
+        if (await CheckPeopleAsync(command, cancellationToken) is { } refused)
         {
-            return refused;
+            // The same request may have been carried out since the first look, and the account suspended after that.
+            return request is not null
+                && (await idempotency.FindAsync(request, cancellationToken)).Value is { } answer ? answer : refused;
         }
 
         var limit = RateLimitKey.For(RateLimitScope.CreateGroupPerUser, owner);
@@ -128,10 +130,18 @@ internal sealed class CreateGroupHandler(
     /// Names the first person who cannot be in a group, but not why. The answer to a repeated request is given before, so
     /// an account that was suspended meanwhile does not change it.
     /// </summary>
-    private async Task<Failure?> FindRefusedAsync(CreateGroupCommand command, CancellationToken cancellationToken)
+    private async Task<Failure?> CheckPeopleAsync(CreateGroupCommand command, CancellationToken cancellationToken)
     {
         var owner = command.Creator.UserId;
         var members = command.MemberIds!;
+        // A refusal does not count towards the limit of BR-025, so this one stops people from testing accounts (SEC-003).
+        var decision = await limiter.AcquireAsync(
+            [RateLimitKey.For(RateLimitScope.CheckPeoplePerUser, owner)], cancellationToken);
+        if (!decision.IsAllowed)
+        {
+            return Failure.RateLimited(decision.RetryAfter);
+        }
+
         var people = await directory.FindAsync(command.Creator.WorkspaceId, members, cancellationToken);
         for (var index = 0; index < members.Count; index++)
         {

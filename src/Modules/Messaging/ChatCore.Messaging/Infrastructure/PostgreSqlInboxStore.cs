@@ -26,19 +26,20 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
         """;
 
     // From a table "page" with the columns above. The last message and the other person of a 1-1 conversation (INV-15) are
-    // lookups by primary key for each row.
+    // lookups by primary key for each row. The CASE keeps the second one away from groups; a join would read all their
+    // members and then drop them.
     private const string SelectEntries = """
         SELECT p.id, p.kind, p.title, p.avatar_attachment_id, p.status, p.member_count, p.last_seq, p.last_mod_seq,
                p.membership_version, p.role, p.member_type, p.joined_at_seq, p.left_at_seq, p.last_read_seq,
                p.last_delivered_seq, p.muted_until, p.pinned_at, p.archived_at, p.request_state, p.activity,
                l.id, l.seq, l.mod_seq, l.sender_id, l.client_msg_id, l.type, l.content, l.fallback, l.metadata,
                l.created_at, l.edited_at, l.deleted_at, p.user_id,
-               other.user_id
+               CASE WHEN p.kind = 'direct' THEN (
+                 SELECT other.user_id FROM messaging.conversation_members other
+                  WHERE other.conversation_id = p.id AND other.user_id <> p.user_id LIMIT 1) END
           FROM page p
           LEFT JOIN messaging.messages l
             ON l.conversation_id = p.id AND l.seq = p.visible_seq AND p.visible_seq > p.joined_at_seq
-          LEFT JOIN messaging.conversation_members other
-            ON p.kind = 'direct' AND other.conversation_id = p.id AND other.user_id <> p.user_id
         """;
 
     private const int UserIdColumn = 32;

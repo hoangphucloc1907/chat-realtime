@@ -60,6 +60,11 @@ internal sealed class RateLimitOptions
     /// <summary>Only new conversations, not opening one that exists.</summary>
     public RateLimit CreateDirectPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
 
+    /// <summary>
+    /// Assumption: requests for a new conversation, also refused ones, because the answer tells whether an account is active.
+    /// </summary>
+    public RateLimit CheckPeoplePerUser { get; set; } = new() { Permits = 60, Seconds = 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -79,6 +84,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
         RateLimitScope.LookupUserPerUser => LookupUserPerUser,
         RateLimitScope.CreateDirectPerUser => CreateDirectPerUser,
+        RateLimitScope.CheckPeoplePerUser => CheckPeoplePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

@@ -661,7 +661,7 @@ sequenceDiagram
     O->>API: GET /v1/users/lookup?username=lan (30/minute)
     API-->>O: UserPublic (or 404 if nonexistent / blocked / suspended)
     O->>API: POST /v1/conversations/direct {user_id}
-    API->>PG: IUserDirectory: the person; then the conversation of the pair, if there is one (→ 200)
+    API->>PG: The conversation of the pair, if there is one (→ 200); IUserDirectory: the person
     API->>API: Person not active → 404; limit of 30 new ones per hour (BR-025)
     API->>PG: Transaction: INSERT … direct_key = "{min}:{max}" ON CONFLICT DO NOTHING → existing conversation (INV-14); both members (joined_at_seq = 0); membership_version = 1; outbox conversation.created
     API-->>O: 201 or 200, with the other person as peer
@@ -699,6 +699,8 @@ sequenceDiagram
 An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
 
 **A new 1-1** has no system message (`last_seq` 0) and both people see it in their list at once. Two requests for one pair at the same time: the second `INSERT` waits for the first transaction and then finds its conversation. Only the request that creates the conversation uses up the limit.
+
+**Testing accounts:** the answers above tell whether an account is active, and refusals do not count towards `BR-025`. So every request for a new 1-1 or group also takes from a limit of its own, 60 per minute and user (`CheckPeoplePerUser`, `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total`); adding members already counts as sending.
 
 **What `peer` shows.** The other person's public data as they are now, read with one query for the whole page:
 

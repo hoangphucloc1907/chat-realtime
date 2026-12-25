@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
@@ -153,6 +154,27 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
         var second = await CreatedAsync(alice, "x", [bob.Id], key);
 
         Assert.True(JsonElement.DeepEquals(first, second));
+    }
+
+    [Fact]
+    public async Task Repeat_that_finds_a_member_suspended_after_its_twin_gets_the_answer_of_the_twin()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var key = Cluster.NewId().ToString();
+        JsonElement? first = null;
+        // After the first look for an earlier answer and before the accounts are read, the twin is carried out.
+        await using var api = cluster.Start("api", services => services.AddSingleton<IUserDirectory>(new InterruptedDirectory(
+            cluster.Api.Services.GetRequiredService<IUserDirectory>(),
+            async () =>
+            {
+                first = await CreatedAsync(alice, "x", [bob.Id], key);
+                await cluster.SetStatusAsync(bob, "locked");
+            })));
+
+        var second = await CreatedAsync(alice, "x", [bob.Id], key, api);
+
+        Assert.True(JsonElement.DeepEquals(first!.Value, second));
+        Assert.Equal(1, await GroupsOfAsync(alice));
     }
 
     [Fact]
