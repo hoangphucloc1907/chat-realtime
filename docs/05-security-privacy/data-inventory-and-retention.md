@@ -40,6 +40,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Password hash, TOTP secret | `identity.credentials` | Restricted | Authentication | Until account deletion | Row deleted |
 | Display name, username, profile picture, language, settings | `identity.users`, `media` | Internal | Profile | Until account deletion | Overwritten with "Deleted user", picture deleted |
 | Sessions, devices, latest IP, user agent | `identity.sessions`, `devices` | Confidential | Security, `FR-007` | Expired/revoked sessions: 30 days | Retention job |
+| Refresh tokens: hashes, and the current one encrypted with a key that only the token before it yields (ADR-0030) | `identity.sessions` | Restricted | Keeping the user signed in | As the session | Row deleted |
 | Emails sent (address, link with token) | Mailpit, temporary file in the container | Confidential | Demo without real emails | Until the container restarts | Restart |
 | Verification/reset tokens (hashed) | `identity.verification_tokens` | Restricted | Verification | Expiry + 1 day | Retention job |
 | Conversations, members, read pointers | `messaging` | Confidential | Core service | While the conversation has members; archived groups without members: 90 days | Hard delete |

@@ -1,0 +1,47 @@
+.panel {
+  display: none;
+  background: var(--selected);
+}
+
+@media (width >= 900px) {
+  .panel {
+    display: grid;
+    place-items: center;
+    padding: var(--space-8);
+  }
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(100%, 27.5rem);
+}
+
+.in,
+.out {
+  max-width: 85%;
+  padding: 10px var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-bubble);
+  font-size: var(--text-input);
+}
+
+.in {
+  border-bottom-left-radius: var(--radius-bubble-tail);
+  background: var(--bg);
+}
+
+.out {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--radius-bubble-tail);
+  background: var(--bubble-out);
+  color: var(--on-bubble-out);
+}
+
+.time {
+  margin-left: var(--space-1);
+  color: var(--mute);
+  font-size: var(--text-label);
+}

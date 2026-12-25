@@ -8,6 +8,8 @@ internal sealed class IdentityMetrics
     private readonly Counter<long> _registrations;
     private readonly Counter<long> _verifications;
     private readonly Counter<long> _emails;
+    private readonly Counter<long> _signIns;
+    private readonly Counter<long> _refreshReuses;
     private readonly Counter<long> _unknownFields;
 
     public IdentityMetrics(IMeterFactory meters)
@@ -16,6 +18,8 @@ internal sealed class IdentityMetrics
         _registrations = meter.CreateCounter<long>("chat_auth_register_total");
         _verifications = meter.CreateCounter<long>("chat_auth_verify_email_total");
         _emails = meter.CreateCounter<long>("chat_emails_sent_total");
+        _signIns = meter.CreateCounter<long>("chat_auth_login_total");
+        _refreshReuses = meter.CreateCounter<long>("chat_auth_refresh_reuse_total");
         _unknownFields = meter.CreateCounter<long>("chat_api_unknown_fields_total");
     }
 
@@ -26,6 +30,10 @@ internal sealed class IdentityMetrics
         _verifications.Add(1, new KeyValuePair<string, object?>("result", result));
 
     public void CountEmail(string kind) => _emails.Add(1, new KeyValuePair<string, object?>("kind", kind));
+
+    public void CountSignIn(string result) => _signIns.Add(1, new KeyValuePair<string, object?>("result", result));
+
+    public void CountRefreshReuse() => _refreshReuses.Add(1);
 
     public void CountUnknownFields(string route, int count)
     {

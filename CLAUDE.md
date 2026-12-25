@@ -13,13 +13,14 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Backend | `dotnet build ChatCore.slnx` · `dotnet format ChatCore.slnx --verify-no-changes` |
 | Backend tests (`ChatCore.IntegrationTests` needs Docker) | all: `dotnet test --solution ChatCore.slnx` · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
 | Web | `npm --prefix web run build` (typecheck, lint, build) · `npm --prefix web run format:check` |
+| Web tests (Vitest) | all: `npm --prefix web test` · one file: `npm --prefix web test -- src/app/App.test.tsx` · one test: `npm --prefix web test -- -t "submitting twice"` |
 | Migrations | `node scripts/check-migrations.mjs` · its tests: `node --test "scripts/tests/*.test.mjs"` |
 | Contracts | `npm --prefix web run lint:contracts` · `node scripts/check-contract-changes.mjs` (no breaking change since `dev`) · after changing a contract: `node scripts/generate-api-types.mjs` |
 | Documentation | `node scripts/check-docs.mjs` (links, IDs, contracts, backlog.csv) |
 | Only in CI, not in the hook | `node scripts/check-licences.mjs` · `node scripts/check-bundle.mjs` · `node scripts/check-rule-samples.mjs` (a new lint or analyzer rule gets a sample) |
 | Web, new checkout | `npm --prefix web ci` |
 
-A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on, or to quote it as evidence. CI (`.github/workflows/ci.yml`) runs them all on every PR; `ci-ok` sums it up. There are no web tests yet; when they exist, add the full-run and single-test commands here, to the hook and to CI.
+A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on, or to quote it as evidence. CI (`.github/workflows/ci.yml`) runs them all on every PR; `ci-ok` sums it up.
 
 - Do not benchmark or compare old and new, except on hot paths (`CG-58`) or when asked.
 - Message delivery core, security, migrations and hard-to-reproduce bugs: check until you are confident.

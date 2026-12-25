@@ -64,6 +64,8 @@ The file is [compose.yaml](../../compose.yaml); `deploy/` holds the configuratio
 | Grafana | 3000 | `CHATCORE_GRAFANA_PORT` |
 | OTLP (gRPC), for an application outside the containers | 14317 | `CHATCORE_OTLP_PORT` |
 
+**The web client is not in Compose yet** (STORY-0010). `npm --prefix web run dev` (port 5173) and `npm --prefix web run preview` (port 4173, the production build with the CSP of TH-05) forward `/v1` to `CHATCORE_API_URL`, by default `http://localhost:18080`. For links in emails that open it, start Compose with `CHATCORE_APP_URL=http://localhost:5173`.
+
 **Several checkouts or worktrees** on one machine share the project name `chat-core`, and therefore the containers and volumes, while each has its own `.secrets/`. PostgreSQL keeps the password of the first start. Either point them to the same secrets with `CHATCORE_SECRETS_DIR` (absolute path), or give each its own `COMPOSE_PROJECT_NAME` and ports.
 
 ## 3. Configuration variables
@@ -74,7 +76,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 |---|---|---|---|---|
 | `APP_ROLE` | all | `api` / `gateway` / `worker` | same as left | ADR-0002; mandatory |
 | `ASPNETCORE_ENVIRONMENT` | all | `Development` | `Demo` | Detailed error pages only in `Development` |
-| `Public__AppUrl` | api, worker | `http://localhost:18080` | `https://{demo-host}` | Links in emails (worker, mandatory), CORS |
+| `Public__AppUrl` | api, worker | `http://localhost:18080` | `https://{demo-host}` | Mandatory. Links in emails (worker); the only `Origin` that may refresh a session or sign out (api), so a web client on another port, such as the one of `npm run dev`, needs it to be set to its own address |
 | `Public__RealtimeUrl` | api | `ws://localhost:18080/rt/v1` | `wss://{demo-host}/rt/v1` | Returned with the ticket |
 | `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Separate file domain (ADR-0012) |
 | `Secrets__Path` | all | `/run/secrets` (default) | same as left | Folder with one file per secret |
@@ -82,9 +84,10 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=app_rw;Maximum Pool Size=25` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it. `Maximum Pool Size` × number of `api` and `worker` processes MUST stay below `max_connections` of PostgreSQL (100) |
 | `Redis__Configuration` | all | `valkey:6379` | same as left | Mandatory, without the password (secret `redis_password`) |
 | `ObjectStorage__Endpoint`, `__Region`, `__Buckets__*` | api, worker | `http://objectstore:9000` | same as left | |
-| `Auth__Issuer`, `Auth__Audience` | api, gateway | `chat-core-local` | `chat-core-demo` | |
-| `Auth__DevTokens` | api, gateway | `true` | `false` | Development sign-in until STORY-0102 and STORY-0106: the token `dev.{user_id}.{device_id}` is accepted without proof, also as the WebSocket ticket. The process refuses to start with it outside `Development` |
-| `Auth__AccessTokenMinutes` | api | `5` | `5` | ADR-0013 |
+| `Auth__Issuer`, `Auth__Audience` | api | `chat-core-local` | `chat-core-demo` | Mandatory; `iss` and `aud` of the access tokens. Different per environment, so a token of one is worth nothing in another |
+| `Auth__DevTokens` | api, gateway | `true` | `false` | For tests and development, next to the real sign-in: the token `dev.{user_id}.{device_id}` is accepted without proof. As the WebSocket ticket it is the only way until STORY-0106. The process refuses to start with it outside `Development` |
+| `Auth__AccessTokenMinutes` | api | `5` (default) | `5` | ADR-0013 |
+| `Auth__MaxConcurrentPasswordHashes` | api | `0` (default) | same as left | Argon2id computations at the same time per process, 19 MiB each; `0`: the number of processors |
 | `Gateway__Id` | gateway | generated at startup | same as left | ADR-0005 §8 |
 | `Gateway__MaxConnections` | gateway | `5000` | `20000` | |
 | `Gateway__HelloTimeoutSeconds`, `__IdleTimeoutSeconds`, `__HeartbeatSeconds` | gateway | `10`, `60`, `25` (defaults) | same as left | realtime-protocol §8, §12 |
@@ -97,7 +100,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Email__SmtpHost`, `__SmtpPort`, `__From` | worker | `mailpit`, `1025`, `chat-core <no-reply@chat-core.local>` | same as left | Host and sender are mandatory; the default port is 587. The api sends no email |
 | `Email__SmtpSecurity` | worker | `None` | `None` | `StartTls` (default), `Tls` or `None`. `None` only for a server inside the Compose network: the emails contain links with tokens |
 | `BreachedPasswords__BaseUrl`, `__TimeoutMilliseconds` | api | `https://api.pwnedpasswords.com`, `3000` (defaults) | same as left | Range API of Pwned Passwords, without a key; receives five characters of the SHA-1 hash. Without an answer nobody can complete a registration (`503`), so the host needs internet access. The timeout is an `ASSUMPTION`, to be checked with the duration of the span `check breached password` |
-| `RateLimits__{limit}__Permits`, `__Seconds` | api, worker | sending: 10000 per 10 s | per `BR-025` (defaults) | Limits: `SendPerUser`, `SendPerConversation`, `CreateGroupPerUser` (10 per hour), `SyncPerUser` (ADR-0009 §7; 60 per 10 s is an `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total` in the load test of STORY-1202), `SignInPerAccount`, `SignInPerAddress` (these two are used from STORY-0102), `VerificationEmailPerUser` (`FR-002`: 5 per hour, in the worker; beyond the limit nothing is sent), `CompleteRegistrationPerUser` (30 per hour, `ASSUMPTION`: attempts with the link of one account), `RegisterPerAddress` (20 per hour, `ASSUMPTION`; 10000 in `local`) and `RegistrationNoticePerUser` (3 per hour, `ASSUMPTION`, in the worker: emails "someone tried to register", which anybody can cause; beyond the limit they are left out). The three assumptions are to be checked with `chat_ratelimit_rejected_total` during the first demo with testers. Token buckets: after a pause a client may send the whole limit at once, and then as fast as the bucket refills |
+| `RateLimits__{limit}__Permits`, `__Seconds` | api, worker | sending: 10000 per 10 s | per `BR-025` (defaults) | Limits: `SendPerUser`, `SendPerConversation`, `CreateGroupPerUser` (10 per hour), `SyncPerUser` (ADR-0009 §7; 60 per 10 s is an `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total` in the load test of STORY-1202), `SignInPerAccount` (10 per 15 minutes) and `SignInPerAccountDaily` (30 per day, `ASSUMPTION`), both per account and known device or address, `SignInPerAccountFromAnywhere` (100 per 15 minutes, `ASSUMPTION`: all unknown devices together), `SignInPerAddress` (50 per 15 minutes; for these four only failures count, F01), `VerificationEmailPerUser` (`FR-002`: 5 per hour, in the worker; beyond the limit nothing is sent), `CompleteRegistrationPerUser` (30 per hour, `ASSUMPTION`: attempts with the link of one account), `RegisterPerAddress` (20 per hour, `ASSUMPTION`; 10000 in `local`) and `RegistrationNoticePerUser` (3 per hour, `ASSUMPTION`, in the worker: emails "someone tried to register", which anybody can cause; beyond the limit they are left out). The assumptions are to be checked with `chat_ratelimit_rejected_total` during the first demo with testers. Token buckets: after a pause a client may send the whole limit at once, and then as fast as the bucket refills |
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
 | `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything (100%) until STORY-1201 configures that |
 | `Messaging__HookTimeoutMilliseconds` | api | `1000` (default) | same as left | Limit for each `before_persist` hook; after it the send fails with a retryable `503` |
@@ -107,6 +110,8 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Features__*` | all | see section 5 | see section 5 | |
 
 **Startup check:** a missing or invalid mandatory setting or secret stops the process with exit code 1 and a message that names every one of them.
+
+**Public keys** (not published by Traefik): `GET /.well-known/jwks.json` of the api returns the public part of `jwt_signing_keys` for other servers of the internal network (ADR-0013 §8). Nothing reads it yet.
 
 **Health endpoints** (not published by Traefik): `/health/live` answers while the process runs. `/health/ready` returns `503` when the role cannot work: PostgreSQL for `api` and `worker`, Valkey for `gateway`. Losing Valkey is only `Degraded` for `api` and `worker`, because REST keeps working (`FM-13`).
 
@@ -120,7 +125,7 @@ Per ADR-0021: GitHub Environment `demo` → files in `/etc/chat-core/secrets/` (
 | `redis_password` | all roles | 180 days |
 | `objectstore_access_key`, `objectstore_secret_key` | api, worker (one shared key until STORY-0701, which gives each role its own key with only the permissions it needs) | 180 days |
 | `postgres_password` (superuser), `objectstore_rpc_secret`, `objectstore_admin_token` | postgres / objectstore only, never the application | 180 days |
-| `jwt_signing_keys` (private JWKS, multiple `kid`) | api (signs), api + gateway (verify with the public key) | 90 days |
+| `jwt_signing_keys` (private JWK Set, EC P-256; the one key with `sign` in `key_ops` signs, all verify) | api only: the gateway checks tickets, not access tokens (ADR-0013 §7). Made and changed with [scripts/jwt-keys.mjs](../../scripts/jwt-keys.mjs) | 90 days (RB-11) |
 | `vapid_private_key` | worker | When leaked |
 | `totp_encryption_key`, `cursor_hmac_key` | api | 180 days (the old `totp_encryption_key` is kept for decryption; after a change of `cursor_hmac_key`, clients get `400` for old cursors and start again at the first page) |
 | `walg_libsodium_key`, `backup_bucket_credentials` | postgres (WAL-G) | 180 days |
@@ -133,6 +138,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | Flag | `demo` default | Effect |
 |---|---|---|
 | `accounts.registration` | on (`appsettings.json`) | FR-001; off: `POST /v1/auth/register` answers `404`, so nobody can ask for another verification link either; links already sent keep working. Switch off when junk accounts appear (TH-07) |
+| `accounts.sign_in` | on (`appsettings.json`) | FR-003; off: `POST /v1/auth/login` answers `404`; sessions that exist go on, and refresh and sign-out keep working |
 | `analytics.consumer` | on (`appsettings.json`) | `KPI-01`; read at startup of the worker. Off: events wait on the stream, and those older than 7 days are missing in the metric when it is switched on again |
 | `conversations.add_members` | on (`appsettings.json`) | FR-023; off: `POST …/members` answers `404`. Removing and leaving have no flag: people must always be able to get out. Switch off when groups are used for unwanted invitations (until blocking, STORY-0901) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |

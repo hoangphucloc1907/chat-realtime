@@ -5,6 +5,7 @@ adr_status: accepted
 related:
   - ./ADR-0004-realtime-protocol.md
   - ./ADR-0021-secrets-management.md
+  - ./ADR-0030-refresh-token-grace.md
   - ../01-requirements/srs.md
 ---
 
@@ -12,7 +13,7 @@ related:
 
 ## Purpose & audience
 
-Fixes the mechanisms for sign-in, tokens, per-device sessions, session revocation and authentication of WebSocket connections. Audience: engineers, Security Engineer.
+Fixes the mechanisms for sign-in, tokens, per-device sessions, session revocation and authentication of WebSocket connections. Item 3 of the decision is supplemented by [ADR-0030](./ADR-0030-refresh-token-grace.md). Audience: engineers, Security Engineer.
 
 ## Context
 

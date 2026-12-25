@@ -110,6 +110,10 @@ paths:
       tags: [auth]
       operationId: login
       summary: Sign in, creating a session for the device (FR-003)
+      description: >-
+        An unknown email, a wrong password and an account that is unverified or suspended get the same `401` after the same
+        work. The device keeps one session: a session it had before is revoked. Beyond 20 sessions of the user the oldest
+        one is revoked (BR-026).
       security: []
       requestBody:
         required: true
@@ -125,8 +129,8 @@ paths:
                   type: object
                   required: [name]
                   properties:
-                    id: { $ref: './schemas/common.schema.json#/$defs/Uuid', description: 'Send the previous device_id of the browser if available' }
-                    name: { type: string, maxLength: 100 }
+                    id: { $ref: './schemas/common.schema.json#/$defs/Uuid', description: 'Send the previous device_id of the browser if available. One that does not belong to the account is replaced; the answer has the one that counts' }
+                    name: { type: string, maxLength: 100, description: 'Not empty, no control characters' }
       responses:
         '200':
           description: Success. Refresh token in the cookie `HttpOnly; Secure; SameSite=Strict; Path=/v1/auth`
@@ -140,8 +144,13 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [mfa_token], properties: { mfa_token: { type: string } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '404': { description: 'Sign-in is switched off (flag `accounts.sign_in`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/auth/login/mfa:
     post:
@@ -164,22 +173,41 @@ paths:
     post:
       tags: [auth]
       operationId: refresh
-      summary: Rotate the refresh token, issue a new access token (ADR-0013)
+      summary: Rotate the refresh token, issue a new access token (ADR-0013, ADR-0030)
+      description: >-
+        Several requests with one cookie at the same time all get the same new cookie. A replaced cookie is accepted for 10
+        seconds; after that, using any earlier cookie of the session revokes the session. A cookie younger than 20 seconds
+        is not replaced yet, and the answer has no `Set-Cookie`. The request needs an `Origin` header with the origin of the web client.
       security:
         - refreshCookie: []
       responses:
         '200':
-          description: New token; new refresh cookie
+          description: New access token; refresh cookie as for signing in, if it was replaced
+          headers:
+            Set-Cookie: { schema: { type: string } }
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginNotAllowed' }
 
   /v1/auth/logout:
     post:
       tags: [auth]
       operationId: logout
       summary: Sign out of the current session (FR-004)
+      description: >-
+        Ends the session of the access token and the one of the refresh cookie, whichever is sent, so signing out also works
+        after the access token has expired. Without a session that is still valid the answer is the same. The request needs
+        an `Origin` header with the origin of the web client.
+      security:
+        - bearerAuth: []
+        - refreshCookie: []
+        - {}
       responses:
-        '204': { description: 'Session revoked, cookie deleted' }
+        '204':
+          description: Session revoked, cookie deleted
+          headers:
+            Set-Cookie: { schema: { type: string } }
+        '403': { $ref: '#/components/responses/OriginNotAllowed' }
 
   /v1/auth/password/forgot:
     post:
@@ -1187,6 +1215,9 @@ components:
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     Forbidden:
       description: A member, but without a sufficient role for the operation
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    OriginNotAllowed:
+      description: 'The `Origin` header is missing or names another site; `code` is `origin_not_allowed`'
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     NotFound:
       description: Does not exist or no access (not distinguished)

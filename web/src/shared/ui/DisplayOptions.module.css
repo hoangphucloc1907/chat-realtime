@@ -1,0 +1,32 @@
+.options {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.option {
+  display: grid;
+  place-items: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-size: var(--text-label);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--hover);
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

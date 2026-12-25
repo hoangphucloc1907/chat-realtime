@@ -42,7 +42,8 @@ x-app: &app
 x-app-environment: &app-environment
   ASPNETCORE_ENVIRONMENT: ${CHATCORE_ENVIRONMENT:-Development}
   Redis__Configuration: valkey:6379
-  # Development sign-in without accounts (until STORY-0102); the application refuses it outside Development.
+  # Sign-in without an account, next to the real one, and the only WebSocket ticket until STORY-0106; the application
+  # refuses it outside Development.
   Auth__DevTokens: ${CHATCORE_DEV_TOKENS:-true}
   Otel__Endpoint: http://lgtm:4317
   # Traefik names the client in X-Forwarded-For. The port of the application is not published, so only containers of
@@ -65,7 +66,11 @@ x-api: &api
     APP_ROLE: api
     # Relaxed on a development machine, like the limits for sending.
     RateLimits__RegisterPerAddress__Permits: ${CHATCORE_REGISTER_LIMIT_ADDRESS:-10000}
-  secrets: [redis_password, db_app_password, cursor_hmac_key]
+    Auth__Issuer: ${CHATCORE_AUTH_NAME:-chat-core-local}
+    Auth__Audience: ${CHATCORE_AUTH_NAME:-chat-core-local}
+    # The only origin that may refresh a session or sign out.
+    Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
+  secrets: [redis_password, db_app_password, cursor_hmac_key, jwt_signing_keys]
   depends_on:
     migrate: { condition: service_completed_successfully }
     valkey: { condition: service_healthy }
@@ -299,6 +304,7 @@ secrets:
   db_app_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/db_app_password" }
   db_migrator_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/db_migrator_password" }
   cursor_hmac_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/cursor_hmac_key" }
+  jwt_signing_keys: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/jwt_signing_keys" }
   redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
   objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
   objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }

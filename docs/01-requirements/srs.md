@@ -116,7 +116,8 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given I am owner/admin, When removing B (per `BR-006`), Then B no longer receives or reads new messages, B's realtime connections stop receiving the group's events immediately, and B can still read the history up to the time of removal (`BR-008`).
 - Given B was removed or has left, When B opens the group later, Then B sees edits and recalls of messages inside B's read window, the group name and picture as they were at the removal, and no member count (`BR-008`).
 - Given I am a member, When leaving the group, Then the same applies to me.
-- Given I am the owner, When leaving the group, Then ownership must be transferred first (`BR-007`).
+- Given I am the owner and the group has other members, When leaving the group, Then ownership must be transferred first (`BR-007`).
+- Given I am the owner and the only member, When leaving the group, Then I leave and the group becomes `archived` (`BR-007`; EM/PO, 2026-12-25; built in STORY-0204, until then it is refused with `422`).
 
 **FR-025. Change roles** · M · JTBD-03, UJ-03
 - Given I am the owner, When promoting B to admin, demoting an admin to member, or transferring ownership to B, Then the role changes immediately and a system message is posted.
@@ -287,7 +288,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-004` | **1-1 conversation:** exactly one conversation per unordered pair of users; no conversation with oneself. |
 | `BR-005` | **Group:** at most 500 members including the owner; name of 1–100 characters. |
 | `BR-006` | **Group permissions:** see table 3.1. |
-| `BR-007` | **Owner:** every group has exactly 1 owner. The owner must transfer ownership before leaving. When the owner's account is deleted, ownership passes to the longest-serving admin or, if there is none, the longest-serving member. A group with no members left becomes `archived` (read-only, nobody has access). |
+| `BR-007` | **Owner:** every group has exactly 1 owner. The owner must transfer ownership before leaving, except an owner who is the only member: they may leave, and the group becomes `archived` (EM/PO, 2026-12-25; built in STORY-0204). When the owner's account is deleted, ownership passes to the longest-serving admin or, if there is none, the longest-serving member. A group with no members left becomes `archived` (read-only, nobody has access). |
 | `BR-008` | **Member read window:** a member can read messages where `joined_at_seq < seq ≤ left_at_seq` (an empty `left_at_seq` means still a member). New members do not see history from before they joined. When someone is added again, the new window replaces the old one. A former member sees messages inside the window in their current state, including later edits and recalls; the group name and picture stay as they were when the member left, and the member count is not returned (EM/PO, 2026-12-25, `OQ-029`). |
 | `BR-009` | **Message limits:** text ≤ 4,000 characters (Unicode code points); serialised `content` ≤ 16 KiB; ≤ 10 attachments per message (`ASSUMPTION`). |
 | `BR-010` | **Editing:** only by the sender, only text messages, within 15 minutes of sending; no version history is kept; an "edited" label is shown (`ASSUMPTION`). |
@@ -305,7 +306,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-022` | **Data export:** ready within ≤ 48 hours; download link valid for 7 days; at most 1 request every 24 hours (`ASSUMPTION`). |
 | `BR-023` | **Reports:** capture the content of the reported message and up to 20 immediately preceding messages in the same conversation (which the reporter could already read). The reported person does not know who reported them. At most 20 reports per person per day (`ASSUMPTION`). |
 | `BR-024` | **Account suspension:** all sessions are revoked, sign-in is impossible, and the account cannot be found; messages already sent are kept. Lifting the suspension restores sign-in. |
-| `BR-025` | **Default rate limits** (`ASSUMPTION`, adjustable through configuration): sending messages 20/10 seconds per user and 60/10 seconds per conversation; creating new 1-1 conversations 30/hour; creating groups 10/hour; finding users by username 30/minute; uploading 60 files/hour; sign-in 10/15 minutes per account and 50/15 minutes per IP; WebSocket frames 20/second per connection. |
+| `BR-025` | **Default rate limits** (`ASSUMPTION`, adjustable through configuration): sending messages 20/10 seconds per user and 60/10 seconds per conversation; creating new 1-1 conversations 30/hour; creating groups 10/hour; finding users by username 30/minute; uploading 60 files/hour; sign-in 10/15 minutes per account and 50/15 minutes per IP (only failures; per account counted apart for every address and for every device known to the account, because a stranger must not be able to lock an account for long, EM/PO, 2026-12-25; F01); WebSocket frames 20/second per connection. |
 | `BR-026` | **Sessions:** one session per device; expire after 30 days of inactivity, at most 90 days from sign-in; at most 20 sessions per user, beyond which the oldest session is revoked (`ASSUMPTION`). |
 | `BR-027` | **Administrator accounts** MUST use multi-factor authentication (TOTP); ordinary users have no MFA in Phase 1 (`OQ-011`). |
 | `BR-028` | **Reactions:** Unicode emoji only; each person can place several different emoji on a message; at most 20 different emoji per message. |
@@ -325,7 +326,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | Promote/demote admins | ✓ | | |
 | Transfer ownership | ✓ | | |
 | Edit group name and image | ✓ | ✓ | |
-| Leave the group | after transferring ownership | ✓ | ✓ |
+| Leave the group | after transferring ownership, or as the only member | ✓ | ✓ |
 
 Phase 2: `member_type` `bot` and `agent` will have their own permissions granted by the owner; the matrix above applies only to `member_type = user`.
 
