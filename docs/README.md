@@ -52,7 +52,7 @@ related:
 | Documentation language | All documents, contracts and code comments are in English; the application itself still supports vi/en (`FR-110`) | EM/PO, 2026-12-24 |
 | Architecture review | Architecture unchanged. Fixed the event loss gap when Valkey loses data (`FM-23`, `CE-06`, RB-06; STORY-0302 adds outbox replay, 2.5 → 3 days); annotated the post-G1 context in RFC-0001 §6.3; enabled React Compiler (`CG-62`) | EM/PO, 2026-12-19 |
 | Former members | See edits and recalls inside their read window; group name and picture stop at the removal; no member count. Built in STORY-0203, edits and recalls in STORY-0310 and STORY-0311 | EM/PO, 2026-12-25 (`OQ-029`); `BR-008` |
-| Owner alone in a group | May leave; the group then becomes `archived`. Built in STORY-0204 | EM/PO, 2026-12-25; `FR-024`, `BR-007` |
+| Owner alone in a group | May leave; the group then becomes `archived`. People who left it earlier then lose access to their part of the history too. Built in STORY-0204 | EM/PO, 2026-12-25, for former members 2026-12-26; `FR-024`, `BR-007`, `BR-008` |
 | List of members | `GET /v1/conversations/{id}/members`, built in STORY-0204: current members only, with paging. The story grows from 1 to 1.5 days | EM/PO, 2026-12-25; [backlog](./08-delivery/backlog.md) |
 | 1-1 without messages | Hidden in the web client unless this user opened it in this browser. Built in STORY-0315 | EM/PO, 2026-12-25; `FR-027` |
 | Reverse proxy | Traefik without the Docker socket, routes from files; before the demo is public (STORY-0010, needs a new ADR because ADR-0020 switches by label); blue-green is built and tested in STORY-0406 | EM/PO, 2026-12-25 |
