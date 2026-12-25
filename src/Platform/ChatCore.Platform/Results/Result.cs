@@ -42,6 +42,8 @@ public sealed record Failure(FailureKind Kind, string Code, string? Detail = nul
 
     public static Failure Invalid(string field, string code, string detail) =>
         new(FailureKind.Invalid, code, detail, field);
+
+    public static Failure Required(string field) => Invalid(field, "required", "The field is required.");
 }
 
 /// <summary>The outcome of a use case: a value, or a failure the caller is expected to handle.</summary>

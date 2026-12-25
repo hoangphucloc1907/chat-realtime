@@ -30,8 +30,8 @@ related:
 
 | ID | `type` | Producer | When | `data` (schema) | Consumers |
 |---|---|---|---|---|---|
-| `EVT-001` | `chatcore.identity.user.registered.v1` | Identity | Registration succeeded | `UserRegisteredV1` | Identity (sends the verification email), Analytics |
-| `EVT-002` | `chatcore.identity.user.email_verified.v1` | Identity | Verification completed | `UserEmailVerifiedV1` | Analytics (`KPI-02`, `03`) |
+| `EVT-001` | `chatcore.identity.user.registered.v1` | Identity | An address was registered for the first time; the account has no password and no name yet | `UserRegisteredV1` | Identity (sends the verification email), Analytics |
+| `EVT-002` | `chatcore.identity.user.email_verified.v1` | Identity | Registration completed: email verified, password and names set | `UserEmailVerifiedV1` | Analytics (`KPI-02`, `03`) |
 | `EVT-003` | `chatcore.identity.user.profile_updated.v1` | Identity | Name, username, picture or status hiding changed | `UserProfileUpdatedV1` | Presence (status hiding), profile cache |
 | `EVT-004` | `chatcore.identity.session.revoked.v1` | Identity | Sign-out, remote sign-out, password change, token reuse detected, suspension, deletion | `SessionRevokedV1` | RealtimeControl (closes connections with `4003`), Notification (deletes the device's push subscription on sign-out) |
 | `EVT-005` | `chatcore.identity.user.locked.v1` | Identity (command from Trust & Safety) | Suspended by an administrator | `UserLockedV1` | RealtimeControl (closes all connections with `4003`); user lookup (`/v1/users/lookup`) reads `status` directly, so it needs no consumer |
@@ -55,8 +55,8 @@ related:
 | `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
 | `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
-| `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody tried to register with the email of an existing account (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (tells the owner) |
-| `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | An unverified user asked for another verification email (`FR-002`) | `UserVerificationRequestedV1` | Identity (sends it) |
+| `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody entered the email of an existing account to register (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (not verified yet: sends another link, `FR-002`; verified: tells the owner) |
+| `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | Not written any more since STORY-0109 (`EVT-034` took its place). Before: an unverified user asked for another verification email | `UserVerificationRequestedV1` | Identity (sends it, for events that are still in the stream) |
 
 Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
 
@@ -71,7 +71,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
 | `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
-| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`, `EVT-035`), notice of a repeated registration (`EVT-034`, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
+| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`; `EVT-034` and `EVT-035` for an unverified account; at most 5 per hour and account), notice of a repeated registration (`EVT-034` for a verified account, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
 | `analytics` | worker | all streams | `processed_events` | Aggregate tables for `KPI-xx` |
 
 ## 4. Privacy

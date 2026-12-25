@@ -5,7 +5,7 @@ export type Schema<Name extends keyof Schemas> = Schemas[Name];
 
 export interface paths {
   "/v1/auth/register": {
-    /** Register with email (FR-001) */
+    /** Register with email, or ask for another verification email (FR-001, FR-002) */
     "post": {
       "parameters": {
         "query"?: never;
@@ -20,14 +20,12 @@ export interface paths {
         "content": {
           "application/json": {
             "email": string;
-            "password": string;
-            "display_name": string;
             "locale": Schemas["Locale"];
           };
         };
       };
       "responses": {
-        /** Always returns 202 even if the email already exists (prevents account enumeration). The body is empty in every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account. */
+        /** Always returns 202 even if the email already exists (prevents account enumeration). An address without a verified account receives a link, at most 5 per hour; beyond that the answer stays the same and nothing is sent. The owner of a verified account is told that somebody tried to register. The body is empty in every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account, but sends another email. */
         202: {
           "content"?: never;
         };
@@ -39,6 +37,70 @@ export interface paths {
         };
         /** Registration is switched off (flag `accounts.registration`) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/verify-email": {
+    /** Complete the registration with the token from the link (FR-002, FR-006) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "token": string;
+            "password": string;
+            "display_name": string;
+            /** BR-001 */
+            "username": string;
+          };
+        };
+      };
+      "responses": {
+        /** The account is active; sign in with the new password */
+        204: {
+          "content"?: never;
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The username is taken (`code` is `username.taken`); only somebody with a valid token learns this */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -69,84 +131,6 @@ export interface paths {
         };
         /** Dependency temporarily failing (e.g. hook timeout); may be retried */
         503: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/auth/verify-email": {
-    /** Verify email with the token from the link (FR-002) */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody": {
-        "content": {
-          "application/json": {
-            "token": string;
-          };
-        };
-      };
-      "responses": {
-        /** Verified */
-        204: {
-          "content"?: never;
-        };
-        /** Invalid input */
-        400: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Verification/reset token unknown, expired or already used (not distinguished) */
-        410: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Size limit exceeded (BR-009, BR-012) */
-        413: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
-        415: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/auth/verify-email/resend": {
-    /** Resend the verification email (≤ 5 times/hour) */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody"?: never;
-      "responses": {
-        /** Queued for sending; nothing is sent when the email is already verified */
-        202: {
-          "content"?: never;
-        };
-        /** Missing or invalid token */
-        401: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Rate limit exceeded (BR-025) */
-        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };

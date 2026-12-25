@@ -12,13 +12,16 @@ public sealed record UserEmailVerifiedV1(Guid UserId)
     public const string EventType = "chatcore.identity.user.email_verified.v1";
 }
 
-/// <summary>EVT-034: somebody tried to register with the e-mail address of this account.</summary>
+/// <summary>
+/// EVT-034: somebody entered the e-mail address of this account to register. If it is not verified yet, that is how another
+/// link is requested.
+/// </summary>
 public sealed record UserRegistrationRepeatedV1(Guid UserId)
 {
     public const string EventType = "chatcore.identity.user.registration_repeated.v1";
 }
 
-/// <summary>EVT-035: the user asked for another verification e-mail.</summary>
+/// <summary>EVT-035: the user asked for another verification e-mail. Not written any more since STORY-0109.</summary>
 public sealed record UserVerificationRequestedV1(Guid UserId)
 {
     public const string EventType = "chatcore.identity.user.verification_requested.v1";

@@ -130,5 +130,41 @@
     "story": "STORY-0006",
     "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
     "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/register: removed the request property 'display_name' [request-property-removed]",
+    "story": "STORY-0109",
+    "reason": "Registration takes only email and language; the owner of the mailbox sets the rest after opening the link (OQ-030); no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/register: removed the request property 'password' [request-property-removed]",
+    "story": "STORY-0109",
+    "reason": "Registration takes only email and language; the owner of the mailbox sets the rest after opening the link (OQ-030); no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/verify-email: added the new required request property 'display_name' [new-required-request-property]",
+    "story": "STORY-0109",
+    "reason": "The owner of the mailbox sets password, display name and username after opening the link (OQ-030, F14); no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/verify-email: added the new required request property 'password' [new-required-request-property]",
+    "story": "STORY-0109",
+    "reason": "The owner of the mailbox sets password, display name and username after opening the link (OQ-030, F14); no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/verify-email: added the new required request property 'username' [new-required-request-property]",
+    "story": "STORY-0109",
+    "reason": "The owner of the mailbox sets password, display name and username after opening the link (OQ-030, F14); no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/auth/verify-email/resend: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0109",
+    "reason": "An unverified account cannot sign in; another email is requested by registering the address again (OQ-030, F14); no client is released",
+    "approved": "EM/PO, 2026-12-25"
   }
 ]

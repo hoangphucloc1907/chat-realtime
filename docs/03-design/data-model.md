@@ -76,7 +76,7 @@ CREATE TABLE identity.users (
   email_verified_at      timestamptz,
   username               extensions.citext CHECK (username::text ~ '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$'),
   username_changed_at    timestamptz,
-  display_name           text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
+  display_name           text CHECK (char_length(display_name) BETWEEN 1 AND 64),   -- NULL until the registration is completed (F14)
   avatar_attachment_id   uuid,
   locale                 text NOT NULL DEFAULT 'vi' CHECK (locale IN ('vi','en')),
   presence_hidden        boolean NOT NULL DEFAULT false,
@@ -85,14 +85,15 @@ CREATE TABLE identity.users (
   deletion_requested_at  timestamptz,
   deleted_at             timestamptz,
   created_at             timestamptz NOT NULL DEFAULT now(),
-  updated_at             timestamptz NOT NULL DEFAULT now()
+  updated_at             timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT users_named_ck CHECK (status = 'unverified' OR display_name IS NOT NULL)
 );
 CREATE UNIQUE INDEX users_email_uq    ON identity.users (workspace_id, email)    WHERE email IS NOT NULL;
 CREATE UNIQUE INDEX users_username_uq ON identity.users (workspace_id, username) WHERE username IS NOT NULL;
 CREATE INDEX users_unverified_idx ON identity.users (created_at) WHERE status = 'unverified';
 CREATE INDEX users_pending_deletion_idx ON identity.users (deletion_requested_at) WHERE status = 'pending_deletion';
 
-CREATE TABLE identity.credentials (
+CREATE TABLE identity.credentials (              -- no row until the registration is completed (F14)
   user_id              uuid PRIMARY KEY REFERENCES identity.users(id) ON DELETE CASCADE,
   password_hash        text NOT NULL,          -- Argon2id, PHC format
   password_changed_at  timestamptz NOT NULL,
@@ -544,6 +545,8 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 7. Migrations are numbered, forward-only SQL scripts; there are no "down" scripts (ADR-0020).
 
 **Files and tools:** `migrations/NNNN_name.sql`, one sequence for all modules, applied by `src/ChatCore.Migrator` (DbUp) as `app_migrator` and recorded in `platform.schema_migrations`. Each script runs in its own transaction; one that cannot, because of `CREATE INDEX CONCURRENTLY`, is named `NNNN_name.notx.sql` and must be safe to repeat. A script that has been applied is not edited: the tool would not run it again. `node scripts/check-migrations.mjs` checks names, numbers and rules 1–5 (with Squawk); rule 6 is for reviewers. An intended exception, such as dropping a column in the contract phase, has the comment `-- squawk-ignore <rule>` and the reason above the statement.
+
+**Open contract step (STORY-0109):** since `0005_password_after_verification.sql` nothing stores a password for an unverified account. Rows written by the registration before it are replaced when the link is used. One release later, a migration deletes the rest: `DELETE FROM identity.credentials` for users with the status `unverified`.
 
 ## Recommendations & future extensions
 
