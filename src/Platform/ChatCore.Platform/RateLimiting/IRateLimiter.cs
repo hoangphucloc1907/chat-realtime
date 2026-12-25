@@ -13,6 +13,8 @@ public enum RateLimitScope
     CreateGroupPerUser,
     SyncPerUser,
     SignInPerAccount,
+    SignInPerAccountDaily,
+    SignInPerAccountFromAnywhere,
     SignInPerAddress,
     RegisterPerAddress,
     VerificationEmailPerUser,
@@ -42,6 +44,12 @@ public sealed record RateLimitKey
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(login.Trim().ToLowerInvariant()));
         return new RateLimitKey(scope, Convert.ToHexStringLower(hash.AsSpan(0, 16)));
     }
+
+    /// <summary>
+    /// The same, counted apart for everyone who tries: by their device if it is known to the account, otherwise by address.
+    /// </summary>
+    public static RateLimitKey ForAccount(RateLimitScope scope, string login, IPAddress? address, Guid? knownDevice) =>
+        new(scope, $"{ForAccount(scope, login).Id}:{knownDevice?.ToString() ?? ForAddress(scope, address).Id}");
 
     /// <summary>
     /// An IPv6 client usually has a whole /64 network to choose addresses from, so all of them count as one client.

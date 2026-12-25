@@ -17,7 +17,7 @@ internal sealed record VerifyEmailCommand(string? Token, string? Password, strin
 internal sealed class VerifyEmailHandler(
     IRateLimiter limiter,
     IBreachedPasswordCheck breaches,
-    IPasswordHasher hasher,
+    PasswordWork passwords,
     IAccountStore accounts,
     IdentityMetrics metrics)
 {
@@ -65,8 +65,15 @@ internal sealed class VerifyEmailHandler(
             return Fail("unavailable", rejected);
         }
 
+        if (await passwords.HashAsync(password, cancellationToken) is not { } hash)
+        {
+            await limiter.ReturnAsync(attempts, CancellationToken.None);
+            return Fail("unavailable", new Failure(
+                FailureKind.Unavailable, "auth.busy", "Too many people are signing in at the moment."));
+        }
+
         var completion = await accounts.CompleteRegistrationAsync(
-            token, new AccountProfile(hasher.Hash(password), command.DisplayName!, command.Username!), cancellationToken);
+            token, new AccountProfile(hash, command.DisplayName!, command.Username!), cancellationToken);
         switch (completion)
         {
             case RegistrationCompletion.Completed:

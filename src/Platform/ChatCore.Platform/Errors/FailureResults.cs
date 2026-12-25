@@ -15,6 +15,7 @@ public static class FailureResults
             Status = failure.Kind switch
             {
                 FailureKind.Invalid => StatusCodes.Status400BadRequest,
+                FailureKind.Unauthenticated => StatusCodes.Status401Unauthorized,
                 FailureKind.NotFound => StatusCodes.Status404NotFound,
                 FailureKind.Forbidden => StatusCodes.Status403Forbidden,
                 FailureKind.Conflict => StatusCodes.Status409Conflict,

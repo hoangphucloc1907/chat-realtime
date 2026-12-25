@@ -153,8 +153,9 @@ export interface paths {
             "email": string;
             "password": string;
             "device": {
-              /** Send the previous device_id of the browser if available */
+              /** Send the previous device_id of the browser if available. One that does not belong to the account is replaced; the answer has the one that counts */
               "id"?: Schemas["Uuid"];
+              /** Not empty, no control characters */
               "name": string;
             };
           };
@@ -175,14 +176,44 @@ export interface paths {
             };
           };
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Wrong credentials (generic message) */
         401: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Sign-in is switched off (flag `accounts.sign_in`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Rate limit exceeded (BR-025) */
         429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -224,7 +255,7 @@ export interface paths {
     };
   };
   "/v1/auth/refresh": {
-    /** Rotate the refresh token, issue a new access token (ADR-0013) */
+    /** Rotate the refresh token, issue a new access token (ADR-0013, ADR-0030) */
     "post": {
       "parameters": {
         "query"?: never;
@@ -234,7 +265,7 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** New token; new refresh cookie */
+        /** New access token; refresh cookie as for signing in */
         200: {
           "content": {
             "application/json": Schemas["TokenResponse"];
@@ -242,6 +273,12 @@ export interface paths {
         };
         /** Missing or invalid token */
         401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The `Origin` header is missing or names another site; `code` is `origin_not_allowed` */
+        403: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -263,6 +300,12 @@ export interface paths {
         /** Session revoked, cookie deleted */
         204: {
           "content"?: never;
+        };
+        /** The `Origin` header is missing or names another site; `code` is `origin_not_allowed` */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
       };
     };

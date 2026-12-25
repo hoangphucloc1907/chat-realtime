@@ -1,6 +1,6 @@
 using ChatCore.Platform.Audit;
 
-namespace ChatCore.Identity.Application;
+namespace ChatCore.Identity.Domain;
 
 internal enum SignInFailure
 {
@@ -8,6 +8,10 @@ internal enum SignInFailure
     WrongPassword,
     WrongCode,
     AccountLocked,
+    AccountUnverified,
+
+    /// <summary>The owner has asked for its deletion.</summary>
+    AccountClosed,
 }
 
 /// <summary>The reasons of <c>sessions.revoke_reason</c> that come from an action (data-model §2.1).</summary>
@@ -19,12 +23,14 @@ internal enum SessionRevocation
     ReuseDetected,
     AccountLocked,
     AccountDeleted,
+
+    /// <summary>BR-026: one session per device, and at most 20 per user.</summary>
     LimitExceeded,
 }
 
 /// <summary>
-/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions:
-/// sign-in and sign-out (STORY-0102), password change and session list (later stories of EP-01).
+/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions; password
+/// change and session list come with later stories of EP-01.
 /// </summary>
 internal static class IdentityAudit
 {

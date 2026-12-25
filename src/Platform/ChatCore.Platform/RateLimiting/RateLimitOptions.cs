@@ -23,7 +23,14 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption. All devices of a user together; a full sync of 1,000 conversations takes 20 pages.</summary>
     public RateLimit SyncPerUser { get; set; } = new() { Permits = 60, Seconds = 10 };
 
+    /// <summary>Per account and whoever tries: a known device, or an address. Only failures count.</summary>
     public RateLimit SignInPerAccount { get; set; } = new() { Permits = 10, Seconds = 15 * 60 };
+
+    /// <summary>Assumption. The same over a day, so that the wait grows for somebody who goes on (FR-003).</summary>
+    public RateLimit SignInPerAccountDaily { get; set; } = new() { Permits = 30, Seconds = 24 * 60 * 60 };
+
+    /// <summary>Assumption. Per account, all unknown devices together: against guessing from many addresses.</summary>
+    public RateLimit SignInPerAccountFromAnywhere { get; set; } = new() { Permits = 100, Seconds = 15 * 60 };
 
     public RateLimit SignInPerAddress { get; set; } = new() { Permits = 50, Seconds = 15 * 60 };
 
@@ -46,6 +53,8 @@ internal sealed class RateLimitOptions
         RateLimitScope.CreateGroupPerUser => CreateGroupPerUser,
         RateLimitScope.SyncPerUser => SyncPerUser,
         RateLimitScope.SignInPerAccount => SignInPerAccount,
+        RateLimitScope.SignInPerAccountDaily => SignInPerAccountDaily,
+        RateLimitScope.SignInPerAccountFromAnywhere => SignInPerAccountFromAnywhere,
         RateLimitScope.SignInPerAddress => SignInPerAddress,
         RateLimitScope.RegisterPerAddress => RegisterPerAddress,
         RateLimitScope.VerificationEmailPerUser => VerificationEmailPerUser,

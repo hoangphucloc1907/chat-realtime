@@ -153,6 +153,56 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
         return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
+    /// <summary>Signs in as the web client does.</summary>
+    public async Task<HttpResponseMessage> SignInAsync(
+        string email, string password = Password, Guid? device = null, RoleHost? api = null, string? traceParent = null) =>
+        await PostAsync(
+            "/v1/auth/login",
+            new
+            {
+                email,
+                password,
+                device = device is null ? (object)new { name = "Chrome on Windows" } : new { id = device, name = "Chrome on Windows" },
+            },
+            api: api,
+            traceParent: traceParent);
+
+    /// <summary>A registered account that has signed in.</summary>
+    public async Task<TestSession> SignInNewAsync(RoleHost? api = null) =>
+        await TestSession.ReadAsync(await SignInAsync(await RegisterVerifiedAsync(), api: api));
+
+    /// <summary>A request to refresh or logout; by default with the origin that a browser would send.</summary>
+    public async Task<HttpResponseMessage> PostSessionAsync(
+        string action, string? cookie, string? accessToken = null, string? origin = AppUrl, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/auth/{action}");
+        if (cookie is not null)
+        {
+            request.Headers.Add("Cookie", $"{TestSession.CookieName}={cookie}");
+        }
+
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The status of a request that needs a signed-in user.</summary>
+    public async Task<HttpStatusCode> UseAsync(string accessToken, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/sync/inbox");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return response.StatusCode;
+    }
+
     public Task<T?> QueryAsync<T>(string sql) =>
         PostgreSqlFixture.QueryAsync<T>(System.AdminConnectionString, sql, TestContext.Current.CancellationToken);
 
@@ -224,6 +274,31 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
 
     [GeneratedRegex(@"^http://app\.test:18080/verify-email#token=(?<token>[A-Za-z0-9_-]{43})\s*$", RegexOptions.Multiline)]
     private static partial Regex Link();
+}
+
+/// <summary>What a client has after signing in or refreshing.</summary>
+public sealed record TestSession(string AccessToken, string Cookie, string SetCookie, JsonElement Body)
+{
+    public const string CookieName = "__Secure-chatcore_refresh";
+
+    public Guid SessionId => Body.GetProperty("session_id").GetGuid();
+
+    public Guid DeviceId => Body.GetProperty("device_id").GetGuid();
+
+    public Guid UserId => Body.GetProperty("user").GetProperty("id").GetGuid();
+
+    public static async Task<TestSession> ReadAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            var header = Assert.Single(response.Headers.GetValues("Set-Cookie"));
+            var pair = header.Split(';')[0].Split('=', 2);
+            Assert.Equal(CookieName, pair[0]);
+            return new TestSession(body.GetProperty("access_token").GetString()!, pair[1], header, body);
+        }
+    }
 }
 
 /// <summary>Answers like api.pwnedpasswords.com/range, with one breached password.</summary>

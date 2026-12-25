@@ -91,7 +91,7 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
         _ => throw new ArgumentOutOfRangeException(nameof(status)),
     };
 
-    private static UserStatus FromColumn(string text) => text switch
+    internal static UserStatus FromColumn(string text) => text switch
     {
         "unverified" => UserStatus.Unverified,
         "active" => UserStatus.Active,

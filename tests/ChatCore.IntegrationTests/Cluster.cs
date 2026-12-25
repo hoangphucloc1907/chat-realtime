@@ -23,6 +23,9 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
 
     public RoleHost Api { get; private set; } = null!;
 
+    /// <summary>Signs the access tokens of every api, unless a test writes another set.</summary>
+    public TestKey SigningKey { get; } = new("test-1");
+
     // Started on first use: many tests need no gateway.
     public RoleHost Gateway1 => _gateway1 ??= Start("gateway");
 
@@ -35,6 +38,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         await File.WriteAllTextAsync(Path.Combine(_secrets, "db_app_password"), PostgreSqlFixture.Password);
         await File.WriteAllTextAsync(Path.Combine(_secrets, "redis_password"), ValkeyFixture.Password);
         await File.WriteAllTextAsync(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
+        await WriteSecretAsync("jwt_signing_keys", TestKey.SetOf(SigningKey));
         _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
         await MigrationRunner.RunAsync(
             postgreSql.ConnectionString(_database, "app_migrator"),
@@ -42,6 +46,12 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             CancellationToken.None);
         Api = Start("api");
     }
+
+    public const string TokenIssuer = "chat-core-test";
+    public const string TokenAudience = "chat-core-test-clients";
+
+    /// <summary>For hosts that start afterwards.</summary>
+    public Task WriteSecretAsync(string name, string value) => File.WriteAllTextAsync(Path.Combine(_secrets, name), value);
 
     /// <summary>The setting of the application's database with a pool of another size.</summary>
     public (string Key, string Value) ConnectionStringWithPool(int size) =>
@@ -70,10 +80,13 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("Database:ConnectionString", application.ConnectionString),
             ("Redis:Configuration", valkey.Address),
             ("Auth:DevTokens", "true"),
+            ("Auth:Issuer", TokenIssuer),
+            ("Auth:Audience", TokenAudience),
             // Out of the way of the tests that are not about them.
             ("RateLimits:SendPerUser:Permits", "1000000"),
             ("RateLimits:SendPerConversation:Permits", "1000000"),
             ("RateLimits:RegisterPerAddress:Permits", "1000000"),
+            ("RateLimits:SignInPerAddress:Permits", "1000000"),
             // Nothing listens there; the tests that send e-mails or register name their own servers.
             ("Email:SmtpHost", "127.0.0.1"),
             ("Email:SmtpPort", "1"),
