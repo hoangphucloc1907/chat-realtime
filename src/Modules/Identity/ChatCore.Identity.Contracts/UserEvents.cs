@@ -12,6 +12,15 @@ public sealed record UserEmailVerifiedV1(Guid UserId)
     public const string EventType = "chatcore.identity.user.email_verified.v1";
 }
 
+/// <summary>
+/// EVT-003: something that others see or that decides what they see has changed: display_name, username, avatar or
+/// presence_hidden. Only the names of the fields; whoever needs the values reads them.
+/// </summary>
+public sealed record UserProfileUpdatedV1(Guid UserId, IReadOnlyList<string> Changed)
+{
+    public const string EventType = "chatcore.identity.user.profile_updated.v1";
+}
+
 /// <summary>EVT-004: a session ended before its time. The reason is one of <c>sessions.revoke_reason</c>.</summary>
 public sealed record SessionRevokedV1(Guid UserId, Guid SessionId, Guid DeviceId, string Reason)
 {

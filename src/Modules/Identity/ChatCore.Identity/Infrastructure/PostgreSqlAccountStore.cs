@@ -116,6 +116,12 @@ internal sealed class PostgreSqlAccountStore(
             return RegistrationCompletion.UsernameTaken;
         }
 
+        if (!await UsernameHolds.TakeAsync(
+            account.WorkspaceId, account.Id, profile.Username, (NpgsqlTransaction)transaction.GetDbTransaction(), cancellationToken))
+        {
+            return RegistrationCompletion.UsernameTaken;
+        }
+
         // Replaces the password of an account that was registered before STORY-0109: whoever registered chose that one.
         await database.Database.ExecuteSqlAsync(
             $"""

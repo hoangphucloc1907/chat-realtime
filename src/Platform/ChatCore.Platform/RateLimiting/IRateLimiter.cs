@@ -20,6 +20,7 @@ public enum RateLimitScope
     VerificationEmailPerUser,
     CompleteRegistrationPerUser,
     RegistrationNoticePerUser,
+    ChangeUsernamePerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

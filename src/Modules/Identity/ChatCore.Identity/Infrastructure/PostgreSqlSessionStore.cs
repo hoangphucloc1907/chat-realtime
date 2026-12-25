@@ -17,15 +17,6 @@ namespace ChatCore.Identity.Infrastructure;
 internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxWriter outbox, IAuditLog audit)
     : ISessionStore
 {
-    private const string Profile = """
-        u.id, u.workspace_id, u.status, u.email::text, u.email_verified_at IS NOT NULL, u.username::text,
-        coalesce(u.display_name, ''), u.avatar_attachment_id, u.locale, u.presence_hidden, u.push_preview_enabled,
-        u.platform_role = 'admin',
-        coalesce((SELECT totp_enabled_at IS NOT NULL FROM identity.credentials WHERE user_id = u.id), false)
-        """;
-
-    private const int ProfileColumns = 13;
-
     private const string Active =
         "s.revoked_at IS NULL AND s.idle_expires_at > clock_timestamp() AND s.absolute_expires_at > clock_timestamp()";
 
@@ -168,7 +159,7 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         await using var command = Command(
             $"""
             SELECT 1 FROM identity.users WHERE id = @user FOR NO KEY UPDATE;
-            SELECT {Profile} FROM identity.users u
+            SELECT {OwnAccountRow.Columns} FROM identity.users u
              WHERE u.id = @user AND u.status = 'active'
                AND EXISTS (SELECT FROM identity.credentials c WHERE c.user_id = u.id AND c.password_hash = @hash)
             """,
@@ -177,7 +168,7 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         command.Parameters.AddWithValue("hash", session.VerifiedHash);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.NextResultAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ReadProfile(reader) : null;
+        return await reader.ReadAsync(cancellationToken) ? OwnAccountRow.Read(reader) : null;
     }
 
     /// <summary>Returns the ID that counts. One of somebody else, or an invented one, is replaced and not reported.</summary>
@@ -323,7 +314,7 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         await using var command = Command(
             $"""
             SELECT 1 FROM identity.sessions s WHERE {condition} FOR NO KEY UPDATE;
-            SELECT {Profile}, s.id, s.device_id, s.refresh_token_hash, s.previous_refresh_token_hash, s.refresh_token_sealed,
+            SELECT {OwnAccountRow.Columns}, s.id, s.device_id, s.refresh_token_hash, s.previous_refresh_token_hash, s.refresh_token_sealed,
                    clock_timestamp() - s.refresh_issued_at, s.amr, s.idle_expires_at - clock_timestamp(),
                    s.revoked_at IS NOT NULL, {Active}
               FROM identity.sessions s JOIN identity.users u ON u.id = s.user_id WHERE {condition}
@@ -337,9 +328,9 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
             return null;
         }
 
-        const int First = ProfileColumns;
+        const int First = OwnAccountRow.Count;
         return new SessionRow(
-            ReadProfile(reader),
+            OwnAccountRow.Read(reader),
             SessionId: reader.GetGuid(First),
             DeviceId: reader.GetGuid(First + 1),
             TokenHash: await reader.GetFieldValueAsync<byte[]>(First + 2, cancellationToken),
@@ -399,21 +390,6 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
             cancellationToken);
         return true;
     }
-
-    private static OwnAccount ReadProfile(NpgsqlDataReader reader) => new(
-        reader.GetGuid(0),
-        reader.GetGuid(1),
-        IdentityDbContext.FromColumn(reader.GetString(2)),
-        reader.IsDBNull(3) ? null : reader.GetString(3),
-        reader.GetBoolean(4),
-        reader.IsDBNull(5) ? null : reader.GetString(5),
-        reader.GetString(6),
-        reader.IsDBNull(7) ? null : reader.GetGuid(7),
-        reader.GetString(8),
-        reader.GetBoolean(9),
-        reader.GetBoolean(10),
-        reader.GetBoolean(11),
-        reader.GetBoolean(12));
 
     private static NpgsqlCommand Command(string sql, NpgsqlTransaction transaction) =>
         new(sql, transaction.Connection, transaction);

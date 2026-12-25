@@ -46,6 +46,9 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption. E-mails "someone tried to register", which anybody can cause; beyond it they are left out.</summary>
     public RateLimit RegistrationNoticePerUser { get; set; } = new() { Permits = 3, Seconds = 60 * 60 };
 
+    /// <summary>Assumption: as for the username in a registration.</summary>
+    public RateLimit ChangeUsernamePerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -60,6 +63,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.VerificationEmailPerUser => VerificationEmailPerUser,
         RateLimitScope.CompleteRegistrationPerUser => CompleteRegistrationPerUser,
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
+        RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

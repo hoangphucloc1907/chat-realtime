@@ -76,6 +76,7 @@ export interface paths {
           "application/json": {
             "token": string;
             "password": string;
+            /** The same rule as in `PATCH /v1/me` */
             "display_name": string;
             /** BR-001 */
             "username": string;
@@ -93,7 +94,7 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** The username is taken (`code` is `username.taken`); only somebody with a valid token learns this */
+        /** The username is taken, or held for its previous owner (`code` is `username.taken`); only somebody with a valid token learns this */
         409: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -416,6 +417,7 @@ export interface paths {
     };
   };
   "/v1/me": {
+    /** My profile and settings (FR-006) */
     "get": {
       "parameters": {
         "query"?: never;
@@ -431,6 +433,12 @@ export interface paths {
             "application/json": Schemas["Me"];
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
       };
     };
     /** Update profile and settings (FR-006, FR-063, FR-082, FR-110) */
@@ -444,7 +452,9 @@ export interface paths {
       "requestBody": {
         "content": {
           "application/merge-patch+json": {
+            /** Stored in NFC, with single spaces and none around it. Invisible characters and those that control the text direction are refused with the code `invalid_format`; joined emoji are allowed, and joiners where a script needs them. The length counts code points of the stored form */
             "display_name"?: string;
+            /** `null` removes the picture. Any other value is refused with the code `unsupported` until pictures can be uploaded (STORY-0702) */
             "avatar_attachment_id"?: Schemas["Uuid"] | null;
             "locale"?: Schemas["Locale"];
             "presence_hidden"?: boolean;
@@ -453,7 +463,7 @@ export interface paths {
         };
       };
       "responses": {
-        /** Updated */
+        /** The profile as it is now */
         200: {
           "content": {
             "application/json": Schemas["Me"];
@@ -461,6 +471,30 @@ export interface paths {
         };
         /** Invalid input */
         400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Changing the profile is switched off (flag `accounts.profile`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -491,14 +525,50 @@ export interface paths {
             "application/json": Schemas["Me"];
           };
         };
-        /** State conflict (e.g. username already taken) */
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Changing the profile is switched off (flag `accounts.profile`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Somebody else has the username, or it is held for its previous owner (not distinguished); `code` is `username.taken` */
         409: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** Business rule violation (code tells which BR) */
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The last change is less than 30 days ago; `code` is `username.changed_recently`, and `retry_after_seconds` says how long to wait */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
