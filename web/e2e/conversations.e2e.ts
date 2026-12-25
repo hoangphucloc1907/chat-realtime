@@ -82,7 +82,7 @@ test('a long list scrolls beside the page, not with it', async ({ page, request 
           title: `Group ${String(index)}`,
           head: { last_seq: 1, last_mod_seq: 0, membership_version: 1 },
           me: { joined_at_seq: 0 },
-          last_activity_at: new Date().toISOString(),
+          last_activity_at: new Date(Date.now() - index * 60_000).toISOString(),
         })),
       },
     }),

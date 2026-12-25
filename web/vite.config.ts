@@ -5,13 +5,15 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // The SPA and the API share one origin (api-guidelines §10): here through a proxy to the Compose environment.
-const proxy = { '/v1': process.env.CHATCORE_API_URL ?? 'http://localhost:18080' };
+const api = process.env.CHATCORE_API_URL ?? 'http://localhost:18080';
+const proxy = { '/v1': api };
 
 // The policy of threat-model TH-05, so that a violation shows in `npm run preview`. The development server cannot use
-// it, because Vite adds inline styles there.
+// it, because Vite adds inline styles there. The WebSocket does not go through the proxy: the ticket names the address of
+// the gateway (ADR-0013), so that one address is allowed and nothing else.
+const gateway = api.replace(/^http/, 'ws');
 const headers = {
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${gateway}; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
 };
 
 /** The Open Font License requires its text next to the font files. */

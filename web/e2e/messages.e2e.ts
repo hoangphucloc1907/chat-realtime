@@ -1,35 +1,9 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { register, signIn, tokenOf } from './account';
+import { expect, test, type Page } from '@playwright/test';
+import { meet, register, signIn } from './account';
 
 const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
 const composer = (page: Page) => page.getByRole('textbox');
 const bubble = (page: Page, text: string) => log(page).getByText(text, { exact: true });
-
-/** Two people with an open 1-1, each in a browser of their own. */
-async function meet(request: APIRequestContext) {
-  const [anh, thu] = [await register(request), await register(request)];
-  const [token, tokenOfThu] = [await tokenOf(request, anh), await tokenOf(request, thu)];
-  const found = await request.get(`/v1/users/lookup?username=${thu.username}`, { headers: token });
-  const { id: thuId } = (await found.json()) as { id: string };
-  const opened = await request.post('/v1/conversations/direct', {
-    headers: token,
-    data: { user_id: thuId },
-  });
-  const { id } = (await opened.json()) as { id: string };
-  const say = async (text: string, headers = tokenOfThu) => {
-    const sent = await request.post(`/v1/conversations/${id}/messages`, {
-      headers,
-      data: { client_msg_id: crypto.randomUUID(), type: 'text', content: [{ type: 'text', text }] },
-    });
-    expect(sent.status()).toBe(201);
-  };
-  const openAs = async (target: Page, who: typeof anh) => {
-    await signIn(target, who);
-    await target.goto(`/c/${id}`);
-    await expect(composer(target)).toBeVisible();
-  };
-  return { anh, thu, say, openAs };
-}
 
 /** Where something is on the screen, once it no longer moves. */
 async function placeOf(page: Page, text: string) {
@@ -155,7 +129,7 @@ test('an answer that is lost does not make two messages', async ({ page, request
   );
   await composer(page).fill('Một lần thôi');
   await composer(page).press('Enter');
-  await page.getByRole('button', { name: 'Try again' }).click();
+  // It is sent again by itself.
   await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
   await page.reload();
   await expect(bubble(page, 'Một lần thôi')).toHaveCount(1);
@@ -239,7 +213,7 @@ test('on a phone the list is where it was after a conversation was open', async 
           title: `Group ${String(index)}`,
           head: { last_seq: 1, last_mod_seq: 0, membership_version: 1 },
           me: { joined_at_seq: 0 },
-          last_activity_at: new Date().toISOString(),
+          last_activity_at: new Date(Date.now() - index * 60_000).toISOString(),
         })),
       },
     }),

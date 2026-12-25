@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test';
+import { expectSignedOut, meet } from './account';
+
+const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
+const composer = (page: Page) => page.getByRole('textbox');
+const bubble = (page: Page, text: string) => log(page).getByText(text, { exact: true });
+const write = async (page: Page, text: string) => {
+  await composer(page).fill(text);
+  await composer(page).press('Enter');
+};
+/** Shorter than the 15 s after which a page without a WebSocket asks. */
+const LIVE = { timeout: 5_000 };
+
+/** Whether the page has a WebSocket that the gateway has welcomed. */
+function watchSocket(page: Page) {
+  const opened: string[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      if (String(payload).includes('"hello_ok"')) opened.push(socket.url().split('?')[0] ?? '');
+    });
+  });
+  return {
+    opened,
+    ready: () =>
+      expect(() => {
+        expect(opened.length).toBeGreaterThan(0);
+      }).toPass(),
+  };
+}
+
+test('a message arrives through the WebSocket at once, within the CSP', async ({
+  page,
+  request,
+}) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+  });
+  const socket = watchSocket(page);
+  const { anh, say, openAs } = await meet(request);
+  await openAs(page, anh);
+  await socket.ready();
+  for (const text of ['One', 'Two', 'Three']) await say(text);
+  await expect(bubble(page, 'Three')).toBeVisible(LIVE);
+  await expect(log(page).locator('p[dir]')).toHaveText(['One', 'Two', 'Three']);
+  expect(violations).toEqual([]);
+
+  // Only this one address: another port of the same computer stays closed.
+  await page.evaluate(() => {
+    try {
+      new WebSocket('ws://localhost:1/rt/v1');
+    } catch {
+      // Some browsers throw, others only report it.
+    }
+  });
+  await expect(() => {
+    expect(violations).toHaveLength(1);
+  }).toPass();
+});
+
+test('what is written without a network survives a reload and is sent once', async ({
+  page,
+  request,
+}) => {
+  const { anh, openAs } = await meet(request);
+  await openAs(page, anh);
+  await page.route('**/v1/conversations/*/messages', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue(),
+  );
+  await write(page, 'First');
+  await write(page, 'Second');
+  await expect(page.getByText('Waiting for the network')).toBeVisible();
+  // On screen means in the local store.
+  await expect(log(page).locator('p[dir]')).toHaveText(['First', 'Second']);
+  await page.reload();
+  await expect(log(page).locator('p[dir]')).toHaveText(['First', 'Second']);
+  await page.unrouteAll();
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(log(page).locator('p[dir]')).toHaveText(['First', 'Second']);
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+});
+
+test('two tabs: every message is in both, once and in the same order', async ({
+  context,
+  page,
+  request,
+}) => {
+  const socket = watchSocket(page);
+  const { id, anh, say, openAs } = await meet(request);
+  await openAs(page, anh);
+  await socket.ready();
+  const second = await context.newPage();
+  const socketOfSecond = watchSocket(second);
+  await second.goto(`/c/${id}`);
+  await socketOfSecond.ready(); // The gateway has closed the one of the first tab (4002).
+  const connections = socket.opened.length;
+
+  await Promise.all([
+    (async () => {
+      for (let number = 1; number <= 4; number++) await write(page, `A${String(number)}`);
+    })(),
+    (async () => {
+      for (let number = 1; number <= 4; number++) await write(second, `B${String(number)}`);
+    })(),
+    (async () => {
+      for (let number = 1; number <= 4; number++) await say(`C${String(number)}`);
+    })(),
+  ]);
+  const texts = (tab: Page) => log(tab).locator('p[dir]').allTextContents();
+  await expect(async () => {
+    const [one, two] = [await texts(page), await texts(second)];
+    expect(one).toHaveLength(12);
+    expect(two).toEqual(one);
+    for (const who of ['A', 'B', 'C']) {
+      expect(one.filter((text) => text.startsWith(who))).toEqual(
+        [1, 2, 3, 4].map((number) => who + String(number)),
+      );
+    }
+  }).toPass({ timeout: 10_000 });
+  await expect(page.getByText('Waiting for the network')).toHaveCount(0);
+  // The first tab does not take the connection back, or the two would take turns for ever.
+  await page.waitForTimeout(16_000);
+  expect(socket.opened).toHaveLength(connections);
+  expect(socketOfSecond.opened).toHaveLength(1);
+});
+
+test('signing out in one tab deletes the messages for all of them (FR-004)', async ({
+  context,
+  page,
+  request,
+}) => {
+  const { id, anh, say, openAs } = await meet(request);
+  await openAs(page, anh);
+  await say('Secret');
+  const second = await context.newPage();
+  await second.goto(`/c/${id}`);
+  await expect(bubble(second, 'Secret')).toBeVisible();
+  const stored = () =>
+    second.evaluate(async () =>
+      (await indexedDB.databases())
+        .map(({ name }) => name)
+        .filter((name) => name?.includes('data')),
+    );
+  expect(await stored()).toHaveLength(1);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expectSignedOut(page);
+  await expectSignedOut(second);
+  await expect(async () => {
+    expect(await stored()).toEqual([]);
+  }).toPass();
+});
