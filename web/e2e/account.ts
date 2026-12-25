@@ -1,0 +1,59 @@
+import { randomBytes } from 'node:crypto';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+
+const mailpit = process.env.CHATCORE_MAILPIT_URL ?? 'http://localhost:8025';
+
+export function invent() {
+  const id = randomBytes(6).toString('hex');
+  return {
+    email: `e2e-${id}@example.test`,
+    password: `a long sentence ${id}`,
+    name: `Ngọc Ánh ${id}`,
+    username: `e2e_${id}`,
+  };
+}
+export type Account = ReturnType<typeof invent>;
+
+/** The link of the verification email. It arrives a moment after the registration. */
+export async function linkFor(request: APIRequestContext, email: string) {
+  let link = '';
+  await expect(async () => {
+    const found = (await (
+      await request.get(`${mailpit}/api/v1/search?query=to:${email}`)
+    ).json()) as { messages: { ID: string }[] };
+    const mail = (await (
+      await request.get(`${mailpit}/api/v1/message/${found.messages[0]?.ID ?? 'none'}`)
+    ).json()) as { Text: string };
+    link = /\S+\/verify-email#token=\S+/.exec(mail.Text)?.[0] ?? '';
+    expect(link).not.toBe('');
+  }).toPass({ timeout: 15_000 });
+  return link;
+}
+
+/** An account that is ready to sign in, made without the browser. */
+export async function register(request: APIRequestContext): Promise<Account> {
+  const account = invent();
+  const { email, password, name, username } = account;
+  const registered = await request.post('/v1/auth/register', { data: { email, locale: 'en' } });
+  expect(registered.status()).toBe(202);
+  const token = (await linkFor(request, email)).split('#token=')[1];
+  const completed = await request.post('/v1/auth/verify-email', {
+    data: { token, password, display_name: name, username },
+  });
+  expect(completed.status()).toBe(204);
+  return account;
+}
+
+export async function signIn(page: Page, { email, password }: Account) {
+  await page.goto('/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expectSignedIn(page);
+}
+
+export const expectSignedIn = (page: Page) =>
+  expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+
+export const expectSignedOut = (page: Page) =>
+  expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();

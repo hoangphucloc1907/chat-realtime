@@ -21,7 +21,11 @@ const texts: Record<string, keyof Messages['errors']> = {
   // Registration answers 404 while its flag is off.
   not_found: 'registrationClosed',
   // Sign-in: one text for both fields, so that it does not say which one is wrong (FR-003).
-  unauthorized: 'wrongCredentials',
+  'auth.invalid_credentials': 'wrongCredentials',
+  'auth.session_ended': 'sessionEnded',
+  // Also when completing the account: too many passwords are being hashed.
+  'auth.busy': 'busy',
+  'sign_in.closed': 'signInClosed',
   network: 'network',
 };
 
@@ -50,6 +54,6 @@ export function fieldOf<Field extends string>(
   fields: readonly Field[],
 ): Field | null {
   if (code === 'password.check_unavailable') return null; // Nothing is wrong with the password.
-  const name = code === 'unauthorized' ? 'password' : code.split('.')[0];
+  const name = code === 'auth.invalid_credentials' ? 'password' : code.split('.')[0];
   return fields.find((field) => field === name) ?? null;
 }

@@ -43,6 +43,7 @@ Alongside the pyramid: **load tests** (k6), **chaos tests** (Toxiproxy, killing 
 | Realtime integration | Two real gateways, a test WebSocket client | xUnit + test WS client | Every PR | Flows F02, F03, F04, F06, F11 |
 | State convergence | Every action that emits a client event: old state + events = state reloaded from REST. Server integration tests record the cases (state before, events, state after) against the real API; the sync engine tests replay them and compare. Design taken from Zulip's `verify_action` ([events system](https://github.com/zulip/zulip/blob/main/docs/subsystems/events-system.md)) | xUnit + Testcontainers (record), Vitest (replay) | Every PR | 0 differences; an action without a recorded case fails the test |
 | Negative authorization | Each endpoint/frame with an outsider, a former member, the wrong window | Test suite generated from OpenAPI | Every PR | 100% of endpoints (`NFR-021`) |
+| Browser | What only a real browser shows: cookies, locks and messages across tabs, the CSP; one short journey (`web/e2e/`) | Playwright (Chromium) against `api`, `worker`, Traefik and Mailpit of Compose | Every PR | No lost session; one refresh at a time |
 | e2e | Real browsers, the full Compose stack | Playwright (Chromium, Firefox, WebKit) | Nightly + before release | `E2E-UJ01`…`E2E-UJ08` |
 | Accessibility | Main pages | axe-core in Playwright; manual checklist | Nightly; before G3 | `QS-017` |
 | Load | `QS-001`, `002`, `010`, `011`, `020`, `021` | k6 (HTTP + WebSocket) | Nightly (short), M2/M4 (full) | `performance-and-chaos-plan.md` |

@@ -14,7 +14,25 @@ export const en: Messages = {
     submit: 'Sign in',
     submitting: 'Signing in…',
     accountReady: 'Your account is ready. Sign in with the password you just set.',
-    notAvailable: 'Signing in is not available yet in this version. Your account is kept.',
+  },
+  session: {
+    opening: 'Opening your conversations…',
+    unreachableTitle: 'No connection to the server',
+    unreachable: 'Check your network. The page tries again by itself.',
+    retry: 'Try again',
+    retrying: 'Trying again…',
+  },
+  home: {
+    title: 'Conversations',
+    empty: 'Your conversations will be here.',
+    signOut: 'Sign out',
+    signingOut: 'Signing out…',
+    signOutFailed:
+      'You are still signed in: the server did not confirm the sign-out. Check your network and try again.',
+  },
+  password: {
+    show: 'Show password',
+    hide: 'Hide password',
   },
   sample: {
     first: 'Are you there yet?',
@@ -43,6 +61,7 @@ export const en: Messages = {
   complete: {
     title: 'Complete your account',
     subtitle: 'Only your password and name are left.',
+    checking: 'Checking the link…',
     password: 'Password',
     passwordHint: 'At least 12 characters. A long sentence you remember is best.',
     displayName: 'Display name',
@@ -84,6 +103,9 @@ export const en: Messages = {
       'Use 3 to 32 characters: a to z in lower case, digits, underscores and dots. No dot at the beginning or the end.',
     usernameTaken: 'Somebody else has this username. Choose another one.',
     wrongCredentials: 'Incorrect email or password. Check both and try again.',
+    sessionEnded: 'Your session has ended. Sign in again to continue.',
+    busy: 'The server is very busy at the moment. Wait a few seconds, then try again.',
+    signInClosed: 'Signing in is switched off at the moment. Try again later.',
     registrationClosed: 'Registration is closed at the moment. Try again later.',
     rateLimited: 'You have tried many times. Wait {wait}, then try again.',
     rateLimitedUnknown: 'You have tried many times. Wait a moment, then try again.',

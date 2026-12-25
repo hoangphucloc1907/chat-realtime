@@ -88,6 +88,7 @@ public static class IdentityModule
         services.AddSingleton<PasswordWork>();
         services.AddSingleton<RegisterHandler>();
         services.AddSingleton<VerifyEmailHandler>();
+        services.AddSingleton<CheckVerificationLinkHandler>();
     }
 
     private static void AddSessions(this IServiceCollection services)

@@ -1,19 +1,28 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
+import { session } from '../../api/session';
+import { useSession } from '../../data/session';
 import { DisplayOptions } from '../../shared/ui/DisplayOptions';
 import { Logo } from '../../shared/ui/Logo';
 import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
 import { SampleConversation } from './SampleConversation';
+import { useProblemText } from './problemText';
 import { SignInForm } from './SignInForm';
+import { useRequest } from './useRequest';
 
 export function SignInPage() {
   const t = useTranslations('signIn');
   const { state } = useLocation() as { state: { accountReady?: boolean } | null };
-  // Part 2 of STORY-0304 replaces this with POST /v1/auth/login (STORY-0102).
-  const [tried, setTried] = useState(false);
+  const navigate = useNavigate();
+  const current = useSession();
+  const { busy, problem, run } = useRequest();
+  const textOf = useProblemText();
+  const hasEnded = current.status === 'signedOut' && current.ended;
+  const news = state?.accountReady
+    ? t('accountReady')
+    : hasEnded && textOf({ code: 'auth.session_ended' });
 
   return (
     <div className={styles.split}>
@@ -29,20 +38,21 @@ export function SignInPage() {
           <p className={styles.subtitle}>
             {t('noAccount')} <Link to="/register">{t('register')}</Link>
           </p>
-          {(tried || state?.accountReady) && (
+          {news && problem === null && (
             <div className={styles.notice}>
-              {tried ? (
-                <Notice tone="danger">{t('notAvailable')}</Notice>
-              ) : (
-                <Notice tone="info">{t('accountReady')}</Notice>
-              )}
+              <Notice tone="info">{news}</Notice>
             </div>
           )}
           <SignInForm
-            busy={false}
-            problem={null}
-            onSubmit={() => {
-              setTried(true);
+            busy={busy}
+            problem={problem}
+            onSubmit={(credentials) => {
+              void run(
+                () => session.signIn(credentials),
+                () => {
+                  void navigate('/', { replace: true });
+                },
+              );
             }}
           />
         </main>

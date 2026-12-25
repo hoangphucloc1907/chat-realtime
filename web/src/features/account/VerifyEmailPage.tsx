@@ -1,7 +1,9 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
-import { completeRegistration } from '../../api/account';
+import { checkVerificationLink, completeRegistration, type LinkCheck } from '../../api/account';
+import type { Problem } from '../../api/problem';
+import { session } from '../../api/session';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
 import { AccountForm } from './AccountForm';
@@ -17,7 +19,39 @@ export function VerifyEmailPage() {
   if (link === null) return <NewLink reason="missing" />;
   // The key gives a second link its own screen.
   if (link.refused !== null) return <NewLink key={link.token} reason={link.refused} />;
-  return <CompleteAccount key={link.token} token={link.token} />;
+  return <OpenedLink key={link.token} token={link.token} />;
+}
+
+// Used, expired or not a token at all: only a new link helps.
+const isRefused = (problem: Problem | null) =>
+  problem !== null &&
+  (problem.code === 'email_verification.invalid_link' || problem.code.startsWith('token.'));
+
+/** Asks first whether the link still works, so that nobody fills in the form for nothing (OQ-034). */
+function OpenedLink({ token }: { token: string }) {
+  const t = useTranslations('complete');
+  const [check, setCheck] = useState<LinkCheck | null>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+    void checkVerificationLink(token).then((result) => {
+      if (!isCurrent) return;
+      if (isRefused(result.problem)) refuseLink(token, 'expired');
+      else setCheck(result);
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [token]);
+
+  if (check !== null) return <CompleteAccount token={token} email={check.email} />;
+  return (
+    <AccountFrame>
+      <p className={styles.subtitle} role="status">
+        {t('checking')}
+      </p>
+    </AccountFrame>
+  );
 }
 
 /**
@@ -26,7 +60,7 @@ export function VerifyEmailPage() {
  */
 const MAYBE_STORED = new Set(['network', 'unknown', 'internal_error']);
 
-function CompleteAccount({ token }: { token: string }) {
+function CompleteAccount({ token, email }: { token: string; email: string | null }) {
   const t = useTranslations('complete');
   const navigate = useNavigate();
   const { busy, problem, run } = useRequest();
@@ -34,12 +68,30 @@ function CompleteAccount({ token }: { token: string }) {
 
   async function send(values: Record<'password' | 'display_name' | 'username', string>) {
     const result = await completeRegistration({ token, ...values });
-    // Used, expired or not a token at all: only a new link helps.
-    if (result?.code === 'email_verification.invalid_link' || result?.code.startsWith('token.')) {
+    if (isRefused(result)) {
       refuseLink(token, answerLost.current ? 'uncertain' : 'expired');
     }
     if (result !== null && MAYBE_STORED.has(result.code)) answerLost.current = true;
     return result;
+  }
+
+  /** With the password just set. Whatever goes wrong, the account is ready and the sign-in page helps. */
+  function enter(password: string) {
+    const toSignIn = () => navigate('/sign-in', { replace: true, state: { accountReady: true } });
+    if (email === null) {
+      void toSignIn(); // The check of the link did not work, so the address is not known here.
+      return;
+    }
+    let isSignedIn = false;
+    void run(
+      async () => {
+        isSignedIn = (await session.signIn({ email, password })) === null;
+        return null;
+      },
+      () => {
+        void (isSignedIn ? navigate('/', { replace: true }) : toSignIn());
+      },
+    );
   }
 
   return (
@@ -77,8 +129,7 @@ function CompleteAccount({ token }: { token: string }) {
           void run(
             () => send(values),
             () => {
-              // STORY-0304 part 2 signs in here with the password just set.
-              void navigate('/sign-in', { replace: true, state: { accountReady: true } });
+              enter(values.password);
             },
           );
         }}

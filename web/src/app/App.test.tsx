@@ -1,8 +1,18 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { session } from '../api/session';
 import { takeTokenFromAddress } from '../features/account/verificationToken';
-import { accepted, answerWith, fieldProblem, noContent, problem } from '../test/server';
+import {
+  accepted,
+  answerWith,
+  fieldProblem,
+  linkWorks,
+  noContent,
+  problem,
+  sessionEnded,
+  signedIn,
+} from '../test/server';
 import { App } from './App';
 
 function open(address: string) {
@@ -15,8 +25,16 @@ function open(address: string) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
-beforeEach(() => {
+let stop: () => void;
+beforeEach(async () => {
   localStorage.setItem('chat-core.locale', 'en');
+  // Nobody is signed in. The tests about restoring a session start again.
+  answerWith(sessionEnded());
+  stop = session.start();
+  await session.refresh();
+});
+afterEach(() => {
+  stop();
 });
 
 describe('registration (FR-001)', () => {
@@ -114,7 +132,7 @@ describe('registration (FR-001)', () => {
 
 describe('the page behind the link (FR-002)', () => {
   async function fill(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
+    await user.type(await screen.findByLabelText('Password'), 'a long sentence 1');
     await user.type(screen.getByLabelText('Display name'), ' Ngọc Ánh ');
     await user.type(screen.getByLabelText('Username'), 'ngocanh');
     await user.click(button('Start messaging'));
@@ -129,14 +147,15 @@ describe('the page behind the link (FR-002)', () => {
     expect(document.body.innerHTML).not.toContain('secret-1');
   });
 
-  test('completes the account, then leads to sign-in', async () => {
-    const sent = answerWith(noContent());
+  test('completes the account and signs in with the password just set', async () => {
+    const sent = answerWith(linkWorks(), noContent(), signedIn());
     const user = open('/verify-email#token=secret-1');
     await fill(user);
 
-    await heading('Sign in');
-    expect(screen.getByText(/Your account is ready/)).toBeTruthy();
-    expect(sent).toEqual([
+    await heading('Conversations');
+    screen.getByText('Ngọc Ánh');
+    expect(sent.slice(0, 2)).toEqual([
+      { path: '/v1/auth/verify-email/check', body: { token: 'secret-1' } },
       {
         path: '/v1/auth/verify-email',
         body: {
@@ -147,6 +166,89 @@ describe('the page behind the link (FR-002)', () => {
         },
       },
     ]);
+    expect(sent[2]).toMatchObject({
+      path: '/v1/auth/login',
+      body: { email: 'anh@example.com', password: 'a long sentence 1' },
+    });
+    expect(location.pathname).toBe('/');
+  });
+
+  test.each([
+    ['the sign-in fails', [linkWorks(), noContent(), problem(503, { code: 'auth.busy' })], 3],
+    ['the check of the link failed', [new TypeError('Failed to fetch'), noContent()], 2],
+  ])('when %s, the sign-in page says that the account is ready', async (_, answers, requests) => {
+    const sent = answerWith(...answers);
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    await heading('Sign in');
+    screen.getByText('Your account is ready. Sign in with the password you just set.');
+    expect(sent).toHaveLength(requests);
+  });
+
+  test.each([
+    ['the check of the link failed', [new TypeError('Failed to fetch'), noContent()]],
+    [
+      'the sign-in fails',
+      [linkWorks(), noContent(), noContent(), problem(503, { code: 'auth.busy' })],
+    ],
+  ])('with another account signed in, and %s, it says so too', async (_, answers) => {
+    answerWith(signedIn('Somebody else'));
+    await act(() => session.refresh());
+    answerWith(...answers, noContent(), signedIn('New account'));
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    await heading('Sign in');
+    screen.getByText('Your account is ready. Sign in with the password you just set.');
+    await user.type(screen.getByLabelText('Email'), 'anh@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
+    // Signed out already in the second case, so the answer that is left over is not needed.
+    if (session.current().status === 'signedOut') answerWith(signedIn('New account'));
+    await user.click(button('Sign in'));
+    await screen.findByText('New account');
+    expect(location.pathname).toBe('/');
+  });
+
+  test('that the account is ready is said also after another session has ended here', async () => {
+    answerWith(signedIn('Somebody else'), sessionEnded());
+    await act(() => session.refresh());
+    await act(() => session.refresh());
+    answerWith(linkWorks(), noContent(), problem(503, { code: 'auth.busy' }));
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    await heading('Sign in');
+    screen.getByText('Your account is ready. Sign in with the password you just set.');
+  });
+
+  test('a used or expired link is reported when it is opened', async () => {
+    const sent = answerWith(problem(410, { code: 'email_verification.invalid_link' }));
+    open('/verify-email#token=old');
+
+    await heading('This link no longer works');
+    expect(sent).toHaveLength(1);
+  });
+
+  test.each([
+    ['no answer', new TypeError('Failed to fetch')],
+    ['too many checks', problem(429, { code: 'rate_limited', retry_after_seconds: 60 })],
+    ['an error of the server', problem(500, { code: 'internal_error' })],
+  ])('%s to the check shows the form anyway', async (_, answer) => {
+    answerWith(answer);
+    open('/verify-email#token=secret-1');
+
+    await heading('Complete your account');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('a server that is too busy to hash the password keeps the form', async () => {
+    answerWith(linkWorks(), problem(503, { code: 'auth.busy' }));
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('The server is very busy');
+    screen.getByRole('heading', { name: 'Complete your account' });
   });
 
   test.each([
@@ -156,7 +258,7 @@ describe('the page behind the link (FR-002)', () => {
   ])(
     'an error belongs to its field and the link stays usable (%#)',
     async (answer, label, text) => {
-      const sent = answerWith(answer, noContent());
+      const sent = answerWith(linkWorks(), answer, noContent(), signedIn());
       const user = open('/verify-email#token=secret-1');
       await fill(user);
 
@@ -168,15 +270,15 @@ describe('the page behind the link (FR-002)', () => {
       expect(document.activeElement).toBe(field);
 
       await user.click(button('Start messaging'));
-      await heading('Sign in');
-      expect(sent).toHaveLength(2);
+      await heading('Conversations');
+      expect(sent).toHaveLength(4);
     },
   );
 
   test('every field is checked before a request', async () => {
-    const sent = answerWith(noContent());
+    const sent = answerWith(linkWorks());
     const user = open('/verify-email#token=secret-1');
-    await user.type(screen.getByLabelText('Password'), 'too short');
+    await user.type(await screen.findByLabelText('Password'), 'too short');
     await user.type(screen.getByLabelText('Username'), 'Ngọc Ánh');
     await user.click(button('Start messaging'));
 
@@ -184,11 +286,15 @@ describe('the page behind the link (FR-002)', () => {
       expect(screen.getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
     }
     expect(document.activeElement).toBe(screen.getByLabelText('Password'));
-    expect(sent).toHaveLength(0);
+    expect(sent).toHaveLength(1);
   });
 
-  test('a used or expired link offers a new one', async () => {
-    const sent = answerWith(problem(410, { code: 'email_verification.invalid_link' }), accepted());
+  test('a link that expires while the form is open offers a new one', async () => {
+    const sent = answerWith(
+      linkWorks(),
+      problem(410, { code: 'email_verification.invalid_link' }),
+      accepted(),
+    );
     const user = open('/verify-email#token=old');
     await fill(user);
 
@@ -200,23 +306,26 @@ describe('the page behind the link (FR-002)', () => {
   });
 
   test('a second link opened in the same tab replaces the first', async () => {
-    const sent = answerWith(problem(410, { code: 'email_verification.invalid_link' }), noContent());
+    const sent = answerWith(
+      problem(410, { code: 'email_verification.invalid_link' }),
+      linkWorks(),
+      noContent(),
+      signedIn(),
+    );
     const user = open('/verify-email#token=old');
-    await fill(user);
     await heading('This link no longer works');
 
     history.replaceState(null, '', '/verify-email#token=new');
     takeTokenFromAddress();
     await heading('Complete your account');
     await fill(user);
-    await heading('Sign in');
-    expect(sent.at(-1)?.body).toMatchObject({ token: 'new' });
+    await heading('Conversations');
+    expect(sent[2]?.body).toMatchObject({ token: 'new' });
   });
 
   test('a refused link stays refused after leaving the page and going back', async () => {
     answerWith(problem(410, { code: 'email_verification.invalid_link' }));
     const user = open('/verify-email#token=old');
-    await fill(user);
     await heading('This link no longer works');
 
     await user.click(screen.getByRole('link', { name: 'Sign in' }));
@@ -228,18 +337,21 @@ describe('the page behind the link (FR-002)', () => {
 
   test('an answer to the first link does not interrupt the form of a second one', async () => {
     let answerFirst: (response: Response) => void = () => undefined;
-    vi.stubGlobal(
-      'fetch',
-      () =>
-        new Promise<Response>((resolve) => {
-          answerFirst = resolve;
-        }),
+    vi.stubGlobal('fetch', (request: Request) =>
+      request.url.endsWith('/check')
+        ? Promise.resolve(linkWorks())
+        : new Promise<Response>((resolve) => {
+            answerFirst = resolve;
+          }),
     );
     const user = open('/verify-email#token=first');
     await fill(user);
 
     history.replaceState(null, '', '/verify-email#token=second');
     act(takeTokenFromAddress);
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>('Display name').value).toBe('');
+    });
     await user.type(screen.getByLabelText('Display name'), 'Second');
     await act(async () => {
       answerFirst(noContent());
@@ -254,7 +366,7 @@ describe('the page behind the link (FR-002)', () => {
     ['no answer', new TypeError('Failed to fetch')],
     ['an error of the server', problem(500, { code: 'internal_error' })],
   ])('%s, then "used", says that the account may be ready', async (_, first) => {
-    answerWith(first, problem(410, { code: 'email_verification.invalid_link' }));
+    answerWith(linkWorks(), first, problem(410, { code: 'email_verification.invalid_link' }));
     const user = open('/verify-email#token=secret-1');
     await fill(user);
     await screen.findByRole('alert');
@@ -266,6 +378,7 @@ describe('the page behind the link (FR-002)', () => {
 
   test('a password that could not be checked stored nothing, so "used" means used', async () => {
     answerWith(
+      linkWorks(),
       problem(503, { code: 'password.check_unavailable' }),
       problem(410, { code: 'email_verification.invalid_link' }),
     );
@@ -278,16 +391,121 @@ describe('the page behind the link (FR-002)', () => {
   });
 });
 
-describe('sign-in, without a session yet', () => {
-  test('sends nothing and says that it is not available', async () => {
-    const sent = answerWith(noContent());
+describe('signing in and out (FR-003, FR-004)', () => {
+  async function enter(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByLabelText('Email'), 'anh@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
+    await user.click(button('Sign in'));
+  }
+
+  test('opens the application with the own name and no controls for conversations', async () => {
+    answerWith(signedIn());
+    const user = open('/sign-in');
+    await enter(user);
+
+    await heading('Conversations');
+    screen.getByText('Ngọc Ánh');
+    expect(location.pathname).toBe('/');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  test('a double click on the button sends one request', async () => {
+    const sent = answerWith(signedIn());
     const user = open('/sign-in');
     await user.type(screen.getByLabelText('Email'), 'anh@example.com');
     await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
-    await user.click(button('Sign in'));
+    await user.dblClick(button('Sign in'));
 
-    expect((await screen.findByRole('alert')).textContent).toContain('not available yet');
-    expect(sent).toHaveLength(0);
+    await heading('Conversations');
+    expect(sent).toHaveLength(1);
+  });
+
+  test.each([
+    [problem(401, { code: 'auth.invalid_credentials' }), 'Incorrect email or password'],
+    [problem(503, { code: 'auth.busy' }), 'The server is very busy'],
+    [problem(404, { code: 'not_found' }), 'Signing in is switched off'],
+    [problem(429, { code: 'rate_limited', retry_after_seconds: 90 }), 'Wait 2 minutes'],
+    [new TypeError('Failed to fetch'), 'No connection to the server'],
+    [Response.json({ mfa_token: 'x' }, { status: 202 }), 'Something went wrong'],
+  ])('a refused sign-in says why and keeps the form (%#)', async (answer, text) => {
+    answerWith(answer);
+    const user = open('/sign-in');
+    await enter(user);
+
+    await screen.findByText(new RegExp(text));
+    expect(screen.getByLabelText<HTMLInputElement>('Email').value).toBe('anh@example.com');
+  });
+
+  test('without a session every address leads to sign-in, and nothing has ended', async () => {
+    open('/somewhere');
+    await heading('Sign in');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.body.textContent).not.toContain('session has ended');
+  });
+
+  test('signing out leads to sign-in', async () => {
+    answerWith(signedIn(), noContent());
+    const user = open('/sign-in');
+    await enter(user);
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    await heading('Sign in');
+    expect(document.body.textContent).not.toContain('session has ended');
+  });
+
+  test('a sign-out that the server did not confirm says that the user is still signed in', async () => {
+    answerWith(signedIn(), new TypeError('Failed to fetch'), noContent());
+    const user = open('/sign-in');
+    await enter(user);
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('You are still signed in');
+    await user.click(button('Sign out'));
+    await heading('Sign in');
+  });
+
+  test('a session that the server has ended leads to sign-in and says so', async () => {
+    answerWith(signedIn(), sessionEnded());
+    const user = open('/sign-in');
+    await enter(user);
+    await heading('Conversations');
+    await act(() => session.refresh());
+
+    await heading('Sign in');
+    screen.getByText('Your session has ended. Sign in again to continue.');
+  });
+
+  test('opening the application without a connection does not ask to sign in', async () => {
+    stop();
+    answerWith(new TypeError('Failed to fetch'), signedIn());
+    stop = session.start();
+    const user = open('/');
+
+    await heading('No connection to the server');
+    await user.click(button('Try again'));
+    await heading('Conversations');
+  });
+});
+
+describe('the button that shows the password (design.md §3)', () => {
+  test('shows and hides it, and hides it when the form is sent', async () => {
+    answerWith(problem(401, { code: 'auth.invalid_credentials' }));
+    const user = open('/sign-in');
+    const password = screen.getByLabelText<HTMLInputElement>('Password');
+    await user.type(screen.getByLabelText('Email'), 'anh@example.com');
+    await user.type(password, 'a long sentence 1');
+    expect(password.type).toBe('password');
+
+    await user.click(button('Show password'));
+    expect(password.type).toBe('text');
+    expect(password.value).toBe('a long sentence 1');
+    await user.click(button('Hide password'));
+    expect(password.type).toBe('password');
+
+    await user.click(button('Show password'));
+    await user.click(button('Sign in'));
+    await screen.findByText(/Incorrect email or password/);
+    expect(password.type).toBe('password');
   });
 });
 

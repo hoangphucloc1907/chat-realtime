@@ -105,6 +105,42 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /v1/auth/verify-email/check:
+    post:
+      tags: [auth]
+      operationId: checkVerificationLink
+      summary: Check the token of a verification link without using it up (FR-002)
+      description: >-
+        For the page behind the link, when it is opened: a used or expired link is reported before somebody fills in the
+        form. The token stays valid, and the check does not count towards the attempts of `verify-email`. The answer names
+        the email of the account, which whoever has the link received there, so that the client can sign in after completing
+        the registration. The token is only in the body, never in the URL.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: The link can be used now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email: { type: string, format: email }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /v1/auth/login:
     post:
       tags: [auth]

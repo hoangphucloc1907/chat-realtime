@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { Problem } from '../../api/problem';
 import { Button } from '../../shared/ui/Button';
 import { Notice } from '../../shared/ui/Notice';
+import { PasswordField } from '../../shared/ui/PasswordField';
 import { TextField } from '../../shared/ui/TextField';
 import styles from './account.module.css';
 import { fieldOf, useProblemText } from './problemText';
@@ -40,6 +41,7 @@ export function AccountForm<Name extends string>({
 }: AccountFormProps<Name>) {
   const form = useRef<HTMLFormElement>(null);
   const [mistakes, setMistakes] = useState<Problem[]>([]);
+  const [isPasswordShown, setPasswordShown] = useState(false);
   const textOf = useProblemText();
 
   const names = fields.map(({ name }) => name);
@@ -63,7 +65,9 @@ export function AccountForm<Name extends string>({
       if (code !== null) found.push({ code });
     }
     setMistakes(found);
-    if (found.length === 0) onSubmit(values);
+    if (found.length > 0) return;
+    setPasswordShown(false);
+    onSubmit(values);
   }
 
   return (
@@ -78,14 +82,16 @@ export function AccountForm<Name extends string>({
     >
       {fields.map(({ input, name, label, hint }) => {
         const mistake = problems.find((each) => fieldOf(each, names) === name);
+        const field = { ...input, name, label, hint, error: mistake && textOf(mistake) };
+        if (input.type !== 'password') return <TextField key={name} {...field} />;
         return (
-          <TextField
-            {...input}
+          <PasswordField
             key={name}
-            name={name}
-            label={label}
-            hint={hint}
-            error={mistake && textOf(mistake)}
+            {...field}
+            isShown={isPasswordShown}
+            onToggle={() => {
+              setPasswordShown(!isPasswordShown);
+            }}
           />
         );
       })}

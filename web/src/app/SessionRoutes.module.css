@@ -1,0 +1,16 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(25rem + 2 * var(--space-4));
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+}
+
+.text {
+  color: var(--mute);
+  font-size: var(--text-input);
+}

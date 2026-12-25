@@ -91,6 +91,36 @@ jobs:
       - name: Vulnerabilities, High and above
         run: node scripts/ci-run.mjs npm --prefix web audit --audit-level=high
 
+  # The web client in a real browser against the real API: journeys and the session across tabs.
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    env:
+      CHATCORE_APP_URL: http://localhost:4173
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Chromium
+        working-directory: web
+        run: npx playwright install --with-deps --only-shell chromium
+      - run: node scripts/dev-secrets.mjs
+      - name: Start api, worker, proxy and mailbox
+        run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker traefik mailpit
+      - name: Browser tests
+        run: node scripts/ci-run.mjs npm --prefix web run test:e2e
+      - name: Logs of api and worker
+        if: ${{ failure() }}
+        run: docker compose --profile local logs --tail 200 api worker
+
   migrations-docs:
     runs-on: ubuntu-24.04
     timeout-minutes: 13
@@ -256,6 +286,7 @@ jobs:
       - backend
       - format
       - web
+      - browser
       - migrations-docs
       - contracts
       - licences
@@ -272,7 +303,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           summary=$(jq -r 'to_entries | map("\(.key)=\(.value.result)") | join(" ")' <<< "$RESULTS")
-          if jq -e 'length == 10 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
+          if jq -e 'length == 11 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
             echo "$summary"
           else
             echo "::error title=ci-ok::$summary"

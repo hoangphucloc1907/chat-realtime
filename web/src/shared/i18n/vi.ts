@@ -13,7 +13,25 @@ export const vi = {
     submit: 'Đăng nhập',
     submitting: 'Đang đăng nhập…',
     accountReady: 'Tài khoản của bạn đã sẵn sàng. Đăng nhập bằng mật khẩu bạn vừa đặt.',
-    notAvailable: 'Bản này chưa đăng nhập được. Tài khoản của bạn vẫn được giữ.',
+  },
+  session: {
+    opening: 'Đang mở các cuộc trò chuyện…',
+    unreachableTitle: 'Không kết nối được máy chủ',
+    unreachable: 'Kiểm tra mạng của bạn. Trang sẽ tự thử lại.',
+    retry: 'Thử lại',
+    retrying: 'Đang thử lại…',
+  },
+  home: {
+    title: 'Cuộc trò chuyện',
+    empty: 'Các cuộc trò chuyện của bạn sẽ nằm ở đây.',
+    signOut: 'Đăng xuất',
+    signingOut: 'Đang đăng xuất…',
+    signOutFailed:
+      'Bạn vẫn đang đăng nhập: máy chủ chưa xác nhận đăng xuất. Kiểm tra mạng rồi thử lại.',
+  },
+  password: {
+    show: 'Hiện mật khẩu',
+    hide: 'Ẩn mật khẩu',
   },
   sample: {
     first: 'Con tới nơi chưa?',
@@ -42,6 +60,7 @@ export const vi = {
   complete: {
     title: 'Hoàn tất tài khoản',
     subtitle: 'Chỉ còn mật khẩu và tên của bạn.',
+    checking: 'Đang kiểm tra đường dẫn…',
     password: 'Mật khẩu',
     passwordHint: 'Ít nhất 12 ký tự. Một câu dài dễ nhớ là tốt nhất.',
     displayName: 'Tên hiển thị',
@@ -81,6 +100,9 @@ export const vi = {
       'Dùng 3 đến 32 ký tự: chữ thường không dấu, số, dấu gạch dưới và dấu chấm. Dấu chấm không đứng đầu hoặc cuối.',
     usernameTaken: 'Tên này đã có người dùng. Chọn tên khác.',
     wrongCredentials: 'Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa.',
+    sessionEnded: 'Phiên đăng nhập đã kết thúc. Đăng nhập lại để tiếp tục.',
+    busy: 'Máy chủ đang rất bận. Đợi vài giây rồi thử lại.',
+    signInClosed: 'Hiện chưa mở đăng nhập. Thử lại sau.',
     registrationClosed: 'Hiện chưa mở đăng ký. Thử lại sau.',
     rateLimited: 'Bạn đã thử nhiều lần. Đợi {wait} rồi thử lại.',
     rateLimitedUnknown: 'Bạn đã thử nhiều lần. Đợi một lát rồi thử lại.',
