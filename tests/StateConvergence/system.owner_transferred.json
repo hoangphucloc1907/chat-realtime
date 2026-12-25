@@ -1,0 +1,652 @@
+{
+  "user_id": "00000000-0000-7000-8000-000000000001",
+  "before": {
+    "conversations": [
+      {
+        "id": "00000000-0000-7000-8000-000000000002",
+        "kind": "group",
+        "title": "x",
+        "avatar_attachment_id": null,
+        "peer": null,
+        "status": "active",
+        "head": {
+          "last_seq": 3,
+          "last_mod_seq": 0,
+          "membership_version": 1
+        },
+        "last_activity_at": "2026-01-01T00:00:05Z",
+        "member_count": 3,
+        "last_message": {
+          "id": "00000000-0000-7000-8000-000000000003",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:05Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        "me": {
+          "role": "member",
+          "member_type": "user",
+          "joined_at_seq": 0,
+          "left_at_seq": null,
+          "last_read_seq": 2,
+          "last_delivered_seq": 2,
+          "unread_count": 1,
+          "muted_until": null,
+          "pinned_at": null,
+          "archived_at": null,
+          "request_state": "none"
+        }
+      },
+      {
+        "id": "00000000-0000-7000-8000-000000000005",
+        "kind": "group",
+        "title": "x",
+        "avatar_attachment_id": null,
+        "peer": null,
+        "status": "active",
+        "head": {
+          "last_seq": 3,
+          "last_mod_seq": 0,
+          "membership_version": 0
+        },
+        "last_activity_at": "2026-01-01T00:00:02Z",
+        "last_message": {
+          "id": "00000000-0000-7000-8000-000000000006",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.member_removed",
+          "content": [
+            {
+              "type": "system",
+              "event": "member_removed",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000001"
+              ]
+            }
+          ],
+          "fallback": "A person was removed from the group",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:02Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        "me": {
+          "role": "member",
+          "member_type": "user",
+          "joined_at_seq": 0,
+          "left_at_seq": 3,
+          "last_read_seq": 0,
+          "last_delivered_seq": 0,
+          "unread_count": 3,
+          "muted_until": null,
+          "pinned_at": null,
+          "archived_at": null,
+          "request_state": "none"
+        }
+      }
+    ],
+    "messages": {
+      "00000000-0000-7000-8000-000000000002": [
+        {
+          "id": "00000000-0000-7000-8000-000000000007",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 1,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.group_created",
+          "content": [
+            {
+              "data": {
+                "title": "x"
+              },
+              "type": "system",
+              "event": "group_created",
+              "actor_id": "00000000-0000-7000-8000-000000000004"
+            }
+          ],
+          "fallback": "The group \"x\" was created",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:03Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000008",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 2,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000001",
+          "sender_type": "user",
+          "client_msg_id": "00000000-0000-7000-8000-000000000009",
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:04Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000003",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:05Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        }
+      ],
+      "00000000-0000-7000-8000-000000000005": [
+        {
+          "id": "00000000-0000-7000-8000-000000000010",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 1,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.group_created",
+          "content": [
+            {
+              "data": {
+                "title": "x"
+              },
+              "type": "system",
+              "event": "group_created",
+              "actor_id": "00000000-0000-7000-8000-000000000004"
+            }
+          ],
+          "fallback": "The group \"x\" was created",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:00Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000011",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 2,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:01Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000006",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.member_removed",
+          "content": [
+            {
+              "type": "system",
+              "event": "member_removed",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000001"
+              ]
+            }
+          ],
+          "fallback": "A person was removed from the group",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:02Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        }
+      ]
+    }
+  },
+  "frames": [
+    {
+      "type": "message.new",
+      "data": {
+        "message": {
+          "id": "00000000-0000-7000-8000-000000000012",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 4,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.owner_transferred",
+          "content": [
+            {
+              "type": "system",
+              "event": "owner_transferred",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000013"
+              ]
+            }
+          ],
+          "fallback": "The ownership of the group was transferred",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:06Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        }
+      }
+    }
+  ],
+  "after": {
+    "conversations": [
+      {
+        "id": "00000000-0000-7000-8000-000000000002",
+        "kind": "group",
+        "title": "x",
+        "avatar_attachment_id": null,
+        "peer": null,
+        "status": "active",
+        "head": {
+          "last_seq": 4,
+          "last_mod_seq": 0,
+          "membership_version": 2
+        },
+        "last_activity_at": "2026-01-01T00:00:06Z",
+        "member_count": 3,
+        "last_message": {
+          "id": "00000000-0000-7000-8000-000000000012",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 4,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.owner_transferred",
+          "content": [
+            {
+              "type": "system",
+              "event": "owner_transferred",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000013"
+              ]
+            }
+          ],
+          "fallback": "The ownership of the group was transferred",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:06Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        "me": {
+          "role": "member",
+          "member_type": "user",
+          "joined_at_seq": 0,
+          "left_at_seq": null,
+          "last_read_seq": 2,
+          "last_delivered_seq": 2,
+          "unread_count": 2,
+          "muted_until": null,
+          "pinned_at": null,
+          "archived_at": null,
+          "request_state": "none"
+        }
+      },
+      {
+        "id": "00000000-0000-7000-8000-000000000005",
+        "kind": "group",
+        "title": "x",
+        "avatar_attachment_id": null,
+        "peer": null,
+        "status": "active",
+        "head": {
+          "last_seq": 3,
+          "last_mod_seq": 0,
+          "membership_version": 0
+        },
+        "last_activity_at": "2026-01-01T00:00:02Z",
+        "last_message": {
+          "id": "00000000-0000-7000-8000-000000000006",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.member_removed",
+          "content": [
+            {
+              "type": "system",
+              "event": "member_removed",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000001"
+              ]
+            }
+          ],
+          "fallback": "A person was removed from the group",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:02Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        "me": {
+          "role": "member",
+          "member_type": "user",
+          "joined_at_seq": 0,
+          "left_at_seq": 3,
+          "last_read_seq": 0,
+          "last_delivered_seq": 0,
+          "unread_count": 3,
+          "muted_until": null,
+          "pinned_at": null,
+          "archived_at": null,
+          "request_state": "none"
+        }
+      }
+    ],
+    "messages": {
+      "00000000-0000-7000-8000-000000000002": [
+        {
+          "id": "00000000-0000-7000-8000-000000000007",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 1,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.group_created",
+          "content": [
+            {
+              "data": {
+                "title": "x"
+              },
+              "type": "system",
+              "event": "group_created",
+              "actor_id": "00000000-0000-7000-8000-000000000004"
+            }
+          ],
+          "fallback": "The group \"x\" was created",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:03Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000008",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 2,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000001",
+          "sender_type": "user",
+          "client_msg_id": "00000000-0000-7000-8000-000000000009",
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:04Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000003",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:05Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000012",
+          "conversation_id": "00000000-0000-7000-8000-000000000002",
+          "seq": 4,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.owner_transferred",
+          "content": [
+            {
+              "type": "system",
+              "event": "owner_transferred",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000013"
+              ]
+            }
+          ],
+          "fallback": "The ownership of the group was transferred",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:06Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        }
+      ],
+      "00000000-0000-7000-8000-000000000005": [
+        {
+          "id": "00000000-0000-7000-8000-000000000010",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 1,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.group_created",
+          "content": [
+            {
+              "data": {
+                "title": "x"
+              },
+              "type": "system",
+              "event": "group_created",
+              "actor_id": "00000000-0000-7000-8000-000000000004"
+            }
+          ],
+          "fallback": "The group \"x\" was created",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:00Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000011",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 2,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "text",
+          "content": [
+            {
+              "text": "x",
+              "type": "text"
+            }
+          ],
+          "fallback": "x",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:01Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        },
+        {
+          "id": "00000000-0000-7000-8000-000000000006",
+          "conversation_id": "00000000-0000-7000-8000-000000000005",
+          "seq": 3,
+          "mod_seq": 0,
+          "sender_id": "00000000-0000-7000-8000-000000000004",
+          "sender_type": "user",
+          "client_msg_id": null,
+          "type": "system.member_removed",
+          "content": [
+            {
+              "type": "system",
+              "event": "member_removed",
+              "actor_id": "00000000-0000-7000-8000-000000000004",
+              "target_ids": [
+                "00000000-0000-7000-8000-000000000001"
+              ]
+            }
+          ],
+          "fallback": "A person was removed from the group",
+          "metadata": {},
+          "status": "completed",
+          "reply_to": null,
+          "attachments": [],
+          "reactions": [],
+          "created_at": "2026-01-01T00:00:02Z",
+          "edited_at": null,
+          "deleted_at": null,
+          "deleted_by_role": null
+        }
+      ]
+    }
+  }
+}
