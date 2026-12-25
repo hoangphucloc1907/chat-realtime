@@ -291,7 +291,7 @@ NFRs without their own QS (`NFR-007`, `022`, `024`–`027`, `030`–`032`, `040`
 ## Recommendations & future extensions
 
 1. **Run `QS-001` and `QS-004` as early as possible (end of M2)** instead of waiting for M4: these two scenarios verify most of the architecture decisions on fan-out and catch-up.
-2. **Turn `QS-015` into a real test in M1:** add a small message type (e.g. `system.member_added`) by following the extension process exactly, to prove `NFR-041` with code and not only with documentation.
+2. **Turn `QS-015` into a real test in M1:** add a small message type (e.g. `system.member_added`) by following the extension process exactly, to prove `NFR-041` with code and not only with documentation. Done in STORY-0309 with the types that were added anyway ([extensibility §4.1](../02-architecture/extensibility.md)).
 3. **At larger scale:** add scenarios for multi-region (cross-region latency, region failover) and for groups > 500 members.
 
 ## Open questions

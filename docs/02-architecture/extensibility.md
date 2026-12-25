@@ -65,7 +65,7 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 |---|---|
 | **Purpose** | Add message types (polls, action cards, agent messages) without modifying the pipeline |
 | **Interface** | See below |
-| **Examples in the core** | `text`, `media`, `file`, `system.group_created`, `system.member_added`, `system.member_removed`, `system.role_changed`, `system.conversation_renamed` are all registered through the registry: the core uses its own extension point |
+| **Examples in the core** | `text`, `system.group_created`, `system.member_added`, `system.member_removed`, `system.member_left`, `system.role_changed` and `system.owner_transferred` are registered through the registry; `media` and `file` (STORY-0703) and `system.conversation_renamed` (STORY-0206) will be: the core uses its own extension point |
 | **Limits** | `content` ≤ 16 KiB; `fallback` ≤ 1,000 characters; handlers do no network I/O |
 | **Security** | The handler declares who may create the message type (`user`, `system`, `bot`, `agent`); the pipeline checks this before calling the handler. No type may contain HTML |
 
@@ -171,13 +171,31 @@ Details in [ADR-0016](../04-decisions/ADR-0016-protocol-api-versioning.md).
 
 ### 4.1. Add a message type (example: `poll`)
 
-1. Write the JSON Schema `contracts/schemas/message-content/poll.v1.json`.
+1. Describe the block in [message.schema.json](../03-design/contracts/schemas/message.schema.json), where all blocks are: a new definition next to `TextBlock`, listed in `ContentBlock`, and the type in the examples of `MessageType`. (Corrected in STORY-0309: a folder with one file per type was planned and never needed.) Then run `node scripts/generate-api-types.mjs`.
 2. Add `PollMessageTypeHandler : IMessageTypeHandler` (schema, `AllowedCreators = User`, `Editable = false`, fallback "📊 Poll: {question}").
-3. Register the handler in Messaging's DI, behind the feature flag `messages.type.poll`.
+3. Register the handler in `MessagingModule`. For a type that users send, behind the feature flag `messages.type.poll`; a system message needs none of its own: a flag belongs to the use case that writes it, such as `conversations.change_roles`.
 4. If separate state is needed (votes): add a table in the `messaging` schema and new endpoints; a vote change increments the message's `mod_seq` through `IConversationHeads` so that sync works.
 5. Client: add a renderer for `type = poll`; old clients show the `fallback` automatically.
 6. Tests: schema contract test; old client with an unknown type (`FR-049`); permission tests.
 7. Verification: `git diff` does not touch the send pipeline, storage or fan-out (`QS-015`).
+
+**A system message** (`system.*`) takes a shorter way, because users do not send it:
+
+1. Contract: the event and its data in the description of `SystemBlock`, and the type in the examples of `MessageType`.
+2. A handler with `AllowedCreators = System`, or one more type in an existing handler, and its registration.
+3. The use case prepares the message with `SystemMessages.PrepareAsync` before its transaction, stores it in the transaction of the change (`SystemMessageRows`, `INV-22`) and hands it over with `SystemMessages.Deliver` after the commit.
+4. Client: the sentence in vi and en. Until then the client shows the `fallback`.
+5. If the type changes what clients keep (members, roles), the rule for applying it in [realtime-protocol §7](../03-design/realtime-protocol.md).
+
+**Proof of `QS-015`** (STORY-0309, 2026-12-26). No type was invented for it: five types have been added since the pipeline was built, and git shows what each addition touched. The core are the files of the send pipeline (`SendMessageHandler`, `MessageTypes`, `BeforePersistPipeline`, `AfterPersistDispatcher`, `CoreHooks`, `DraftLimits`), of the storage (`IMessageStore`, `PostgreSqlMessageStore`), of the fan-out (`RealtimeFanoutHook`, `IRealtimeFanout`, `ValkeyRealtimeFanout`) and the contracts of its extension points (`IMessageTypeHandler`, `SendHooks`).
+
+| Commit | Types | Lines changed in the core |
+|---|---|---|
+| `56c920e` (STORY-0203) | `system.member_added`, `system.member_removed`, `system.member_left` | 0 |
+| `9b6e3f9` (STORY-0204) | `system.role_changed`, `system.owner_transferred` | 0 |
+| `4999aa7` (STORY-0202), the first type | `system.group_created` | 2, in `SendHooks`: `PersistedMessage.ClientMsgId` became optional, because system messages have none (ADR-0028) |
+
+To repeat it: `git show --stat 9b6e3f9 -- src/Modules/Messaging`. A type that users send needs no change either: `SendPipelineTests` registers a `poll` handler only in the test, sends a poll through the API and receives it over the WebSocket.
 
 ### 4.2. Replace the event bus (example: with NATS JetStream)
 
