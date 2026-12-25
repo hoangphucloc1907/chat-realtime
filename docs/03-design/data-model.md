@@ -520,12 +520,14 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 | `identity.verification_tokens` | `expires_at` > 1 day | Hard delete |
 | Unattached `media.attachments` | `created_at` > 24 hours | Delete the object, then mark as `deleted` (ADR-0012) |
 | `messaging.*` of `archived` groups without members | 90 days | Hard delete messages, reactions, files |
-| Published `platform.outbox_events` | 7 days | Delete |
+| Published `platform.outbox_events` | `published_at` > 7 days; see the note below | Delete |
 | `platform.processed_events` | 30 days | Delete |
 | `platform.idempotency_keys` | `expires_at` | Delete |
 | `platform.audit_logs` | 1 year | Deleted by `app_maintenance` |
 | `trust.reports` | 1 year after closing | Delete |
 | Data export packages (`exports/`) | 7 days | Bucket lifecycle rule |
+
+**Outbox cleanup (STORY-1003):** every takeover of the relay renews `published_at` of the last 10 s (ADR-0027). While a system is started again and again without new events, `published_at` alone never expires the last ones, and a replay after the `processed_events` row is gone (30 days) would run their consumers again. The job therefore also needs a limit on `occurred_at` that is well below 30 days, and must not delete events before the relay of this start has replayed them.
 
 ## 7. Uninterrupted migrations
 
