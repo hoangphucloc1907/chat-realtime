@@ -20,7 +20,7 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Only in CI, not in the hook | `node scripts/check-licences.mjs` · `node scripts/check-bundle.mjs` · `node scripts/check-rule-samples.mjs` (a new lint or analyzer rule gets a sample) |
 | Web, new checkout | `npm --prefix web ci` |
 
-A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on. For the final numbers of a story run `node .claude/hooks/check-changed.mjs --report` once, after the last commit and in the background: it checks the changed parts, prints how many tests passed, and the hook then does not repeat them. Do not run the full suites by hand as well. CI (`.github/workflows/ci.yml`) runs them all on every PR; `ci-ok` sums it up.
+A Stop hook (`.claude/hooks/check-changed.mjs`) runs these for the parts that changed whenever you finish a turn, and sends failures back to you. Run one yourself only when you need its result before going on. For the final numbers of a story run `node .claude/hooks/check-changed.mjs --report` once, after the last commit, and wait for its result before you end the turn: it checks the changed parts, prints how many tests passed, and the hook then does not repeat them. Do not run the full suites by hand as well. CI (`.github/workflows/ci.yml`) runs them all on every PR; `ci-ok` sums it up.
 
 - Do not benchmark or compare old and new, except on hot paths (`CG-58`) or when asked.
 - Message delivery core, security, migrations and hard-to-reproduce bugs: check until you are confident.

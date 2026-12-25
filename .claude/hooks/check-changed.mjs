@@ -4,13 +4,14 @@
 // hook then skips the parts that passed, so nobody runs a suite by hand and has the hook repeat it.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { findNumbers, summarize } from './summarize-failure.mjs';
 
 // As Windows spells it: VS Code starts the hook in c:\…, and Vitest finds no tests when the drive letter is a small one.
 const root = realpathSync.native(path.resolve(import.meta.dirname, '../..'));
 const stateFile = path.join(root, '.claude/.cache/check-changed.json');
+const lockFile = path.join(root, '.claude/.cache/check-changed.lock');
 const isReport = process.argv.includes('--report');
 // Shorter than the timeout in .claude/settings.json: whoever is stopped from outside can neither save nor say anything.
 const limitSeconds = Number(process.env.CHECK_LIMIT_SECONDS ?? 840);
@@ -112,6 +113,36 @@ function isUnchangedDev() {
   }
 }
 
+/**
+ * Two runs in one folder break each other's builds. A report in the background may go on after the end of the turn; its
+ * result reaches Claude by itself, so the Stop hook leaves the work to it. Files changed since then are checked next time.
+ */
+function lock() {
+  mkdirSync(path.dirname(lockFile), { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: Date.now() }), { flag: 'wx' });
+      process.on('exit', () => rmSync(lockFile, { force: true }));
+      return true;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const { pid, at } = readJson(() => readFileSync(lockFile, 'utf8'));
+      // Left behind by a run that was killed. The time is for an ID that another program has got since.
+      if (isAlive(pid) && Date.now() - at < (limitSeconds + 60) * 1000) return false;
+      rmSync(lockFile, { force: true });
+    }
+  }
+  return false;
+}
+
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 const children = new Set();
 let isOutOfTime = false;
 
@@ -194,6 +225,10 @@ async function checkPart([name, { paths, commands }]) {
 if (isUnchangedDev()) {
   if (isReport)
     console.log('Nothing to check: these are the files of origin/dev, which CI has checked.');
+} else if (!lock()) {
+  const message = 'These checks are running already in this folder; their result counts.';
+  console.log(isReport ? message : JSON.stringify({ systemMessage: message }));
+  if (isReport) process.exitCode = 1;
 } else {
   const timer = setTimeout(stopAll, limitSeconds * 1000);
   const results = await Promise.all(Object.entries(parts).map(checkPart));

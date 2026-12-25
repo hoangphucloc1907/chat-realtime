@@ -1,8 +1,9 @@
 // Proves when the Stop hook checks, what it remembers and what it says. Each test has a small repo in which only the part
 // "docs" has files to check, with a script that behaves as the test wants.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import {
   cpSync,
   existsSync,
@@ -169,6 +170,32 @@ test(
     assert.match(stderr, /in [A-Z]:/);
   },
 );
+
+test('the Stop hook leaves the work to a report that is still running, but not to one that was killed', async (t) => {
+  const repo = createRepo(t, 'hang');
+  const report = spawn(process.execPath, ['.claude/hooks/check-changed.mjs', '--report'], {
+    cwd: repo.root,
+    env: { ...process.env, CHECK_LIMIT_SECONDS: '4' },
+    stdio: 'ignore',
+  });
+  const ended = once(report, 'exit');
+  while (repo.runs() === 0) await wait(50);
+
+  const { status, stdout } = repo.hook({ limit: 4 });
+  assert.equal(status, 0);
+  assert.match(JSON.parse(stdout).systemMessage, /running already/);
+  assert.equal(repo.runs(), 1);
+
+  assert.deepEqual(await ended, [1, null]); // Out of time.
+  repo.write('docs/behaviour.md', 'pass');
+  repo.write(
+    '.claude/.cache/check-changed.lock',
+    JSON.stringify({ pid: report.pid, at: Date.now() }),
+  );
+  assert.deepEqual(repo.hook(), { status: 0, stdout: '', stderr: '' });
+  assert.equal(repo.runs(), 2);
+  assert.equal(existsSync(path.join(repo.root, '.claude/.cache/check-changed.lock')), false);
+});
 
 test('the limit of the hook is shorter than the one of Claude Code', () => {
   const settings = JSON.parse(readFileSync(path.join(hooks, '../settings.json'), 'utf8'));
