@@ -104,7 +104,8 @@ The web client sends an `Idempotency-Key` for every `POST` with side effects and
 ## 7. Authentication and authorization
 
 - `Authorization: Bearer <access token>` for every endpoint except register, sign in, verify, forgot/reset password and refresh.
-- Every request: verify the JWT signature, expiry and `wid`; check that `sid` is not in the revocation set (ADR-0013).
+- Every request: verify the JWT (`ES256` only, `kid`, `typ` `at+jwt`, issuer, audience, expiry with 30 s of tolerance, `SEC-070`); check that `sid` is not in the revocation set (ADR-0013).
+- `POST /v1/auth/refresh` and `/v1/auth/logout` also need the `Origin` of the web client (`Public__AppUrl`); otherwise `403` with the code `origin_not_allowed`.
 - **Authorization in the handler, not only at the route:** all access to conversation data goes through `IMembershipQuery` with the read window. Every endpoint has negative authorization tests (outsider, former member, person in a different window) (`NFR-021`).
 - `/v1/admin/*` endpoints: `platform_role = admin` and an `amr` claim containing `otp`; write operations require TOTP re-authentication within the last 10 minutes (`RV-019`, threat model).
 - No bulk operations on other people's resources through client-supplied IDs without checking each ID.

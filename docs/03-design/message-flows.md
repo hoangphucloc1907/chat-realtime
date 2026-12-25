@@ -57,13 +57,15 @@ sequenceDiagram
     participant GW as gateway
 
     C->>API: POST /v1/auth/login {email, password, device}
-    API->>R: Sign-in rate limit (account, IP)
-    API->>PG: Read users + credentials; verify Argon2id
-    alt Wrong credentials
-        API->>PG: Increment failed_login_count; audit auth.login.failed
-        API-->>C: 401 (generic message)
-    else Correct
-        API->>PG: Upsert devices; INSERT sessions; audit auth.login.succeeded
+    API->>PG: One query: account, password hash, is the device known to it?
+    API->>R: Sign-in rate limit (address; account and who tries; account)
+    API->>API: Argon2id, a few at a time; without a hash with a substitute
+    alt Refused for whatever reason
+        API->>PG: audit auth.login.failed with the reason
+        API-->>C: 401 (the same for every reason)
+    else Correct and active
+        API->>PG: One transaction: lock the account, check it again; devices; revoke the session of the device and those beyond 20; INSERT sessions; audit auth.login.succeeded
+        API->>R: Revoked sessions into auth:revoked; give the tokens of the rate limits back
         API-->>C: 200 {access_token (5 minutes)} + Set-Cookie refresh (HttpOnly)
     end
     C->>API: POST /v1/realtime/tickets (Bearer)
@@ -82,7 +84,42 @@ sequenceDiagram
     end
 ```
 
-Failure points: Argon2id is CPU-intensive → rate limit before hashing; administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa`.
+Failure points: Argon2id is CPU-intensive → rate limit before hashing, and each process computes only as many hashes at the same time as it has processors (`Auth__MaxConcurrentPasswordHashes`); the others wait up to 2 s (`ASSUMPTION`) and then get `503`. Administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa` (from STORY-0904; until then nobody has a second factor, and there is no admin endpoint).
+
+**The answer shows nothing about the account** (TH-11): an unknown email, a wrong password and an account that is unverified, suspended or being deleted get the same `401` after the same statements and one Argon2id check with the same parameters. The audit entry has the reason. Measured on 2026-12-25 on the development machine with 300 requests of each kind in random order: median 27.71 ms (unknown email), 27.72 (wrong password), 27.56 (unverified) and 27.83 (suspended, right password), with half of the requests of one kind spread over about 3 ms.
+
+**Limits** (`BR-025`, `FR-003`). Only failures count, because a success gives the tokens back. Whoever tries has a limit of their own for the account: 10 per 15 minutes and 30 per day (`ASSUMPTION`), so the wait grows from 90 seconds to 48 minutes. "Whoever" is the address, or the device if it has signed in to this account before. So a stranger uses up only their own limit. Against guessing from many addresses there is a limit for all unknown devices together (100 per 15 minutes, `ASSUMPTION`); while an attack lasts, the owner still gets in from every device they have used, because nobody else knows its ID. The assumptions are to be checked with `chat_ratelimit_rejected_total` during the first demo with testers.
+
+**`failed_login_count`** of `identity.credentials` is not used: only an existing account has the row, so writing it would take time that shows the difference.
+
+### Refresh
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant R as Redis/Valkey
+
+    C->>API: POST /v1/auth/refresh (cookie, Origin)
+    API->>API: Origin is the web client? Otherwise 403
+    API->>PG: Find the session by the family of the token; lock it
+    alt Current token, 20 s old or older
+        API->>PG: New token: hash, and sealed for the old one; idle expiry +30 days
+        API-->>C: 200 {access_token} + Set-Cookie with the new token
+    else Current token, younger
+        API-->>C: 200 {access_token} + Set-Cookie with the same token
+    else Replaced at most 10 s ago
+        API-->>C: 200 {access_token} + Set-Cookie with the current token
+    else Any earlier token
+        API->>PG: revoked_at, reason reuse_detected; audit; outbox session.revoked
+        API->>R: SET auth:revoked:{s} EX 360
+        API-->>C: 401
+    end
+```
+
+Why: ADR-0030. An unknown token, an expired or revoked session and a suspended account get the same `401`. The cookie stays, because the answer may arrive after a new sign-in. The web client sends the request with `fetch` in its default mode; with `mode: "same-origin"` and the policy `no-referrer` browsers send `Origin: null`, which is refused.
 
 ## F02. Send a 1-1 message across two gateways
 
@@ -518,13 +555,17 @@ sequenceDiagram
     API-->>C1: items[] (device, approximate location, last activity, current)
     C1->>API: DELETE /v1/me/sessions/{s2}
     API->>PG: sessions.revoked_at = now, reason remote_logout; audit; outbox session.revoked
-    API->>R: SET auth:revoked:{s2} EX 300 (REST refuses immediately)
+    API->>R: SET auth:revoked:{s2} EX 360 (REST refuses immediately)
     API-->>C1: 204
     WK->>R: events:identity → look up the route of s2's device → XADD rt:gw:* {kind: control, close_session}
     GW->>C2: close 4003
     C2->>C2: Delete IndexedDB, return to the sign-in screen (≤ 5 s, QS-014)
     Note over C1: Signing oneself out (FR-004): POST /v1/auth/logout → as above for the current session; the client deletes local data
 ```
+
+**Signing out** (STORY-0102) ends the session of the access token and the one of the refresh cookie, so it also works after the access token has expired, and it needs the `Origin` of the web client. Every request checks `auth:revoked`; while Valkey does not answer, the api asks PostgreSQL instead, so REST goes on (`FM-13`) and no ended session gets in.
+
+**Gaps until later stories:** the worker does not close the WebSocket yet (`realtime-control`, STORY-0106). If Valkey is away exactly when a session ends and is back before its last access token has expired, or loses the key, that access token works until it expires (at most 5 minutes and 30 seconds; no refresh is possible). The consumer of `EVT-004` in STORY-0106 can write the key again.
 
 ## F17. Data export, account deletion
 

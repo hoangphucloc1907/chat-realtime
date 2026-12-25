@@ -401,10 +401,13 @@ On the schedule in [environments-and-config.md §4](./environments-and-config.md
 
 ### JWT signing keys (no interruption)
 
-1. Generate a new key with a new `kid`; add it to `jwt_signing_keys` **alongside** the old key, marking the new one "verify only".
-2. Deploy (api and gateway load the new key set).
-3. Make the new key the signing key; deploy.
-4. After ≥ 5 minutes (the access token lifetime) remove the old key; deploy.
+Nobody is signed out: refresh tokens do not depend on these keys, and every access token is verified with the key it was signed with. The api reads the keys when it starts, so deploy after every step, all instances.
+
+1. `node scripts/jwt-keys.mjs add <file>`: a new key **alongside** the old one, which only verifies. Deploy.
+2. `node scripts/jwt-keys.mjs promote <file>`: the new key signs, the old one only verifies. Deploy.
+3. After ≥ 6 minutes (the access token lifetime and the clock tolerance) `node scripts/jwt-keys.mjs prune <file>` removes the old key. Deploy.
+
+`<file>` is the content of the secret `jwt_signing_keys`; the script prints only key IDs. Skipping step 1 makes instances that are not restarted yet refuse the new tokens.
 
 ### PostgreSQL/Valkey passwords, object storage keys
 
@@ -419,7 +422,7 @@ Changing them invalidates every push subscription. Do this only after a leak: re
 
 ### When a leak is suspected
 
-Rotate immediately; if it is a JWT signing key: revoke all sessions (`UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE revoked_at IS NULL`) and handle it as a security incident (RB-12).
+Rotate immediately; if it is a JWT signing key: replace the whole set with a single new key (delete the file, then `node scripts/jwt-keys.mjs add <file>`) and deploy, so that forged tokens stop working at once; revoke all sessions (`UPDATE identity.sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE revoked_at IS NULL`) and handle it as a security incident (RB-12).
 
 ### Verification
 

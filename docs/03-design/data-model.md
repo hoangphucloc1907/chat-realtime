@@ -99,7 +99,7 @@ CREATE TABLE identity.credentials (              -- no row until the registratio
   password_changed_at  timestamptz NOT NULL,
   totp_secret_enc      bytea,                  -- encrypted with the application key
   totp_enabled_at      timestamptz,
-  failed_login_count   int NOT NULL DEFAULT 0,
+  failed_login_count   int NOT NULL DEFAULT 0,  -- not used (F01)
   last_failed_login_at timestamptz
 );
 
@@ -117,8 +117,11 @@ CREATE TABLE identity.sessions (
   id                           uuid PRIMARY KEY,
   user_id                      uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
   device_id                    uuid NOT NULL REFERENCES identity.devices(id) ON DELETE CASCADE,
-  refresh_token_hash           bytea NOT NULL,  -- SHA-256 of the current token
-  previous_refresh_token_hash  bytea,           -- for reuse detection (ADR-0013)
+  refresh_family_hash          bytea NOT NULL CHECK (octet_length(refresh_family_hash) = 32),  -- SHA-256 of the part all tokens of the session share: finds the session for any of them (ADR-0030)
+  refresh_token_hash           bytea NOT NULL CHECK (octet_length(refresh_token_hash) = 32),   -- SHA-256 of the current token
+  refresh_issued_at            timestamptz NOT NULL DEFAULT now(),                             -- of the current token
+  previous_refresh_token_hash  bytea CHECK (octet_length(previous_refresh_token_hash) = 32),   -- accepted for 10 s after refresh_issued_at
+  refresh_token_sealed         bytea,                                                          -- the current token, encrypted with a key derived from the previous one
   amr                          text[] NOT NULL DEFAULT '{pwd}',
   ip_last                      inet,
   user_agent                   text,
@@ -127,9 +130,10 @@ CREATE TABLE identity.sessions (
   idle_expires_at              timestamptz NOT NULL,   -- +30 days, sliding (BR-026)
   absolute_expires_at          timestamptz NOT NULL,   -- +90 days
   revoked_at                   timestamptz,
-  revoke_reason                text CHECK (revoke_reason IN ('logout','remote_logout','password_changed','reuse_detected','account_locked','account_deleted','limit_exceeded','expired'))
+  revoke_reason                text CHECK (revoke_reason IN ('logout','remote_logout','password_changed','reuse_detected','account_locked','account_deleted','limit_exceeded','expired')),   -- limit_exceeded: BR-026, also for a new sign-in on the same device
+  CONSTRAINT sessions_sealed_ck CHECK ((previous_refresh_token_hash IS NULL) = (refresh_token_sealed IS NULL))
 );
-CREATE UNIQUE INDEX sessions_refresh_uq ON identity.sessions (refresh_token_hash);
+CREATE UNIQUE INDEX sessions_refresh_family_uq ON identity.sessions (refresh_family_hash);
 CREATE INDEX sessions_user_active_idx ON identity.sessions (user_id) WHERE revoked_at IS NULL;
 
 CREATE TABLE identity.verification_tokens (
@@ -488,8 +492,8 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `ch:typing:{conversation_id}` | Pub/Sub | — | gateway | gateway | Typing signals |
 | `conv:members:{conversation_id}` | hash | 1 hour | api, worker | api, gateway | `version`, `members` (JSON: user_id, member_type, window) |
 | `user:shares:{user_id}` | set | 10 minutes | api | gateway | IDs of users sharing a conversation (presence rights, `BR-016`) |
-| `auth:revoked:{session_id}` | string | 300 s | api, worker | api | Revoked session (ADR-0013) |
-| `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name, or an IP address (IPv6: the /64 network) |
+| `auth:revoked:{session_id}` | string | 360 s: lifetime of an access token, 30 s of clock tolerance, 30 s margin | api, worker | api | Revoked session (ADR-0013); without Valkey the api reads `sessions.revoked_at` |
+| `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name (also with a device ID or an address after it), or an IP address (IPv6: the /64 network) |
 | `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |
 | `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events: `event`, `stream`, `entry_id`, `attempts`, `error` (exception type only) |
 | `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |

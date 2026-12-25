@@ -471,7 +471,7 @@ Configuration details are in `environments-and-config.md` (step 7).
 | [0010](../04-decisions/ADR-0010-receipts-read-pointers.md) | Per-member receipt pointers, written by a batching worker | accepted |
 | [0011](../04-decisions/ADR-0011-presence.md) | Presence by heartbeat + TTL + subscriptions by visibility | accepted |
 | [0012](../04-decisions/ADR-0012-file-storage.md) | S3-compatible object storage, presigned POST, magic bytes check | accepted |
-| [0013](../04-decisions/ADR-0013-authentication-sessions.md) | 5-minute JWT + rotating refresh; single-use WebSocket ticket | accepted |
+| [0013](../04-decisions/ADR-0013-authentication-sessions.md) | 5-minute JWT + rotating refresh; single-use WebSocket ticket (grace for a replaced refresh token: [0030](../04-decisions/ADR-0030-refresh-token-grace.md)) | accepted |
 | [0014](../04-decisions/ADR-0014-transactional-outbox.md) | Outbox + in-house relay → Redis Streams, CloudEvents | accepted |
 | [0015](../04-decisions/ADR-0015-message-content-model.md) | Type registry, content blocks, mandatory `fallback`, `status` lifecycle | accepted |
 | [0016](../04-decisions/ADR-0016-protocol-api-versioning.md) | Major versions + additive changes + capabilities | accepted |
