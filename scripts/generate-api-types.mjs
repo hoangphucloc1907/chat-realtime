@@ -21,7 +21,16 @@ const primitives = {
 };
 // Keywords that limit values in a way TypeScript cannot express, or that only describe them.
 const ignored = new Set([
-  ...['title', 'description', 'examples', 'default', 'format', 'pattern', 'uniqueItems'],
+  ...[
+    'title',
+    'description',
+    'examples',
+    'default',
+    'format',
+    'pattern',
+    'uniqueItems',
+    'deprecated',
+  ],
   ...['minimum', 'maximum', 'minLength', 'maxLength', 'minItems', 'maxItems'],
 ]);
 

@@ -46,6 +46,13 @@ const breaking = {
     content['text/plain'] = content['application/json'];
     delete content['application/json'];
   },
+  'REST: media type renamed to one that is still JSON': (c) => {
+    const { content } = endpoint('/v1/me', 'get')(c).responses['200'];
+    content['application/vnd.chat+json'] = content['application/json'];
+    delete content['application/json'];
+  },
+  'REST: deprecated without a date': (c) => (endpoint('/v1/me', 'get')(c).deprecated = true),
+  'REST: deprecated for less than six months': (c) => deprecate(endpoint('/v1/me', 'get')(c), 170),
   'REST: sign-in now required': (c) => delete endpoint('/v1/auth/login', 'post')(c).security,
   'REST: query parameter removed': (c) => inbox(c).parameters.pop(),
   'REST: query parameter now required': (c) => (inbox(c).parameters[2].required = true),
@@ -75,6 +82,7 @@ const breaking = {
   'request: field now required': (c) => draft(c).required.push('metadata'),
   'request: limit lowered': (c) =>
     (schema('message', 'TextBlock')(c).properties.text.maxLength = 100),
+  'request: field now read-only': (c) => (draft(c).properties.metadata.readOnly = true),
   'request: enum value removed': (c) => draft(c).properties.type.enum.pop(),
   'request: pattern changed': (c) =>
     (endpoint('/v1/me/username', 'put')(c).requestBody.content[
@@ -129,6 +137,7 @@ const additions = {
     (endpoint('/v1/me', 'get')(c).responses['401'] = {
       $ref: '#/components/responses/Unauthorized',
     }),
+  'REST: deprecated for more than six months': (c) => deprecate(endpoint('/v1/me', 'get')(c), 190),
   'response: optional field': (c) => (message(c).properties.added = string),
   'response: required field': (c) => addRequired(message(c)),
   'response: enum value': (c) => schema('common', 'PrincipalKind')(c).enum.push('added'),
@@ -166,6 +175,34 @@ const additions = {
   },
 };
 
+// What the base already deprecates, the days until its sunset, and whether it may be removed now.
+const sessions = endpoint('/v1/me/sessions', 'get');
+const removeSessions = ({ openapi }) => delete openapi.paths['/v1/me/sessions'];
+const removals = [
+  ['endpoint before its sunset', 1, false, sessions, removeSessions],
+  ['endpoint after its sunset', -1, true, sessions, removeSessions],
+  [
+    'field after its sunset',
+    ...[-1, false, (c) => message(c).properties.fallback],
+    (c) => delete message(c).properties.fallback,
+  ],
+  [
+    'field of a request after its sunset',
+    ...[-1, false, (c) => draft(c).properties.metadata],
+    (c) => delete draft(c).properties.metadata,
+  ],
+  [
+    'parameter after its sunset',
+    ...[-1, false, (c) => inbox(c).parameters[2]],
+    (c) => inbox(c).parameters.pop(),
+  ],
+];
+function deprecate(item, days) {
+  item.deprecated = true;
+  const sunset = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  item['x-sunset'] = sunset.toISOString().slice(0, 10);
+}
+
 function changed(change) {
   const contracts = structuredClone(base);
   change(contracts);
@@ -177,6 +214,14 @@ describe('contract changes', { concurrency: 6 }, () => {
   for (const [name, change] of Object.entries(breaking)) {
     test(`blocked: ${name}`, async () => {
       assert.notDeepEqual(await findBreakingChanges(base, changed(change)), []);
+    });
+  }
+  for (const [name, days, isAllowed, find, remove] of removals) {
+    test(`${isAllowed ? 'allowed' : 'blocked'}: removed a deprecated ${name}`, async () => {
+      const deprecated = changed((contracts) => deprecate(find(contracts), days));
+      const revision = structuredClone(deprecated);
+      remove(revision);
+      assert.equal((await findBreakingChanges(deprecated, revision)).length === 0, isAllowed);
     });
   }
   for (const [name, change] of Object.entries(additions)) {
@@ -201,7 +246,7 @@ test('the command compares the files with a commit and fails only for a breaking
       writeFileSync(file, text.replace(from, to));
     };
     cpSync(path.join(root, contractsPath), path.join(folder, contractsPath), { recursive: true });
-    git('init', '--quiet');
+    git('init', '--quiet', '--initial-branch', 'main');
     git('add', '.');
     git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '-m', 'base');
 
@@ -214,6 +259,15 @@ test('the command compares the files with a commit and fails only for a breaking
     assert.match(output, /fallback/);
 
     assert.notEqual(run('no-such-commit').code, 0);
+
+    // Without a base it is the commit where the branch left `dev`, also in a clone that has only `origin/dev`.
+    git('checkout', '--quiet', '-b', 'feat/x');
+    git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
+    assert.equal(run('').code, 1);
+    git('update-ref', '-d', 'refs/remotes/origin/dev');
+    assert.match(run('').output, /neither origin\/dev nor dev/);
+    git('branch', 'dev');
+    assert.equal(run('').code, 1);
   } finally {
     rmSync(folder, { recursive: true });
   }

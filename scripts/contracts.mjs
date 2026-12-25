@@ -77,7 +77,7 @@ export function bundleForComparison({ openapi, asyncapi, schemas }) {
   }
 
   const { components, ...document } = withLocalRefs(openapi);
-  return {
+  return withoutDeprecatedFields({
     ...document,
     paths: { ...document.paths, ...paths },
     components: {
@@ -88,7 +88,18 @@ export function bundleForComparison({ openapi, asyncapi, schemas }) {
         sharedSchemas(schemas),
       ),
     },
-  };
+  });
+}
+
+/** oasdiff lets a deprecated field or parameter disappear; ADR-0016 has such an end only for endpoints and versions. */
+function withoutDeprecatedFields(node) {
+  if (Array.isArray(node)) return node.map(withoutDeprecatedFields);
+  if (node === null || typeof node !== 'object') return node;
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([key, value]) => key !== 'deprecated' || value !== true || 'responses' in node)
+      .map(([key, value]) => [key, withoutDeprecatedFields(value)]),
+  );
 }
 
 const isInternal = (address) => !address.startsWith('/');

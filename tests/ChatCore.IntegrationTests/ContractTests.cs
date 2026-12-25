@@ -71,6 +71,9 @@ public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture pos
     [InlineData("\"seq\":1", "\"seq\":\"1\"", false)]
     [InlineData("\"seq\":1,", "", false)]
     [InlineData("\"completed\"", "\"done\"", false)]
+    [InlineData("\"text\":\"x\"", "\"txt\":\"x\"", false)]
+    [InlineData("\"text\":\"x\"", "\"text\":1", false)]
+    [InlineData("{\"type\":\"text\",\"text\"", "{\"type\":\"poll\",\"question\"", true)]
     [InlineData("08:30:00.123Z", "25:30", false)]
     [InlineData("\"has_more_after\":false", "\"has_more_after\":null", false)]
     public void Answer_that_differs_from_the_contract_is_noticed(string from, string to, bool isValid)

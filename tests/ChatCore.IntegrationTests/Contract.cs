@@ -33,6 +33,7 @@ public sealed partial class Contract
             AddSchemas(ParseWithLocalReferences(File.ReadAllText(file))["$defs"]!);
         }
 
+        DescribeUnknownBlocks();
         foreach (var (name, schema) in _schemas)
         {
             _closedSchemas[name] = Close(schema!, isPart: false);
@@ -179,6 +180,19 @@ public sealed partial class Contract
         {
             _schemas.Add(name, schema!.DeepClone()); // Throws when two files use the same name.
         }
+    }
+
+    /// <summary>
+    /// For a client every block with a type is an UnknownBlock, also a broken text block. From our own server, a block of
+    /// a known type has to match the schema of that type.
+    /// </summary>
+    private void DescribeUnknownBlocks()
+    {
+        var known = _schemas["ContentBlock"]!["anyOf"]!.AsArray()
+            .Select(block => _schemas[((string)block!["$ref"]!)[Definitions.Length..]]!["properties"]!["type"]!["const"])
+            .Where(type => type is not null)
+            .Select(type => type!.DeepClone());
+        _schemas["UnknownBlock"]!["properties"]!["type"]!["not"] = new JsonObject { ["enum"] = new JsonArray([.. known]) };
     }
 
     private void AddFrames(JsonNode operation, Dictionary<string, string> frames)
