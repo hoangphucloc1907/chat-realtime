@@ -152,6 +152,8 @@ function run(command) {
     const child = spawn(command, {
       cwd: root,
       shell: true,
+      // Or every build leaves about 15 idle processes with 1.6 GB for 15 minutes, in each session. Costs 5 s per build.
+      env: { ...process.env, MSBUILDDISABLENODEREUSE: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32', // A process group of its own, so that all of it can be stopped.
     });
