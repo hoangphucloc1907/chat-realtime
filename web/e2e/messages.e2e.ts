@@ -296,7 +296,7 @@ test('a link opens without access to this page and without a referrer, and a lon
     };
     return [at(0), at('https://example.test/abc?d='.length)];
   });
-  expect(first).toBeLessThan(last ?? 0);
+  expect(first).toBeLessThan(last);
 
   await page.context().route('https://example.test/**', async (route) => {
     const referrer = await route.request().headerValue('referer');
