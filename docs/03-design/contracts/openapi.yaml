@@ -654,7 +654,9 @@ paths:
                   items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
                   has_more_before: { type: boolean }
                   has_more_after: { type: boolean }
-                  head: { $ref: './schemas/conversation.schema.json#/$defs/Head' }
+                  head:
+                    $ref: './schemas/conversation.schema.json#/$defs/Head'
+                    description: Absent for a former member, who does not see how the conversation goes on (BR-008)
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/NotFound' }
 

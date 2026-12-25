@@ -25,6 +25,8 @@ public sealed class ProblemDetailsTests
         Assert.Equal(status, problem.GetProperty("status").GetInt32());
         Assert.Equal(path, problem.GetProperty("instance").GetString());
         Assert.Equal(TraceId, problem.GetProperty("trace_id").GetString());
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("title").GetString()));
     }
 

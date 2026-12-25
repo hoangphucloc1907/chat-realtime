@@ -76,6 +76,7 @@ public static class PlatformRegistration
         // Before the host creates the background services: they need the options too, and the first invalid one would
         // hide the others.
         app.Services.GetRequiredService<IStartupValidator>().Validate();
+        app.UseSecurityHeaders();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
@@ -88,6 +89,22 @@ public static class PlatformRegistration
         app.MapHealthEndpoints();
         return app;
     }
+
+    /// <summary>api-guidelines §10. Strict-Transport-Security is set where TLS ends.</summary>
+    private static void UseSecurityHeaders(this WebApplication app) =>
+        app.Use((context, next) =>
+        {
+            // At the last moment, because the exception handler clears the headers before it writes its answer.
+            context.Response.OnStarting(() =>
+            {
+                var headers = context.Response.Headers;
+                headers.CacheControl = "no-store";
+                headers.XContentTypeOptions = "nosniff";
+                headers["Referrer-Policy"] = "no-referrer";
+                return Task.CompletedTask;
+            });
+            return next(context);
+        });
 
     /// <summary>The relay and what event consumers need; the consumers themselves are registered by the modules.</summary>
     private static void AddEvents(this IServiceCollection services)

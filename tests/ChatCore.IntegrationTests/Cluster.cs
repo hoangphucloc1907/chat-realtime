@@ -148,6 +148,17 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
+    public async Task<HttpResponseMessage> GetAsync(User? reader, string path, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (reader is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", reader.Token);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
     public static Guid NewId() => Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
 }
 

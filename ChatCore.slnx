@@ -39,5 +39,6 @@
     <Project Path="tests/ChatCore.ArchitectureTests/ChatCore.ArchitectureTests.csproj" />
     <Project Path="tests/ChatCore.Host.Tests/ChatCore.Host.Tests.csproj" />
     <Project Path="tests/ChatCore.IntegrationTests/ChatCore.IntegrationTests.csproj" />
+    <Project Path="tests/ChatCore.Messaging.Tests/ChatCore.Messaging.Tests.csproj" />
   </Folder>
 </Solution>

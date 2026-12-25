@@ -17,4 +17,6 @@ internal sealed record Message(
     JsonElement? Content,
     string? Fallback,
     JsonElement Metadata,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? EditedAt,
+    DateTimeOffset? DeletedAt);

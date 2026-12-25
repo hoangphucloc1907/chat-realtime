@@ -9,6 +9,13 @@ internal sealed record NewMessage(Guid Id, Guid WorkspaceId, Guid SenderId, Mess
 /// <summary><paramref name="Created"/> is false when this client_msg_id had been stored before (ADR-0008).</summary>
 internal sealed record StoredMessage(Message Message, bool Created);
 
+/// <summary>What a current or former member may read, and the head of the conversation.</summary>
+internal sealed record Membership(
+    long JoinedAtSeq, long? LeftAtSeq, long LastSeq, long LastModSeq, long MembershipVersion)
+{
+    public ReadWindow Window => new(JoinedAtSeq, Math.Min(LeftAtSeq ?? long.MaxValue, LastSeq));
+}
+
 /// <summary>Port MessageStore (extensibility §1): stores messages and allocates seq.</summary>
 internal interface IMessageStore
 {
@@ -21,6 +28,20 @@ internal interface IMessageStore
     /// <summary>The message this sender stored with this client_msg_id, or null.</summary>
     Task<Message?> FindAsync(
         Guid conversationId, Guid workspaceId, Guid senderId, Guid clientMsgId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Null when the user never was a member, the conversation is in another workspace, or it is archived: nobody has
+    /// access to a group without members (BR-007).
+    /// </summary>
+    Task<Membership?> FindMembershipAsync(
+        Guid conversationId, Guid workspaceId, Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The messages from <paramref name="firstSeq"/> to <paramref name="lastSeq"/>, in this order. Does not check who may
+    /// read them.
+    /// </summary>
+    Task<IReadOnlyList<Message>> ReadAsync(
+        Guid conversationId, long firstSeq, long lastSeq, CancellationToken cancellationToken);
 
     /// <summary>The members whose read window contains the message.</summary>
     Task<IReadOnlyList<Guid>> ListRecipientsAsync(Guid conversationId, long seq, CancellationToken cancellationToken);

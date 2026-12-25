@@ -26,6 +26,7 @@ public static class MessagingModule
             services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
             services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
             services.AddSendPipeline();
+            services.AddSingleton<ReadHistoryHandler>();
         }
 
         return services;

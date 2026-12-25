@@ -41,7 +41,9 @@ internal sealed record MessageView(
         message.Content,
         message.Fallback,
         message.Metadata,
-        message.CreatedAt);
+        message.CreatedAt,
+        message.EditedAt,
+        message.DeletedAt);
 
     public static MessageView From(PersistedMessage message, bool forSender) => Create(
         message.Id,
@@ -67,7 +69,9 @@ internal sealed record MessageView(
         JsonElement? content,
         string? fallback,
         JsonElement metadata,
-        DateTimeOffset createdAt) => new(
+        DateTimeOffset createdAt,
+        DateTimeOffset? editedAt = null,
+        DateTimeOffset? deletedAt = null) => new(
             id,
             conversationId,
             seq,
@@ -85,7 +89,7 @@ internal sealed record MessageView(
             Reactions: [],
             // DateTime in UTC is written with the "Z" the contract asks for.
             createdAt.UtcDateTime,
-            EditedAt: null,
-            DeletedAt: null,
+            editedAt?.UtcDateTime,
+            deletedAt?.UtcDateTime,
             DeletedByRole: null);
 }

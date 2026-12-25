@@ -9,4 +9,8 @@
     <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
     <ProjectReference Include="..\ChatCore.Messaging.Contracts\ChatCore.Messaging.Contracts.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChatCore.Messaging.Tests" />
+  </ItemGroup>
 </Project>

@@ -36,7 +36,8 @@ internal sealed class PostgreSqlMessageStore(
           (conversation_id, seq, id, workspace_id, sender_id, client_msg_id, type, content, fallback, metadata)
         VALUES (@conversation, @seq, @id, @workspace, @sender, @client_msg_id, @type, @content, @fallback, @metadata)
         ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
-        RETURNING id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at
+        RETURNING id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
+                  deleted_at
         """;
 
     private const string MarkReadBySender = """
@@ -46,10 +47,26 @@ internal sealed class PostgreSqlMessageStore(
         """;
 
     private const string FindByClientMsgId = """
-        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at
+        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
+               deleted_at
           FROM messaging.messages
          WHERE conversation_id = @conversation AND sender_id = @sender AND client_msg_id = @client_msg_id
            AND workspace_id = @workspace
+        """;
+
+    private const string FindMembership = """
+        SELECT m.joined_at_seq, m.left_at_seq, c.last_seq, c.last_mod_seq, c.membership_version
+          FROM messaging.conversation_members m JOIN messaging.conversations c ON c.id = m.conversation_id
+         WHERE m.conversation_id = @conversation AND m.user_id = @user AND c.workspace_id = @workspace
+           AND c.status = 'active'
+        """;
+
+    private const string ReadRange = """
+        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
+               deleted_at
+          FROM messaging.messages
+         WHERE conversation_id = @conversation AND seq BETWEEN @first AND @last
+         ORDER BY seq
         """;
 
     private const string ListRecipients = """
@@ -111,6 +128,13 @@ internal sealed class PostgreSqlMessageStore(
         return await reader.ReadAsync(cancellationToken) ? ToMessage(conversationId, reader) : null;
     }
 
+    private static Membership ToMembership(NpgsqlDataReader row) => new(
+        row.GetInt64(0),
+        row.IsDBNull(1) ? null : row.GetInt64(1),
+        row.GetInt64(2),
+        row.GetInt64(3),
+        row.GetInt64(4));
+
     private static Message ToMessage(Guid conversationId, NpgsqlDataReader row) => new(
         row.GetGuid(0),
         conversationId,
@@ -122,7 +146,9 @@ internal sealed class PostgreSqlMessageStore(
         row.IsDBNull(6) ? null : ParseJson(row.GetString(6)),
         row.IsDBNull(7) ? null : row.GetString(7),
         ParseJson(row.GetString(8)),
-        new DateTimeOffset(row.GetDateTime(9)));
+        new DateTimeOffset(row.GetDateTime(9)),
+        row.IsDBNull(10) ? null : new DateTimeOffset(row.GetDateTime(10)),
+        row.IsDBNull(11) ? null : new DateTimeOffset(row.GetDateTime(11)));
 
     private static JsonElement ParseJson(string json)
     {
@@ -160,6 +186,34 @@ internal sealed class PostgreSqlMessageStore(
         command.Parameters.AddWithValue("sender", senderId);
         command.Parameters.AddWithValue("client_msg_id", clientMsgId);
         return await ReadMessageAsync(command, conversationId, cancellationToken);
+    }
+
+    public async Task<Membership?> FindMembershipAsync(
+        Guid conversationId, Guid workspaceId, Guid userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(FindMembership);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("user", userId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ToMembership(reader) : null;
+    }
+
+    public async Task<IReadOnlyList<Message>> ReadAsync(
+        Guid conversationId, long firstSeq, long lastSeq, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(ReadRange);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("first", firstSeq);
+        command.Parameters.AddWithValue("last", lastSeq);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var messages = new List<Message>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            messages.Add(ToMessage(conversationId, reader));
+        }
+
+        return messages;
     }
 
     public async Task<IReadOnlyList<Guid>> ListRecipientsAsync(
