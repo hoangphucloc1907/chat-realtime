@@ -1,0 +1,56 @@
+.composer {
+  max-width: calc(764px + 2 * var(--space-4));
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-3) var(--space-4);
+}
+
+.box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: 5px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-bubble);
+  background: var(--side);
+}
+
+.box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.box button {
+  flex: none;
+  min-height: var(--target);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  max-height: 168px;
+  padding: 10px var(--space-3);
+  border: 0;
+  background: transparent;
+  font-size: var(--text-input);
+  line-height: var(--leading);
+  resize: none;
+}
+
+/* The box around it has the outline. */
+.input:focus-visible {
+  outline: 0;
+}
+
+.input::placeholder {
+  overflow: hidden;
+  color: var(--mute);
+  opacity: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--danger);
+  font-size: var(--text-label);
+}

@@ -16,3 +16,9 @@
 .group {
   border-radius: var(--radius-group-picture);
 }
+
+.person[data-small] {
+  width: 32px;
+  height: 32px;
+  font-size: 0.75rem;
+}

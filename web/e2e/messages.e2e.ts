@@ -1,0 +1,162 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { register, signIn, tokenOf } from './account';
+
+const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
+const composer = (page: Page) => page.getByRole('textbox');
+const bubble = (page: Page, text: string) => log(page).getByText(text, { exact: true });
+
+/** Two people with an open 1-1, each in a browser of their own. */
+async function meet(request: APIRequestContext) {
+  const [anh, thu] = [await register(request), await register(request)];
+  const [token, tokenOfThu] = [await tokenOf(request, anh), await tokenOf(request, thu)];
+  const found = await request.get(`/v1/users/lookup?username=${thu.username}`, { headers: token });
+  const { id: thuId } = (await found.json()) as { id: string };
+  const opened = await request.post('/v1/conversations/direct', {
+    headers: token,
+    data: { user_id: thuId },
+  });
+  const { id } = (await opened.json()) as { id: string };
+  const say = async (text: string, headers = tokenOfThu) => {
+    const sent = await request.post(`/v1/conversations/${id}/messages`, {
+      headers,
+      data: { client_msg_id: crypto.randomUUID(), type: 'text', content: [{ type: 'text', text }] },
+    });
+    expect(sent.status()).toBe(201);
+  };
+  const openAs = async (target: Page, who: typeof anh) => {
+    await signIn(target, who);
+    await target.goto(`/c/${id}`);
+    await expect(composer(target)).toBeVisible();
+  };
+  return { anh, thu, say, openAs };
+}
+
+/** Where something is on the screen, once it no longer moves. */
+async function placeOf(page: Page, text: string) {
+  let last = NaN;
+  await expect(async () => {
+    const box = await bubble(page, text).boundingBox();
+    const before = last;
+    last = box?.y ?? NaN;
+    expect(last).toBe(before);
+  }).toPass();
+  return last;
+}
+const isAtEnd = (page: Page) =>
+  log(page).evaluate(
+    (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
+  );
+/** The next poll at once instead of within 15 s. */
+const poll = (page: Page) => page.evaluate(() => dispatchEvent(new Event('focus')));
+
+test('UJ-02 as far as REST allows: write, receive, answer', async ({ browser, page, request }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+  });
+  const { anh, thu, openAs } = await meet(request);
+  const otherPage = await (await browser.newContext()).newPage();
+  await openAs(page, anh);
+  await openAs(otherPage, thu);
+  await expect(page.getByText(/No messages yet/)).toBeVisible();
+
+  await composer(page).fill('Tới nơi chưa?');
+  await composer(page).press('Enter');
+  await expect(bubble(page, 'Tới nơi chưa?')).toBeVisible();
+  await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
+  await expect(composer(page)).toBeFocused();
+  await expect(bubble(otherPage, 'Tới nơi chưa?')).toBeVisible({ timeout: 20_000 });
+
+  await composer(otherPage).fill('Rồi <b>nè</b>');
+  await otherPage.getByRole('button', { name: 'Send' }).click();
+  await expect(bubble(page, 'Rồi <b>nè</b>')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('navigation').getByText('Rồi <b>nè</b>')).toBeVisible();
+  expect(violations).toEqual([]);
+});
+
+test('older messages load without moving what is being read; new ones wait below', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  const words = 'vài từ để dòng này dài thêm ';
+  for (let number = 1; number <= 130; number++) {
+    await say(`Tin ${String(number)} ${words.repeat(number % 7)}`.trim());
+  }
+  const textOf = (number: number) => `Tin ${String(number)} ${words.repeat(number % 7)}`.trim();
+  // The answer waits until the place has been measured.
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/before_seq=81$/, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await openAs(page, anh);
+  await expect(bubble(page, textOf(130))).toBeInViewport();
+  expect(await isAtEnd(page)).toBe(true);
+  expect(await log(page).locator('[data-index]').count()).toBeLessThan(45);
+
+  // At the very top, where only the older messages can push what is there.
+  await log(page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(page.getByText('Loading older messages…')).toBeVisible();
+  const before = await placeOf(page, textOf(82));
+  release();
+  await expect(page.getByText('Loading older messages…')).toBeHidden();
+  await expect(bubble(page, textOf(80))).toBeAttached();
+  expect(
+    Math.abs((await placeOf(page, textOf(82))) - before),
+    `before ${String(before)}`,
+  ).toBeLessThanOrEqual(1);
+
+  // All the way up, then everything is there in the right order.
+  await expect(async () => {
+    await log(page).evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect(bubble(page, 'Tin 1 vài từ để dòng này dài thêm')).toBeInViewport({
+      timeout: 500,
+    });
+  }).toPass();
+
+  const reading = await placeOf(page, textOf(3));
+  await say('Tin mới');
+  await poll(page);
+  const newer = page.getByRole('button', { name: '1 new message' });
+  await expect(newer).toBeVisible();
+  expect(await placeOf(page, textOf(3))).toBe(reading);
+  await newer.click();
+  await expect(bubble(page, 'Tin mới')).toBeInViewport();
+  await expect(newer).toBeHidden();
+  expect(await isAtEnd(page)).toBe(true);
+
+  // At the end, the next one scrolls the list; so does a composer that grows.
+  await say('Tin mới nữa');
+  await poll(page);
+  await expect(bubble(page, 'Tin mới nữa')).toBeInViewport();
+  await composer(page).fill('một\nhai\nba\nbốn\nnăm\nsáu\nbảy\ntám\nchín');
+  await expect(bubble(page, 'Tin mới nữa')).toBeInViewport({ ratio: 1 });
+  expect((await composer(page).boundingBox())?.height).toBeLessThanOrEqual(168);
+});
+
+test('an answer that is lost does not make two messages', async ({ page, request }) => {
+  const { anh, say, openAs } = await meet(request);
+  await say('Chào');
+  await openAs(page, anh);
+  await expect(bubble(page, 'Chào')).toBeVisible();
+  await page.route(
+    /\/messages$/,
+    async (route) => {
+      await route.fetch(); // The server stores it.
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await composer(page).fill('Một lần thôi');
+  await composer(page).press('Enter');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(bubble(page, 'Một lần thôi')).toHaveCount(1);
+});

@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
-import { useConversation, useInbox } from '../../data/inbox';
+import { useConversation, useInbox, type Conversation } from '../../data/inbox';
+import { useThread } from '../../data/threads';
+import { Button } from '../../shared/ui/Button';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
+import { Composer } from './Composer';
 import { FindPerson } from './FindPerson';
+import { MessageList } from './MessageList';
 import { useConversationName } from './names';
 import { ConversationPicture } from './Picture';
 
@@ -38,49 +42,107 @@ export function NewPane() {
   );
 }
 
-/** One conversation. Its messages and the composer come with part 2 of STORY-0315. */
+/** One conversation: who it is with, its messages and the composer. */
 export function ConversationPane() {
   const { conversationId = '' } = useParams();
   const t = useTranslations('chat');
   const { conversation, isSearching, hasFailed, retry } = useConversation(conversationId);
-  const nameOf = useConversationName();
 
+  if (conversation === undefined && !isSearching) return <NotHere />;
   if (conversation === undefined) {
     return (
       <>
         <div className={styles.bar}>
           <Back />
         </div>
-        {isSearching ? (
-          <div className={styles.searching}>
-            {hasFailed ? <LoadFailed retry={retry} /> : <p role="status">{t('loading')}</p>}
-          </div>
-        ) : (
-          <div className={styles.notice}>
-            <ScreenTitle>{t('notHereTitle')}</ScreenTitle>
-            <p>{t('notHere')}</p>
-          </div>
-        )}
+        <div className={styles.searching}>
+          {hasFailed ? <LoadFailed retry={retry} /> : <p role="status">{t('loading')}</p>}
+        </div>
       </>
     );
   }
 
-  const name = nameOf(conversation);
-  const { peer, member_count: count } = conversation;
+  // A new one for each conversation, so that nothing of one is ever shown in another.
+  return <OpenConversation key={conversation.id} conversation={conversation} />;
+}
+
+function OpenConversation({ conversation }: { conversation: Conversation }) {
+  const t = useTranslations('chat');
+  const tMessages = useTranslations('messages');
+  const name = useConversationName()(conversation);
+  const { thread, messages, outgoing, hasOlder, older, problem } = useThread(conversation);
+  const { kind, peer, member_count: count, me } = conversation;
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  if (openedAt === null && messages !== null) setOpenedAt(messages.at(-1)?.seq ?? 0);
   const detail = peer?.username ? `@${peer.username}` : count && t('memberCount', { count });
+
+  // Nobody has access any more, for example because the last member has left the group (BR-007).
+  if (problem?.code === 'not_found') return <NotHere />;
+
   return (
-    <>
+    <div className={styles.conversation}>
       <header className={styles.header}>
         <Back />
         <ConversationPicture of={conversation} name={name} />
         <div className={styles.title}>
-          <ScreenTitle key={conversation.id}>{name}</ScreenTitle>
-          {(conversation.kind === 'group' || peer?.username) && (
-            <p className={styles.detail}>{detail}</p>
-          )}
+          <ScreenTitle>{name}</ScreenTitle>
+          {(kind === 'group' || peer?.username) && <p className={styles.detail}>{detail}</p>}
         </div>
       </header>
-      <p className={styles.notice}>{t('messagesHere')}</p>
+      {messages === null && outgoing.length === 0 ? (
+        <div className={styles.searching}>
+          {problem === null ? (
+            <p role="status">{tMessages('loading')}</p>
+          ) : (
+            <>
+              <p role="alert">{tMessages('loadFailed')}</p>
+              <Button type="button" variant="secondary" onClick={() => void thread.load()}>
+                {tMessages('retry')}
+              </Button>
+            </>
+          )}
+        </div>
+      ) : messages?.length === 0 && outgoing.length === 0 ? (
+        <p className={styles.notice}>{tMessages('empty')}</p>
+      ) : (
+        <MessageList
+          conversation={conversation}
+          thread={thread}
+          messages={messages ?? []}
+          outgoing={outgoing}
+          hasOlder={hasOlder}
+          older={older}
+          openedAt={openedAt}
+        />
+      )}
+      <div>
+        <p className={styles.status} role="status">
+          {messages !== null && problem !== null && tMessages('updateFailed')}
+        </p>
+        {me.left_at_seq == null ? (
+          <Composer
+            thread={thread}
+            label={kind === 'group' ? tMessages('writeToGroup') : tMessages('write', { name })}
+          />
+        ) : (
+          <p className={styles.left}>{tMessages('left')}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NotHere() {
+  const t = useTranslations('chat');
+  return (
+    <>
+      <div className={styles.bar}>
+        <Back />
+      </div>
+      <div className={styles.notice}>
+        <ScreenTitle>{t('notHereTitle')}</ScreenTitle>
+        <p>{t('notHere')}</p>
+      </div>
     </>
   );
 }

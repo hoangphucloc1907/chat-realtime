@@ -1,0 +1,182 @@
+.frame {
+  position: relative;
+  min-height: 0;
+}
+
+.scroller {
+  height: 100%;
+  overflow-y: auto;
+  /* The list keeps the reading position itself; both together would move it twice. */
+  overflow-anchor: none;
+}
+
+/* The page cuts off what is outside. */
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
+
+/* At the bottom while the messages do not fill the screen. */
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-width: calc(820px + 2 * var(--space-4));
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+/* Inside the room above the first message. */
+.older {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: var(--space-4);
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-align: center;
+}
+
+.day,
+.event {
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  display: grid;
+  justify-items: start;
+  padding-top: 3px;
+}
+
+.row[data-mine] {
+  justify-items: end;
+}
+
+.row[data-first] {
+  padding-top: 18px;
+}
+
+.heading {
+  max-width: 100%;
+  padding: 0 14px 2px;
+  overflow: hidden;
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heading[data-indented] {
+  padding-left: calc(32px + 10px + 14px);
+}
+
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+
+.row[data-mine] .line {
+  justify-content: flex-end;
+}
+
+.picture {
+  flex: none;
+  width: 32px;
+}
+
+.bubble {
+  max-width: 86%;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-bubble);
+  background: var(--bubble-in);
+  /* Line breaks as they were written; words without spaces wrap. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.row:not([data-mine]) .bubble {
+  border-bottom-left-radius: var(--radius-bubble-tail);
+}
+
+.row[data-mine] .bubble {
+  border-bottom-right-radius: var(--radius-bubble-tail);
+  background: var(--bubble-out);
+  color: var(--on-bubble-out);
+}
+
+.row .bubble[data-state='sending'],
+.row .bubble[data-state='recalled'] {
+  border: 1px dashed var(--control);
+  background: transparent;
+  color: inherit;
+}
+
+.row .bubble[data-state='recalled'] {
+  color: var(--mute);
+}
+
+.state,
+.failed {
+  padding: 2px 4px 0;
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-align: right;
+}
+
+.failed {
+  color: var(--danger);
+}
+
+.link {
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.newer {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.newer button {
+  min-height: var(--target);
+  white-space: nowrap;
+}
+
+/* Only for screen readers. */
+.arrivals {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (width >= 760px) {
+  .bubble {
+    max-width: 72%;
+  }
+}
+
+/* Backgrounds disappear here. */
+@media (forced-colors: active) {
+  .bubble {
+    border-color: CanvasText;
+  }
+}
