@@ -106,6 +106,15 @@ They fix layout, content and tone, not pixels. Names and messages are invented. 
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | New group | [new-group.png](./new-group.png) | After STORY-0315 |
 
+**Waiting for the approval of the EM/PO** (drawn on 2026-12-26 for part 2 of STORY-0104; no code before the approval):
+
+| Screen | Sketch |
+|---|---|
+| Forgotten password: the form, with an error, and after sending. The text is the same whether the email has an account or not (`TH-11`) | [forgot-password.png](./forgot-password.png), [forgot-password-error.png](./forgot-password-error.png), [forgot-password-sent.png](./forgot-password-sent.png), phone: [phone-forgot-password.png](./phone-forgot-password.png), [phone-forgot-password-sent.png](./phone-forgot-password-sent.png) |
+| New password behind the link of the email: the form, with an error, and a used or expired link | [reset-password.png](./reset-password.png), [reset-password-error.png](./reset-password-error.png), [reset-password-expired.png](./reset-password-expired.png), phone: [phone-reset-password.png](./phone-reset-password.png), [phone-reset-password-expired.png](./phone-reset-password-expired.png) |
+| After the reset: sign-in with a notice, because a reset ends every session. The link "Quên mật khẩu?" is the one of [sign-in.png](./sign-in.png) | [reset-password-done.png](./reset-password-done.png) |
+| Change of the password while signed in, beside the list: the form, a wrong current password, done, and dark. Signing out the other devices is on by default (`FR-009`) | [change-password.png](./change-password.png), [change-password-error.png](./change-password-error.png), [change-password-done.png](./change-password-done.png), [change-password-dark.png](./change-password-dark.png), phone: [phone-change-password.png](./phone-change-password.png) |
+
 The sketches also show parts of later stories: files (STORY-0704), reactions (STORY-0313), receipts (STORY-0502) and who has read in groups of at most 50 people (STORY-0503). The field that searches the list has no story yet. Leave them out until their story; do not draw inactive controls.
 
 ## References
