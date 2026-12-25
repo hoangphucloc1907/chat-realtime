@@ -71,7 +71,7 @@ public sealed class MigrationTests(PostgreSqlFixture server) : IDisposable
         // Until then nothing could change them, so the current ones are those of the removal.
         var database = await server.CreateDatabaseAsync(Token);
         foreach (var file in Directory.GetFiles(MigrationsFolder, "*.sql")
-            .Where(file => string.CompareOrdinal(Path.GetFileName(file), "0009") < 0))
+            .Where(file => string.CompareOrdinal(Path.GetFileName(file), "0010") < 0))
         {
             File.Copy(file, Path.Combine(_folder, Path.GetFileName(file)));
         }

@@ -1,4 +1,4 @@
--- STORY-0203 part 2, migrate: people who left before 0009. Nothing could change the name or picture of a group until now
+-- STORY-0203 part 2, migrate: people who left before 0010. Nothing could change the name or picture of a group until now
 -- (STORY-0206), so the current ones are those of the removal. Outside a transaction, because every batch is committed for
 -- itself; what is recorded already is skipped, so the script can be repeated.
 SET lock_timeout = '2s';

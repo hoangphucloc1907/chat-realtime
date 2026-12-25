@@ -39,6 +39,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Email | `identity.users` | Confidential | Sign-in, recovery, security notifications | Until account deletion | Set to `NULL` on deletion |
 | Password hash, TOTP secret | `identity.credentials` | Restricted | Authentication | Until account deletion | Row deleted |
 | Display name, username, profile picture, language, settings | `identity.users`, `media` | Internal | Profile | Until account deletion | Overwritten with "Deleted user", picture deleted |
+| Usernames that were given up, with the user they belonged to | `identity.username_holds` | Internal | Nobody can take over somebody's old name at once (`BR-001`) | 30 days | Retention job (STORY-1003), until then an expired row is only ignored; account deletion (STORY-1002) |
 | Sessions, devices, latest IP, user agent | `identity.sessions`, `devices` | Confidential | Security, `FR-007` | Expired/revoked sessions: 30 days | Retention job |
 | Refresh tokens: hashes, and the current one encrypted with a key that only the token before it yields (ADR-0030) | `identity.sessions` | Restricted | Keeping the user signed in | As the session | Row deleted |
 | Emails sent (address, link with token) | Mailpit, temporary file in the container | Confidential | Demo without real emails | Until the container restarts | Restart |

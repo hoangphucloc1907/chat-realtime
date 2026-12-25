@@ -149,6 +149,17 @@ CREATE TABLE identity.verification_tokens (
 );
 CREATE INDEX verification_tokens_user_idx ON identity.verification_tokens (user_id);
 
+CREATE TABLE identity.username_holds (          -- BR-001: given up, and not available to others yet (F14)
+  workspace_id  uuid NOT NULL REFERENCES identity.workspaces(id),
+  username      extensions.citext NOT NULL,
+  user_id       uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,   -- who gave it up
+  held_until    timestamptz NOT NULL,          -- +30 days
+  PRIMARY KEY (workspace_id, username)
+);
+CREATE INDEX username_holds_user_idx ON identity.username_holds (user_id);
+-- Whoever gives a username to somebody MUST write identity.users first and look for a hold afterwards, in the same
+-- transaction; the other way round misses a hold that is being created at that moment.
+
 CREATE TABLE identity.privacy_requests (
   id             uuid PRIMARY KEY,
   user_id        uuid NOT NULL,                -- kept after the user is deleted, as proof of execution
@@ -552,6 +563,7 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 | Unverified `identity.users` | `created_at` > 7 days | Hard delete |
 | `identity.sessions` | `revoked_at` or expired > 30 days | Hard delete |
 | `identity.verification_tokens` | `expires_at` > 1 day | Hard delete |
+| `identity.username_holds` | `held_until` | Delete; until then an expired row is only ignored |
 | Unattached `media.attachments` | `created_at` > 24 hours | Delete the object, then mark as `deleted` (ADR-0012) |
 | `messaging.*` of `archived` groups without members | 90 days | Hard delete messages, reactions, files |
 | Published `platform.outbox_events` | `published_at` > 7 days; see the note below | Delete |
@@ -585,7 +597,7 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 
 **Open contract step (STORY-0109):** since `0005_password_after_verification.sql` nothing stores a password for an unverified account. Rows written by the registration before it are replaced when the link is used. One release later, a migration deletes the rest: `DELETE FROM identity.credentials` for users with the status `unverified`.
 
-**Open contract step (STORY-0203):** since `0009_former_members.sql` a removal records the name and picture of the group, and `0010_former_members_backfill.notx.sql` has filled them for people who left before. An api of the previous release that still runs during the deployment records nothing; for such a row (`left_at_seq` set, `left_title` empty, although every group has a name) the inbox shows the current name and picture. That is correct as long as nothing can change them. STORY-0206 therefore repeats the backfill in its migration and removes this case from `PostgreSqlInboxStore`, before it makes the first change possible.
+**Open contract step (STORY-0203):** since `0010_former_members.sql` a removal records the name and picture of the group, and `0011_former_members_backfill.notx.sql` has filled them for people who left before. An api of the previous release that still runs during the deployment records nothing; for such a row (`left_at_seq` set, `left_title` empty, although every group has a name) the inbox shows the current name and picture. That is correct as long as nothing can change them. STORY-0206 therefore repeats the backfill in its migration and removes this case from `PostgreSqlInboxStore`, before it makes the first change possible.
 
 **Deploying STORY-0109:** update the worker first, then all instances of the api together, not side by side (blue-green). A previous api would ignore the password that the owner of the mailbox submits and activate an account registered before with the password stored then; a previous worker answers a request for another link with the old notice. After a rollback, accounts registered by the new release cannot be completed (`users_named_ck` refuses them, the answer is `500`) until it is back. No environment ran the previous release when this was written.
 

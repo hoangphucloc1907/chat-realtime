@@ -14,6 +14,8 @@ internal enum RegistrationCompletion
 
     /// <summary>Unknown, expired or used.</summary>
     InvalidToken,
+
+    /// <summary>By somebody else, or held for its previous owner (BR-001).</summary>
     UsernameTaken,
 }
 

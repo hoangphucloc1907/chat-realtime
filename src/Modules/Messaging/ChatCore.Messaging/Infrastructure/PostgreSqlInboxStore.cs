@@ -9,7 +9,7 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
     // A former member sees the state of the moment of leaving (BR-008): visible_seq, activity, name and picture stop there.
     //
     // A group always has a name, so without a left_title nothing was recorded: an api of the release before
-    // 0009_former_members.sql has removed the person. The current name is the right one until STORY-0206, which fills the
+    // 0010_former_members.sql has removed the person. The current name is the right one until STORY-0206, which fills the
     // rest and removes this case (data-model §7).
     private const string Memberships = """
         SELECT c.id, c.kind,
