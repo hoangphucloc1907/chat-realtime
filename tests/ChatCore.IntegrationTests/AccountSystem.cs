@@ -18,7 +18,8 @@ using Microsoft.Extensions.Logging;
 
 namespace ChatCore.IntegrationTests;
 
-[CollectionDefinition(nameof(AccountTests))]
+// Not in parallel with other tests: LogRecorder sees the spans of the whole process, which would slow them down.
+[CollectionDefinition(nameof(AccountTests), DisableParallelization = true)]
 public sealed class AccountTests : ICollectionFixture<AccountSystem>;
 
 public sealed record Mail(string To, string From, string Subject, string Text);
@@ -77,6 +78,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     public async ValueTask DisposeAsync()
     {
         await System.DisposeAsync();
+        Logs.Dispose();
         _mailbox?.Dispose();
         await Breaches.DisposeAsync();
         await _mailpit.DisposeAsync();
