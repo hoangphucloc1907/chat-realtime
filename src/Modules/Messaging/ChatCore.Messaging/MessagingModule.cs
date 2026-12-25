@@ -31,6 +31,9 @@ public static class MessagingModule
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
             services.AddSingleton<CreateGroupHandler>();
             services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();
+            services.AddSingleton<AddMembersHandler>();
+            services.AddSingleton<RemoveMemberHandler>();
+            services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();
         }
 
         return services;
@@ -49,11 +52,18 @@ public static class MessagingModule
         services.AddSingleton<MessageTypes>();
         services.AddSingleton<IMessageTypeHandler, TextMessageHandler>();
         services.AddSingleton<IMessageTypeHandler, GroupCreatedMessageHandler>();
+        foreach (var handler in MemberMessageHandler.All)
+        {
+            services.AddSingleton<IMessageTypeHandler>(handler);
+        }
+
         services.AddSingleton<BeforePersistPipeline>();
         services.AddSingleton<IBeforePersistHook, ContentHook>();
         services.AddSingleton<IBeforePersistHook, FallbackHook>();
         services.AddSingleton<IAfterPersistHook, RealtimeFanoutHook>();
+        services.AddSingleton<IAfterPersistHook, MembershipChangedHook>();
         services.AddSingleton<AfterPersistDispatcher>();
+        services.AddSingleton<SystemMessages>();
         services.AddHostedService(provider => provider.GetRequiredService<AfterPersistDispatcher>());
     }
 
@@ -61,6 +71,7 @@ public static class MessagingModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapConversations();
+        endpoints.MapMembers();
         endpoints.MapMessages();
         endpoints.MapInbox();
         return endpoints;

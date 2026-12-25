@@ -287,6 +287,8 @@ INSERT INTO platform.outbox_events (...) VALUES (...);   -- message.created
 COMMIT;
 ```
 
+**Changing the members (F18)** takes the same lock: `SELECT … FROM messaging.conversations … FOR NO KEY UPDATE`, then a second statement reads the members, so it sees what the previous holder of the lock has committed. The same `UPDATE` as above allocates the `seq` of the system message and also changes `membership_version` and `member_count`. Somebody who is added gets `joined_at_seq = seq − 1` and the same value for both read pointers; somebody who goes gets `left_at_seq = seq`. A person has one row per conversation: being added again opens a new window in it, resets `role` to `member` and keeps `muted_until`, `pinned_at` and `archived_at`.
+
 A duplicate resend is detected with `ON CONFLICT DO NOTHING` followed by `ROLLBACK`, so the `last_seq` counter rolls back: no gaps (`INV-10`). Duplicates can be checked beforehand with a `SELECT` on the unique index to avoid locking the conversation row for resends (an optional optimisation).
 
 ### 2.3. `media`, `notification`, `trust`, `presence`, `search`
