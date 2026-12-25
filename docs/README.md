@@ -58,6 +58,7 @@ related:
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Trace sampling | 100% until STORY-1201, then the 10% rule of ADR-0017 | EM/PO, 2026-12-25 |
 | Size of a story | Split a story before starting when more than about 800 lines of code are expected, without tests and documentation | EM/PO, 2026-12-25; CONTRIBUTING.md |
+| Look of the web client | Direction "A2": ink blue, Be Vietnam Pro, readers shown at the last message they read; rules in [design.md](./03-design/ui/design.md) | EM/PO, 2026-12-25 |
 | Open source research | For complex parts (correctness core, security, concurrency, protocols), research reputable OSS projects, compare ≥ 2 options and check the licence in `LICENSE` before building in-house; record it in an ADR or the PR's "Research" section | EM/PO, 2026-12-19; CLAUDE.md §6 |
 
 ## 3. Reading order
@@ -73,7 +74,7 @@ related:
 | Type | The reader needs | Files |
 |---|---|---|
 | **Explanation** (understand why) | Context, reasons, trade-offs | [prd](./00-product/prd.md), [personas-and-jtbd](./00-product/personas-and-jtbd.md), [architecture](./02-architecture/architecture.md), [failure-modes](./02-architecture/failure-modes.md), ADRs (section 5.1), [threat-model](./05-security-privacy/threat-model.md), [domain-model](./03-design/domain-model.md) |
-| **Reference** (look up) | Exact facts | [success-metrics](./00-product/success-metrics.md), [srs](./01-requirements/srs.md), [quality-attributes](./01-requirements/quality-attributes.md), [traceability-matrix](./01-requirements/traceability-matrix.md), [data-model](./03-design/data-model.md), [realtime-protocol](./03-design/realtime-protocol.md), [message-flows](./03-design/message-flows.md), [api-guidelines](./03-design/api-guidelines.md), [coding-guidelines](./03-design/coding-guidelines.md), [events-catalog](./03-design/events-catalog.md), contracts ([openapi.yaml](./03-design/contracts/openapi.yaml), [asyncapi.yaml](./03-design/contracts/asyncapi.yaml), [schemas/](./03-design/contracts/schemas/)), [security-requirements](./05-security-privacy/security-requirements.md), [data-inventory-and-retention](./05-security-privacy/data-inventory-and-retention.md), [environments-and-config](./06-operations/environments-and-config.md), [observability-and-slos](./06-operations/observability-and-slos.md), [capacity-and-cost](./06-operations/capacity-and-cost.md), glossary (section 7) |
+| **Reference** (look up) | Exact facts | [success-metrics](./00-product/success-metrics.md), [srs](./01-requirements/srs.md), [quality-attributes](./01-requirements/quality-attributes.md), [traceability-matrix](./01-requirements/traceability-matrix.md), [data-model](./03-design/data-model.md), [design rules](./03-design/ui/design.md), [realtime-protocol](./03-design/realtime-protocol.md), [message-flows](./03-design/message-flows.md), [api-guidelines](./03-design/api-guidelines.md), [coding-guidelines](./03-design/coding-guidelines.md), [events-catalog](./03-design/events-catalog.md), contracts ([openapi.yaml](./03-design/contracts/openapi.yaml), [asyncapi.yaml](./03-design/contracts/asyncapi.yaml), [schemas/](./03-design/contracts/schemas/)), [security-requirements](./05-security-privacy/security-requirements.md), [data-inventory-and-retention](./05-security-privacy/data-inventory-and-retention.md), [environments-and-config](./06-operations/environments-and-config.md), [observability-and-slos](./06-operations/observability-and-slos.md), [capacity-and-cost](./06-operations/capacity-and-cost.md), glossary (section 7) |
 | **How-to** (do a task) | Concrete steps | [extensibility](./02-architecture/extensibility.md) §4, [privacy-requests](./05-security-privacy/privacy-requests.md), [runbooks](./06-operations/runbooks.md), [ci-cd-and-release](./06-operations/ci-cd-and-release.md), [incident-response](./06-operations/incident-response.md), [backup-and-disaster-recovery](./06-operations/backup-and-disaster-recovery.md), [postmortem-template](./06-operations/postmortem-template.md), [production-readiness-checklist](./06-operations/production-readiness-checklist.md), [launch-checklist](./06-operations/launch-checklist.md), [test-strategy](./07-quality/test-strategy.md), [performance-and-chaos-plan](./07-quality/performance-and-chaos-plan.md), [adr-template](./04-decisions/adr-template.md) |
 | **Tutorial** (learn for the first time) | From start to result | [README.md](../README.md) at the repo root (run locally), walking skeleton |
 | **Delivery** | What to do next | [roadmap-and-milestones](./08-delivery/roadmap-and-milestones.md), [backlog](./08-delivery/backlog.md), [definition-of-ready-and-done](./08-delivery/definition-of-ready-and-done.md), [risks](./08-delivery/risks.md), [engineering-metrics](./08-delivery/engineering-metrics.md) |
@@ -83,7 +84,9 @@ related:
 
 The `status` field at the top of each file is the source of truth. This table lists only the files that are still `draft` or `review`.
 
-None.
+| File | Status | Waits for |
+|---|---|---|
+| [design.md](./03-design/ui/design.md) Web interface design rules | `review` | EM/PO, before STORY-0304 |
 
 ### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 on 2026-12-25)
 
@@ -211,6 +214,8 @@ None.
 | `OQ-027` | Valkey `appendfsync`: `WAITAOF` confirms too early with `everysec` | [environments-and-config.md](./06-operations/environments-and-config.md) | Before M2 | Closed (2026-12-25): `everysec` with an automatic replay ([ADR-0027](./04-decisions/ADR-0027-automatic-outbox-replay.md)); by hand until STORY-0314 |
 | `OQ-028` | The inbox cache can be older than the WebSocket connection: how does a client not miss a message? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0404 | Closed (2026-12-25): no cache ([ADR-0026](./04-decisions/ADR-0026-no-inbox-cache.md)); the code keeps it until STORY-0408 |
 | `OQ-029` | What does a former member see of later edits and of the group's current title and size? | [srs.md](./01-requirements/srs.md) | Before STORY-0203 | Closed (2026-12-25): edits and recalls stay visible, name and picture stop at the removal, no member count (`BR-008`) |
+| `OQ-031` | Name and logo of the product | [design.md](./03-design/ui/design.md) | Before STORY-0010 is public | **Open**; interim: "chat-core" |
+| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | [design.md](./03-design/ui/design.md) | Before STORY-0304 | **Open**; interim: `system-ui` |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

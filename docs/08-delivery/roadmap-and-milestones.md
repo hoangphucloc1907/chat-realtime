@@ -29,7 +29,7 @@ related:
 | Estimation error factor | × 0.85 | × 1.0 | × 1.4 | Typical error of initial estimates (`ASSUMPTION`) |
 | Sprint | 2 weeks | | | Likely velocity: 3.5 ideal days/sprint |
 
-Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (85 stories).
+Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (86 stories).
 
 **Sensitivity to hours per week** (same formula, total 147 days; excludes the context-switching cost of short, widely spaced work sessions):
 
@@ -57,7 +57,7 @@ Could stories (STORY-1101 search, 3 days; STORY-1210 event bus replacement spike
 
 On 2026-12-19, STORY-0001 grew from 1.5 to 2 ideal days to include writing the code conventions (agreed by the EM/PO); M0 grew from 16 to 16.5 days (about 2 more calendar days); the expected completion month of M4 did not change. On the same day, STORY-0302 grew from 2.5 to 3 days to add outbox replay after the architecture review (`FM-23`, agreed by the EM/PO); M1 grew from 41 to 41.5 days, again without changing the expected month.
 
-On 2026-12-25 the EM/PO added 2.5 days: STORY-0010 grew from 1.5 to 2 days (M0: 17) and STORY-0203 from 2.5 to 3; STORY-0314 (1 day, M1: 43) and STORY-0408 (0.5 days, M2: 29.5) are new (ADR-0027, ADR-0026). The total grew from 144.5 to 147 days, and the calculated end of M4 moved by about 10 days.
+On 2026-12-25 the EM/PO added 2.5 days: STORY-0010 grew from 1.5 to 2 days (M0: 17) and STORY-0203 from 2.5 to 3; STORY-0314 (1 day, M1: 43) and STORY-0408 (0.5 days, M2: 29.5) are new (ADR-0027, ADR-0026). The total grew from 144.5 to 147 days, and the calculated end of M4 moved by about 10 days. On the same day STORY-0304 (4 days) was split into STORY-0304 and STORY-0315 (2 days each); the totals did not change.
 
 ```mermaid
 gantt
@@ -106,7 +106,7 @@ The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Unde
 2. Record a demo video at the end of every milestone, to use in the portfolio even before Phase 1 is done.
 3. Check for schedule deviation at the end of M0 (~week 10) in addition to the end of M1 (~week 34 at the part-time pace), because waiting until the end of M1 is too late to cut scope.
 4. Consider cutting Should stories at the start of M3 rather than waiting to be late: saves ~11 weeks (84 → 73).
-5. Split STORY-0304 and STORY-0305 (4 days each) before M1: they exceed the DoR's 3-day threshold and the velocity of 3.5 days/sprint.
+5. Split STORY-0305 (4 days) before it starts: it exceeds the DoR's 3-day threshold and the velocity of 3.5 days/sprint.
 6. Branches ≤ 2 days (ci-cd §1) mean several small PRs per story: a 3-ideal-day story takes ~12 calendar days at this pace.
 
 ## Open questions

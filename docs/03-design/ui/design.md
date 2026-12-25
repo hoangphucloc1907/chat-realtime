@@ -1,0 +1,102 @@
+---
+title: "Web interface design rules"
+status: review
+related:
+  - ../coding-guidelines.md
+  - ../../00-product/personas-and-jtbd.md
+  - ../../01-requirements/quality-attributes.md
+  - ../../04-decisions/ADR-0010-receipts-read-pointers.md
+  - ../../04-decisions/ADR-0018-client-state-sync.md
+---
+
+# Web interface design rules
+
+## Purpose & audience
+
+The rules every screen of the web client follows, and the sketches they come from. The EM/PO chose this direction ("A2") on 2026-12-25. Audience: whoever builds or reviews UI. Update it when a shared value or component changes, in the same PR as the code. Checks for a finished screen are in `.claude/rules/ui-checklist.md`.
+
+## 1. Principles
+
+1. **Messages first.** Everything else is quieter than the conversation. The accent colour is only for the main action, the user's own messages and unread counts.
+2. **Say what happened to a message, in words.** "Waiting for the network", "Not sent. Try again", "Seen by Ánh": never an icon or a colour alone.
+3. **Show where people have read to.** The small pictures of the readers sit at the last message each of them has read. This is the one distinctive detail of the product; do not add others that compete with it.
+4. **Few lines and boxes.** Separate with space and a change of background first.
+
+## 2. Shared values
+
+Defined once as CSS custom properties. Components use the names, never a literal colour.
+
+| Name | Light | Dark | Use |
+|---|---|---|---|
+| `bg` | `#ffffff` | `#11141a` | Conversation, dialogs |
+| `side` | `#f5f6f8` | `#171b22` | Conversation list, composer, account screens |
+| `ink` | `#161b24` | `#e8ebf0` | Text |
+| `mute` | `#59616f` | `#9da6b5` | Times, previews, hints, placeholders |
+| `line` | `#dfe3e9` | `#2a303a` | Decorative separators only |
+| `control` | `#7a8496` | `#737e91` | Borders of inputs and secondary buttons |
+| `bubble-in` | `#eceff3` | `#222833` | Messages of others |
+| `bubble-out`, `on-bubble-out` | `#263d63`, `#ffffff` | `#34507f`, `#ffffff` | Own messages |
+| `accent`, `on-accent` | `#263d63`, `#ffffff` | `#b3c8ec`, `#14233d` | Main button, unread count |
+| `selected`, `hover` | `#dfe5ef`, `#eaedf2` | `#263043`, `#1f252f` | Rows of the list |
+| `focus` | `#3f69ad` | `#8fb0ea` | Focus outline, 2 px with a 2 px offset |
+| `danger` | `#a3211a` | `#f2a59e` | Errors and failed messages |
+| `warning`, `on-warning` | `#fbeccb`, `#5a3d00` | `#3a2c0c`, `#f6dca4` | Offline bar |
+
+**Contrast**, calculated with the WCAG formula from the values above: the lowest text pair is 4.93:1 (`mute` on `selected`, light; limit 4.5:1), the lowest control border 3.49:1 (`control` on `side`, light; limit 3:1). A new pair is calculated before it is used.
+
+- **Type:** Be Vietnam Pro, weights 400, 500 and 600, served from our own origin (no request to a font service); fallback `system-ui, sans-serif`. Sizes: 13 px times and states, 14 px previews and labels, 15 px messages on a wide screen and 16 px on a phone, 16 px inputs, 18–20 px product name, 28–32 px titles of account screens. Line height 1.5.
+- **Space:** steps of 4 px; 3 px between messages of one group and 18 px between groups.
+- **Corners:** 16 px bubbles with a 5 px corner towards the sender, 11 px buttons and inputs, 18 px dialogs. People have round pictures, groups have pictures with 14 px corners.
+- **Targets:** main controls are at least 44 px high; nothing is below 24 × 24 px (WCAG 2.2, 2.5.8).
+- **Motion:** at most 200 ms, only to show where something came from; none with `prefers-reduced-motion`.
+
+## 3. Layout and components
+
+- **Widths:** list 328 px plus conversation, whose content is at most 820 px wide. Below 760 px one of the two is shown at a time, with a back button. Bubbles are at most 72% wide, 86% below 760 px. Everything works from 320 px (`NFR-062`).
+- **Message group:** consecutive messages of one person share one name, time and picture.
+- **Composer:** grows from one line to 168 px, then scrolls. On a keyboard `Enter` sends and `Shift+Enter` starts a new line; `Enter` never sends while an input method is composing (Vietnamese typing).
+- **States of an own message:** sending → sent → seen; waiting for the network has a dashed border and no fill; failed has a "Try again" button next to the text.
+- **Offline:** one bar under the header says that messages will be sent later. The composer stays usable.
+- **Unread:** a line "N new messages" stays where the user stopped reading until the conversation is left.
+- **Empty and loading:** an empty screen offers the next action; loading shows the shape of the content, not a spinner.
+- **Forms:** the label is always visible above the input; an error is under its input and says what to do.
+
+## 4. Tone of voice
+
+Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạo nhóm", "Create group"), not "OK". Vietnamese addresses the user as "bạn".
+
+| Situation | vi | en |
+|---|---|---|
+| Offline | Đang mất mạng. Tin bạn viết sẽ tự gửi khi có lại. | You are offline. Your messages will be sent when you are back. |
+| Failed message | Chưa gửi được. Gửi lại | Not sent. Try again |
+| Wrong sign-in (`FR-003`) | Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa. | Incorrect email or password. Check both and try again. |
+| After registration (`FR-001`) | Nếu email này dùng được để đăng ký, bạn sẽ nhận một đường dẫn xác minh trong ít phút. | If this email can be used to register, you will receive a verification link in a few minutes. |
+
+## 5. Avoid
+
+- Gradients, glass effects, glowing shadows, cards inside cards, a coloured bar on the left edge of a card.
+- A second accent colour, or the accent for decoration.
+- Emoji as interface icons. Icons are 20 px outlines of 1.6 px, with a label for screen readers.
+- Controls for features that do not exist yet, such as calls.
+
+## 6. Sketches
+
+They fix layout, content and tone, not pixels. Names and messages are invented. "chat-core" is a working name (`OQ-031`).
+
+| Screen | Sketch | Story |
+|---|---|---|
+| Sign-in, with an error | [sign-in.png](./sign-in.png) | STORY-0304 |
+| Registration, email verification, name | [sign-up.png](./sign-up.png), [verify-email.png](./verify-email.png), [set-name.png](./set-name.png) | STORY-0304 |
+| Conversation, light and dark | [chat.png](./chat.png), [chat-dark.png](./chat-dark.png) | STORY-0315 |
+| Conversation list on a phone, first use | [phone-list.png](./phone-list.png), [first-use.png](./first-use.png) | STORY-0315 |
+| Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
+| New group | [new-group.png](./new-group.png) | After STORY-0315 |
+
+The sketches also show parts of later stories: files (STORY-0704), reactions (STORY-0313), receipts (STORY-0502) and who has read in groups of at most 50 people (STORY-0503). Leave them out until their story; do not draw inactive controls.
+
+## Open questions
+
+| ID | Question | Impact | Interim value | Decision maker |
+|---|---|---|---|---|
+| `OQ-031` | What is the product called, and does the logo stay as sketched? | Header, account screens, emails, PWA manifest | "chat-core" and the sketched logo, each defined in one place | EM/PO; before the demo is public (STORY-0010) |
+| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? It is not in the licence table of the `oss-research` skill | Be Vietnam Pro; CI blocks the package until the table allows it | `system-ui` | EM/PO; before STORY-0304 |
