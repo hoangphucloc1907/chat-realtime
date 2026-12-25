@@ -532,7 +532,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `presence:active:{user_id}` | hash | 120 s | gateway | worker (Notification) | `device_id → epoch of the last visible time` |
 | `ch:presence:{user_id}` | Pub/Sub | — | gateway | gateway | Presence changes |
 | `ch:typing:{conversation_id}` | Pub/Sub | — | gateway | gateway | Typing signals |
-| `conv:members:{conversation_id}` | hash | 1 hour | api, worker | api, gateway | `version`, `members` (JSON: user_id, member_type, window) |
+| `conv:members:{conversation_id}` | hash | 1 hour | api | api | `version` (the `membership_version`), `members` (JSON array with the user IDs of the current members at that version). Used only for messages that were stored with the same version, for which these are exactly the recipients (`RV-006`); everything else reads PostgreSQL |
 | `user:shares:{user_id}` | set | 10 minutes | api | gateway | IDs of users sharing a conversation (presence rights, `BR-016`) |
 | `auth:revoked:{session_id}` | string | 960 s: the longest lifetime of an access token that can be configured (15 minutes), 30 s of clock tolerance, 30 s margin | api, worker | api, gateway | Revoked session (ADR-0013); without Valkey the api reads `sessions.revoked_at` |
 | `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name (also with a device ID or an address after it), or an IP address (IPv6: the /64 network) |

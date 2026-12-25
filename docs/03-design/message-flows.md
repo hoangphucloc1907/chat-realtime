@@ -216,6 +216,10 @@ sequenceDiagram
 
 The number of `XADD` commands is proportional to the number of gateways (2), not devices (150). Push for the 349 offline people goes through F10.
 
+**Why the cached list is safe** (STORY-0402, `RV-006`): letting somebody in or out raises `membership_version` while the transaction holds the row of the conversation, and a message gets its `seq` and reads the version under the same lock. Between two transactions with the same version nobody came or went. So a list that was read together with version 9 is exactly the list of recipients for every message with version 9, no matter how old the entry is or when the message is delivered. Any other version means reading PostgreSQL, by read window, and writing the list again with the version of that moment. The system messages about members have no version and always read PostgreSQL. A slower process may put an older list over a newer one; then the next message reads it again.
+
+**What else is sent:** `message.updated` goes to everybody whose read window contains the message, also to people who have left (`BR-008`, `OQ-029`); `conversation.updated` goes to all devices of the people it concerns. The use cases that send them come with STORY-0206, STORY-0207, STORY-0310, STORY-0311 and STORY-0313: they call `RealtimeUpdates` after their commit. Whoever missed a change finds it with `GET …/changes` (ADR-0009).
+
 **The web client** ([sync/](../../web/src/sync/), STORY-0305, ADR-0018):
 
 - One IndexedDB per account, `chat-core.data.<user id>`, with the tables `conversations`, `messages`, `sync_state` (the pointers of a conversation), `pending_messages` and `inbox` (how far down the list was read). The database is deleted in every tab when nobody is signed in any more: after signing out (`FR-004`) and after the server has ended the session (F16). A tab that still has it open closes it and does not open it again. When somebody signs in, the databases of other accounts are deleted. `chat-core.visit` in `localStorage`, a random number, tells a tab that learns late of a sign-out that somebody has signed in again; it then leaves the new data alone.
