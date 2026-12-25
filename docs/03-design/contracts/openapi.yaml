@@ -468,19 +468,23 @@ paths:
         required: true
         content:
           application/json:
+            example: { title: Weekend trip, member_ids: [0193b0d1-2222-7aaa-8bbb-ccccdddd0002] }
             schema:
               type: object
               required: [title, member_ids]
-              example: { title: Weekend trip, member_ids: [0193b0d1-2222-7aaa-8bbb-ccccdddd0002] }
               properties:
                 title: { type: string, minLength: 1, maxLength: 100 }
                 member_ids: { type: array, maxItems: 499, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: 'A request with the same Idempotency-Key is being processed (`request_in_progress`); try again', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/conversations/{conversation_id}:
     parameters: [{ $ref: '#/components/parameters/ConversationId' }]
@@ -1055,8 +1059,8 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6).
-      schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[!-~]+$' }
+      description: UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`.
+      schema: { type: string, minLength: 8, maxLength: 128 }
     Cursor:
       name: cursor
       in: query

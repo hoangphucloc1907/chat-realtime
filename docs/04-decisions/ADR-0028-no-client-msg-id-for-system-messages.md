@@ -1,7 +1,7 @@
 ---
 title: "ADR-0028: System messages have no client_msg_id in the send pipeline"
-status: review
-adr_status: proposed
+status: approved
+adr_status: accepted
 related:
   - ./ADR-0008-delivery-semantics.md
   - ./ADR-0015-message-content-model.md
@@ -13,13 +13,13 @@ related:
 
 ## Purpose & audience
 
-Asks for a small change to the core (fan-out) that STORY-0202 needed and left out. Audience: EM/PO, backend engineers. **Not approved, and not built.**
+Records a small change to the core (fan-out) that STORY-0202 needed. Audience: EM/PO, backend engineers. Approved by the EM/PO on 2026-12-25 and built in STORY-0202.
 
 ## Context
 
 - `message.schema.json` says that `client_msg_id` is null for system messages. STORY-0202 stores null, and REST answers are correct for everyone.
-- The record that carries a stored message to the fan-out, `PersistedMessage`, has a `ClientMsgId` that cannot be null, and `MessageView.From` shows it to the sender. For `system.group_created` STORY-0202 passes the ID of the message itself.
-- Result: one frame differs from the contract. `message.new` on the **other devices of the creator** has the message ID in `client_msg_id`, where REST returns null. All other members get null. No client matches it to a pending message, because no client has sent this ID.
+- The record that carries a stored message to the fan-out, `PersistedMessage`, has a `ClientMsgId` that cannot be null, and `MessageView.From` shows it to the sender. For `system.group_created` STORY-0202 first passed the ID of the message itself.
+- Result, before this decision: one frame differs from the contract. `message.new` on the **other devices of the creator** has the message ID in `client_msg_id`, where REST returns null. All other members get null. No client matches it to a pending message, because no client has sent this ID.
 - Every later system message (STORY-0203, STORY-0204, STORY-0206) has the same problem, and the state convergence test (test-strategy §2) would report the difference.
 
 ## Decision drivers
@@ -49,13 +49,13 @@ Asks for a small change to the core (fan-out) that STORY-0202 needed and left ou
 
 ## Decision
 
-Proposed: **A**, before STORY-0203. It states the fact where it arises and keeps type names out of the core.
+Choose **A** (approved by the EM/PO on 2026-12-25). It states the fact where it arises and keeps type names out of the core.
 
 ## Consequences
 
 - Positive: frames and REST agree for system messages.
 - Negative: a hook that reads `ClientMsgId` has to handle null.
-- Follow-up when accepted: change `PersistedMessage` and `CreateGroupHandler`; a test that compares the frame on the creator's second device with REST.
+- Done in STORY-0202: `PersistedMessage` and `CreateGroupHandler` changed; a test compares the frame on the creator's second device with REST.
 
 ## Conditions for revisiting
 

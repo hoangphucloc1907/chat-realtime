@@ -49,8 +49,9 @@ internal sealed class CreateGroupHandler(
             return invalid;
         }
 
-        // Whether these people exist and may be added by the caller is not checked yet: accounts come with STORY-0101,
-        // blocks with STORY-0901. The check belongs here, before the limit is used up.
+        // Whether these people exist and may be added by the caller is not checked yet: STORY-0201 adds
+        // the check, once accounts are complete (STORY-0109); blocks come with STORY-0901. The check belongs here, before
+        // the limit is used up.
         Guid[] others = [.. command.MemberIds!.Where(member => member != owner)];
         IdempotentRequest? request = null;
         if (command.IdempotencyKey is not null)
@@ -109,7 +110,7 @@ internal sealed class CreateGroupHandler(
             message.Seq,
             message.SenderId,
             command.Creator.DeviceId,
-            message.Id, // Stored as null; see ADR-0028.
+            ClientMsgId: null,
             message.Type,
             message.Content!.Value,
             message.Metadata,

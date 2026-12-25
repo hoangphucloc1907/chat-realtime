@@ -611,6 +611,8 @@ sequenceDiagram
     API->>R: membership.changed {removed} to N (N can still read up to seq r)
 ```
 
+**Do the people exist?** Creating a group (STORY-0202) does not check yet whether `member_ids` are accounts. STORY-0201 connects this check for 1-1 conversations and groups through `IUserDirectory` of Identity; it needs complete accounts (STORY-0109), because an unverified account cannot be in a conversation (`BR-003`).
+
 ## F19. Blocking, reports, rate limits, audit
 
 ```mermaid

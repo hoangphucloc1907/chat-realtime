@@ -77,7 +77,7 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
 
         var group = await CreatedAsync(alice, "x", [bob.Id]);
 
-        foreach (var socket in (RealtimeClient[])[bobSocket, phoneOfAlice])
+        foreach (var (person, socket) in new[] { (bob, bobSocket), (alice, phoneOfAlice) })
         {
             var frame = await socket.ReceiveAsync();
             Assert.Equal("message.new", frame.GetProperty("type").GetString());
@@ -85,12 +85,10 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
             Assert.Equal(group.GetProperty("id").GetGuid(), message.GetProperty("conversation_id").GetGuid());
             Assert.Equal(1, message.GetProperty("seq").GetInt64());
             Assert.Equal("system.group_created", message.GetProperty("type").GetString());
-            if (socket == bobSocket)
-            {
-                // Applying the event gives the same as reloading. Not yet on the other devices of the creator (ADR-0028).
-                var reloaded = Assert.Single(await HistoryAsync(bob, group.GetProperty("id").GetGuid()));
-                Assert.True(JsonElement.DeepEquals(reloaded, message), message.GetRawText());
-            }
+            Assert.Equal(JsonValueKind.Null, message.GetProperty("client_msg_id").ValueKind); // Nobody sent it (ADR-0028).
+            // Applying the event gives the same as reloading, also on the second device of the creator.
+            var reloaded = Assert.Single(await HistoryAsync(person, group.GetProperty("id").GetGuid()));
+            Assert.True(JsonElement.DeepEquals(reloaded, message), message.GetRawText());
         }
 
         Assert.Empty(await deviceOfAlice.DrainAsync()); // It has the answer to its request.
@@ -291,6 +289,7 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
     [InlineData("k", 129)]
     [InlineData("😀", 4)] // 8 UTF-16 units, but 4 characters for PostgreSQL.
     [InlineData("é", 10)]
+    [InlineData("a b", 4)]
     public async Task Key_with_a_wrong_length_or_characters_is_refused(string character, int count)
     {
         // By default the client refuses to send other characters than ASCII, but the server reads UTF-8.
@@ -327,9 +326,8 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
         var alice = User.Create();
         var key = Cluster.NewId().ToString();
 
-        using var failed = await CreateAsync(alice, "x", [], key, api);
+        await CreateOnBrokenServerAsync(api, alice, key);
 
-        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
         Assert.Equal(0, await GroupsOfAsync(alice));
         Assert.Equal(0, await CountAsync($"messaging.conversation_members WHERE user_id = '{alice.Id}'"));
         Assert.Equal(0, await CountAsync($"messaging.messages WHERE sender_id = '{alice.Id}'"));
@@ -410,8 +408,7 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
         var alice = User.Create();
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            using var failed = await CreateAsync(alice, "x", [], api: api);
-            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+            await CreateOnBrokenServerAsync(api, alice);
         }
 
         outbox.IsRepaired = true;
@@ -445,8 +442,17 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
         User creator, string title, Guid[] members, string? key = null, RoleHost? api = null) =>
         SendAsync(creator, JsonContent.Create(new { title, member_ids = members }), key, api);
 
+    /// <summary>With a client of its own: the contract does not promise a 500, so the usual client would complain.</summary>
+    private async Task CreateOnBrokenServerAsync(RoleHost api, User creator, string? key = null)
+    {
+        using var client = new HttpClient { BaseAddress = api.Client.BaseAddress };
+        using var content = JsonContent.Create(new { title = "x", member_ids = Array.Empty<Guid>() });
+        using var response = await SendAsync(creator, content, key, client: client);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
+
     private async Task<HttpResponseMessage> SendAsync(
-        User? creator, HttpContent content, string? key = null, RoleHost? api = null)
+        User? creator, HttpContent content, string? key = null, RoleHost? api = null, HttpClient? client = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/conversations/groups");
         request.Content = content;
@@ -460,7 +466,7 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
             request.Headers.Add("Idempotency-Key", key);
         }
 
-        return await (api ?? cluster.Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+        return await (client ?? (api ?? cluster.Api).Client).SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
