@@ -39,7 +39,7 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-changed.mjs\"",
-            "timeout": 300,
+            "timeout": 900,
             "statusMessage": "Checking changed parts"
           }
         ]

@@ -4,8 +4,10 @@ const maxEnd = 4000;
 const maxReason = 700;
 const maxReasons = 6000;
 
+const withoutColours = (output) => output.replace(/\u001b\[[\d;]*m/g, '');
+
 export function summarize(output) {
-  const text = output.replace(/\u001b\[[\d;]*m/g, '').trim();
+  const text = withoutColours(output).trim();
   const tests = findFailedTests(text.split(/\r?\n/));
   if (tests.length === 0) return text.slice(-maxEnd);
 
@@ -45,4 +47,23 @@ function findFailedTests(lines) {
     }
     return [{ name, reason: reason.join('\n').slice(0, maxReason) }];
   });
+}
+
+/** How many tests ran, from the summaries of `dotnet test`, Vitest and `node --test`. Empty for other commands. */
+export function findNumbers(output) {
+  const text = withoutColours(output);
+  const last = (pattern) => [...text.matchAll(pattern)].at(-1)?.[1];
+  const count = (name) => last(new RegExp(`^\\s*(?:\u2139 )?${name}:? (\\d+)\\s*$`, 'gm'));
+  const vitest = last(/^\s*Tests\s+(\d.*?)\s*$/gm);
+  if (vitest) return [`Vitest: ${vitest}`];
+  if (count('total')) {
+    return [
+      `dotnet test: ${count('total')} total, ${count('succeeded')} passed, ${count('failed')} failed, ${count('skipped')} skipped`,
+    ];
+  }
+  if (count('tests'))
+    return [
+      `node --test: ${count('tests')} total, ${count('pass')} passed, ${count('fail')} failed`,
+    ];
+  return [];
 }
