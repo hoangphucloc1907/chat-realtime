@@ -3,12 +3,15 @@ using System.Buffers.Binary;
 namespace ChatCore.Media.Domain;
 
 /// <summary>Where the list of files of a ZIP archive is; it stands at its end (APPNOTE.TXT 4.3.16).</summary>
-internal readonly record struct ZipDirectory(long Offset, int Length)
+/// <param name="Offset">Its first byte in the file.</param>
+/// <param name="Length">So much of it is read.</param>
+/// <param name="IsCut">There is more, which nobody has looked at.</param>
+internal readonly record struct ZipDirectory(long Offset, int Length, bool IsCut)
 {
     /// <summary>The largest possible end record: 22 bytes and a comment.</summary>
     public const int MaxEndBytes = 22 + ushort.MaxValue;
 
-    /// <summary>Longer lists are cut; the name that decides stands near the beginning.</summary>
+    /// <summary>Enough for about 10,000 files.</summary>
     private const int MaxLength = 1024 * 1024;
 
     /// <param name="end">The last bytes of the file, up to <see cref="MaxEndBytes"/>.</param>
@@ -24,6 +27,8 @@ internal readonly record struct ZipDirectory(long Offset, int Length)
 
         var length = BinaryPrimitives.ReadUInt32LittleEndian(end[(position + 12)..]);
         var offset = BinaryPrimitives.ReadUInt32LittleEndian(end[(position + 16)..]);
-        return offset + (long)length <= fileSize ? new ZipDirectory(offset, (int)Math.Min(length, MaxLength)) : null;
+        return offset + (long)length <= fileSize
+            ? new ZipDirectory(offset, (int)Math.Min(length, MaxLength), IsCut: length > MaxLength)
+            : null;
     }
 }

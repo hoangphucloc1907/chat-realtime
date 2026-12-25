@@ -118,7 +118,7 @@ internal sealed partial class CompleteAttachmentHandler(
             null => null, // Not a complete archive.
             { Length: 0 } => FileTypes.Zip,
             { } directory => FileTypes.DetectArchive(
-                await storage.ReadAsync(key, directory.Offset, directory.Length, cancellationToken)),
+                await storage.ReadAsync(key, directory.Offset, directory.Length, cancellationToken), directory.IsCut),
         };
     }
 

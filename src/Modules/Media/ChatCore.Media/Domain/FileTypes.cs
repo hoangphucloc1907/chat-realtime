@@ -19,12 +19,15 @@ internal static class FileTypes
     private const string Csv = "text/csv";
     private const string Office = "application/vnd.openxmlformats-officedocument.";
 
-    /// <summary>An Office document is a ZIP archive, and only the names in it say which kind.</summary>
+    /// <summary>
+    /// An Office document is a ZIP archive, and only the names in it say which kind. The main part may have a number, as in
+    /// <c>word/document2.xml</c>.
+    /// </summary>
     private static readonly (string Mime, byte[] Name)[] _officeParts =
     [
-        (Office + "wordprocessingml.document", "word/document.xml"u8.ToArray()),
-        (Office + "spreadsheetml.sheet", "xl/workbook.xml"u8.ToArray()),
-        (Office + "presentationml.presentation", "ppt/presentation.xml"u8.ToArray()),
+        (Office + "wordprocessingml.document", "word/document"u8.ToArray()),
+        (Office + "spreadsheetml.sheet", "xl/workbook"u8.ToArray()),
+        (Office + "presentationml.presentation", "ppt/presentation"u8.ToArray()),
     ];
 
     private static readonly HashSet<string> _images = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -35,6 +38,9 @@ internal static class FileTypes
     // Tab, line feed, form feed and carriage return are the only control characters of a text.
     private static readonly SearchValues<byte> _notText =
         SearchValues.Create([.. Enumerable.Range(0, 0x20).Select(value => (byte)value).Except("\t\n\f\r"u8.ToArray()), 0x7F]);
+
+    private static readonly SearchValues<char> _notTextCharacters = SearchValues.Create(
+        [.. Enumerable.Range(0, 0x20).Select(value => (char)value).Except("\t\n\f\r"), '\u007F', '\uFFFD', '\uFFFE', '\uFFFF']);
 
     /// <summary>The allowed type that somebody declares, in its usual spelling; null for any other.</summary>
     public static string? FindAllowed(string declared)
@@ -69,13 +75,15 @@ internal static class FileTypes
     /// The type of an archive from the list of its files. Null for an Office document with macros: it would be another type,
     /// which is not allowed.
     /// </summary>
-    public static string? DetectArchive(ReadOnlySpan<byte> directory)
+    /// <param name="directory">The list of files.</param>
+    /// <param name="isCut">There may be macros in the rest.</param>
+    public static string? DetectArchive(ReadOnlySpan<byte> directory, bool isCut)
     {
         foreach (var (mime, name) in _officeParts)
         {
-            if (directory.IndexOf(name) >= 0)
+            if (HasMainPart(directory, name))
             {
-                return directory.IndexOf("vbaProject.bin"u8) >= 0 ? null : mime;
+                return isCut || directory.IndexOf("vbaProject.bin"u8) >= 0 ? null : mime;
             }
         }
 
@@ -88,8 +96,38 @@ internal static class FileTypes
         || (declared == Csv && detected == Text)
         || (declared == Zip && _officeParts.Any(part => part.Mime == detected));
 
+    private static bool HasMainPart(ReadOnlySpan<byte> directory, ReadOnlySpan<byte> name)
+    {
+        for (var found = directory.IndexOf(name); found >= 0; found = directory.IndexOf(name))
+        {
+            directory = directory[(found + name.Length)..];
+            if (directory.TrimStart("0123456789"u8).StartsWith(".xml"u8))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool IsText(ReadOnlySpan<byte> head) =>
-        head.StartsWith(Encoding.Unicode.Preamble)
-        || head.StartsWith(Encoding.BigEndianUnicode.Preamble)
-        || head.IndexOfAny(_notText) < 0;
+        head.StartsWith(Encoding.Unicode.Preamble) ? IsUtf16(head, isBigEndian: false)
+        : head.StartsWith(Encoding.BigEndianUnicode.Preamble) ? IsUtf16(head, isBigEndian: true)
+        : head.IndexOfAny(_notText) < 0;
+
+    private static bool IsUtf16(ReadOnlySpan<byte> head, bool isBigEndian)
+    {
+        // The end of the head may cut a character into halves.
+        var isWhole = head.Length < HeadBytes;
+        if (isWhole && head.Length % 2 != 0)
+        {
+            return false;
+        }
+
+        var text = new char[head.Length / 2];
+        new UnicodeEncoding(isBigEndian, byteOrderMark: false).GetChars(head[..(text.Length * 2)], text);
+        // The decoder writes U+FFFD for halves of pairs, which no real text contains by itself this often.
+        var end = !isWhole && text[^1] == '\uFFFD' ? text.Length - 1 : text.Length;
+        return !text.AsSpan(0, end).ContainsAny(_notTextCharacters);
+    }
 }

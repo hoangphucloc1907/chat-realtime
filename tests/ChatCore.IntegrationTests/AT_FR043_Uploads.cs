@@ -104,6 +104,7 @@ public sealed class AT_FR043_Uploads(Cluster cluster, ObjectStorageFixture stora
     [InlineData("text/plain", "\u007fELF\0", "attachment.type_not_allowed")]
     [InlineData("text/plain", "%PDF-1.7", "attachment.type_mismatch")]
     [InlineData("application/zip", "PK\u0003\u0004 cut off", "attachment.type_not_allowed")]
+    [InlineData("text/plain", "\u00FF\u00FEMZ\u0000\u0000a program", "attachment.type_not_allowed")] // With the mark of UTF-16.
     public async Task TH06_content_of_another_type_is_refused_and_deleted(string mime, string content, string code)
     {
         var alice = User.Create();
@@ -131,6 +132,14 @@ public sealed class AT_FR043_Uploads(Cluster cluster, ObjectStorageFixture stora
         await AssertTypeAsync(Docx, Archive("readme.txt"), "rejected");
         await AssertTypeAsync(Docx, Archive("word/document.xml", "word/vbaProject.bin"), "rejected");
         await AssertTypeAsync("application/x-zip-compressed", Archive("readme.txt"), "uploaded");
+        await AssertTypeAsync(Docx, Archive("word/document2.xml"), "uploaded"); // As Word for the web writes it.
+        await AssertTypeAsync(Docx, Archive("word/documentation.xml"), "rejected");
+        // Macros behind so many names that the list of files is not read to its end.
+        string[] filler = [.. Enumerable.Range(0, 40).Select(number => $"{number}{new string('x', 30_000)}")];
+        await AssertTypeAsync(Docx, Archive(["word/document.xml", .. filler, "word/vbaProject.bin"]), "rejected");
+        await AssertTypeAsync("text/plain", [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes("Tối nay đi Đà Lạt 👋\r\n")], "uploaded");
+        await AssertTypeAsync(
+            "text/plain", [.. Encoding.BigEndianUnicode.Preamble, .. Encoding.BigEndianUnicode.GetBytes(new string('ạ', 9_000))], "uploaded");
         await AssertTypeAsync("text/csv", Encoding.UTF8.GetBytes("tên;tuổi\r\nÁnh;30\r\n"), "uploaded");
 
         async Task AssertTypeAsync(string mime, byte[] file, string status)
@@ -234,6 +243,11 @@ public sealed class AT_FR043_Uploads(Cluster cluster, ObjectStorageFixture stora
         using var late = await RequestAsync(alice, _png.Length, "image/png", key: key);
         var form = (await FLOW_F02_SendAcrossGateways.ReadAsync(late)).GetProperty("upload");
         Assert.NotEqual(await KeyAsync(IdOf(repeated)), form.GetProperty("fields").GetProperty("key").GetString());
+        // Always the same place, so that repeating the request does not get around the limit of uploads.
+        using var later = await RequestAsync(alice, _png.Length, "image/png", key: key);
+        Assert.Equal(
+            form.GetProperty("fields").GetProperty("key").GetString(),
+            (await FLOW_F02_SendAcrossGateways.ReadAsync(later)).GetProperty("upload").GetProperty("fields").GetProperty("key").GetString());
         Assert.DoesNotContain(
             storage.Endpoint,
             await cluster.QueryAsync<string>($"SELECT string_agg(response_body::text, '') FROM platform.idempotency_keys WHERE user_id = '{alice.Id}'"),

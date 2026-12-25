@@ -109,10 +109,10 @@ internal sealed class CreateAttachmentHandler(
     private CreatedAttachment ToAnswer(Attachment attachment)
     {
         var expiresAt = time.GetUtcNow() + _formLifetime;
-        // Of a file that has arrived already, the key is one that no form may ever name.
+        // Once the file is checked, no form may name its key any more.
         var key = attachment.Status == AttachmentStatus.Pending
             ? attachment.ObjectKey
-            : ObjectKeys.Incoming(attachment.WorkspaceId);
+            : ObjectKeys.AfterCheck(attachment.WorkspaceId, attachment.Id);
         var form = storage.CreateUploadForm(key, attachment.SizeBytes, expiresAt);
         return new CreatedAttachment(
             AttachmentView.From(attachment), new UploadView(form.Url, form.Fields, expiresAt.UtcDateTime));

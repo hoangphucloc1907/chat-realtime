@@ -389,7 +389,7 @@ sequenceDiagram
 
 **Why a copy** (STORY-0701): the form works until it expires, also after the check, so the uploader could replace a checked file. The copy is of exactly one version (`x-amz-copy-source-if-match`), only the copy is checked, and only its key is stored. What the form writes later belongs to nothing.
 
-**What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text is a file without control characters. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, only take space; STORY-0703 deletes them.
+**What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text (also UTF-16) is a file without control characters in its first 8 KB; what follows is not read, and a text is only ever a download. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, only take space; STORY-0703 deletes them.
 
 ## F10. Push when offline
 

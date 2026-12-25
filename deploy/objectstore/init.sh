@@ -25,7 +25,9 @@ for role in api worker; do
 done
 
 # The key that both roles shared before STORY-0701 must not work any more.
-for old in $(admin GET /v2/ListKeys | tr -d ' \n' | tr '{' '\n' | grep '"name":"chat-core"' |
+# In a variable first, so that a failed request stops the script.
+keys=$(admin GET /v2/ListKeys)
+for old in $(printf '%s' "$keys" | tr -d ' \n' | tr '{' '\n' | grep '"name":"chat-core"' |
   sed -n 's/.*"id":"\(GK[0-9a-f]*\)".*/\1/p'); do
   admin POST "/v2/DeleteKey?id=$old" >/dev/null
   echo "Deleted the shared key"
