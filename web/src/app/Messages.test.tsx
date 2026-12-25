@@ -223,7 +223,7 @@ describe('reading (FR-042)', () => {
     works = false;
     await pass(15_000);
     screen.getByText(/New messages could not be loaded/);
-    expect(bubbles()).toEqual(['Hello']);
+    await waitForBubbles(['Hello']);
   });
 
   test('an unknown type shows its fallback, a recalled message says so', async () => {
@@ -359,7 +359,7 @@ describe('writing (FR-040)', () => {
     fireEvent.change(input(), { target: { value: 'Chào' } });
     fireEvent.keyDown(input(), { key: 'Enter', isComposing: true });
     fireEvent.keyDown(input(), { key: 'Enter', keyCode: 229 }); // Safari
-    expect(bubbles()).toEqual(['Hi']);
+    await waitForBubbles(['Hi']);
     expect(input().value).toBe('Chào');
     fireEvent.keyDown(input(), { key: 'Enter' });
     await waitForBubbles(['Hi', 'Chào']);
@@ -381,7 +381,7 @@ describe('writing (FR-040)', () => {
     await waitForBubbles(['Hi']);
     await user.type(input(), 'Only once{Enter}');
     await screen.findByText('Waiting for the network');
-    expect(bubbles()).toEqual(['Hi', 'Only once']);
+    await waitForBubbles(['Hi', 'Only once']);
     isLost = false;
     await pass(2_000); // At most 1 s before the first repetition, however short it is.
     await screen.findByText('Sent');
@@ -390,7 +390,7 @@ describe('writing (FR-040)', () => {
       .map(({ body }) => (body as Schema<'MessageDraft'>).client_msg_id);
     expect(ids.length).toBeGreaterThanOrEqual(2);
     expect(new Set(ids).size).toBe(1);
-    expect(bubbles()).toEqual(['Hi', 'Only once']);
+    await waitForBubbles(['Hi', 'Only once']);
   });
 
   test('a lost answer is also settled when the message comes with a poll', async () => {
@@ -407,7 +407,7 @@ describe('writing (FR-040)', () => {
     await pass(15_000);
     await screen.findByText('Sent');
     expect(screen.queryByText('Waiting for the network')).toBeNull();
-    expect(bubbles()).toEqual(['Hi', 'Only once']);
+    await waitForBubbles(['Hi', 'Only once']);
   });
 
   test('a poll while a message is being sent causes no duplicate and no wrong order', async () => {
@@ -420,6 +420,7 @@ describe('writing (FR-040)', () => {
     await waitForBubbles(['Hi']);
     const mine = async (index: number, text: string) => {
       await user.type(input(), `${text}{Enter}`);
+      await waitFor(() => lastSent(index)); // It goes through the local store first.
       return () => {
         const { client_msg_id: key } = lastSent(index);
         return store.add(text, { sender_id: ME, client_msg_id: key });
@@ -444,7 +445,7 @@ describe('writing (FR-040)', () => {
     await pass(15_000);
     await waitForBubbles(['Hi', 'First']);
     await answers[0]?.answer(Response.json(first, { status: 201 }));
-    expect(bubbles()).toEqual(['Hi', 'First']);
+    await waitForBubbles(['Hi', 'First']);
 
     // Somebody else was faster: their message has the smaller seq and comes first.
     const store2nd = await mine(1, 'Second');
@@ -488,7 +489,7 @@ describe('writing (FR-040)', () => {
     await user.type(input(), 'Refused{Enter}');
     await screen.findByText(new RegExp(reason));
     await user.click(button('Delete'));
-    expect(bubbles()).toEqual(['Hi']);
+    await waitForBubbles(['Hi']);
   });
 
   test.each([
@@ -540,7 +541,7 @@ describe('writing (FR-040)', () => {
     // The second one was not even tried.
     expect(new Set(textsSent())).toEqual(new Set(['Do not']));
     expect(store.stored).toHaveLength(1);
-    expect(bubbles()).toEqual(['Hi', 'Do not', 'open the door']);
+    await waitForBubbles(['Hi', 'Do not', 'open the door']);
     isOffline = false;
     await user.type(input(), 'please{Enter}');
     act(() => {
