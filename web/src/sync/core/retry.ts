@@ -1,15 +1,16 @@
 interface Problem {
   code: string;
+  status?: number | undefined;
   retryAfterSeconds?: number | undefined;
 }
 
-/** No answer, or none that says whether the server has stored the message. */
-export const isUncertain = ({ code }: Problem) =>
-  ['network', 'unknown', 'unavailable', 'internal_error'].includes(code);
+/** No answer, or none that says whether the server has stored the message. The status decides: codes may be new. */
+export const isUncertain = ({ status }: Problem) =>
+  status === undefined || status >= 500 || status === 408;
 
 /** Trying again by itself can help. Everything else is a refusal, and only the user can decide about it (ADR-0008). */
 export const isTemporary = (problem: Problem) =>
-  isUncertain(problem) || problem.code === 'rate_limited' || problem.code === 'unauthorized';
+  isUncertain(problem) || problem.status === 429 || problem.status === 401;
 
 /** ASSUMPTION, as for reconnecting (realtime-protocol §9): 1 s, 2 s, 4 s … at most 30 s. */
 const FIRST = 1_000;

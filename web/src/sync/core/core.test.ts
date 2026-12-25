@@ -279,10 +279,15 @@ describe('trying again (ADR-0008)', () => {
     expect(pauseBefore(1, { code: 'rate_limited', retryAfterSeconds: 7 }, 0)).toBe(7_000);
   });
 
-  test('only what can change by itself is tried again', () => {
-    const temporary = ['network', 'unavailable', 'rate_limited', 'unauthorized'];
-    expect(temporary.map((code) => isTemporary({ code }))).toEqual([true, true, true, true]);
-    const refused = ['not_found', 'content.too_long', 'forbidden'];
-    expect(refused.map((code) => isTemporary({ code }))).toEqual([false, false, false]);
+  test.each([
+    ['no answer', { code: 'network' }, true],
+    ['a page of something in between with 200', { code: 'unknown' }, true],
+    ['a server error with a code of its own', { code: 'hook_timeout', status: 503 }, true],
+    ['too many requests', { code: 'rate_limited', status: 429 }, true],
+    ['an expired token', { code: 'unauthorized', status: 401 }, true],
+    ['a refusal', { code: 'not_found', status: 404 }, false],
+    ['a page of a firewall', { code: 'unknown', status: 403 }, false],
+  ])('%s: tried again by itself %j %s', (_, answer, expected) => {
+    expect(isTemporary(answer)).toBe(expected);
   });
 });

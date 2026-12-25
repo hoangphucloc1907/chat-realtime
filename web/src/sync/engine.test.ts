@@ -232,6 +232,89 @@ describe('the send queue (FR-050)', () => {
     expect(await engine.store.pending_messages.count()).toBe(1);
   });
 
+  test('one that may be stored cannot be deleted after a later answer either', async () => {
+    const server = createServer();
+    let answer = (): Response => {
+      throw new TypeError('Failed to fetch');
+    };
+    await signIn({ ...server.routes, [server.SEND]: () => answer() });
+    const { engine } = openTab();
+    await engine.send('c1', 'Maybe');
+    const pendingOf = async () => (await engine.store.pending_messages.toArray())[0];
+    await until(async () => {
+      expect((await pendingOf())?.mayBeStored).toBe(true);
+    });
+    answer = () => problem(429, { code: 'rate_limited', retry_after_seconds: 60 });
+    await until(async () => {
+      expect((await pendingOf())?.problem?.code).toBe('rate_limited');
+    });
+    await engine.discard((await pendingOf())?.client_msg_id ?? '');
+    expect(await engine.store.pending_messages.count()).toBe(1);
+  });
+
+  test('a message is never there twice when the first page brings it before its answer', async () => {
+    const server = createServer();
+    vi.mocked(Math.random).mockReturnValue(1);
+    await signIn({
+      ...server.routes,
+      [server.SEND]: async (request, body) => {
+        await server.routes[server.SEND]?.(request, body);
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const { engine } = openTab();
+    await engine.loadInbox();
+    await engine.send('c1', 'Once');
+    await until(() => {
+      expect(server.stored).toHaveLength(1);
+    });
+    engine.openThread('c1');
+    await waitForTexts(engine, ['Once']);
+    expect(await engine.store.pending_messages.count()).toBe(0);
+  });
+
+  test('when the browser cannot store the answer, the message is sent again and not lost', async () => {
+    const server = createServer();
+    vi.mocked(Math.random).mockReturnValue(0.01);
+    await signIn(server.routes);
+    const { engine } = openTab();
+    await engine.loadInbox();
+    engine.openThread('c1');
+    await engine.readThread('c1');
+    const full = vi
+      .spyOn(engine.store, 'putMessages')
+      .mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+    await engine.send('c1', 'Once');
+    await waitForTexts(engine, ['Once']);
+    expect(full.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(server.stored).toHaveLength(1);
+  });
+
+  test('"Try again" also ends the pause of another tab that is sending', async () => {
+    const server = createServer();
+    let isBusy = true;
+    await signIn({
+      ...server.routes,
+      [server.SEND]: (request, body) =>
+        isBusy
+          ? problem(429, { code: 'rate_limited', retry_after_seconds: 60 })
+          : (server.routes[server.SEND]?.(request, body) ?? Response.error()),
+    });
+    const [sending, other] = [openTab(), openTab()];
+    await sending.engine.loadInbox();
+    await sending.engine.send('c1', 'Now');
+    await until(async () => {
+      const [pending] = await other.engine.store.pending_messages.toArray();
+      expect(pending?.problem?.code).toBe('rate_limited');
+    });
+    isBusy = false;
+    const [pending] = await other.engine.store.pending_messages.toArray();
+    await other.engine.retry(pending?.client_msg_id ?? '');
+    await until(() => {
+      expect(server.stored).toHaveLength(1);
+    });
+  });
+
   test('nothing is sent earlier than the server allows, except when the user asks', async () => {
     const server = createServer();
     const sent = await signIn({
@@ -310,7 +393,81 @@ describe('events (realtime-protocol §7)', () => {
     });
     expect(await textsOf(engine)).toEqual(['1']);
     await waitForTexts(engine, ['1', 'Lost', '3']);
-    expect(sent.slice(before).map(({ query }) => query)).toEqual(['?after_seq=1&limit=100']);
+    // The list as well: the lost message may have changed the members.
+    expect(
+      sent
+        .slice(before)
+        .map(({ query }) => query)
+        .sort(),
+    ).toEqual(['', '?after_seq=1&limit=100']);
+  });
+
+  test('a message that overtakes a change of the members does not hide it', async () => {
+    const server = createServer();
+    server.add('1');
+    const { engine, socket } = await connected(server);
+    const { created_at: when } = server.add('Dave comes');
+    const added = server.stored.at(-1);
+    if (added === undefined) throw new Error('No message');
+    added.type = 'system.member_added';
+    added.content = [{ type: 'system', event: 'member_added', target_ids: ['dave'] }] as never;
+    const after = { ...server.add('3'), created_at: when };
+    const summary = server.summary();
+    server.summary = () => ({
+      ...summary,
+      member_count: 3,
+      head: { ...summary.head, membership_version: 2 },
+    });
+    socket.say('message.new', { message: after });
+    await until(async () => {
+      expect((await engine.store.conversations.get('c1'))?.head.last_seq).toBe(3);
+    });
+    socket.say('message.new', { message: added });
+    await until(async () => {
+      expect((await engine.store.conversations.get('c1'))?.member_count).toBe(3);
+    });
+  });
+
+  test('a load that fails is asked for again, although the connection is there', async () => {
+    const server = createServer();
+    let works = true;
+    const { engine } = await connected(server, {
+      'GET /v1/sync/inbox': (request) =>
+        works
+          ? (server.routes['GET /v1/sync/inbox']?.(request, undefined) ?? Response.error())
+          : problem(503, { code: 'unavailable' }),
+    });
+    expect(engine.isCurrent()).toBe(true);
+    works = false;
+    await engine.loadInbox();
+    expect(engine.isLive()).toBe(true);
+    expect(engine.isCurrent()).toBe(false);
+  });
+
+  test('an answer from before the end of the access does not bring the conversation back (BR-007)', async () => {
+    const server = createServer();
+    server.add('Secret');
+    let slow: Promise<void> | null = null;
+    const { engine, socket } = await connected(server, {
+      'GET /v1/sync/inbox': async () => {
+        const answer = Response.json({ items: [server.summary()] });
+        await slow;
+        return answer;
+      },
+    });
+    let release: () => void = () => undefined;
+    slow = new Promise((resolve) => (release = resolve));
+    const load = engine.loadInbox();
+    await quietly();
+    socket.say('membership.changed', { conversation_id: 'c1', change: 'removed' });
+    await until(async () => {
+      expect(await engine.store.conversations.count()).toBe(0);
+    });
+    release();
+    await load;
+    await quietly();
+    expect(await engine.store.conversations.count()).toBe(0);
+    expect(await engine.store.messages.count()).toBe(0);
   });
 
   test('a message of an unknown conversation brings the conversation', async () => {

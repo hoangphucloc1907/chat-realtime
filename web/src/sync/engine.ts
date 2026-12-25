@@ -6,7 +6,7 @@ import { session } from '../api/session';
 import type { Place } from './core/conversations';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
 import { createSocket, type ServerFrame } from './socket';
-import { deleteStores, isListed, LocalStore } from './store';
+import { deleteStores, isListed, LocalStore, type Pending } from './store';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -69,6 +69,11 @@ export function createEngine(userId: string) {
   const gaps = new Map<string, ReturnType<typeof setTimeout>>();
   const delivering = new Set<string>();
   const askedAgain = new Set<string>();
+  /** When conversations were deleted, so that an answer to an earlier request does not bring them back. */
+  const forgotten = new Map<string, number>();
+  let requests = 0;
+  /** The other tabs of this account. */
+  let tabs: BroadcastChannel | null = null;
   let queuedLoad: Promise<void> | null = null;
   /** How to end each pause, and whether the server has asked for it. */
   const pauses = new Map<() => void, boolean>();
@@ -88,6 +93,19 @@ export function createEngine(userId: string) {
   function changeThread(id: string, next: Partial<ThreadStatus>) {
     const now = status.threads.get(id) ?? IDLE;
     change({ threads: new Map(status.threads).set(id, { ...now, ...next }) });
+  }
+
+  /** Which of the conversations in an answer count; the returned function is called when it is here. */
+  function beforeRequest() {
+    const number = ++requests;
+    return (items: Conversation[]) => items.filter(({ id }) => (forgotten.get(id) ?? 0) < number);
+  }
+
+  /** Nobody has access any more, so nothing of the conversation may stay (BR-007). */
+  async function forget(id: string) {
+    forgotten.set(id, requests);
+    await store.forget(id);
+    change({ searches: new Map(status.searches).set(id, 'missing') });
   }
 
   function inTurn(key: string, work: () => Promise<void>, onError: () => void) {
@@ -117,6 +135,7 @@ export function createEngine(userId: string) {
       (await store.conversations.toArray()).map(({ id, head }) => [id, head.last_seq]),
     );
     if (!isActive()) return;
+    const stillThere = beforeRequest();
     const found = new Map<string, Conversation>();
     let next: string | null = null;
     let until: Conversation | undefined;
@@ -134,7 +153,7 @@ export function createEngine(userId: string) {
       if (next === null) break;
     }
     const end = next === null ? null : (until ?? null);
-    readDropped(await store.putInbox([...found.values()], end));
+    readDropped(await store.putInbox(stillThere([...found.values()]), end));
     const hadProblem = status.inboxProblem !== null;
     // The server answers again, so searches that failed may start again. Not after every load: a page that always fails
     // would be asked for with every poll.
@@ -162,8 +181,7 @@ export function createEngine(userId: string) {
         const { data, problem } = await readMessagesBefore(id);
         if (!isActive()) return;
         if (problem?.code === 'not_found') {
-          await store.forget(id);
-          change({ searches: new Map(status.searches).set(id, 'missing') });
+          await forget(id);
         }
         if (data === null || (data.head?.last_seq ?? 0) > head.last_seq) continue;
       }
@@ -183,6 +201,7 @@ export function createEngine(userId: string) {
     change({ isLoadingMore: true });
     await inInboxTurn(async () => {
       if (status.next === null) return;
+      const stillThere = beforeRequest();
       const { data, problem } = await readInbox(status.next);
       if (!isActive()) return;
       if (problem !== null) {
@@ -191,7 +210,7 @@ export function createEngine(userId: string) {
       }
       const next = data.next_cursor ?? null;
       const end = next === null ? null : (data.items.at(-1) ?? status.until ?? null);
-      readDropped(await store.putInbox(data.items, end));
+      readDropped(await store.putInbox(stillThere(data.items), end));
       change({ next, until: end, inboxProblem: null });
       pages++;
     });
@@ -212,13 +231,14 @@ export function createEngine(userId: string) {
       let { next } = status;
       while (next !== null && (await store.conversations.get(id)) === undefined) {
         if (!isActive()) return;
+        const stillThere = beforeRequest();
         const { data, problem }: Result<InboxPage> = await readInbox(next);
         if (!isActive()) return;
         if (problem !== null) {
           result('failed');
           return;
         }
-        readDropped(await store.putConversations(data.items));
+        readDropped(await store.putConversations(stillThere(data.items)));
         next = data.next_cursor ?? null;
       }
       result((await store.conversations.get(id)) === undefined ? 'missing' : 'found');
@@ -260,7 +280,7 @@ export function createEngine(userId: string) {
             if (problem.code === 'not_found') void loadInbox();
             return;
           }
-          const missingAfter =
+          const missing =
             held === undefined
               ? await store.putNewest(id, data)
               : await store.putMessages(id, data.items, data);
@@ -271,7 +291,7 @@ export function createEngine(userId: string) {
           }
           // An answer that brings nothing must not be asked for again and again.
           const isStuck = held !== undefined && now?.last === held.last;
-          if (isStuck || (missingAfter === null && !(held && data.has_more_after))) break;
+          if (isStuck || (missing.after === null && !(held && data.has_more_after))) break;
         }
         const { openedAt } = status.threads.get(id) ?? IDLE;
         const last = (await store.sync_state.get(id))?.last ?? null;
@@ -323,6 +343,7 @@ export function createEngine(userId: string) {
       written_at: new Date().toISOString(),
       attempts: 0,
       problem: null,
+      mayBeStored: false,
       isRefused: false,
     });
     void deliver(id);
@@ -337,18 +358,18 @@ export function createEngine(userId: string) {
       problem: null,
       isRefused: false,
     });
-    wake(true);
+    wakeAllTabs();
     void deliver(pending.conversation_id);
   }
 
-  /** Only one that the server does not have for sure: any other one may be with the others already. */
+  /** One that the server refuses, or does not have for sure: any other one may be with the others already. */
   async function discard(clientMsgId: string) {
     await store.pending_messages
       .where('client_msg_id')
       .equals(clientMsgId)
-      .filter(({ problem }) => problem !== null && !isUncertain(problem))
+      .filter(canDiscard)
       .delete();
-    wake(); // The next one does not have to wait for it any more.
+    wakeAllTabs(); // The next one does not have to wait for it any more.
   }
 
   /**
@@ -363,10 +384,20 @@ export function createEngine(userId: string) {
     delivering.add(id);
     try {
       await navigator.locks.request(`chat-core.send.${userId}.${id}`, async () => {
-        while (isActive() && (await sendNext(id)));
+        for (let failures = 0; isActive();) {
+          try {
+            if (!(await sendNext(id))) return;
+            failures = 0;
+          } catch {
+            // The browser does not store what has happened. After signing out that is on purpose; otherwise the message is
+            // still in the queue, and sending it again changes nothing at the server.
+            failures++;
+            await pause(pauseBefore(failures, unknown, 1), false);
+          }
+        }
       });
     } catch {
-      // The store was closed: the user has signed out.
+      // The browser has no locks for a page that is closing.
     }
     delivering.delete(id);
     if (askedAgain.delete(id) && isActive()) void deliver(id);
@@ -392,12 +423,15 @@ export function createEngine(userId: string) {
     if (problem === null) {
       // With its own ID in any case, or it would be sent for ever.
       const stored = { ...data, client_msg_id: next.client_msg_id };
-      if ((await store.putMessages(id, [stored])) !== null) void readThread(id);
+      const missing = await store.putMessages(id, [stored]);
+      if (missing.after !== null) void readThread(id);
+      if (missing.isSummaryUnsure) void loadInbox();
       return true;
     }
     if (isTemporary(problem)) {
       const attempts = next.attempts + 1;
-      await store.pending_messages.update(next.order, { attempts, problem });
+      const mayBeStored = next.mayBeStored || isUncertain(problem);
+      await store.pending_messages.update(next.order, { attempts, problem, mayBeStored });
       await pause(pauseBefore(attempts, problem, Math.random()), problem.code === 'rate_limited');
     } else {
       await store.pending_messages.update(next.order, { problem, isRefused: true });
@@ -420,6 +454,12 @@ export function createEngine(userId: string) {
   /** The server can be reached again, so nobody has to wait any more. `isByUser`: also not when it has asked for it. */
   function wake(isByUser = false) {
     for (const [end, isAskedFor] of [...pauses]) if (isByUser || !isAskedFor) end();
+  }
+
+  /** The tab that sends may be another one, and it sleeps with the lock. */
+  function wakeAllTabs() {
+    wake(true);
+    tabs?.postMessage('wake');
   }
 
   async function deliverAll() {
@@ -455,9 +495,10 @@ export function createEngine(userId: string) {
         const message = data.message as Message;
         const id = message.conversation_id;
         const isKnown = (await store.conversations.get(id)) !== undefined;
-        const missingAfter = await store.putMessages(id, [message]);
+        const missing = await store.putMessages(id, [message]);
         if (!isKnown) await loadInbox();
-        if (missingAfter !== null) fillSoon(id);
+        if (missing.isSummaryUnsure) soon('the list', loadInbox);
+        if (missing.after !== null) soon(id, () => readThread(id));
         break;
       }
       case 'conversation.updated':
@@ -466,8 +507,7 @@ export function createEngine(userId: string) {
         if (conversation != null) {
           readDropped(await store.putConversations([conversation]));
         } else if (type === 'membership.changed' && typeof data.conversation_id === 'string') {
-          await store.forget(data.conversation_id);
-          change({ searches: new Map(status.searches).set(data.conversation_id, 'missing') });
+          await forget(data.conversation_id);
         }
         break;
       }
@@ -479,13 +519,13 @@ export function createEngine(userId: string) {
   }
 
   /** Messages may overtake each other by a little, so not at once. */
-  function fillSoon(id: string) {
-    if (gaps.has(id)) return;
+  function soon(key: string, read: () => Promise<void>) {
+    if (gaps.has(key)) return;
     const timer = setTimeout(() => {
-      gaps.delete(id);
-      void readThread(id);
+      gaps.delete(key);
+      void read();
     }, GAP_PAUSE);
-    gaps.set(id, timer);
+    gaps.set(key, timer);
   }
 
   /** Everything on screen, as the server has it now. */
@@ -521,7 +561,11 @@ export function createEngine(userId: string) {
     send,
     retry,
     discard,
-    /** Whether events arrive, so that nobody has to ask every 15 s. */
+    /** Whether everything arrives by itself, so that nobody has to ask every 15 s. */
+    isCurrent: () =>
+      socket.isOpen() &&
+      status.inboxProblem === null &&
+      [...openThreads.keys()].every((id) => (status.threads.get(id) ?? IDLE).problem === null),
     isLive: socket.isOpen,
     connect: socket.connect,
     /** Goes on with what earlier visits have left. Returns how to stop. */
@@ -529,6 +573,10 @@ export function createEngine(userId: string) {
       isStopped = false;
       void deleteStores(userId).catch(() => undefined);
       void deliverAll().catch(() => undefined);
+      tabs = new BroadcastChannel(`chat-core.wake.${userId}`);
+      tabs.onmessage = () => {
+        wake(true);
+      };
       addEventListener('online', onOnline);
       return () => {
         isStopped = true;
@@ -536,6 +584,8 @@ export function createEngine(userId: string) {
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
         socket.close();
+        tabs?.close();
+        tabs = null;
         wake(true);
         // React starts everything twice during development: only when it does not come back at once.
         setTimeout(() => {
@@ -545,5 +595,9 @@ export function createEngine(userId: string) {
     },
   };
 }
+
+/** Whether the user may delete a message that has not arrived. */
+export const canDiscard = ({ problem, mayBeStored, isRefused }: Pending) =>
+  isRefused || (problem !== null && !mayBeStored);
 
 export type Engine = ReturnType<typeof createEngine>;

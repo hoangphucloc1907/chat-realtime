@@ -442,7 +442,7 @@ describe('writing (FR-040)', () => {
     // The poll brings the message before its own answer arrives.
     const first = (await mine(0, 'First'))();
     await pass(15_000);
-    expect(bubbles()).toEqual(['Hi', 'First']);
+    await waitForBubbles(['Hi', 'First']);
     await answers[0]?.answer(Response.json(first, { status: 201 }));
     expect(bubbles()).toEqual(['Hi', 'First']);
 
@@ -473,7 +473,7 @@ describe('writing (FR-040)', () => {
       Response.json({ items: store.stored.slice(1), has_more_before: true, has_more_after: false }),
     );
     await pass(100);
-    expect(bubbles()).toEqual(['Hi', 'Mine']);
+    await waitForBubbles(['Hi', 'Mine']);
   });
 
   test.each([
@@ -619,8 +619,21 @@ describe('writing (FR-040)', () => {
     await user.keyboard('{Enter}');
     await screen.findByText(/Your browser did not store the message/);
     expect(input().value).toBe('Too much');
+    // Also when something was written meanwhile, and in its own conversation.
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    fireEvent.change(input(), { target: { value: 'More' } });
+    await waitFor(() => {
+      expect(input().value).toBe('Too much\nMore');
+    });
+    fireEvent.change(input(), { target: { value: 'Too much' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await user.click(screen.getByRole('link', { name: /Đà Lạt/ }));
+    await user.click(screen.getByRole('link', { name: /Minh Thư/ }));
+    await waitFor(() => {
+      expect(input().value).toBe('Too much');
+    });
     vi.restoreAllMocks();
-    await user.keyboard('{Enter}');
+    await user.type(input(), '{Enter}');
     await waitForBubbles(['Hi', 'Too much']);
     expect(screen.queryByText(/did not store/)).toBeNull();
   });
@@ -762,6 +775,27 @@ describe('names in groups (FR-025, OQ-035)', () => {
     await within(log()).findByText('Mai');
     within(log()).getByText('Quốc Huy'); // A name that is known stays.
     expect(asked()).toBe(4);
+  });
+
+  test('somebody who comes while the members are read gets a name as well', async () => {
+    const store = createStore(team, ['Hi']);
+    const slow = pending();
+    let count = 0;
+    await open(`/c/${team.id}`, {
+      [INBOX]: () => page([team]),
+      ...store.routes,
+      [MEMBERS]: () =>
+        ++count === 1
+          ? slow.response
+          : Response.json({ items: [member(501, 'Thư'), member(603, 'Mai')] }),
+    });
+    await waitForBubbles(['Hi']);
+    store.membershipVersion = 2;
+    store.add('From Mai', { sender_id: id(603) });
+    await pass(15_000);
+    await waitForBubbles(['Hi', 'From Mai']);
+    await slow.answer(Response.json({ items: [member(501, 'Thư')] }));
+    await within(log()).findByText('Mai');
   });
 
   test('somebody who has just come is never called a former member', async () => {

@@ -26,6 +26,7 @@ import {
   pending,
   type Conversation,
 } from '../test/chat';
+import { LocalStore } from '../sync/store';
 import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
 
 startAsChatUser();
@@ -353,6 +354,21 @@ describe('the address of a conversation', () => {
           : page([direct(1, 'One', message('1'))], 'cursor-2'),
     });
     await heading('Two');
+  });
+
+  test('one that another tab has deleted says so', async () => {
+    await open(`/c/${id(2)}`, {
+      [INBOX]: ({ url }) =>
+        url.includes('cursor-2')
+          ? page([direct(2, 'Two', message('2'))])
+          : page([direct(1, 'One', message('1'))], 'cursor-2'),
+    });
+    await heading('Two');
+    serve({ [INBOX]: () => page([]) });
+    const otherTab = new LocalStore(ME);
+    await otherTab.forget(id(2));
+    await heading('This conversation is not here');
+    otherTab.close();
   });
 
   test('one that this user does not have says so', async () => {

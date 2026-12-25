@@ -2,8 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import type { Message } from '../api/messages';
 import type { Problem } from '../api/problem';
-import { isUncertain } from '../sync/core/retry';
-import type { Engine } from '../sync/engine';
+import { canDiscard, type Engine } from '../sync/engine';
 import type { Pending } from '../sync/store';
 import { orNothing, useEngine } from './engine';
 import type { Conversation } from './inbox';
@@ -145,7 +144,7 @@ function onItsWay(pending: Pending): Outgoing {
     writtenAt: pending.written_at,
     state: isRefused ? 'failed' : problem === null ? 'sending' : 'waiting',
     problem,
-    canDiscard: problem !== null && !isUncertain(problem),
+    canDiscard: canDiscard(pending),
   };
 }
 

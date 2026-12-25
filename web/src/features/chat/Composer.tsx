@@ -36,8 +36,10 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
     if (length === 0 || isTooLong) return;
     void thread.send(text.trim()).then((isStored) => {
       setNotStored(!isStored);
-      // Unless something new was written meanwhile.
-      if (!isStored && input.current?.value === '') write(text);
+      if (isStored) return;
+      // Before what was written meanwhile, and also when another conversation is open by now.
+      const since = thread.draft();
+      write(since === '' ? text : `${text}\n${since}`);
     });
     write('');
   }

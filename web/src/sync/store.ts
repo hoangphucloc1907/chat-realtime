@@ -36,6 +36,8 @@ export interface Pending {
   attempts: number;
   /** Why the last attempt failed; null while one is running or waits for its turn. */
   problem: Problem | null;
+  /** After an attempt nobody knew whether the server has stored it, so the others may have it already. */
+  mayBeStored: boolean;
   /** The server does not want it. Only the user can try again or delete it. */
   isRefused: boolean;
 }
@@ -45,6 +47,14 @@ interface StoredInbox {
   id: 'inbox';
   /** The last place that was read; null when there are no others. */
   until: Place | null;
+}
+
+/** What an answer or an event has left open. */
+export interface Missing {
+  /** Messages after this seq are missing; null when there is no gap. */
+  after: number | null;
+  /** The summary of the conversation has to be read again. */
+  isSummaryUnsure: boolean;
 }
 
 export interface Page {
@@ -139,11 +149,8 @@ export class LocalStore extends Dexie {
     await this.sync_state.delete(id);
   }
 
-  /**
-   * Applies messages from an event or from a page after the stored ones. Returns after which seq messages are missing,
-   * null when there is no gap.
-   */
-  putMessages(id: string, received: Message[], page?: Page): Promise<number | null> {
+  /** Applies messages from an event or from a page after the stored ones. */
+  putMessages(id: string, received: Message[], page?: Page): Promise<Missing> {
     return this.transaction(
       'rw',
       this.conversations,
@@ -152,7 +159,12 @@ export class LocalStore extends Dexie {
       this.pending_messages,
       async () => {
         const conversation = await this.conversations.get(id);
-        const newest = received.reduce<Conversation | undefined>(
+        const known = conversation?.head.last_seq ?? 0;
+        const inOrder = received.toSorted((a, b) => a.seq - b.seq);
+        // One that is skipped may have changed the members, which the summary would never learn (realtime-protocol §7).
+        const next = inOrder.find(({ seq }) => seq > known);
+        const isSummaryUnsure = conversation !== undefined && (next?.seq ?? 0) > known + 1;
+        const newest = inOrder.reduce<Conversation | undefined>(
           (before, message) => before && applyToConversation(before, message, this.userId),
           conversation,
         );
@@ -171,7 +183,7 @@ export class LocalStore extends Dexie {
 
         const held = await this.sync_state.get(id);
         // Never opened here: its messages are read when it is.
-        if (held === undefined) return null;
+        if (held === undefined) return { after: null, isSummaryUnsure };
         const applied = applyMessages(held, await this.versions(id, held, received), received);
         await this.messages.bulkPut(applied.put);
         await this.sync_state.put({
@@ -182,36 +194,47 @@ export class LocalStore extends Dexie {
         // The summary may know of messages that never came as an event.
         const { last } = applied.held;
         const isBehind = newest !== undefined && newest.head.last_seq > last;
-        return applied.gapAfter ?? (isBehind ? last : null);
+        return { after: applied.gapAfter ?? (isBehind ? last : null), isSummaryUnsure };
       },
     );
   }
 
   /**
-   * The first page of a conversation, the newest messages. Without an effect when there are messages already. Returns the
-   * same as putMessages().
+   * The first page of a conversation, the newest messages. Without an effect when there are messages already, or when
+   * nobody has access to the conversation any more.
    */
-  putNewest(id: string, page: Page): Promise<number | null> {
-    return this.transaction('rw', this.conversations, this.sync_state, this.messages, async () => {
-      if ((await this.sync_state.get(id)) !== undefined) return null;
-      const conversation = await this.conversations.get(id);
-      const joinedAt = conversation?.me.joined_at_seq ?? 0;
-      const seqs = page.items.map(({ seq }) => seq);
-      // The answer to a question from before a new membership.
-      if (seqs.some((seq) => seq <= joinedAt)) return null;
-      const last = Math.max(joinedAt, ...seqs);
-      await this.messages.bulkPut(page.items);
-      await this.sync_state.put({
-        conversation_id: id,
-        joinedAt,
-        first: seqs.length === 0 ? null : Math.min(...seqs),
-        last,
-        hasOlder: page.has_more_before,
-        membershipVersion: page.head?.membership_version ?? 0,
-      });
-      // An event may have come while the page was on its way.
-      return conversation !== undefined && conversation.head.last_seq > last ? last : null;
-    });
+  putNewest(id: string, page: Page): Promise<Missing> {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        const nothing = { after: null, isSummaryUnsure: false };
+        if ((await this.sync_state.get(id)) !== undefined) return nothing;
+        const conversation = await this.conversations.get(id);
+        if (conversation === undefined) return nothing;
+        const joinedAt = conversation.me.joined_at_seq;
+        const seqs = page.items.map(({ seq }) => seq);
+        // The answer to a question from before a new membership.
+        if (seqs.some((seq) => seq <= joinedAt)) return nothing;
+        const last = Math.max(joinedAt, ...seqs);
+        await this.messages.bulkPut(page.items);
+        await this.settle(page.items);
+        await this.sync_state.put({
+          conversation_id: id,
+          joinedAt,
+          first: seqs.length === 0 ? null : Math.min(...seqs),
+          last,
+          hasOlder: page.has_more_before,
+          membershipVersion: page.head?.membership_version ?? 0,
+        });
+        // An event may have come while the page was on its way.
+        return { ...nothing, after: conversation.head.last_seq > last ? last : null };
+      },
+    );
   }
 
   /** The page before the stored messages. False when it does not fit any more. */

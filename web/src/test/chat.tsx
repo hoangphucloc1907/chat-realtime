@@ -110,7 +110,7 @@ export function look(visibility: 'visible' | 'hidden') {
 const realTimeout = globalThis.setTimeout.bind(globalThis);
 /** The local store answers in real time, whatever the clock of the test says. */
 const settle = async () => {
-  for (let turn = 0; turn < 6; turn++) await new Promise((resolve) => realTimeout(resolve, 1));
+  for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => realTimeout(resolve, 1));
 };
 /** Time goes by in small steps, and what is stored on the way is on screen afterwards. */
 export const pass = (milliseconds: number) =>

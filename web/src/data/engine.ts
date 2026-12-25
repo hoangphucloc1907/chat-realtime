@@ -39,7 +39,7 @@ export function useLiveEngine(userId: string) {
         void engine.connect(); // When it fails, again with the next load. STORY-0404 decides better.
         await engine.refresh();
       },
-      () => !engine.isLive(),
+      () => !engine.isCurrent(),
     );
     return () => {
       stopAsking();
@@ -62,12 +62,45 @@ export function useEngine() {
   return { ...live, status };
 }
 
+/** Names the visit between signing in and signing out, the same in all tabs. It is a random number. */
+const VISIT = 'chat-core.visit';
+const currentVisit = () => {
+  try {
+    return localStorage.getItem(VISIT);
+  } catch {
+    return null; // The browser blocks storage.
+  }
+};
+const setVisit = (visit: string | null) => {
+  try {
+    if (visit === null) localStorage.removeItem(VISIT);
+    else localStorage.setItem(VISIT, visit);
+  } catch {
+    // See above.
+  }
+};
+
 /**
  * Without a session no message of anybody stays in this browser: after signing out, on whichever page and in whichever
  * tab (FR-004), and after the server has ended the session (F16). Returns how to stop.
+ *
+ * A tab that was asleep may learn of the end only when somebody has signed in again in another one. The data belong to
+ * the new visit by then, and stay.
  */
 export function deleteStoresWithoutSession() {
+  let mine: string | null = null;
   return session.subscribe(() => {
-    if (session.current().status === 'signedOut') void deleteStores().catch(() => undefined);
+    const { status } = session.current();
+    if (status === 'signedIn' && mine === null) {
+      mine = currentVisit() ?? crypto.randomUUID();
+      setVisit(mine);
+    }
+    if (status !== 'signedOut') return;
+    const now = currentVisit();
+    if (now === null || mine === null || now === mine) {
+      setVisit(null);
+      void deleteStores().catch(() => undefined);
+    }
+    mine = null;
   });
 }

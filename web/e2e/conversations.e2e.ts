@@ -48,6 +48,8 @@ test('a token that the server no longer accepts is replaced without anybody noti
   page,
   request,
 }) => {
+  // Without a WebSocket, or its first load would come at any moment.
+  await page.route('**/v1/realtime/tickets', (route) => route.abort());
   await signIn(page, await register(request));
   // The first load is done.
   await expect(page.getByRole('heading', { name: 'Write to somebody first' })).toBeVisible();

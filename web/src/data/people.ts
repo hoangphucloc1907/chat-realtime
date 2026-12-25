@@ -16,11 +16,14 @@ interface PeopleState {
 export function createPeople(isActive: () => boolean) {
   let state: PeopleState = { known: new Map(), versions: new Map() };
   const running = new Set<string>();
+  const wanted = new Map<string, number>();
   const listeners = new Set<() => void>();
 
   /** Reads the members of a group unless the list for this version is here. After a failure the next call tries again. */
   async function readGroup(id: string, version: number) {
-    if ((state.versions.get(id) ?? -1) >= version || running.has(id)) return;
+    if ((state.versions.get(id) ?? -1) >= version) return;
+    wanted.set(id, Math.max(wanted.get(id) ?? 0, version));
+    if (running.has(id)) return;
     running.add(id);
     const found: Person[] = [];
     let cursor: string | null = null;
@@ -42,6 +45,9 @@ export function createPeople(isActive: () => boolean) {
       versions: new Map(state.versions).set(id, version),
     };
     for (const listener of listeners) listener();
+    // Somebody has come while the list was read.
+    const newest = wanted.get(id) ?? version;
+    if (newest > version) await readGroup(id, newest);
   }
 
   return {

@@ -57,7 +57,9 @@ export function useConversation(id: string) {
   const conversation = stored?.conversations.find((each) => each.id === id);
   const isRead = status.until !== undefined;
   const search = status.searches.get(id);
-  const isBelow = stored !== undefined && conversation === undefined && isRead && !search;
+  // Found, but not here any more: another tab has deleted it.
+  const isUnknown = search === undefined || search === 'found';
+  const isBelow = stored !== undefined && conversation === undefined && isRead && isUnknown;
 
   useEffect(() => {
     if (isBelow) void engine.find(id);
