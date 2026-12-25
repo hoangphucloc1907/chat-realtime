@@ -15,14 +15,22 @@ interface Answer {
   error?: unknown;
 }
 
-/** Null when the request succeeded. Never throws. */
-export async function problemOf(request: Promise<Answer>): Promise<Problem | null> {
-  let answer: Answer;
+/** The answer, or null when none arrived. Never throws. */
+export async function settle<Result extends Answer>(
+  request: Promise<Result>,
+): Promise<Result | null> {
   try {
-    answer = await request;
+    return await request;
   } catch {
-    return { code: 'network' };
+    return null;
   }
+}
+
+/** Null when the request succeeded. Never throws. */
+export const problemOf = async (request: Promise<Answer>) => problemIn(await settle(request));
+
+export function problemIn(answer: Answer | null): Problem | null {
+  if (answer === null) return { code: 'network' };
   if (answer.response.ok) return null;
 
   // A proxy in between may answer with something else than Problem Details.

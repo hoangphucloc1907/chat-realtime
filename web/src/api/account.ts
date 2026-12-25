@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { paths } from './generated/contract';
-import { problemOf } from './problem';
+import { problemIn, problemOf, settle, type Problem } from './problem';
 
 type Body<Path extends '/v1/auth/register' | '/v1/auth/verify-email'> =
   paths[Path]['post']['requestBody']['content']['application/json'];
@@ -17,3 +17,23 @@ export const requestVerificationLink = (body: Body<'/v1/auth/register'>) =>
 /** Sets password and names with the token of the link and activates the account (FR-002). */
 export const completeRegistration = (body: Body<'/v1/auth/verify-email'>) =>
   problemOf(api.POST('/v1/auth/verify-email', { body, signal: timeout() }));
+
+export interface LinkCheck {
+  /** The address of the account; null when the check itself did not work. */
+  email: string | null;
+  problem: Problem | null;
+}
+
+/**
+ * Whether the link still works, without using it up (OQ-034). The page waits for this answer, so not for long: without
+ * one it shows the form anyway.
+ */
+export async function checkVerificationLink(token: string): Promise<LinkCheck> {
+  const answer = await settle(
+    api.POST('/v1/auth/verify-email/check', {
+      body: { token },
+      signal: AbortSignal.timeout(5_000),
+    }),
+  );
+  return { email: answer?.data?.email ?? null, problem: problemIn(answer) };
+}

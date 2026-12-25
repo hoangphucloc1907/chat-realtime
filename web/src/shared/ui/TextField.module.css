@@ -8,6 +8,10 @@
   font-weight: var(--weight-medium);
 }
 
+.box {
+  position: relative;
+}
+
 .input {
   width: 100%;
   min-height: 48px;
@@ -30,8 +34,8 @@
 }
 
 /* Clear of the focus outline, which reaches 4 px out of the input. */
-.input + .error,
-.input + .hint {
+.box + .error,
+.box + .hint {
   margin-top: var(--space-2);
 }
 

@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import styles from './TextField.module.css';
 
 interface TextFieldProps extends Omit<
@@ -9,10 +9,12 @@ interface TextFieldProps extends Omit<
   name: string;
   hint?: string | undefined;
   error?: string | undefined;
+  /** A button inside the input, at its end. */
+  action?: ReactNode;
 }
 
 /** An input with its label above, and hint and error below (design.md §3, forms). */
-export function TextField({ label, hint, error, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, action, ...input }: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -23,13 +25,16 @@ export function TextField({ label, hint, error, ...input }: TextFieldProps) {
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
-      <input
-        {...input}
-        id={id}
-        className={styles.input}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-      />
+      <div className={styles.box}>
+        <input
+          {...input}
+          id={id}
+          className={styles.input}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
+        />
+        {action}
+      </div>
       {error && (
         <p id={errorId} className={styles.error}>
           {error}

@@ -16,7 +16,7 @@ const show = (code: string, retryAfterSeconds?: number) => {
 };
 
 test('wrong credentials are one message at the password, without saying which is wrong (FR-003)', () => {
-  show('unauthorized');
+  show('auth.invalid_credentials');
   screen.getByText('Incorrect email or password. Check both and try again.');
   expect(screen.getByLabelText('Password').getAttribute('aria-invalid')).toBe('true');
 });
