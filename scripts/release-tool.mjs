@@ -33,8 +33,12 @@ export async function getReleaseTool(name, version, archives, cache) {
   try {
     renameSync(temporary, folder);
   } catch (error) {
-    rmSync(temporary, { recursive: true });
-    if (!existsSync(program)) throw error;
+    if (existsSync(program)) rmSync(temporary, { recursive: true });
+    else if (existsSync(folder)) {
+      // Damaged: a virus scanner may have taken only the program.
+      rmSync(folder, { recursive: true });
+      renameSync(temporary, folder);
+    } else throw error;
   }
   return program;
 }

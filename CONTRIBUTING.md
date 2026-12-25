@@ -53,4 +53,4 @@ When an architecture test fails, the message names the rule, the type and the fo
 
 ## Security
 
-Do not open public issues for vulnerabilities; follow [SECURITY.md](SECURITY.md). Do not commit secrets: gitleaks looks for them before every commit and again in CI. Switch the local check on once per clone with `node scripts/check-secrets.mjs --install`; Claude Code does it at the start of a session. It downloads gitleaks at the first commit and stops the commit when it finds something or cannot run.
+Do not open public issues for vulnerabilities; follow [SECURITY.md](SECURITY.md). Do not commit secrets: gitleaks looks for them before `git commit` and again in CI. Switch the local check on once per clone with `node scripts/check-secrets.mjs --install`; Claude Code does it at the start of a session. It downloads gitleaks at the first commit and stops the commit when it finds something or cannot run.
