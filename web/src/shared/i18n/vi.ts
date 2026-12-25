@@ -53,6 +53,9 @@ export const vi = {
   link: {
     expiredTitle: 'Đường dẫn không còn dùng được',
     expired: 'Đường dẫn này đã dùng hoặc hết hạn. Nhập lại email để nhận đường dẫn mới.',
+    uncertainTitle: 'Tài khoản có thể đã sẵn sàng',
+    uncertain:
+      'Lần gửi trước có thể đã thành công dù bạn chưa nhận được trả lời. Thử đăng nhập bằng mật khẩu vừa đặt. Nếu không được, nhập lại email để nhận đường dẫn mới.',
     missingTitle: 'Mở lại đường dẫn trong email',
     missing:
       'Trang này cần đường dẫn xác minh trong email. Mở lại đường dẫn đó, hoặc nhập email để nhận đường dẫn mới.',

@@ -37,7 +37,6 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     environmentOptions: { happyDOM: { url: 'http://localhost/' } },
-    css: true, // tokens.test.ts reads the values
     setupFiles: ['src/test/setup.ts'],
   },
 });

@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { takeTokenFromAddress } from '../features/account/verificationToken';
 import { accepted, answerWith, fieldProblem, noContent, problem } from '../test/server';
 import { App } from './App';
@@ -211,6 +211,57 @@ describe('the page behind the link (FR-002)', () => {
     await fill(user);
     await heading('Sign in');
     expect(sent.at(-1)?.body).toMatchObject({ token: 'new' });
+  });
+
+  test('a refused link stays refused after leaving the page and going back', async () => {
+    answerWith(problem(410, { code: 'email_verification.invalid_link' }));
+    const user = open('/verify-email#token=old');
+    await fill(user);
+    await heading('This link no longer works');
+
+    await user.click(screen.getByRole('link', { name: 'Sign in' }));
+    await heading('Sign in');
+    history.back();
+
+    await heading('This link no longer works');
+  });
+
+  test('an answer to the first link does not interrupt the form of a second one', async () => {
+    let answerFirst: (response: Response) => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>((resolve) => {
+          answerFirst = resolve;
+        }),
+    );
+    const user = open('/verify-email#token=first');
+    await fill(user);
+
+    history.replaceState(null, '', '/verify-email#token=second');
+    act(takeTokenFromAddress);
+    await user.type(screen.getByLabelText('Display name'), 'Second');
+    await act(async () => {
+      answerFirst(noContent());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    await heading('Complete your account');
+    expect(screen.getByLabelText<HTMLInputElement>('Display name').value).toBe('Second');
+  });
+
+  test('a lost answer followed by "used" says that the account may be ready', async () => {
+    answerWith(
+      new TypeError('Failed to fetch'),
+      problem(410, { code: 'email_verification.invalid_link' }),
+    );
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+    await screen.findByRole('alert');
+    await user.click(button('Start messaging'));
+
+    await heading('Your account may be ready');
+    screen.getByRole('link', { name: 'Sign in' });
   });
 });
 

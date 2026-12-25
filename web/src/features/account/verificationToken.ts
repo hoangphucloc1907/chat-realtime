@@ -1,7 +1,15 @@
 import { useSyncExternalStore } from 'react';
 
+/** Why the server refused a link. `uncertain`: an earlier answer was lost, so the account may have been activated. */
+export type Refusal = 'expired' | 'uncertain';
+
+interface VerificationLink {
+  token: string;
+  refused: Refusal | null;
+}
+
 // Only in memory: never in storage, in the history or in a log. Reloading the page forgets it.
-let token: string | null = null;
+let link: VerificationLink | null = null;
 const listeners = new Set<() => void>();
 
 /**
@@ -12,7 +20,16 @@ export function takeTokenFromAddress() {
   const found = new URLSearchParams(location.hash.slice(1)).get('token');
   if (!found) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  token = found;
+  change({ token: found, refused: null });
+}
+
+/** Remembered with the token, so that going back does not offer the form again. */
+export function refuseLink(token: string, refused: Refusal) {
+  if (link?.token === token) change({ token, refused });
+}
+
+function change(next: VerificationLink) {
+  link = next;
   for (const listener of listeners) listener();
 }
 
@@ -30,4 +47,4 @@ function subscribe(listener: () => void) {
   };
 }
 
-export const useVerificationToken = () => useSyncExternalStore(subscribe, () => token);
+export const useVerificationLink = () => useSyncExternalStore(subscribe, () => link);

@@ -1,5 +1,5 @@
 /* The shared values of docs/03-design/ui/design.md §2, declared only here. The table and this file change together
-   (tokens.test.ts compares the colours). A new colour pair is checked for contrast first. */
+   (web/test/design-values.test.ts compares the colours). A new colour pair is checked for contrast first. */
 :root {
   /* Follows the system until the user chooses a theme (shared/theme.ts, public/theme.js). */
   color-scheme: light dark;

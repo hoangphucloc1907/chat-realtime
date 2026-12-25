@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { completeRegistration } from '../../api/account';
@@ -9,38 +9,31 @@ import { AccountFrame } from './AccountFrame';
 import { LinkRequest } from './LinkRequest';
 import { useRequest } from './useRequest';
 import { checkDisplayName, checkNewPassword, checkUsername } from './validate';
-import { useVerificationToken } from './verificationToken';
+import { refuseLink, useVerificationLink, type Refusal } from './verificationToken';
 
 /** The page behind the link of the verification email (FR-002). */
 export function VerifyEmailPage() {
-  const token = useVerificationToken();
-  const [refused, setRefused] = useState<string | null>(null);
-
-  if (token === null) return <NewLink reason="missing" />;
+  const link = useVerificationLink();
+  if (link === null) return <NewLink reason="missing" />;
   // The key gives a second link its own screen.
-  if (token === refused) return <NewLink key={token} reason="expired" />;
-  return (
-    <CompleteAccount
-      key={token}
-      token={token}
-      onRefused={() => {
-        setRefused(token);
-      }}
-    />
-  );
+  if (link.refused !== null) return <NewLink key={link.token} reason={link.refused} />;
+  return <CompleteAccount key={link.token} token={link.token} />;
 }
 
-function CompleteAccount({ token, onRefused }: { token: string; onRefused: () => void }) {
+function CompleteAccount({ token }: { token: string }) {
   const t = useTranslations('complete');
   const navigate = useNavigate();
   const { busy, problem, run } = useRequest();
+  const answerLost = useRef(false);
 
   async function send(values: Record<'password' | 'display_name' | 'username', string>) {
     const result = await completeRegistration({ token, ...values });
     // Used, expired or not a token at all: only a new link helps.
     if (result?.code === 'email_verification.invalid_link' || result?.code.startsWith('token.')) {
-      onRefused();
+      refuseLink(token, answerLost.current ? 'uncertain' : 'expired');
     }
+    // The server, or a proxy before it, may have failed after the account was activated.
+    if (result?.code === 'network' || result?.code === 'unknown') answerLost.current = true;
     return result;
   }
 
@@ -89,7 +82,7 @@ function CompleteAccount({ token, onRefused }: { token: string; onRefused: () =>
   );
 }
 
-function NewLink({ reason }: { reason: 'expired' | 'missing' }) {
+function NewLink({ reason }: { reason: Refusal | 'missing' }) {
   const t = useTranslations('link');
   const register = useTranslations('register');
   return (

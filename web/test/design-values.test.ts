@@ -1,6 +1,11 @@
+// Outside src/, because it reads files with Node, which the code of the browser must not know.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, test } from 'vitest';
-import design from '../../../../docs/03-design/ui/design.md?raw';
-import css from './tokens.css?raw';
+
+const read = (file: string) => readFileSync(path.join(import.meta.dirname, '../..', file), 'utf8');
+const design = read('docs/03-design/ui/design.md');
+const css = read('web/src/shared/styles/tokens.css');
 
 // design.md §2: "The table and the CSS change in the same PR."
 test('the colours are those of the table in design.md', () => {

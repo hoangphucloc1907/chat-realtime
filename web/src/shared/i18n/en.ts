@@ -55,6 +55,9 @@ export const en: Messages = {
   link: {
     expiredTitle: 'This link no longer works',
     expired: 'This link was used or has expired. Enter your email again to get a new one.',
+    uncertainTitle: 'Your account may be ready',
+    uncertain:
+      'Your earlier attempt may have worked although no answer arrived. Try to sign in with the password you just set. If that fails, enter your email again to get a new link.',
     missingTitle: 'Open the link in your email again',
     missing:
       'This page needs the verification link from your email. Open that link again, or enter your email to get a new one.',
