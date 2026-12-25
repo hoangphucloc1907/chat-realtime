@@ -201,7 +201,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 | Code | Meaning | What the client does |
 |---|---|---|
 | `1000` | Normal closure | — |
-| `1001` | Server shutting down or idle timeout | Reconnect with backoff |
+| `1001` | Server shutting down, idle timeout, or the session has to be checked again with a new ticket (F16) | Reconnect with backoff |
 | `1009` | Frame too large | Report an error, reconnect |
 | `1011` | Internal error | Reconnect with backoff |
 | `1012` | Service Restart (end of draining) | Reconnect with backoff |

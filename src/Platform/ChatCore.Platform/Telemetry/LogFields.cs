@@ -73,6 +73,12 @@ internal static partial class LogFields
     private static partial Regex Placeholder();
 }
 
+/// <summary>Stands for an exception whose text contained the query of a URL; the text begins with the original type.</summary>
+internal sealed class MaskedException(string message, string text) : Exception(message)
+{
+    public override string ToString() => text;
+}
+
 /// <summary>Applies the same allowlist to the logs sent over OTLP.</summary>
 internal sealed class LogFieldFilter : BaseProcessor<LogRecord>
 {
@@ -81,6 +87,13 @@ internal sealed class LogFieldFilter : BaseProcessor<LogRecord>
         if (data.FormattedMessage is not null)
         {
             data.FormattedMessage = LogFields.Render(data.CategoryName ?? "", data.FormattedMessage, data.Attributes);
+        }
+
+        // The exporter sends the text of the exception; Kestrel, for example, quotes the address of a broken request.
+        if (data.Exception is { } exception && exception.ToString() is var text && LogFields.MaskUrls(text) is var masked
+            && masked != text)
+        {
+            data.Exception = new MaskedException(LogFields.MaskUrls(exception.Message), masked);
         }
 
         data.Attributes = data.Attributes?

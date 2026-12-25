@@ -129,6 +129,7 @@ public static class IdentityModule
             .Validate(options => options.IsValid, "Public__RealtimeUrl must be the ws or wss URL of the gateways.")
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<RealtimeOptions>>().Value);
+        services.AddSingleton<ISessionExpiry, PostgreSqlSessionExpiry>();
         services.AddSingleton<IRealtimeTicketStore, ValkeyRealtimeTickets>();
         services.AddSingleton<IssueRealtimeTicketHandler>();
     }

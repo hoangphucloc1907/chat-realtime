@@ -203,6 +203,15 @@ public sealed class SEC_TH13_RealtimeTickets(AccountSystem accounts)
     }
 
     [Fact]
+    public async Task Development_token_gets_a_real_ticket_although_it_has_no_session()
+    {
+        await using var gateway = accounts.Start("gateway", ("Auth:DevTokens", "false"));
+
+        await using var client = await RealtimeClient.ConnectAsync(
+            gateway, await accounts.TicketAsync(User.Create().Token), AccountSystem.AppUrl);
+    }
+
+    [Fact]
     public async Task Development_ticket_is_worth_nothing_unless_it_is_switched_on()
     {
         await using var gateway = accounts.Start("gateway", ("Auth:DevTokens", "false"));

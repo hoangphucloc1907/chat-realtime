@@ -84,7 +84,8 @@ public sealed class LogTests
             options.AddProcessor(new LogFieldFilter()).AddInMemoryExporter(exported);
         }));
         const string Category = "Microsoft.AspNetCore.Hosting.Diagnostics";
-        factory.CreateLogger(Category).Log(LogLevel.Information, 0, _values, null, (_, _) => message);
+        var error = new InvalidOperationException(message);
+        factory.CreateLogger(Category).Log(LogLevel.Information, 0, _values, error, (_, _) => message);
         using var output = new StringWriter();
         new JsonLogFormatter(new ServiceIdentity("gateway", "1.0.0"), TimeProvider.System).Write(
             new LogEntry<KeyValuePair<string, object?>[]>(
@@ -92,7 +93,13 @@ public sealed class LogTests
             null,
             output);
 
-        foreach (var text in new[] { Assert.Single(exported).FormattedMessage!, output.ToString() })
+        // The exporter sends the type, the message and the text of the exception.
+        var record = Assert.Single(exported);
+        Assert.Contains("InvalidOperationException", record.Exception!.ToString(), StringComparison.Ordinal);
+        foreach (var text in new[]
+        {
+            record.FormattedMessage!, record.Exception!.Message, record.Exception.ToString(), output.ToString(),
+        })
         {
             Assert.DoesNotContain("SECRET", text, StringComparison.Ordinal);
             Assert.Contains("Request starting HTTP/1.1 GET http://h/rt/v1?", text, StringComparison.Ordinal);

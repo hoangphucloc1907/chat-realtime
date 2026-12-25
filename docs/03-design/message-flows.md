@@ -69,7 +69,9 @@ sequenceDiagram
         API-->>C: 200 {access_token (5 minutes)} + Set-Cookie refresh (HttpOnly)
     end
     C->>API: POST /v1/realtime/tickets (Bearer)
-    API->>R: Rate limit (session); SET rt:ticket:{hash of t} user, session, device, workspace EX 30
+    API->>R: Rate limit (session)
+    API->>PG: Is the session still active, and until when? Otherwise 401
+    API->>R: SET rt:ticket:{hash of t} user, session, device, workspace, expiry EX 30
     API-->>C: 201 {ticket, url, expires_at}
     C->>GW: WSS /rt/v1?ticket=t (chatcore.v1)
     GW->>GW: Check Origin; otherwise 403
@@ -95,7 +97,7 @@ Failure points: Argon2id is CPU-intensive → rate limit before hashing, and eac
 
 **`failed_login_count`** of `identity.credentials` is not used: only an existing account has the row, so writing it would take time that shows the difference.
 
-**The ticket is in no log, trace, metric or key.** It is stored under its SHA-256 hash, because errors and the slow log of Valkey contain the names of keys. `ChatCore.Platform` cuts the query from every URL in a log text, also in those of ASP.NET Core, which writes them from the level `Information` on, and from the attributes of a span. Traefik writes no access log and no traces; `compose.yaml` says what is needed before switching the access log on. Checked on 2026-12-25 in the running `local` profile: 34 tickets, none of them in the logs of the containers, Loki, 35 WebSocket traces in Tempo or the metric labels, nor in the log of a gateway at the level `Trace`.
+**The ticket is in no log, trace, metric or key.** It is stored under its SHA-256 hash, because errors and the slow log of Valkey contain the names of keys. `ChatCore.Platform` cuts the query from every URL in a log text, also in those of ASP.NET Core, which writes them from the level `Information` on, also in the text of an exception, and from the attributes of a span. Traefik writes no access log and no traces; `compose.yaml` says what is needed before switching the access log on. Checked on 2026-12-25 in the running `local` profile: 34 tickets, none of them in the logs of the containers, Loki, 35 WebSocket traces in Tempo or the metric labels, nor in the log of a gateway at the level `Trace`.
 
 ### Refresh
 
@@ -119,7 +121,7 @@ sequenceDiagram
         API-->>C: 200 {access_token} + Set-Cookie with the current token
     else Any earlier token
         API->>PG: revoked_at, reason reuse_detected; audit; outbox session.revoked
-        API->>R: SET auth:revoked:{s} EX 360
+        API->>R: SET auth:revoked:{s} EX 960
         API-->>C: 401
     end
 ```
@@ -612,7 +614,7 @@ sequenceDiagram
     API-->>C1: items[] (device, approximate location, last activity, current)
     C1->>API: DELETE /v1/me/sessions/{s2}
     API->>PG: sessions.revoked_at = now, reason remote_logout; audit; outbox session.revoked
-    API->>R: SET auth:revoked:{s2} EX 360 (REST refuses immediately)
+    API->>R: SET auth:revoked:{s2} EX 960 (REST refuses immediately)
     API-->>C1: 204
     WK->>R: events:identity → SET auth:revoked:{s2}; then SMEMBERS rt:session:{s2} → XADD rt:gw:* {control: close_session, session_id: s2}
     GW->>C2: close 4003
@@ -632,9 +634,12 @@ sequenceDiagram
 If the gateway reads before the worker has written, the worker reads later and finds the gateway; otherwise the gateway finds the key. Without an answer from Valkey the gateway refuses the connection (`1011`). The gateway repeats its side every 20 s and after every interruption, because `rt:session` expires after 120 s and Valkey can lose both keys.
 
 - **Not the route of the device:** `rt:route` names only the newest connection of a device. An older one can be open on another gateway until its next ping, and after a new sign-in the route already belongs to the next session. For the same reason everything goes by session: a repeated or late event does not touch the next session of the device.
-- **Valkey away when the session ends:** the event waits in the outbox. Once Valkey is back, the worker writes `auth:revoked` for the longest lifetime an access token may have (16 minutes with the margins), so REST refuses the token, too. Until then PostgreSQL is asked. Between the return of Valkey and the event, a few seconds, such a token can still be accepted.
+- **Valkey away when the session ends:** the event waits in the outbox. Once Valkey is back, the worker writes `auth:revoked`, so REST refuses the token, too. Until then PostgreSQL is asked. Between the return of Valkey and the event, a few seconds, such a token can still be accepted.
 - **Measured** on 2026-12-25 on the development machine, from sending the sign-out to receiving `4003`: median 42 ms, maximum 223 ms (20 sign-outs through Traefik in the `local` profile). After Valkey was killed and started again: about 3 s, with and without its data.
-- **Remaining risk:** if the host crashes in the second after the end of a session was handled, Valkey can lose the key and the entry (`everysec`, ADR-0027) although the event counts as processed. The connection then stays open until it breaks for another reason; no refresh, and after at most 5.5 minutes no new ticket, is possible.
+- **Valkey loses the key after the event was handled:** nobody writes it again. REST accepts the access token until it expires (at most 5.5 minutes), but `POST /v1/realtime/tickets` asks PostgreSQL, so no connection comes out of it.
+- **A session that expires** has no event. The ticket says until when the session lasts without a refresh; the gateway then closes with `1001`, and the client finds out with its next ticket whether the session goes on.
+- **A gateway without Valkey for more than 10 minutes** may have missed the end of a session whose keys are gone by now. When Valkey is back, it closes all its connections with `1001`, and every client comes back with a new ticket.
+- **Remaining risk:** if the host crashes in the second after the end of a session was handled, Valkey can lose the key and the entry (`everysec`, ADR-0027) although the event counts as processed. The connection then stays open until it breaks for another reason or the session would have expired; no refresh and no new ticket is possible.
 
 ## F17. Data export, account deletion
 

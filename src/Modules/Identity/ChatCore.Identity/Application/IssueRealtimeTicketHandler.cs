@@ -14,6 +14,7 @@ internal sealed record RealtimeTicketView(string Ticket, string Url, DateTime Ex
 internal sealed class IssueRealtimeTicketHandler(
     IFeatureFlags flags,
     IRateLimiter limiter,
+    ISessionExpiry sessions,
     IRealtimeTicketStore tickets,
     RealtimeOptions options,
     IdentityMetrics metrics,
@@ -37,10 +38,17 @@ internal sealed class IssueRealtimeTicketHandler(
             return Failure.RateLimited(decision.RetryAfter);
         }
 
+        // A connection outlives the access token, so the list in Valkey is not enough here: it can have been lost.
+        if (await sessions.FindAsync(caller, cancellationToken) is not { } sessionExpiresAt)
+        {
+            metrics.CountRealtimeTicket("session_ended");
+            return ReadProfileHandler.NoAccount;
+        }
+
         // Before storing it, so that the client never takes it for valid longer than it is.
         var expiresAt = (time.GetUtcNow() + RealtimeTicket.Lifetime).UtcDateTime;
         var ticket = RealtimeTicket.Create();
-        if (!await tickets.TryAddAsync(ticket, caller, cancellationToken))
+        if (!await tickets.TryAddAsync(ticket, caller, sessionExpiresAt, cancellationToken))
         {
             metrics.CountRealtimeTicket("unavailable");
             return new Failure(

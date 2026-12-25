@@ -27,6 +27,11 @@ internal sealed partial class SessionGuard(
     // Several times within the lifetime of the note, which is 120 s.
     private static readonly TimeSpan _interval = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _retry = TimeSpan.FromSeconds(1);
+
+    // Shorter than auth:revoked is kept (16 minutes). After a longer time without a look, a session can have ended without
+    // a trace that is still there.
+    private static readonly TimeSpan _longestGap = TimeSpan.FromMinutes(10);
+    private long _lastCheck = time.GetTimestamp();
     private TaskCompletionSource _asked = NewSignal();
 
     /// <summary>
@@ -61,8 +66,16 @@ internal sealed partial class SessionGuard(
     {
         try
         {
+            var now = time.GetTimestamp();
+            // Needs no Valkey, so it also happens while that is away.
+            connections.CloseExpired(time.GetUtcNow());
             // Creates the stream again if Valkey has lost it: the worker writes only to a stream that exists.
             await registry.AnnounceAsync();
+            if (time.GetElapsedTime(_lastCheck, now) > _longestGap)
+            {
+                connections.ReconnectAll();
+            }
+
             foreach (var batch in connections.Sessions().Chunk(BatchSize))
             {
                 await Task.WhenAll(batch.Select(async session =>
@@ -74,6 +87,7 @@ internal sealed partial class SessionGuard(
                 }));
             }
 
+            _lastCheck = now;
             return true;
         }
 #pragma warning disable CA1031 // The boundary of a background loop (CG-27). The connections stay: Valkey is away (FM-13).

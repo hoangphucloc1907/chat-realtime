@@ -44,4 +44,7 @@ internal static class DevToken
         caller = null;
         return false;
     }
+
+    /// <summary>Real sessions and devices get different IDs.</summary>
+    public static bool IsFrom(Caller caller) => caller.SessionId == caller.DeviceId;
 }

@@ -69,6 +69,26 @@ internal sealed class LocalConnections
         }
     }
 
+    /// <summary>
+    /// Closes the connections whose session has expired by now, as far as this gateway knows: a refresh may have extended
+    /// it. A client whose session goes on connects again with a new ticket, which says until when.
+    /// </summary>
+    public void CloseExpired(DateTimeOffset now) => Reconnect(connection => connection.Identity.SessionExpiresAt <= now);
+
+    /// <summary>Lets every client connect again, with a new ticket.</summary>
+    public void ReconnectAll() => Reconnect(_ => true);
+
+    private void Reconnect(Func<ClientConnection, bool> which)
+    {
+        foreach (var (connection, _) in _all)
+        {
+            if (which(connection))
+            {
+                connection.Close(CloseCode.GoingAway);
+            }
+        }
+    }
+
     /// <summary>Closes all connections, and every later one as soon as it is tracked.</summary>
     public void CloseAll(CloseCode code)
     {

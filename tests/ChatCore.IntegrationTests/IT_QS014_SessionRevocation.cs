@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
@@ -243,6 +244,62 @@ public sealed class IT_QS014_SessionRevocation(AccountSystem accounts, ITestOutp
     }
 
     [Fact]
+    public async Task Session_that_expires_loses_its_connection()
+    {
+        await using var gateway = accounts.Start("gateway");
+        var (expires, stays) = (await accounts.SignInNewAsync(), await accounts.SignInNewAsync());
+        await accounts.System.ExecuteAsync(
+            $"UPDATE identity.sessions SET idle_expires_at = now() + interval '3 seconds' WHERE id = '{expires.SessionId}'");
+        await using var client = await accounts.ConnectAsync(gateway, expires);
+        await using var other = await accounts.ConnectAsync(gateway, stays);
+        await Task.Delay(3_500, TestContext.Current.CancellationToken);
+
+        gateway.Services.GetRequiredService<SessionGuard>().CheckSoon();
+
+        // Not 4003: the session may have been extended by a refresh, which the client finds out with the next ticket.
+        Assert.Equal(1001, await client.WaitForCloseAsync());
+        Assert.Empty(await other.DrainAsync());
+        using var response = await accounts.RequestTicketAsync(expires.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Gateway_that_could_not_look_for_longer_than_the_keys_live_lets_every_client_connect_again()
+    {
+        var time = new ShiftedTime();
+        await using var gateway = accounts.Start(
+            "gateway", services => services.AddSingleton<TimeProvider>(time));
+        var (ended, active) = (await accounts.SignInNewAsync(), await accounts.SignInNewAsync());
+        await using var first = await accounts.ConnectAsync(gateway, ended);
+        await using var second = await accounts.ConnectAsync(gateway, active);
+        var guard = gateway.Services.GetRequiredService<SessionGuard>();
+        guard.CheckSoon();
+        Assert.Empty(await second.DrainAsync());
+
+        time.Offset = TimeSpan.FromMinutes(17);
+        guard.CheckSoon();
+
+        Assert.Equal([1001, 1001], await Task.WhenAll(first.WaitForCloseAsync(), second.WaitForCloseAsync()));
+        await using var again = await accounts.ConnectAsync(gateway, active);
+        guard.CheckSoon();
+        Assert.Empty(await again.DrainAsync());
+    }
+
+    [Fact]
+    public async Task Ended_session_gets_no_ticket_after_Valkey_has_lost_the_list()
+    {
+        var session = await accounts.SignInNewAsync();
+        using var signedOut = await accounts.PostSessionAsync("logout", session.Cookie);
+        await HandledAsync(session.SessionId);
+        await using var valkey = await accounts.Valkey.ConnectAsync();
+        Assert.True(await valkey.GetDatabase().KeyDeleteAsync($"auth:revoked:{session.SessionId}"));
+
+        using var response = await accounts.RequestTicketAsync(session.AccessToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Entry_for_the_gateway_matches_the_contract()
     {
         await using var gateway = accounts.Start("gateway");
@@ -267,6 +324,17 @@ public sealed class IT_QS014_SessionRevocation(AccountSystem accounts, ITestOutp
              WHERE e.aggregate_id = '{session}' AND e.published_at IS NOT NULL AND p.consumer = 'realtime-control'
             """) == events,
         "the worker has handled the end of the session");
+
+    /// <summary>The clock can jump; timers go on as usual.</summary>
+    private sealed class ShiftedTime : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
+
+        public override long GetTimestamp() =>
+            System.GetTimestamp() + (long)(Offset.TotalSeconds * TimestampFrequency);
+    }
 
     /// <summary>Lets the test do something just before the first connection is registered.</summary>
     private sealed class HoldingRegistry(IConnectionRegistry inner, Func<Task> before) : IConnectionRegistry

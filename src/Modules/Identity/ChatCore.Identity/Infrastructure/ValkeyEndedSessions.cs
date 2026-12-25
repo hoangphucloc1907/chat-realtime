@@ -8,12 +8,8 @@ internal sealed class ValkeyEndedSessions(IConnectionMultiplexer valkey, TimePro
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(2);
 
-    // The worker does not know the setting of the api, so the longest one that is allowed counts.
-    private static readonly TimeSpan _keep =
-        ValkeyRevokedSessions.KeepFor(TimeSpan.FromMinutes(AccessTokenOptions.MaxMinutes));
-
     public Task AddAsync(Guid sessionId, CancellationToken cancellationToken) =>
-        valkey.GetDatabase().StringSetAsync(ValkeyRevokedSessions.Key(sessionId), 1, _keep)
+        valkey.GetDatabase().StringSetAsync(ValkeyRevokedSessions.Key(sessionId), 1, ValkeyRevokedSessions.Keep)
             .WaitAsync(_timeout, time, cancellationToken);
 
     public Task<bool> ContainsAsync(Guid sessionId, CancellationToken cancellationToken) =>

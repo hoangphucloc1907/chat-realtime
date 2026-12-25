@@ -26,7 +26,8 @@ internal sealed partial class ConnectionHandler(
         var (identity, refusal) = await UseTicketAsync(ticket, cancellationToken);
         using var connection = new ClientConnection(
             socket,
-            identity ?? new ConnectionIdentity(Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty),
+            identity ?? new ConnectionIdentity(
+                Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, DateTimeOffset.MaxValue),
             UuidV7.Create(time),
             options.SendQueueFrames,
             time);

@@ -7,5 +7,6 @@ namespace ChatCore.Identity.Application.Ports;
 internal interface IRealtimeTicketStore
 {
     /// <summary>False when it could not be stored; the ticket is worth nothing then.</summary>
-    Task<bool> TryAddAsync(RealtimeTicket ticket, Caller owner, CancellationToken cancellationToken);
+    Task<bool> TryAddAsync(
+        RealtimeTicket ticket, Caller owner, DateTimeOffset sessionExpiresAt, CancellationToken cancellationToken);
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using ChatCore.Identity.Application.Ports;
 using ChatCore.Identity.Contracts;
 using ChatCore.Identity.Domain;
@@ -22,9 +23,12 @@ internal sealed partial class ValkeyRealtimeTickets(
     // Somebody waits for the answer, and without Valkey the client has another way (FM-13).
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(2);
 
-    public async Task<bool> TryAddAsync(RealtimeTicket ticket, Caller owner, CancellationToken cancellationToken)
+    public async Task<bool> TryAddAsync(
+        RealtimeTicket ticket, Caller owner, DateTimeOffset sessionExpiresAt, CancellationToken cancellationToken)
     {
-        var value = string.Join('|', owner.UserId, owner.SessionId, owner.DeviceId, owner.WorkspaceId);
+        var value = string.Join(
+            '|',
+            owner.UserId, owner.SessionId, owner.DeviceId, owner.WorkspaceId, sessionExpiresAt.ToUnixTimeSeconds());
         try
         {
             return await valkey.GetDatabase()
@@ -43,7 +47,8 @@ internal sealed partial class ValkeyRealtimeTickets(
         if (devTokens.Value.DevTokens && DevToken.TryParse(ticket, out var developer))
         {
             return new ConnectionIdentity(
-                developer.UserId, developer.SessionId, developer.DeviceId, developer.WorkspaceId);
+                developer.UserId, developer.SessionId, developer.DeviceId, developer.WorkspaceId,
+                DateTimeOffset.MaxValue);
         }
 
         if (!RealtimeTicket.TryParse(ticket, out var parsed))
@@ -53,8 +58,10 @@ internal sealed partial class ValkeyRealtimeTickets(
 
         var value = await valkey.GetDatabase().StringGetDeleteAsync(Key(parsed))
             .WaitAsync(_timeout, time, cancellationToken);
-        return value.ToString().Split('|') is [var user, var session, var device, var workspace]
-            ? new ConnectionIdentity(Guid.Parse(user), Guid.Parse(session), Guid.Parse(device), Guid.Parse(workspace))
+        return value.ToString().Split('|') is [var user, var session, var device, var workspace, var expiresAt]
+            ? new ConnectionIdentity(
+                Guid.Parse(user), Guid.Parse(session), Guid.Parse(device), Guid.Parse(workspace),
+                DateTimeOffset.FromUnixTimeSeconds(long.Parse(expiresAt, CultureInfo.InvariantCulture)))
             : null;
     }
 
