@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
+import type { Message } from '../../api/messages';
 import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
-import { isUncertain, type Outgoing, type Thread, type ThreadState } from '../../data/thread';
+import type { Outgoing, Thread, useThread } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
@@ -32,8 +33,8 @@ export function MessageList({
 }: {
   conversation: Conversation;
   thread: Thread;
-  messages: NonNullable<ThreadState['messages']>;
-} & Pick<ThreadState, 'outgoing' | 'hasOlder' | 'older' | 'written'>) {
+  messages: Message[];
+} & Pick<ReturnType<typeof useThread>, 'outgoing' | 'hasOlder' | 'older' | 'written'>) {
   const t = useTranslations('messages');
   const tChat = useTranslations('chat');
   const myId = useMyId();
@@ -71,11 +72,7 @@ export function MessageList({
             {older === 'failed' && (
               <>
                 {t('olderFailed')}{' '}
-                <button
-                  type="button"
-                  className={styles.link}
-                  onClick={() => void thread.loadOlder()}
-                >
+                <button type="button" className={styles.link} onClick={thread.loadOlder}>
                   {t('retry')}
                 </button>
               </>
@@ -91,7 +88,7 @@ export function MessageList({
             goToEnd={`${String(written)} ${String(jumps)}`}
             onMove={({ firstRow, isAtEnd: isThere }) => {
               setAtEnd(isThere);
-              if (firstRow < AHEAD && hasOlder && older === 'idle') void thread.loadOlder();
+              if (firstRow < AHEAD && hasOlder && older === 'idle') thread.loadOlder();
             }}
           >
             {(row, props) => (
@@ -206,8 +203,8 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
             {hasLinks ? <TextWithLinks text={text} /> : text}
           </p>
         </div>
-        {outgoing?.state === 'failed' ? (
-          <Failed outgoing={outgoing} thread={thread} />
+        {outgoing?.state === 'failed' || outgoing?.state === 'waiting' ? (
+          <NotSent outgoing={outgoing} thread={thread} />
         ) : outgoing?.state === 'sending' ? (
           <p className={styles.state}>{t('sending')}</p>
         ) : (
@@ -243,20 +240,18 @@ function TextWithLinks({ text }: { text: string }) {
   );
 }
 
-function Failed({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
+/** Refused by the server, or waiting for the next attempt, which comes by itself (FR-050). */
+function NotSent({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
   const t = useTranslations('messages');
   const textOf = useProblemText();
-  const { problem, clientMsgId } = outgoing;
-  const reason =
-    problem === null || problem.code === 'network' || problem.code === 'unauthorized'
-      ? null
-      : problem.code === 'not_found'
-        ? t('noAccess')
-        : textOf(problem);
+  const { state, problem, clientMsgId, canDiscard } = outgoing;
+  if (state === 'waiting' && (problem?.code === 'network' || problem?.code === 'unauthorized')) {
+    return <p className={styles.state}>{t('waiting')}</p>;
+  }
   return (
-    <p className={styles.failed}>
+    <p className={state === 'failed' ? styles.failed : styles.state}>
       <span>
-        {t('failed')} {reason}
+        {t('failed')} {problem?.code === 'not_found' ? t('noAccess') : problem && textOf(problem)}
       </span>{' '}
       <button
         type="button"
@@ -268,7 +263,7 @@ function Failed({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
         {t('again')}
       </button>{' '}
       {/* Not while the others may have it already. */}
-      {problem !== null && !isUncertain(problem) && (
+      {canDiscard && (
         <button
           type="button"
           className={styles.link}

@@ -1,10 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
 import { App } from '../app/App';
+import { deleteStoresWithoutSession } from '../data/engine';
 import { forgetOpenedOnSignOut } from '../data/openedConversations';
+import { deleteStores } from '../sync/store';
 import { serve, signedIn } from './server';
 
 // A signed-in user in front of the whole client, with a replaced network and clock.
@@ -33,7 +35,13 @@ export const message = (text: string, more: Partial<Message> = {}): Message => (
   ...more,
 });
 
-export function direct(number: number, name: string, last?: Message, at = NOW): Conversation {
+/** By default the one with the smaller number has the later activity, so that a list of them has the order of the server. */
+export function direct(
+  number: number,
+  name: string,
+  last?: Message,
+  at = new Date(NOW.getTime() + 999 - number),
+): Conversation {
   return {
     id: id(number),
     kind: 'direct',
@@ -73,7 +81,7 @@ export const page = (items: Conversation[], next: string | null = null) =>
 const stops: (() => void)[] = [];
 export async function open(address: string, routes: Parameters<typeof serve>[0]) {
   serve({ [REFRESH]: () => signedIn() });
-  stops.push(session.start(), forgetOpenedOnSignOut());
+  stops.push(session.start(), forgetOpenedOnSignOut(), deleteStoresWithoutSession());
   await session.refresh();
   const sent = serve({ [REFRESH]: () => signedIn(), ...routes });
   history.replaceState(null, '', address);
@@ -99,7 +107,20 @@ export function look(visibility: 'visible' | 'hidden') {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
   document.dispatchEvent(new Event('visibilitychange'));
 }
-export const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+const realTimeout = globalThis.setTimeout.bind(globalThis);
+/** The local store answers in real time, whatever the clock of the test says. */
+const settle = async () => {
+  for (let turn = 0; turn < 6; turn++) await new Promise((resolve) => realTimeout(resolve, 1));
+};
+/** Time goes by in small steps, and what is stored on the way is on screen afterwards. */
+export const pass = (milliseconds: number) =>
+  act(async () => {
+    await settle();
+    for (let left = milliseconds; left > 0; left -= 5_000) {
+      await vi.advanceTimersByTimeAsync(Math.min(left, 5_000));
+      await settle();
+    }
+  });
 
 /** An answer that arrives when the test says so. */
 export function pending() {
@@ -129,9 +150,11 @@ export function startAsChatUser() {
     vi.setSystemTime(NOW);
     localStorage.setItem('chat-core.locale', 'en');
   });
-  afterEach(() => {
+  afterEach(async () => {
+    cleanup();
     stopAll();
     vi.useRealTimers();
+    await deleteStores();
     vi.restoreAllMocks();
   });
 }

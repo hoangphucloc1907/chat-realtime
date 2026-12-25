@@ -11,6 +11,9 @@ export function answerWith(...answers: (Response | Error)[]) {
   const sent: SentRequest[] = [];
   vi.stubGlobal('fetch', async (request: Request) => {
     if (request.url.includes('/v1/sync/inbox')) return Response.json({ items: [] });
+    if (request.url.includes('/v1/realtime/tickets')) {
+      return problem(503, { code: 'realtime.unavailable' });
+    }
     const text = await request.text();
     sent.push({
       path: new URL(request.url).pathname,
@@ -55,11 +58,12 @@ export const sessionEnded = () => problem(401, { code: 'auth.session_ended' });
 
 type Route = (request: Request, body: unknown) => Response | Promise<Response>;
 
+export const TICKET = 'POST /v1/realtime/tickets';
 const MESSAGES = /^GET \/v1\/conversations\/[^/]+\/messages$/;
 
 /**
  * Replaces the network with one function per route, such as `GET /v1/sync/inbox`. The last one given counts. Messages
- * that a test does not prepare are an empty page, which does not count.
+ * that a test does not prepare are an empty page, and there is no WebSocket; neither counts.
  */
 export function serve(routes: Record<string, Route>) {
   const sent: { route: string; token: string | null; query: string; body: unknown }[] = [];
@@ -69,6 +73,9 @@ export function serve(routes: Record<string, Route>) {
     const route = `${request.method} ${pathname}`;
     if (routes[route] === undefined && MESSAGES.test(route)) {
       return Response.json({ items: [], has_more_before: false, has_more_after: false });
+    }
+    if (routes[route] === undefined && route === TICKET) {
+      return problem(503, { code: 'realtime.unavailable' });
     }
     const text = await request.text();
     const body: unknown = text === '' ? undefined : JSON.parse(text);

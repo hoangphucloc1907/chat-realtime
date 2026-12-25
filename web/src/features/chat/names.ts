@@ -1,8 +1,8 @@
 import { useTranslations } from 'use-intl';
 import type { Conversation } from '../../data/inbox';
+import { useEngine } from '../../data/engine';
 import { usePeople } from '../../data/people';
 import { useSession } from '../../data/session';
-import { useThreads } from '../../data/threads';
 
 /** What the user calls a conversation: the name of the group or of the other person. */
 export function useConversationName() {
@@ -18,7 +18,7 @@ export function useConversationName() {
 export function useSenderName({ id, peer, me, head }: Conversation) {
   const t = useTranslations('chat');
   const tSystem = useTranslations('system');
-  const { known, versions } = usePeople(useThreads().people);
+  const { known, versions } = usePeople(useEngine().people);
   const myId = useMyId();
   const hasMembers = me.left_at_seq != null || (versions.get(id) ?? -1) >= head.membership_version;
 

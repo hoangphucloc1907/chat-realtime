@@ -36,8 +36,8 @@ describe('the conversation list (FR-027)', () => {
       [INBOX]: () =>
         page([
           direct(1, 'Quốc Huy', message('Ok để mình xem lại', { sender_id: ME })),
-          direct(2, 'Mẹ', message('Cuối tuần con có về không?'), new Date('2026-12-22T23:59:00')),
           group(3, 'Đà Lạt', message('Mình hỏi thuê xe rồi')),
+          direct(2, 'Mẹ', message('Cuối tuần con có về không?'), new Date('2026-12-22T23:59:00')),
           direct(4, 'Khoa', message('Cảm ơn'), new Date('2026-12-21T08:00:00')),
           direct(5, 'Phương', message('Chào'), new Date('2025-02-03T08:00:00')),
         ]),
@@ -46,9 +46,9 @@ describe('the conversation list (FR-027)', () => {
 
     expect(rowTexts()).toEqual([
       expect.stringMatching(/Quốc Huy.*10:30.*You: Ok để mình xem lại/),
-      expect.stringMatching(/Mẹ.*Yesterday.*Cuối tuần con có về không\?/),
       // The names of the members of a group come with STORY-0204.
       expect.stringMatching(/Đà Lạt.*10:30.*A member: Mình hỏi thuê xe rồi/),
+      expect.stringMatching(/Mẹ.*Yesterday.*Cuối tuần con có về không\?/),
       expect.stringMatching(/Khoa.*Monday.*Cảm ơn/),
       expect.stringMatching(/Phương.*2025.*Chào/),
     ]);

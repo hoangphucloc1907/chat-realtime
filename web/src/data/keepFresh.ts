@@ -2,10 +2,10 @@
 const PAUSE = 15_000;
 
 /**
- * Loads now, whenever somebody comes back to the page or the network does, and every 15 s while the page is visible.
- * Returns how to stop. The only place that decides when to load: STORY-0305 replaces it with events.
+ * Loads now, whenever somebody comes back to the page or the network does, and every 15 s while the page is visible and
+ * no events arrive. Returns how to stop.
  */
-export function keepFresh(load: () => Promise<void>) {
+export function keepFresh(load: () => Promise<void>, isNeeded = () => true) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isLoading = false;
   let isStopped = false;
@@ -20,7 +20,15 @@ export function keepFresh(load: () => Promise<void>) {
       // It has to say itself what went wrong. Here only the next load counts.
     }
     isLoading = false;
-    if (!isStopped) timer = setTimeout(refresh, PAUSE);
+    wait();
+  }
+  function wait() {
+    clearTimeout(timer);
+    if (isStopped) return;
+    timer = setTimeout(() => {
+      if (isNeeded()) refresh();
+      else wait();
+    }, PAUSE);
   }
   function refresh() {
     void run();

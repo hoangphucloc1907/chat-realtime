@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
-import { useConversation, useInbox, type Conversation } from '../../data/inbox';
+import { useConversation, useInbox, useIsOffline, type Conversation } from '../../data/inbox';
 import { useThread } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
@@ -70,12 +70,21 @@ export function ConversationPane() {
 function OpenConversation({ conversation: listed }: { conversation: Conversation }) {
   const t = useTranslations('chat');
   const tMessages = useTranslations('messages');
-  const { conversation, thread, messages, outgoing, written, hasOlder, older, problem } =
-    useThread(listed);
+  const {
+    conversation,
+    thread,
+    isStoreRead,
+    messages,
+    outgoing,
+    written,
+    hasOlder,
+    older,
+    problem,
+    openedAt,
+  } = useThread(listed);
+  const isOffline = useIsOffline();
   const name = useConversationName()(conversation);
   const { kind, peer, member_count: count, me } = conversation;
-  const [openedAt, setOpenedAt] = useState<number | null>(null);
-  if (openedAt === null && messages !== null) setOpenedAt(messages.at(-1)?.seq ?? 0);
   const detail = peer?.username ? `@${peer.username}` : count && t('memberCount', { count });
 
   // Nobody has access any more, for example because the last member has left the group (BR-007).
@@ -91,9 +100,13 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           {(kind === 'group' || peer?.username) && <p className={styles.detail}>{detail}</p>}
         </div>
       </header>
+      {/* There from the beginning, so that a screen reader reads what comes into it. */}
+      <p className={styles.offline} role="status">
+        {isOffline && tMessages('offline')}
+      </p>
       {messages === null && outgoing.length === 0 ? (
         <div className={styles.searching}>
-          {problem === null ? (
+          {!isStoreRead ? null : problem === null ? (
             <p role="status">{tMessages('loading')}</p>
           ) : (
             <>
@@ -125,7 +138,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           hasFailed={outgoing.some(({ state }) => state === 'failed')}
         />
         <div className={styles.status} role="status">
-          {messages !== null && problem !== null && tMessages('updateFailed')}
+          {messages !== null && problem !== null && !isOffline && tMessages('updateFailed')}
           {/* The new message is on screen, the ones before it are not. */}
           {messages === null && outgoing.length > 0 && problem !== null && (
             <>

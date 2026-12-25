@@ -1,5 +1,5 @@
 import type { Message } from '../../api/messages';
-import type { Outgoing } from '../../data/thread';
+import type { Outgoing } from '../../data/threads';
 
 /** ASSUMPTION: after such a pause the time is shown again, so that it does not speak for messages of hours later. */
 const PAUSE = 10 * 60 * 1000;

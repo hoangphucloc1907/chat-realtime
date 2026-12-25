@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'use-intl';
-import type { Thread } from '../../data/thread';
+import type { Thread } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import styles from './Composer.module.css';
 
@@ -14,6 +14,7 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
   const t = useTranslations('messages');
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(thread.draft);
+  const [isNotStored, setNotStored] = useState(false);
   const length = Array.from(text.trim()).length;
   const isTooLong = length > LIMIT;
 
@@ -33,7 +34,11 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
   function send() {
     input.current?.focus();
     if (length === 0 || isTooLong) return;
-    thread.send(text.trim());
+    void thread.send(text.trim()).then((isStored) => {
+      setNotStored(!isStored);
+      // Unless something new was written meanwhile.
+      if (!isStored && input.current?.value === '') write(text);
+    });
     write('');
   }
 
@@ -58,6 +63,11 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
       {isTooLong && (
         <p id="composer-error" className={styles.error} role="alert">
           {t('tooLong', { limit: LIMIT, count: length })}
+        </p>
+      )}
+      {isNotStored && (
+        <p className={styles.error} role="alert">
+          {t('notStored')}
         </p>
       )}
       <div className={styles.box}>

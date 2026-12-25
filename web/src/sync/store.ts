@@ -1,0 +1,270 @@
+import { Dexie, type Table } from 'dexie';
+import type { Schema } from '../api/generated/contract';
+import type { Problem } from '../api/problem';
+import { applyMessages, applyOlder, type Held } from './core/messages';
+import {
+  applyToConversation,
+  compareConversations,
+  newerConversation,
+  placeOf,
+  type Place,
+} from './core/conversations';
+
+type Message = Schema<'Message'>;
+type Conversation = Schema<'ConversationSummary'>;
+
+/** One database for each account, so that no query can ever reach the data of another one. */
+const PREFIX = 'chat-core.data.';
+
+/** The pointers of one conversation (ADR-0018). */
+interface StoredThread extends Held {
+  conversation_id: string;
+  /** Of the member list when messages were read last; 0 when the server does not tell (BR-008). */
+  membershipVersion: number;
+}
+
+/** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
+export interface Pending {
+  /** Grows, so it is the order in which the messages were written. */
+  order?: number;
+  /** One for the whole life of the message, also when it is tried again (ADR-0008). */
+  client_msg_id: string;
+  conversation_id: string;
+  text: string;
+  written_at: string;
+  /** Attempts without success since the user has last asked for one. */
+  attempts: number;
+  /** Why the last attempt failed; null while one is running or waits for its turn. */
+  problem: Problem | null;
+  /** The server does not want it. Only the user can try again or delete it. */
+  isRefused: boolean;
+}
+
+/** How far down the list of conversations was read. */
+interface StoredInbox {
+  id: 'inbox';
+  /** The last place that was read; null when there are no others. */
+  until: Place | null;
+}
+
+export interface Page {
+  items: Message[];
+  has_more_before: boolean;
+  has_more_after: boolean;
+  head?: { last_seq: number; membership_version: number } | undefined;
+}
+
+/**
+ * The local store of one account (ADR-0018). Every change is one transaction that reads first and writes then, so two tabs
+ * that apply the same event, or an event and an answer, one after the other come to the same state.
+ */
+export class LocalStore extends Dexie {
+  declare conversations: Table<Conversation, string>;
+  declare messages: Table<Message, [string, number]>;
+  declare sync_state: Table<StoredThread, string>;
+  declare pending_messages: Table<Pending, number>;
+  declare inbox: Table<StoredInbox, string>;
+
+  constructor(private readonly userId: string) {
+    super(PREFIX + userId);
+    this.version(1).stores({
+      conversations: 'id',
+      messages: '[conversation_id+seq]',
+      sync_state: 'conversation_id',
+      pending_messages: '++order, &client_msg_id, conversation_id',
+      inbox: 'id',
+    });
+    // Another tab deletes the database because the user signs out. Dexie would open a new one with the next write.
+    this.on('versionchange', () => {
+      this.close({ disableAutoOpen: true });
+      return false;
+    });
+  }
+
+  /**
+   * Stores what the server says about conversations, unless something newer is here. Returns those whose messages have to
+   * be read again.
+   */
+  putConversations(received: Conversation[]): Promise<string[]> {
+    return this.transaction('rw', this.conversations, this.sync_state, this.messages, async () => {
+      const dropped: string[] = [];
+      for (const item of received) {
+        const stored = await this.conversations.get(item.id);
+        const newer = newerConversation(stored, item);
+        if (newer !== stored) await this.conversations.put(newer);
+        // A new read window: the messages of the old one must not be read any more (BR-008).
+        const held = await this.sync_state.get(item.id);
+        if (held !== undefined && newer.me.joined_at_seq > held.joinedAt) {
+          await this.dropMessages(item.id);
+          dropped.push(item.id);
+        }
+      }
+      return dropped;
+    });
+  }
+
+  /** Stores pages of the list; `until` is the last place that was read. Returns the same as putConversations(). */
+  putInbox(items: Conversation[], until: Place | null): Promise<string[]> {
+    return this.transaction(
+      'rw',
+      this.conversations,
+      this.sync_state,
+      this.messages,
+      this.inbox,
+      async () => {
+        await this.inbox.put({ id: 'inbox', until: until && placeOf(until) });
+        return this.putConversations(items);
+      },
+    );
+  }
+
+  /** The user has no access any more: nothing of the conversation may stay (BR-007). */
+  forget(id: string) {
+    return this.transaction(
+      'rw',
+      this.conversations,
+      this.sync_state,
+      this.messages,
+      this.pending_messages,
+      async () => {
+        await this.dropMessages(id);
+        await this.conversations.delete(id);
+        await this.pending_messages.where('conversation_id').equals(id).delete();
+      },
+    );
+  }
+
+  private async dropMessages(id: string) {
+    await this.messages.where('[conversation_id+seq]').between([id, 0], [id, Infinity]).delete();
+    await this.sync_state.delete(id);
+  }
+
+  /**
+   * Applies messages from an event or from a page after the stored ones. Returns after which seq messages are missing,
+   * null when there is no gap.
+   */
+  putMessages(id: string, received: Message[], page?: Page): Promise<number | null> {
+    return this.transaction(
+      'rw',
+      this.conversations,
+      this.sync_state,
+      this.messages,
+      this.pending_messages,
+      async () => {
+        const conversation = await this.conversations.get(id);
+        const newest = received.reduce<Conversation | undefined>(
+          (before, message) => before && applyToConversation(before, message, this.userId),
+          conversation,
+        );
+        if (newest !== undefined) {
+          const { head } = newest;
+          // Of the same moment: the page knows the version of the member list, too.
+          if (page?.head?.last_seq === head.last_seq) {
+            newest.head = {
+              ...head,
+              membership_version: Math.max(head.membership_version, page.head.membership_version),
+            };
+          }
+          await this.conversations.put(newest);
+        }
+        await this.settle(received);
+
+        const held = await this.sync_state.get(id);
+        // Never opened here: its messages are read when it is.
+        if (held === undefined) return null;
+        const applied = applyMessages(held, await this.versions(id, held, received), received);
+        await this.messages.bulkPut(applied.put);
+        await this.sync_state.put({
+          ...held,
+          ...applied.held,
+          membershipVersion: page?.head?.membership_version ?? held.membershipVersion,
+        });
+        // The summary may know of messages that never came as an event.
+        const { last } = applied.held;
+        const isBehind = newest !== undefined && newest.head.last_seq > last;
+        return applied.gapAfter ?? (isBehind ? last : null);
+      },
+    );
+  }
+
+  /**
+   * The first page of a conversation, the newest messages. Without an effect when there are messages already. Returns the
+   * same as putMessages().
+   */
+  putNewest(id: string, page: Page): Promise<number | null> {
+    return this.transaction('rw', this.conversations, this.sync_state, this.messages, async () => {
+      if ((await this.sync_state.get(id)) !== undefined) return null;
+      const conversation = await this.conversations.get(id);
+      const joinedAt = conversation?.me.joined_at_seq ?? 0;
+      const seqs = page.items.map(({ seq }) => seq);
+      // The answer to a question from before a new membership.
+      if (seqs.some((seq) => seq <= joinedAt)) return null;
+      const last = Math.max(joinedAt, ...seqs);
+      await this.messages.bulkPut(page.items);
+      await this.sync_state.put({
+        conversation_id: id,
+        joinedAt,
+        first: seqs.length === 0 ? null : Math.min(...seqs),
+        last,
+        hasOlder: page.has_more_before,
+        membershipVersion: page.head?.membership_version ?? 0,
+      });
+      // An event may have come while the page was on its way.
+      return conversation !== undefined && conversation.head.last_seq > last ? last : null;
+    });
+  }
+
+  /** The page before the stored messages. False when it does not fit any more. */
+  putOlder(id: string, page: Page) {
+    return this.transaction(
+      'rw',
+      this.sync_state,
+      this.messages,
+      this.pending_messages,
+      async () => {
+        const held = await this.sync_state.get(id);
+        const joined = held && applyOlder(held, page.items, page.has_more_before);
+        if (!held || !joined) return false;
+        await this.messages.bulkPut(page.items);
+        await this.sync_state.put({ ...held, ...joined });
+        await this.settle(page.items);
+        return true;
+      },
+    );
+  }
+
+  /** The server has these messages, so they are no longer on their way: never twice on screen and never missing. */
+  private async settle(messages: Message[]) {
+    const mine = messages.flatMap(({ client_msg_id: id }) => (id == null ? [] : [id]));
+    if (mine.length > 0) await this.pending_messages.where('client_msg_id').anyOf(mine).delete();
+  }
+
+  /** What applyMessages() has to know about the stored messages. */
+  private async versions(id: string, { last }: Held, received: Message[]) {
+    const waiting = await this.messages
+      .where('[conversation_id+seq]')
+      .between([id, last], [id, Infinity], false)
+      .toArray();
+    const same = await this.messages.bulkGet(
+      received.map(({ seq }) => [id, seq] as [string, number]),
+    );
+    return new Map(
+      [...waiting, ...same].flatMap((message) =>
+        message === undefined ? [] : [[message.seq, message.mod_seq] as const],
+      ),
+    );
+  }
+}
+
+/** Whether a conversation is within what was read of the list. */
+export const isListed = (place: Place, until: Place | null) =>
+  until === null || compareConversations(place, until) <= 0;
+
+/** Deletes the data of every account, or of every one but this (FR-004). Other tabs close theirs by themselves. */
+export async function deleteStores(except?: string) {
+  const names = await Dexie.getDatabaseNames();
+  const others = names.filter(
+    (name) => name.startsWith(PREFIX) && name !== PREFIX + (except ?? ''),
+  );
+  await Promise.all(others.map((name) => Dexie.delete(name)));
+}
