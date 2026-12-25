@@ -104,5 +104,5 @@ internal sealed record Roster(string Kind, int MemberCount, IReadOnlyDictionary<
         : People[caller].Role is "owner" or "admin" ? null
         : _roleRequired;
 
-    private bool IsCurrent(Guid user) => People.TryGetValue(user, out var member) && member.IsCurrent;
+    public bool IsCurrent(Guid user) => People.TryGetValue(user, out var member) && member.IsCurrent;
 }

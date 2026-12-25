@@ -39,6 +39,9 @@ internal static class ProblemCatalog
             new("/problems/unavailable", "unavailable", "Temporarily unavailable", "Tạm thời không khả dụng"),
     };
 
+    /// <summary>Every status that has an entry of its own.</summary>
+    public static IReadOnlyCollection<int> Statuses => _byStatus.Keys;
+
     public static ProblemKind For(int status) =>
         _byStatus.TryGetValue(status, out var kind) ? kind
         : status >= 500 ? _internalError

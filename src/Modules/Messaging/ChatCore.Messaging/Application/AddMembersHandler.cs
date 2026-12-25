@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
@@ -27,6 +28,7 @@ internal sealed record AddMembersResult(IReadOnlyList<Guid> Added, IReadOnlyList
 /// </summary>
 internal sealed class AddMembersHandler(
     IFeatureFlags flags,
+    IUserDirectory directory,
     IMembershipStore store,
     IIdempotencyKeys idempotency,
     IRateLimiter limiter,
@@ -49,8 +51,6 @@ internal sealed class AddMembersHandler(
             return invalid;
         }
 
-        // Whether these people exist and may be added by the caller is not checked yet: accounts come with STORY-0201,
-        // blocks with STORY-0901. They belong into the plan, as "cannot_add".
         IdempotentRequest? request = null;
         if (command.IdempotencyKey is not null)
         {
@@ -128,7 +128,14 @@ internal sealed class AddMembersHandler(
             return Failure.NotFound;
         }
 
-        var plan = roster.PlanAddition(actor.UserId, people);
+        // Before the transaction, which holds the lock of the conversation. An account that is suspended after this moment
+        // is added, as if the request had come a little earlier.
+        // STORY-0901: people with a block between them and the actor belong to those who cannot be added.
+        var accounts = await directory.FindAsync(actor.WorkspaceId, people, cancellationToken);
+        var candidates = people
+            .Where(person => roster.IsCurrent(person) || accounts.GetValueOrDefault(person) is { IsActive: true })
+            .ToArray();
+        var plan = roster.PlanAddition(actor.UserId, candidates);
         if (!plan.IsSuccess)
         {
             return plan.Failure;
@@ -155,7 +162,7 @@ internal sealed class AddMembersHandler(
             new MembershipChange(conversation, actor.WorkspaceId, actor.UserId, UuidV7.Create(time), draft),
             plan.Value,
             request,
-            ToResponse(plan.Value),
+            ToResponse(people, plan.Value),
             cancellationToken);
     }
 
@@ -167,11 +174,13 @@ internal sealed class AddMembersHandler(
         IdempotentRequest? request, CancellationToken cancellationToken) =>
         request is null ? null : (await idempotency.FindAsync(request, cancellationToken)).Value;
 
-    private static StoredResponse ToResponse(Addition plan) => new(
+    private static StoredResponse ToResponse(IReadOnlyList<Guid> people, Addition plan) => new(
         Ok,
         JsonSerializer.SerializeToElement(
             new AddMembersResult(
-                plan.Added, [.. plan.AlreadyMembers.Select(user => new RejectedPerson(user, "already_member"))]),
+                plan.Added,
+                [.. people.Except(plan.Added).Select(person => new RejectedPerson(
+                    person, plan.AlreadyMembers.Contains(person) ? "already_member" : "cannot_add"))]),
             WireJson.Options));
 
     private static Failure? Validate(IReadOnlyList<Guid>? userIds)

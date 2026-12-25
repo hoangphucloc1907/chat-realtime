@@ -661,16 +661,19 @@ sequenceDiagram
     O->>API: GET /v1/users/lookup?username=lan (30/minute)
     API-->>O: UserPublic (or 404 if nonexistent / blocked / suspended)
     O->>API: POST /v1/conversations/direct {user_id}
-    API->>PG: INSERT … direct_key = "{min}:{max}" ON CONFLICT → return the existing conversation (INV-14)
-    API-->>O: 201 or 200
+    API->>PG: The conversation of the pair, if there is one (→ 200); IUserDirectory: the person
+    API->>API: Person not active → 404; limit of 30 new ones per hour (BR-025)
+    API->>PG: Transaction: INSERT … direct_key = "{min}:{max}" ON CONFLICT DO NOTHING → existing conversation (INV-14); both members (joined_at_seq = 0); membership_version = 1; outbox conversation.created
+    API-->>O: 201 or 200, with the other person as peer
     O->>API: POST /v1/conversations/groups {title, member_ids} + Idempotency-Key
     API->>PG: Known Idempotency-Key → first answer (201), nothing else happens
+    API->>PG: IUserDirectory: everybody at once; somebody not active → 422 cannot_add
     API->>API: Limit 10/hour (BR-025); before_persist hooks for the system message
     API->>PG: Transaction: idempotency key (known → first answer, being processed → 409); conversations; system.group_created message (seq 1); members (joined_at_seq = 0, owner = O); membership_version = 1; outbox; answer under the key
     API-->>O: 201
     API->>R: Fan-out message.new (system, seq 1) to everyone
     O->>API: POST /v1/conversations/{c}/members {user_ids:[N]}
-    API->>PG: Without a lock: role, ≤ 500, who is a member already → who will be added
+    API->>PG: Without a lock: who is a member already; IUserDirectory: who is active; role, ≤ 500 → who will be added
     API->>API: before_persist hooks for the system message, which names exactly these people
     API->>PG: Transaction: idempotency key; lock the row; check the same again (other people than planned → roll back and plan again); system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added, message.created; answer under the key
     API->>R: Fan-out message.new (system) to everyone; membership.changed {added} to N
@@ -685,7 +688,26 @@ sequenceDiagram
 
 **One change after the other:** adding, removing and leaving lock the row of the conversation, like sending a message (F02). A message that a person sends while being removed gets a `seq` before the removal, or `404`; the same person added twice at the same time is added once; and of a removal and a leaving at the same time, only the first one posts a message.
 
-**Do the people exist?** Neither creating a group (STORY-0202) nor adding members (STORY-0203) checks yet whether the IDs are accounts. STORY-0201 connects this check for 1-1 conversations and groups through `IUserDirectory` of Identity; it needs complete accounts (STORY-0109), because an unverified account cannot be in a conversation (`BR-003`).
+**Do the people exist?** Messaging asks `IUserDirectory` of Identity, with one query for everybody in the request, before its own transaction and never while it holds the lock of a conversation. Only `active` accounts can be brought into a conversation (`BR-003`, `BR-024`):
+
+| Request | Somebody unknown, unverified, suspended, being deleted or deleted |
+|---|---|
+| `POST …/direct` | `404`. A conversation that exists already is still opened with `200`: it is in the list of the caller anyway |
+| `POST …/groups` | `422`, `errors[0]` = `cannot_add` with a pointer to the first such person; no group, and the limit is not used up |
+| `POST …/members` | In `rejected` with `cannot_add`; the others are added. A current member is `already_member`, whatever the state of the account |
+
+An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
+
+**A new 1-1** has no system message (`last_seq` 0) and both people see it in their list at once. Two requests for one pair at the same time: the second `INSERT` waits for the first transaction and then finds its conversation. Only the request that creates the conversation uses up the limit.
+
+**Testing accounts:** the answers above tell whether an account is active, and refusals do not count towards `BR-025`. So every request for a new 1-1 or group also takes from a limit of its own, 60 per minute and user (`CheckPeoplePerUser`, `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total`); adding members already counts as sending.
+
+**What `peer` shows.** The other person's public data as they are now, read with one query for the whole page:
+
+| Account | `peer` |
+|---|---|
+| Active, suspended, being deleted | Name, username and picture, `deleted: false`. A suspension or a deletion in its grace period can be undone and concerns only that person, so it is not told. Such a person cannot be found by username |
+| Deleted, or without a row | `display_name` "Deleted user", `username` and `avatar_attachment_id` null, `deleted: true`, whatever is still in the row (ADR-0022) |
 
 ## F19. Blocking, reports, rate limits, audit
 

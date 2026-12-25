@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
@@ -99,7 +100,7 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
     public async Task BR005_a_group_has_at_most_500_members_including_the_owner()
     {
         var alice = User.Create();
-        var others = Enumerable.Range(0, 500).Select(_ => Cluster.NewId()).ToArray();
+        var others = Enumerable.Range(0, 500).Select(_ => User.Create().Id).ToArray();
 
         var largest = await CreatedAsync(alice, "x", others[..499]);
         using var tooLarge = await CreateAsync(alice, "x", others);
@@ -108,6 +109,71 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
         Assert.Equal(500, await CountAsync(
             $"messaging.conversation_members WHERE conversation_id = '{largest.GetProperty("id").GetGuid()}'"));
         await AssertInvalidAsync(tooLarge, "/member_ids", "too_many");
+        Assert.Equal(1, await GroupsOfAsync(alice));
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("unverified")]
+    [InlineData("locked")]
+    [InlineData("pending_deletion")]
+    [InlineData("deleted")]
+    public async Task Person_who_is_not_active_is_named_and_no_group_is_created(string state)
+    {
+        await using var api = cluster.Start(
+            "api", ("RateLimits:CreateGroupPerUser:Permits", "1"), ("RateLimits:CreateGroupPerUser:Seconds", "3600"));
+        var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
+        if (state == "unknown")
+        {
+            carol = new User(Cluster.NewId(), Cluster.NewId());
+        }
+        else
+        {
+            await cluster.SetStatusAsync(carol, state);
+        }
+
+        using var response = await CreateAsync(alice, "x", [alice.Id, bob.Id, carol.Id], api: api);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var error = (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("errors")[0];
+        Assert.Equal("/member_ids/2", error.GetProperty("pointer").GetString());
+        Assert.Equal("cannot_add", error.GetProperty("code").GetString());
+        Assert.Equal("This person cannot be added.", error.GetProperty("detail").GetString()); // Not why.
+        Assert.Equal(0, await GroupsOfAsync(alice));
+        await CreatedAsync(alice, "x", [bob.Id], api: api); // The refusal did not use up the limit.
+    }
+
+    [Fact]
+    public async Task Repeated_request_gets_the_first_answer_also_when_a_member_has_been_suspended_since()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var key = Cluster.NewId().ToString();
+        var first = await CreatedAsync(alice, "x", [bob.Id], key);
+        await cluster.SetStatusAsync(bob, "locked");
+
+        var second = await CreatedAsync(alice, "x", [bob.Id], key);
+
+        Assert.True(JsonElement.DeepEquals(first, second));
+    }
+
+    [Fact]
+    public async Task Repeat_that_finds_a_member_suspended_after_its_twin_gets_the_answer_of_the_twin()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var key = Cluster.NewId().ToString();
+        JsonElement? first = null;
+        // After the first look for an earlier answer and before the accounts are read, the twin is carried out.
+        await using var api = cluster.Start("api", services => services.AddSingleton<IUserDirectory>(new InterruptedDirectory(
+            cluster.Api.Services.GetRequiredService<IUserDirectory>(),
+            async () =>
+            {
+                first = await CreatedAsync(alice, "x", [bob.Id], key);
+                await cluster.SetStatusAsync(bob, "locked");
+            })));
+
+        var second = await CreatedAsync(alice, "x", [bob.Id], key, api);
+
+        Assert.True(JsonElement.DeepEquals(first!.Value, second));
         Assert.Equal(1, await GroupsOfAsync(alice));
     }
 
@@ -215,12 +281,12 @@ public sealed class AT_FR022_CreateGroup(Cluster cluster) : IClassFixture<Cluste
     {
         for (var round = 0; round < 10; round++)
         {
-            var alice = User.Create();
+            var (alice, bob) = (User.Create(), User.Create());
             var key = Cluster.NewId().ToString();
 
             var answers = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
             {
-                using var response = await CreateAsync(alice, "x", [Guid.Empty], key);
+                using var response = await CreateAsync(alice, "x", [bob.Id], key);
                 return (response.StatusCode, Body: await FLOW_F02_SendAcrossGateways.ReadAsync(response));
             }));
 

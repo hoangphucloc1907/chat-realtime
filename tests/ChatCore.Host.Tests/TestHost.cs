@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using ChatCore.IntegrationTests;
 using Microsoft.AspNetCore.Builder;
@@ -107,6 +108,12 @@ internal sealed class TestHost : WebApplicationFactory<Program>
                         throw new BadHttpRequestException("internal detail", StatusCodes.Status413PayloadTooLarge);
                     case "/test/address":
                         await context.Response.WriteAsync(context.Connection.RemoteIpAddress!.ToString());
+                        break;
+                    case "/test/problem":
+                        // As a module fails: with a code of its own (FailureResults).
+                        await TypedResults.Problem(
+                            statusCode: int.Parse(context.Request.Query["status"]!, CultureInfo.InvariantCulture),
+                            extensions: new Dictionary<string, object?> { ["code"] = "test.specific" }).ExecuteAsync(context);
                         break;
                     case "/test/validation":
                         await TypedResults.ValidationProblem(

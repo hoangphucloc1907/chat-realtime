@@ -26,6 +26,13 @@ internal sealed record NewGroup(
 /// <summary><paramref name="FirstMessage"/> is null when the group had been created by an earlier request.</summary>
 internal sealed record GroupCreation(StoredResponse Response, Message? FirstMessage);
 
+/// <summary>A 1-1 conversation that does not exist yet, as far as the caller knows.</summary>
+internal sealed record NewDirect(Guid Id, Guid WorkspaceId, Guid CreatorId, Guid PeerId);
+
+/// <param name="Id">The conversation of the two people.</param>
+/// <param name="IsCreated">False when another request had created it.</param>
+internal sealed record DirectCreation(Guid Id, bool IsCreated);
+
 /// <summary>Stores conversations and their members. Messages in an existing conversation belong to IMessageStore.</summary>
 internal interface IConversationStore
 {
@@ -42,4 +49,13 @@ internal interface IConversationStore
         IdempotentRequest? request,
         Func<InboxEntry, StoredResponse> respond,
         CancellationToken cancellationToken);
+
+    /// <summary>The 1-1 conversation of two people, in any order, or null.</summary>
+    Task<Guid?> FindDirectAsync(Guid workspaceId, Guid one, Guid other, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the conversation, both members and the event in one transaction, or finds the one that another request has
+    /// created, also at the same moment (INV-14).
+    /// </summary>
+    Task<DirectCreation> CreateDirectAsync(NewDirect direct, CancellationToken cancellationToken);
 }

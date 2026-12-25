@@ -145,7 +145,8 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
     {
         var (alice, bob) = (User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, [.. Enumerable.Range(0, 498).Select(_ => User.Create())]);
-        var people = new[] { bob.Id, Cluster.NewId() };
+        var people = new[] { bob.Id, User.Create().Id };
+        var last = User.Create();
         await cluster.RemovedAsync(alice, group, await SomeMemberAsync(group));
         var key = Cluster.NewId().ToString();
         // After the first look for an earlier answer and before the members are read, the twin is carried out.
@@ -153,7 +154,7 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
         {
             Assert.Equal(people, (await AddWithKeyAsync(alice, group, key, people)).Added);
             await cluster.RemovedAsync(alice, group, bob);
-            await cluster.AddedAsync(alice, group, User.Create()); // Full again, and bob is outside.
+            await cluster.AddedAsync(alice, group, last); // Full again, and bob is outside.
         });
         await using var api = cluster.Start("api", services => services.AddSingleton<IRateLimiter>(limiter));
 
@@ -268,7 +269,7 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
         await cluster.ExecuteAsync(roleOfBob.Replace("{0}", "admin", StringComparison.Ordinal));
         await using var held = await HeldConversation.LockAsync(cluster, group);
         var removal = RemoveAsync(bob, group, carol);
-        var addition = AddAsync(bob, group, Cluster.NewId());
+        var addition = AddAsync(bob, group, User.Create().Id);
         await WaitForTransactionsAsync(2);
         await held.ExecuteAsync(roleOfBob.Replace("{0}", "member", StringComparison.Ordinal));
 

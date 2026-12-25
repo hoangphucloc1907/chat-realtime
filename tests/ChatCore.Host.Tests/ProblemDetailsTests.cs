@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using ChatCore.Platform.Errors;
 
 namespace ChatCore.Host.Tests;
 
@@ -28,6 +29,26 @@ public sealed class ProblemDetailsTests
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("title").GetString()));
+    }
+
+    [Fact]
+    public async Task Failure_of_a_module_keeps_its_code_and_has_type_and_title_of_the_catalogue()
+    {
+        using var host = new TestHost("api");
+        Assert.NotEmpty(ProblemCatalog.Statuses);
+        foreach (var status in ProblemCatalog.Statuses)
+        {
+            var (response, problem, _) = await SendAsync(host, $"/test/problem?status={status}", ("Accept-Language", "vi"));
+
+            var kind = ProblemCatalog.For(status);
+            Assert.StartsWith("/problems/", kind.Type, StringComparison.Ordinal);
+            Assert.Equal(
+                (status, kind.Type, kind.VietnameseTitle, "test.specific"),
+                ((int)response.StatusCode,
+                    problem.GetProperty("type").GetString(),
+                    problem.GetProperty("title").GetString(),
+                    problem.GetProperty("code").GetString()));
+        }
     }
 
     [Theory]

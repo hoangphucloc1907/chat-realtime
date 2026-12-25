@@ -14,7 +14,8 @@ internal readonly record struct InboxPosition(bool IsPinned, DateTimeOffset Acti
 
 /// <summary>
 /// A conversation as one member sees it. For a former member, name and picture are those of the removal; the other values
-/// of the conversation are the current ones, which only <see cref="ReadInboxHandler"/> may turn into an answer.
+/// of the conversation are the current ones, which only <see cref="ReadInboxHandler"/> may turn into an answer. PeerId is
+/// the other person of a 1-1 conversation, and null in a group.
 /// </summary>
 internal sealed record InboxEntry(
     Guid Id,
@@ -37,7 +38,8 @@ internal sealed record InboxEntry(
     DateTime? ArchivedAt,
     string RequestState,
     InboxPosition Position,
-    Message? LastMessage);
+    Message? LastMessage,
+    Guid? PeerId = null);
 
 internal interface IInboxStore
 {
