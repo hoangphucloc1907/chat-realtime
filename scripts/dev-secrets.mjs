@@ -1,0 +1,31 @@
+// Generates the fake secrets of the local profile in .secrets/ (ignored by git; environments-and-config §4).
+// Existing files are kept, because a new value would no longer match the data volumes.
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const folder = path.resolve(import.meta.dirname, '../.secrets');
+const password = () => randomBytes(24).toString('base64url');
+const hex = (bytes) => randomBytes(bytes).toString('hex');
+
+const secrets = {
+  postgres_password: password,
+  redis_password: password,
+  objectstore_rpc_secret: () => hex(32),
+  objectstore_admin_token: password,
+  // The format Garage requires for a key: "GK" + 12 bytes in hex, and a secret of 32 bytes in hex.
+  objectstore_access_key: () => `GK${hex(12)}`,
+  objectstore_secret_key: () => hex(32),
+};
+
+// The folder is private; the files are readable by everyone because containers run as different users.
+mkdirSync(folder, { recursive: true, mode: 0o700 });
+for (const [name, generate] of Object.entries(secrets)) {
+  const file = path.join(folder, name);
+  if (existsSync(file)) {
+    console.log(`kept     ${name}`);
+  } else {
+    writeFileSync(file, generate(), { mode: 0o644 });
+    console.log(`created  ${name}`);
+  }
+}

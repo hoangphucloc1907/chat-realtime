@@ -16,7 +16,7 @@ defaultContentType: application/json
 
 servers:
   local:
-    host: localhost:8080
+    host: localhost:18080
     pathname: /rt/v1
     protocol: ws
     description: Local qua Traefik

@@ -1,0 +1,235 @@
+# Local development and demo environment (ADR-0023, ADR-0024, docs/06-operations/environments-and-config.md §2).
+#
+#   node scripts/dev-secrets.mjs                                          # once: fake secrets in .secrets/
+#   docker compose --profile local up --build --wait
+#   docker compose --env-file deploy/demo.env --profile demo up --build --wait   # --build until signed images exist (STORY-0005)
+#
+# Only Traefik and the object storage face the browser. Every port is bound to localhost and can be moved with the
+# CHATCORE_*_PORT variables; the defaults avoid the standard ports of a PostgreSQL or web server already on the machine.
+name: ${COMPOSE_PROJECT_NAME:-chat-core}
+
+x-restart: &restart
+  restart: unless-stopped
+
+x-app: &app
+  <<: *restart
+  image: ${CHATCORE_IMAGE:-chat-core:local}
+  build: .
+  healthcheck:
+    # The image has no curl; the role answers HTTP from STORY-0008 on, until then an open port is the signal.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 10s
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-app-environment: &app-environment
+  ASPNETCORE_ENVIRONMENT: ${CHATCORE_ENVIRONMENT:-Development}
+
+x-api: &api
+  <<: *app
+  environment:
+    <<: *app-environment
+    APP_ROLE: api
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+    objectstore-init: { condition: service_completed_successfully }
+  labels:
+    traefik.enable: "true"
+    traefik.http.routers.api.rule: PathPrefix(`/v1`)
+    traefik.http.routers.api.service: api
+    traefik.http.services.api.loadbalancer.server.port: "8080"
+
+# No database credentials and no dependency on PostgreSQL (ADR-0004).
+x-gateway: &gateway
+  <<: *app
+  profiles: [local, demo]
+  # Longer than the longest Gateway__DrainSeconds (60 s, ADR-0020); a gateway that is done exits at once.
+  stop_grace_period: 75s
+  environment:
+    <<: *app-environment
+    APP_ROLE: gateway
+  depends_on:
+    valkey: { condition: service_healthy }
+  labels:
+    traefik.enable: "true"
+    traefik.http.routers.gateway.rule: PathPrefix(`/rt/v1`)
+    traefik.http.routers.gateway.service: gateway
+    traefik.http.services.gateway.loadbalancer.server.port: "8080"
+    # Picks the less loaded of two instances: with two gateways this is least connections (ADR-0004), without stickiness.
+    traefik.http.services.gateway.loadbalancer.strategy: p2c
+
+services:
+  traefik:
+    <<: *restart
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    profiles: [local, demo]
+    command:
+      - --entrypoints.web.address=:8080
+      - --ping=true
+      - --ping.entrypoint=traefik
+      - --entrypoints.traefik.address=:8081
+      # The docker provider routes only to healthy containers, which draining relies on (ADR-0020).
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      # Ignore containers of other Compose projects on the same machine.
+      - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME:-chat-core}`)
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    ports:
+      - 127.0.0.1:${CHATCORE_HTTP_PORT:-18080}:8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=traefik", "--entrypoints.traefik.address=:8081"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  api:
+    <<: *api
+    profiles: [local, demo]
+
+  api-2:
+    <<: *api
+    profiles: [demo]
+
+  gateway-1:
+    <<: *gateway
+
+  gateway-2:
+    <<: *gateway
+
+  worker:
+    <<: *app
+    profiles: [local, demo]
+    environment:
+      <<: *app-environment
+      APP_ROLE: worker
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      objectstore-init: { condition: service_completed_successfully }
+
+  postgres:
+    <<: *restart
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    profiles: [local, demo]
+    environment:
+      POSTGRES_DB: chatcore
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    ports:
+      - 127.0.0.1:${CHATCORE_POSTGRES_PORT:-15432}:5432
+    volumes:
+      # The PostgreSQL 18 image keeps PGDATA in a version subfolder, so the mount is one level higher (ADR-0024).
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server that runs the init scripts listens only on the Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "chatcore"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  valkey:
+    <<: *restart
+    image: valkey/valkey:9.1.5-trixie@sha256:9ab374a75bc29ec827307db7fb922365ce1e0af211366a886cbf4cc1aa74d93b
+    profiles: [local, demo]
+    user: valkey
+    # The password goes through a file in memory, so it does not appear in the process list. exec makes the server
+    # receive SIGTERM, so it can flush the append-only file.
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077
+        && printf 'requirepass %s\n' "$$(cat /run/secrets/redis_password)" > /tmp/auth.conf
+        && exec valkey-server /etc/valkey/valkey.conf --include /tmp/auth.conf
+    tmpfs: [/tmp]
+    secrets: [redis_password]
+    ports:
+      - 127.0.0.1:${CHATCORE_VALKEY_PORT:-16379}:6379
+    volumes:
+      - ./deploy/valkey/valkey.conf:/etc/valkey/valkey.conf:ro
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "VALKEYCLI_AUTH=\"$$(cat /run/secrets/redis_password)\" valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  objectstore:
+    <<: *restart
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    profiles: [local, demo]
+    command: ["/garage", "server", "--single-node"]
+    environment:
+      GARAGE_RPC_SECRET_FILE: /run/secrets/objectstore_rpc_secret
+      GARAGE_ADMIN_TOKEN_FILE: /run/secrets/objectstore_admin_token
+      # Secret files are world-readable inside the container; the folder that holds them is private on the host.
+      GARAGE_ALLOW_WORLD_READABLE_SECRETS: "true"
+      RUST_LOG: garage=warn
+    secrets: [objectstore_rpc_secret, objectstore_admin_token]
+    ports:
+      - 127.0.0.1:${CHATCORE_FILES_PORT:-9000}:9000
+    volumes:
+      - ./deploy/objectstore/garage.toml:/etc/garage.toml:ro
+      - objectstore-meta:/var/lib/garage/meta
+      - objectstore-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Runs once per start: buckets, application key and CORS rules. Safe to repeat.
+  objectstore-init:
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+    profiles: [local, demo]
+    entrypoint: ["sh", "/init.sh"]
+    environment:
+      ALLOWED_ORIGIN: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
+    secrets: [objectstore_admin_token, objectstore_access_key, objectstore_secret_key]
+    volumes:
+      - ./deploy/objectstore/init.sh:/init.sh:ro
+    depends_on:
+      objectstore: { condition: service_healthy }
+
+  mailpit:
+    <<: *restart
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    profiles: [local, demo]
+    ports:
+      - 127.0.0.1:${CHATCORE_MAILPIT_PORT:-8025}:8025
+
+  lgtm:
+    <<: *restart
+    image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
+    profiles: [local, demo]
+    ports:
+      - 127.0.0.1:${CHATCORE_GRAFANA_PORT:-3000}:3000
+      # For an application that runs outside the containers.
+      - 127.0.0.1:${CHATCORE_OTLP_PORT:-14317}:4317
+    volumes:
+      - lgtm-data:/data
+
+volumes:
+  postgres-data:
+  valkey-data:
+  objectstore-meta:
+  objectstore-data:
+  lgtm-data:
+
+secrets:
+  postgres_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/postgres_password" }
+  redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
+  objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
+  objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }
+  objectstore_access_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_access_key" }
+  objectstore_secret_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_secret_key" }

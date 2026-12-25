@@ -53,6 +53,7 @@ related:
 | `tests/` | `ChatCore.<Module>.Tests` (unit), `ChatCore.IntegrationTests`, `ChatCore.ArchitectureTests`, contract tests |
 | `web/` | React + TypeScript + Vite web client |
 | `scripts/` | `demo up/down` and operational scripts |
+| `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, the application image, and the configuration of the services |
 
 The location of the migration folder is settled in STORY-0007 per [data-model.md](./data-model.md) §7.
 

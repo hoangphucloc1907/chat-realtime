@@ -15,7 +15,7 @@ info:
     name: MIT
     identifier: MIT
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:18080
     description: Local (Docker Compose qua Traefik)
   - url: https://{demoHost}
     description: Demo profile (ADR-0023)

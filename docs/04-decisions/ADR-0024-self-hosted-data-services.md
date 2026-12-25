@@ -82,6 +82,8 @@ Choose **A + F** (approved by the EM/PO on 2026-12-25).
 
 **Check in STORY-0003, before Garage is final:** against the running Garage container, a presigned POST larger than the limit is rejected, one within the limit succeeds, a presigned GET works, and CORS allows only the application's origin. If any check fails, use SeaweedFS and record the result here.
 
+**Result (STORY-0003, 2026-12-25): passed, Garage 2.6.0 stays.** Repeatable with `node scripts/check-object-storage.mjs` while the `local` profile runs: a POST of 1,025 bytes against a limit of 1,024 is rejected (`400`) and stores nothing, one of 1,024 bytes succeeds (`204`), and a presigned GET returns the object. In Microsoft Edge, a page on the application's origin can upload and download; a page on another origin is blocked in both cases. One deviation from S3: Garage adds `Access-Control-Allow-Origin: *` to every **error** answer ([error.rs at v2.6.0](https://git.deuxfleurs.fr/Deuxfleurs/garage/src/tag/v2.6.0/src/api/s3/error.rs)), so any site can read the error text, which contains the path and the region but no object data.
+
 This ADR replaces the MinIO, PostgreSQL 17 and Valkey 8 choices in ADR-0005, ADR-0012 and ADR-0023; the rest of those decisions stays in force. It also closes `OQ-020`.
 
 ## Consequences

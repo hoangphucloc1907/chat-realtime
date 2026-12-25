@@ -33,8 +33,18 @@ A realtime messaging platform (1-1 and group) that runs across multiple servers 
 | .NET SDK | 10.0.100 or later | Pinned by [global.json](global.json) |
 | Node.js | 22.12+ or 24+ | Includes npm |
 | Git | any recent version | |
+| Docker | Engine 28+ with Compose 2.30+ (`ASSUMPTION`; tried with 29.9 and 5.7) | For the whole environment |
 
-Docker Compose (PostgreSQL, Valkey, object storage…) is added in STORY-0003.
+### Whole environment
+
+```bash
+node scripts/dev-secrets.mjs                       # once: fake secrets in .secrets/
+docker compose --profile local up --build --wait   # PostgreSQL, Valkey, object storage, Traefik, api, 2 gateways, worker…
+node scripts/check-object-storage.mjs              # optional: upload, download and CORS check
+docker compose --profile local down                # stop; the data volumes are kept
+```
+
+The application is at `http://localhost:18080`, Mailpit at `http://localhost:8025` and Grafana at `http://localhost:3000`. If a port is taken, move it with a variable from [environments-and-config.md](docs/06-operations/environments-and-config.md) §2, for example `CHATCORE_GRAFANA_PORT=3001`.
 
 ### Backend
 
@@ -65,6 +75,7 @@ npm run format:check
 | `src/ChatCore.Host/` | Single entry point for the `api`, `gateway` and `worker` roles |
 | `src/Modules/<Module>/` | Each module has `ChatCore.<Module>.Contracts` (public API) and `ChatCore.<Module>` (ADR-0002) |
 | `tests/ChatCore.ArchitectureTests/` | Module boundary rules (ADR-0002, coding-guidelines §2.2), checked against every module |
+| `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, application image |
 | `web/` | React + TypeScript + Vite, with React Compiler enabled |
 | `docs/` | All product, architecture and operations documentation |
 
