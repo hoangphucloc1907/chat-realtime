@@ -17,6 +17,11 @@ internal sealed class UserRow
 
     public DateTimeOffset? EmailVerifiedAt { get; init; }
 
+    public string? Username { get; init; }
+
+    /// <summary>Null until the registration is completed.</summary>
+    public string? DisplayName { get; init; }
+
     public string Locale { get; init; } = "";
 
     public DateTimeOffset UpdatedAt { get; init; }
@@ -58,6 +63,8 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
             user.Property(row => row.WorkspaceId).HasColumnName("workspace_id");
             user.Property(row => row.Email).HasColumnName("email").HasColumnType("citext");
             user.Property(row => row.EmailVerifiedAt).HasColumnName("email_verified_at");
+            user.Property(row => row.Username).HasColumnName("username").HasColumnType("citext");
+            user.Property(row => row.DisplayName).HasColumnName("display_name");
             user.Property(row => row.Locale).HasColumnName("locale");
             user.Property(row => row.UpdatedAt).HasColumnName("updated_at");
         });

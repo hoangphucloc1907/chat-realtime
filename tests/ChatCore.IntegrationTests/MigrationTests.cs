@@ -28,6 +28,44 @@ public sealed class MigrationTests(PostgreSqlFixture server) : IDisposable
     }
 
     [Fact]
+    public async Task Database_with_accounts_of_the_earlier_registration_keeps_them()
+    {
+        // STORY-0109: until 0004 the registration stored the password and the display name before the verification.
+        var database = await server.CreateDatabaseAsync(Token);
+        foreach (var file in Directory.GetFiles(MigrationsFolder, "*.sql")
+            .Where(file => string.CompareOrdinal(Path.GetFileName(file), "0005") < 0))
+        {
+            File.Copy(file, Path.Combine(_folder, Path.GetFileName(file)));
+        }
+
+        await RunAsync(database, _folder);
+        var app = server.ConnectionString(database, "app_rw");
+        const string Register = """
+            WITH account AS (
+              INSERT INTO identity.users (id, workspace_id, status, email, display_name, locale)
+              SELECT gen_random_uuid(), id, '{0}', '{0}@example.test', 'Old', 'en' FROM identity.workspaces RETURNING id)
+            INSERT INTO identity.credentials (user_id, password_hash, password_changed_at) SELECT id, 'old', now() FROM account
+            """;
+        await ExecuteAsync(app, Register.Replace("{0}", "unverified", StringComparison.Ordinal), Token);
+        await ExecuteAsync(app, Register.Replace("{0}", "active", StringComparison.Ordinal), Token);
+
+        await RunAsync(database, MigrationsFolder);
+
+        Assert.Equal(2L, await QueryAsync<long>(
+            app,
+            "SELECT count(*) FROM identity.users JOIN identity.credentials ON user_id = id WHERE display_name = 'Old' AND password_hash = 'old'",
+            Token));
+        // The new registration has no name; the previous release, which may still run, cannot activate such an account.
+        await ExecuteAsync(
+            app,
+            "INSERT INTO identity.users (id, workspace_id, status, email) SELECT gen_random_uuid(), id, 'unverified', 'new@example.test' FROM identity.workspaces",
+            Token);
+        var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(
+            app, "UPDATE identity.users SET status = 'active' WHERE status = 'unverified' AND display_name IS NULL", Token));
+        Assert.Equal("users_named_ck", error.ConstraintName);
+    }
+
+    [Fact]
     public async Task Scripts_run_in_the_order_of_their_numbers()
     {
         var database = await server.CreateDatabaseAsync(Token);

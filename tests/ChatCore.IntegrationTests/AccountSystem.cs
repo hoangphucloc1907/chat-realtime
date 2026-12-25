@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -99,13 +100,40 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
 
     public static string NewEmail() => $"Person.{Cluster.NewId():N}@Example.test";
 
-    public static object Registration(string email, string password = Password, string locale = "en") =>
-        new { email, password, display_name = "Nguyễn Văn A", locale };
+    public static string NewUsername() => $"u_{Cluster.NewId():N}"[..32];
 
-    public Task<HttpResponseMessage> RegisterAsync(string email, string password = Password, string locale = "en") =>
-        PostAsync("/v1/auth/register", Registration(email, password, locale));
+    public static object Registration(string email, string locale = "en") => new { email, locale };
 
-    public Task<HttpResponseMessage> VerifyAsync(string? token) => PostAsync("/v1/auth/verify-email", new { token });
+    public Task<HttpResponseMessage> RegisterAsync(string email, string locale = "en") =>
+        PostAsync("/v1/auth/register", Registration(email, locale));
+
+    /// <summary>What the page behind the link of the e-mail sends (FR-002).</summary>
+    public Task<HttpResponseMessage> CompleteAsync(
+        string? token,
+        string? password = Password,
+        string? username = null,
+        string? displayName = "Nguyễn Văn A",
+        RoleHost? api = null) => PostAsync(
+            "/v1/auth/verify-email",
+            new { token, password, display_name = displayName, username = username ?? NewUsername() },
+            api: api);
+
+    /// <summary>Registers a new address and returns the token that its owner received.</summary>
+    public async Task<(string Email, string Token)> RegisterNewAsync()
+    {
+        var email = NewEmail();
+        using var response = await RegisterAsync(email);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return (email, TokenIn(Assert.Single(await MailsAsync(email, 1))));
+    }
+
+    public async Task<string> RegisterVerifiedAsync()
+    {
+        var (email, token) = await RegisterNewAsync();
+        using var response = await CompleteAsync(token);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        return email;
+    }
 
     public async Task<HttpResponseMessage> PostAsync(
         string path, object? body, Guid? user = null, RoleHost? api = null, string? traceParent = null)
@@ -133,6 +161,10 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
 
     public Task<string?> StatusAsync(string email) =>
         QueryAsync<string>($"SELECT status FROM identity.users WHERE lower(email::text) = lower('{email}')");
+
+    /// <summary>Null when the account has no password.</summary>
+    public Task<string?> PasswordHashAsync(string email) => QueryAsync<string>(
+        $"SELECT password_hash FROM identity.credentials JOIN identity.users ON id = user_id WHERE lower(email::text) = lower('{email}')");
 
     /// <summary>Waits until the address has received this many messages; the newest comes first.</summary>
     public async Task<IReadOnlyList<Mail>> MailsAsync(string email, int count)

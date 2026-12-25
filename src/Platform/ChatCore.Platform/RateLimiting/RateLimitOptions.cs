@@ -30,7 +30,11 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: enough for several people behind one address, too slow to create accounts in bulk.</summary>
     public RateLimit RegisterPerAddress { get; set; } = new() { Permits = 20, Seconds = 60 * 60 };
 
-    public RateLimit ResendVerificationPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
+    /// <summary>E-mails with a link, which anybody can cause; beyond it they are left out.</summary>
+    public RateLimit VerificationEmailPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
+
+    /// <summary>Assumption: enough to find a free username, too slow to try out which ones exist.</summary>
+    public RateLimit CompleteRegistrationPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
 
     /// <summary>Assumption. E-mails "someone tried to register", which anybody can cause; beyond it they are left out.</summary>
     public RateLimit RegistrationNoticePerUser { get; set; } = new() { Permits = 3, Seconds = 60 * 60 };
@@ -44,7 +48,8 @@ internal sealed class RateLimitOptions
         RateLimitScope.SignInPerAccount => SignInPerAccount,
         RateLimitScope.SignInPerAddress => SignInPerAddress,
         RateLimitScope.RegisterPerAddress => RegisterPerAddress,
-        RateLimitScope.ResendVerificationPerUser => ResendVerificationPerUser,
+        RateLimitScope.VerificationEmailPerUser => VerificationEmailPerUser,
+        RateLimitScope.CompleteRegistrationPerUser => CompleteRegistrationPerUser,
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };

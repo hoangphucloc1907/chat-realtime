@@ -45,7 +45,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given the email of a verified account, When registering, Then the response is identical to the success case (prevents account enumeration) and the email owner receives a message saying "someone tried to register with your email".
 - Given the email of an unverified account, When registering again, Then the response is identical and another verification email is sent, within the limit of `FR-002`.
 
-*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109. Until that story is done, the code and `openapi.yaml` follow the earlier rule: registration also takes the password (`BR-002`) and the display name, and a repeated registration sends the message "someone tried" to an unverified account as well.*
+*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109.*
 
 **FR-002. Verify email** · M · UJ-01
 *As a new user, I want to verify my email, so that I unlock all functions.*
@@ -53,7 +53,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given a password on the breached password list or a username that is taken, When submitting, Then it is rejected with the reason and the link stays valid.
 - Given an expired or used link, When it is opened, Then an error is shown and entering the email again is offered. At most 5 emails per hour are sent to an address; beyond that the response stays the same and nothing is sent.
 
-*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109. Until that story is done, the code and `openapi.yaml` follow the earlier rule: opening the link activates the account at once, and a signed-in user asks for another email.*
+*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109.*
 
 **FR-003. Sign in** · M · UJ-01
 *As a user, I want to sign in with my email and password, so that I can use the app on a device.*
@@ -283,7 +283,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 |---|---|
 | `BR-001` | **Username:** 3–32 characters `[a-z0-9_.]`, not starting/ending with `.`, unique case-insensitively. Can be changed at most once every 30 days; the old username is held for 30 days before others can use it (`ASSUMPTION`). |
 | `BR-002` | **Password:** 12–128 characters, any Unicode character allowed, no mandatory composition rules, checked against a breached password list (`ASSUMPTION`, to be checked against ASVS and NIST SP 800-63B in step 7). |
-| `BR-003` | **Accounts with an unverified email** have no password and cannot sign in (`INV-02`); the only things possible are to open the verification link and to ask for another one by entering the email again. They cannot be found and cannot create or receive conversations. Accounts still unverified after 7 days are deleted. (Decided on 2026-12-25, `OQ-030`; until STORY-0109 the code still stores a password at registration.) |
+| `BR-003` | **Accounts with an unverified email** have no password and cannot sign in (`INV-02`); the only things possible are to open the verification link and to ask for another one by entering the email again. They cannot be found and cannot create or receive conversations. Accounts still unverified after 7 days are deleted. (Decided on 2026-12-25, `OQ-030`. A password stored by the registration before STORY-0109 cannot be used either and is replaced when the link is used.) |
 | `BR-004` | **1-1 conversation:** exactly one conversation per unordered pair of users; no conversation with oneself. |
 | `BR-005` | **Group:** at most 500 members including the owner; name of 1–100 characters. |
 | `BR-006` | **Group permissions:** see table 3.1. |

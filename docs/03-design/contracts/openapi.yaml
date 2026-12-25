@@ -45,7 +45,7 @@ paths:
     post:
       tags: [auth]
       operationId: register
-      summary: Register with email (FR-001)
+      summary: Register with email, or ask for another verification email (FR-001, FR-002)
       security: []
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
@@ -54,52 +54,56 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, password, display_name, locale]
+              required: [email, locale]
               properties:
                 email: { type: string, format: email, maxLength: 254 }
-                password: { type: string, minLength: 12, maxLength: 128 }
-                display_name: { type: string, minLength: 1, maxLength: 64 }
                 locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
       responses:
         '202':
           description: >-
-            Always returns 202 even if the email already exists (prevents account enumeration). The body is empty in
-            every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account.
+            Always returns 202 even if the email already exists (prevents account enumeration). An address without a
+            verified account receives a link, at most 5 per hour; beyond that the answer stays the same and nothing is
+            sent. The owner of a verified account is told that somebody tried to register. The body is empty in every
+            case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account, but sends
+            another email.
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { description: 'Registration is switched off (flag `accounts.registration`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-        '422': { $ref: '#/components/responses/PasswordRejected' }
         '429': { $ref: '#/components/responses/RateLimited' }
-        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/auth/verify-email:
     post:
       tags: [auth]
       operationId: verifyEmail
-      summary: Verify email with the token from the link (FR-002)
+      summary: Complete the registration with the token from the link (FR-002, FR-006)
+      description: >-
+        Verifies the email, sets password, display name and first username, and activates the account, all or nothing.
+        Whoever has the link chooses the password. After every answer except `204` and `410` the token stays valid. Of
+        several requests with one token at the same time only one receives `204`.
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
+            schema:
+              type: object
+              required: [token, password, display_name, username]
+              properties:
+                token: { type: string, maxLength: 128 }
+                password: { type: string, minLength: 12, maxLength: 128 }
+                display_name: { type: string, minLength: 1, maxLength: 64 }
+                username: { type: string, pattern: '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$', description: 'BR-001' }
       responses:
-        '204': { description: Verified }
+        '204': { description: The account is active; sign in with the new password }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: 'The username is taken (`code` is `username.taken`); only somebody with a valid token learns this', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '410': { $ref: '#/components/responses/TokenExpired' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
-
-  /v1/auth/verify-email/resend:
-    post:
-      tags: [auth]
-      operationId: resendVerification
-      summary: Resend the verification email (≤ 5 times/hour)
-      responses:
-        '202': { description: Queued for sending; nothing is sent when the email is already verified }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/PasswordRejected' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/auth/login:
     post:

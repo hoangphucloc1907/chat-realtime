@@ -54,28 +54,36 @@ public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifet
         await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
         system.StartWorker(["search"]);
         system.StartWorker(["search"]);
-        const int Rounds = 8;
-        const int EventsPerRound = 200;
+        const int Interruptions = 8;
+        const int MaxRounds = 40;
+        const int MaxDelay = 40; // ms
+        const int MaxEvents = 3_200;
         const string Unpublished = "platform.outbox_events WHERE published_at IS NULL";
         const string Unprocessed = """
             platform.outbox_events o WHERE NOT EXISTS (
               SELECT FROM platform.processed_events p WHERE p.consumer = 'search' AND p.event_id = o.id)
             """;
-        var interrupted = 0;
+        var (rounds, interrupted, delay, events, inserted) = (0, 0, MaxDelay, 200, 0);
 
-        // CE-01: cut the connection that holds the lock while it is moving events, again and again.
-        for (var round = 0; round < Rounds; round++)
+        // CE-01: cut the connection that holds the lock while it is moving events, again and again. How long the relay
+        // needs depends on the machine: after a cut that came too late, the next one comes earlier, and in the end finds more
+        // events.
+        while (interrupted < Interruptions)
         {
+            Assert.True(rounds++ < MaxRounds, $"Only {interrupted} cuts in {MaxRounds} rounds hit a relay with events to move");
             await EventSystem.EventuallyAsync(
                 async () => await system.CountAsync(RelayConnections) > 0, "a relay holds the lock");
-            await system.InsertEventsAsync(EventsPerRound);
-            await Task.Delay(Random.Shared.Next(40), TestContext.Current.CancellationToken);
+            await system.InsertEventsAsync(events);
+            inserted += events;
+            await Task.Delay(Random.Shared.Next(delay + 1), TestContext.Current.CancellationToken);
             await system.System.ExecuteAsync($"SELECT pg_terminate_backend(pid) FROM {RelayConnections}");
-            interrupted += await system.CountAsync(Unpublished) > 0 ? 1 : 0;
+            var isHit = await system.CountAsync(Unpublished) > 0;
+            interrupted += isHit ? 1 : 0;
+            events = isHit || delay > 0 ? events : Math.Min(events * 2, MaxEvents);
+            delay = isHit ? Math.Min((delay * 2) + 1, MaxDelay) : delay / 2;
         }
 
-        Assert.Equal(Rounds * EventsPerRound, (await system.OutboxIdsAsync()).Count);
-        Assert.True(interrupted > 0, "No relay was cut while there were events to move, so the test proves nothing");
+        Assert.Equal(inserted, (await system.OutboxIdsAsync()).Count);
         await ArriveAsync(Unpublished, "published");
         await ArriveAsync(Unprocessed, "processed");
 
@@ -91,7 +99,7 @@ public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifet
                 await Task.Delay(3_000, TestContext.Current.CancellationToken);
                 Assert.Fail(
                     $"Not every event was {what} in time. Not published: {unpublished}, not processed: {unprocessed} of "
-                    + $"{Rounds * EventsPerRound}; 3 s later: {await system.CountAsync(Unpublished)} and "
+                    + $"{inserted}; 3 s later: {await system.CountAsync(Unpublished)} and "
                     + $"{await system.CountAsync(Unprocessed)}. Falling numbers mean a slow machine, constant ones lost events.");
             }
         }
