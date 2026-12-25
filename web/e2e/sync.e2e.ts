@@ -69,7 +69,7 @@ test('what is written without a network survives a reload and is sent once', asy
   );
   await write(page, 'First');
   await write(page, 'Second');
-  await expect(page.getByText('Waiting for the network')).toBeVisible();
+  await expect(page.getByText('Waiting for the network')).toHaveCount(2);
   // On screen means in the local store.
   await expect(log(page).locator('p[dir]')).toHaveText(['First', 'Second']);
   await page.reload();
