@@ -160,3 +160,33 @@ test('an answer that is lost does not make two messages', async ({ page, request
   await page.reload();
   await expect(bubble(page, 'Một lần thôi')).toHaveCount(1);
 });
+
+test('Enter that ends a composition does not send, the next one does', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  await say('Chào');
+  await openAs(page, anh);
+  await expect(bubble(page, 'Chào')).toBeVisible();
+  const keyboard = await page.context().newCDPSession(page);
+  await composer(page).focus();
+  // What a Vietnamese input method does while "tới" is being typed.
+  for (const text of ['t', 'to', 'tơ', 'tới']) {
+    await keyboard.send('Input.imeSetComposition', {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  }
+  const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 };
+  await keyboard.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter });
+  await keyboard.send('Input.insertText', { text: 'tới' });
+  await keyboard.send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+  await expect(composer(page)).toHaveValue('tới');
+  await expect(log(page).locator('[data-index]')).toHaveCount(1);
+
+  await composer(page).press('Enter');
+  await expect(bubble(page, 'tới')).toHaveCount(1);
+  await expect(composer(page)).toHaveValue('');
+});
