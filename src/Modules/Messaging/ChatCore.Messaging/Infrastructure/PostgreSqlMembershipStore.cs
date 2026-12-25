@@ -9,6 +9,7 @@ using ChatCore.Platform.Idempotency;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
@@ -22,6 +23,24 @@ internal sealed class PostgreSqlMembershipStore(
 {
     private static readonly EventType _memberAdded = EventType.Parse(MemberAddedV1.EventType);
     private static readonly EventType _memberRemoved = EventType.Parse(MemberRemovedV1.EventType);
+    private static readonly EventType _roleChanged = EventType.Parse(MemberRoleChangedV1.EventType);
+    private static readonly EventType _conversationUpdated = EventType.Parse(ConversationUpdatedV1.EventType);
+
+    // One statement, so the right to read and the members are from the same moment. No row: no access; a row without a
+    // member: nobody is left after the cursor.
+    private const string List = """
+        SELECT page.user_id, page.member_type, page.role, page.joined_at
+          FROM messaging.conversations c
+          JOIN messaging.conversation_members reader
+            ON reader.conversation_id = c.id AND reader.user_id = @reader AND reader.left_at_seq IS NULL
+          LEFT JOIN LATERAL (
+            SELECT * FROM messaging.conversation_members m
+             WHERE m.conversation_id = c.id AND m.left_at_seq IS NULL AND (@after IS NULL OR m.user_id > @after)
+             ORDER BY m.user_id
+             LIMIT @limit) page ON true
+         WHERE c.id = @conversation AND c.workspace_id = @workspace AND c.status = 'active'
+         ORDER BY page.user_id
+        """;
 
     private const string ReadConversation = """
         SELECT kind, member_count FROM messaging.conversations
@@ -40,12 +59,14 @@ internal sealed class PostgreSqlMembershipStore(
         """;
 
     // The same allocation as for a message that is sent (ADR-0007): seq has no gaps, because a rollback gives it back.
+    // Without members a group is archived (BR-007), and whoever waits for the lock does not find it any more.
     private const string AllocateSeq = """
         UPDATE messaging.conversations
            SET last_seq = last_seq + 1, membership_version = membership_version + 1,
-               member_count = member_count + @difference, last_activity_at = now(), updated_at = now()
+               member_count = member_count + @difference, last_activity_at = now(), updated_at = now(),
+               status = CASE WHEN member_count + @difference = 0 THEN 'archived' ELSE status END
          WHERE id = @conversation
-        RETURNING last_seq, membership_version
+        RETURNING last_seq, membership_version, status = 'archived'
         """;
 
     // The system message is the first one they can read. For somebody who comes back, the new window replaces the old one
@@ -71,12 +92,52 @@ internal sealed class PostgreSqlMembershipStore(
          WHERE c.id = @conversation AND m.conversation_id = c.id AND m.user_id = @person AND m.left_at_seq IS NULL
         """;
 
+    // One statement for both people of a transfer.
+    private const string ChangeRoles = """
+        UPDATE messaging.conversation_members
+           SET role = CASE WHEN user_id = @person THEN @role ELSE @other_role END
+         WHERE conversation_id = @conversation AND user_id = ANY(@people) AND left_at_seq IS NULL
+        """;
+
+    private const string ReadMember = """
+        SELECT user_id, member_type, role, joined_at FROM messaging.conversation_members
+         WHERE conversation_id = @conversation AND user_id = @person
+        """;
+
     // Like the sender of any other message (BR-013).
     private const string MarkReadByActor = """
         UPDATE messaging.conversation_members
            SET last_read_seq = @seq, last_delivered_seq = GREATEST(last_delivered_seq, @seq)
          WHERE conversation_id = @conversation AND user_id = @actor
         """;
+
+    public async Task<IReadOnlyList<Member>?> ListAsync(
+        Guid conversationId,
+        Guid workspaceId,
+        Guid readerId,
+        Guid? after,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(List);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("reader", readerId);
+        command.Parameters.AddWithValue("after", NpgsqlDbType.Uuid, (object?)after ?? DBNull.Value);
+        command.Parameters.AddWithValue("limit", limit);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        List<Member>? members = null;
+        while (await rows.ReadAsync(cancellationToken))
+        {
+            members ??= [];
+            if (!await rows.IsDBNullAsync(0, cancellationToken))
+            {
+                members.Add(ToMember(rows));
+            }
+        }
+
+        return members;
+    }
 
     public async Task<Roster?> ReadAsync(
         Guid conversationId, Guid workspaceId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
@@ -166,7 +227,8 @@ internal sealed class PostgreSqlMembershipStore(
             return (Message?)null;
         }
 
-        var (seq, version) = await AllocateSeqAsync(connection, change.ConversationId, -1, cancellationToken);
+        var (seq, version, isArchived) = await AllocateSeqAsync(
+            connection, change.ConversationId, -1, cancellationToken);
         var message = await InsertMessageAsync(connection, change, seq, cancellationToken);
         await using (var close = CreateCommand(connection, CloseWindow, change.ConversationId))
         {
@@ -189,6 +251,15 @@ internal sealed class PostgreSqlMembershipStore(
             cancellationToken);
         await outbox.AddAsync(
             SystemMessageRows.ToEvent(message, change.WorkspaceId, version), transaction, cancellationToken);
+        if (isArchived)
+        {
+            await outbox.AddAsync(
+                new OutboxEvent(_conversationUpdated, change.ConversationId, change.WorkspaceId, new ConversationUpdatedV1(
+                    change.ConversationId, ["status"], seq)),
+                transaction,
+                cancellationToken);
+        }
+
         if (auditEntry is not null)
         {
             await audit.WriteAsync(auditEntry, transaction, cancellationToken);
@@ -198,6 +269,64 @@ internal sealed class PostgreSqlMembershipStore(
         return message;
     }
 
+    public async Task<Result<RoleOutcome>> ChangeRoleAsync(
+        MembershipChange change, Guid personId, string role, AuditEntry auditEntry, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var roster = await LockAsync(connection, change, [personId], cancellationToken);
+        if (roster is null)
+        {
+            return Failure.NotFound;
+        }
+
+        var plan = roster.PlanRoleChange(change.ActorId, personId, role);
+        if (!plan.IsSuccess)
+        {
+            return plan.Failure;
+        }
+
+        if (plan.Value is RoleChange.Unchanged)
+        {
+            return new RoleOutcome(
+                await ReadMemberAsync(connection, change.ConversationId, personId, cancellationToken), Message: null);
+        }
+
+        var (seq, version, _) = await AllocateSeqAsync(connection, change.ConversationId, 0, cancellationToken);
+        var message = await InsertMessageAsync(connection, change, seq, cancellationToken);
+        Dictionary<Guid, string> roles = new() { [personId] = role };
+        if (plan.Value is RoleChange.Transfer)
+        {
+            roles.Add(change.ActorId, Roster.RoleOfPreviousOwner);
+        }
+
+        await using (var update = CreateCommand(connection, ChangeRoles, change.ConversationId))
+        {
+            update.Parameters.AddWithValue("person", personId);
+            update.Parameters.AddWithValue("role", role);
+            update.Parameters.AddWithValue("other_role", Roster.RoleOfPreviousOwner);
+            update.Parameters.AddWithValue("people", roles.Keys.ToArray());
+            EnsureChanged(roles.Count, await update.ExecuteNonQueryAsync(cancellationToken));
+        }
+
+        await MarkReadAsync(connection, change, seq, cancellationToken);
+        foreach (var (user, newRole) in roles)
+        {
+            await outbox.AddAsync(
+                new OutboxEvent(_roleChanged, change.ConversationId, change.WorkspaceId, new MemberRoleChangedV1(
+                    change.ConversationId, user, newRole, change.ActorId, seq, version)),
+                transaction,
+                cancellationToken);
+        }
+
+        await outbox.AddAsync(
+            SystemMessageRows.ToEvent(message, change.WorkspaceId, version), transaction, cancellationToken);
+        await audit.WriteAsync(auditEntry, transaction, cancellationToken);
+        var member = await ReadMemberAsync(connection, change.ConversationId, personId, cancellationToken);
+        await transaction.CommitAsync(CancellationToken.None);
+        return new RoleOutcome(member, message);
+    }
+
     private async Task<Message> AddAsync(
         NpgsqlConnection connection,
         DbTransaction transaction,
@@ -205,7 +334,8 @@ internal sealed class PostgreSqlMembershipStore(
         IReadOnlyList<Guid> people,
         CancellationToken cancellationToken)
     {
-        var (seq, version) = await AllocateSeqAsync(connection, change.ConversationId, people.Count, cancellationToken);
+        var (seq, version, _) = await AllocateSeqAsync(
+            connection, change.ConversationId, people.Count, cancellationToken);
         var message = await InsertMessageAsync(connection, change, seq, cancellationToken);
         await using (var open = CreateCommand(connection, OpenWindows, change.ConversationId))
         {
@@ -274,15 +404,28 @@ internal sealed class PostgreSqlMembershipStore(
         return new Roster(kind, memberCount, people);
     }
 
-    private static async Task<(long Seq, long MembershipVersion)> AllocateSeqAsync(
+    private static async Task<(long Seq, long MembershipVersion, bool IsArchived)> AllocateSeqAsync(
         NpgsqlConnection connection, Guid conversationId, int difference, CancellationToken cancellationToken)
     {
         await using var command = CreateCommand(connection, AllocateSeq, conversationId);
         command.Parameters.AddWithValue("difference", difference);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
-        return (reader.GetInt64(0), reader.GetInt64(1));
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetBoolean(2));
     }
+
+    private static async Task<Member> ReadMemberAsync(
+        NpgsqlConnection connection, Guid conversationId, Guid personId, CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand(connection, ReadMember, conversationId);
+        command.Parameters.AddWithValue("person", personId);
+        await using var row = await command.ExecuteReaderAsync(cancellationToken);
+        await row.ReadAsync(cancellationToken);
+        return ToMember(row);
+    }
+
+    private static Member ToMember(NpgsqlDataReader row) =>
+        new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetDateTime(3));
 
     private static Task<Message> InsertMessageAsync(
         NpgsqlConnection connection, MembershipChange change, long seq, CancellationToken cancellationToken) =>

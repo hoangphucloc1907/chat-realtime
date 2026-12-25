@@ -41,10 +41,10 @@ related:
 | `EVT-008` | `chatcore.identity.user.deletion_cancelled.v1` | Identity | Cancelled during the grace period | `UserDeletionCancelledV1` | — |
 | `EVT-009` | `chatcore.identity.user.deleted.v1` | Identity | Deletion completed in every module (ADR-0022) | `UserDeletedV1` | Cache (deletes the profile), Analytics |
 | `EVT-010` | `chatcore.messaging.conversation.created.v1` | Messaging | 1-1 or group created | `ConversationCreatedV1` | Analytics |
-| `EVT-011` | `chatcore.messaging.conversation.updated.v1` | Messaging | Name, image, state or `settings` changed | `ConversationUpdatedV1` | Media (attaches the group image) |
+| `EVT-011` | `chatcore.messaging.conversation.updated.v1` | Messaging | Name, image, state or `settings` changed. So far only `status`: the last member has left and the group is archived (STORY-0204) | `ConversationUpdatedV1` | Media (attaches the group image) |
 | `EVT-012` | `chatcore.messaging.member.added.v1` | Messaging | Members added: one event for all people added at once, also when a group is created (then including the owner) | `MemberAddedV1` | Presence (updates `user:shares`), Analytics |
 | `EVT-013` | `chatcore.messaging.member.removed.v1` | Messaging | Removed or left (STORY-0203); account deleted (STORY-1002) | `MemberRemovedV1` | RealtimeControl (removes typing subscriptions), Presence |
-| `EVT-014` | `chatcore.messaging.member.role_changed.v1` | Messaging | Role changed, ownership transferred | `MemberRoleChangedV1` | Audit (already recorded in the transaction; the event is for integrations) |
+| `EVT-014` | `chatcore.messaging.member.role_changed.v1` | Messaging | Role changed; ownership transferred: one event for the new and one for the previous owner, with the same `seq` (STORY-0204) | `MemberRoleChangedV1` | Audit (already recorded in the transaction; the event is for integrations) |
 | `EVT-015` | `chatcore.messaging.message.created.v1` | Messaging | Message sent (including system messages) | `MessageCreatedV1` | Notification (push), Media (attaches files), Search (indexes), FanoutRepair, Analytics (`KPI-01`) |
 | `EVT-016` | `chatcore.messaging.message.edited.v1` | Messaging | Message edited | `MessageEditedV1` | Search |
 | `EVT-017` | `chatcore.messaging.message.recalled.v1` | Messaging | Message recalled | `MessageRecalledV1` | Media (deletes files), Search (removes from the index), Notification (withdraws the push if possible) |

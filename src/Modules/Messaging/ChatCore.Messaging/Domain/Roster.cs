@@ -10,6 +10,18 @@ internal sealed record Addition(IReadOnlyList<Guid> Added, IReadOnlyList<Guid> A
     public bool IsSameAs(Addition other) => Added.SequenceEqual(other.Added);
 }
 
+internal enum RoleChange
+{
+    /// <summary>The person gets the role; everybody else keeps theirs.</summary>
+    Change,
+
+    /// <summary>The person becomes the owner, and the owner gets <see cref="Roster.RoleOfPreviousOwner"/>.</summary>
+    Transfer,
+
+    /// <summary>The person has the role already, so there is nothing left to do.</summary>
+    Unchanged,
+}
+
 internal enum Removal
 {
     Remove,
@@ -27,6 +39,9 @@ internal enum Removal
 /// <param name="People">Current and former members among the people the request is about, and the caller.</param>
 internal sealed record Roster(string Kind, int MemberCount, IReadOnlyDictionary<Guid, MemberState> People)
 {
+    /// <summary>They keep managing the group, and the new owner can take that away.</summary>
+    public const string RoleOfPreviousOwner = "admin";
+
     private const int MaxMembers = 500; // BR-005
 
     private static readonly Failure _notAGroup = new(
@@ -34,6 +49,11 @@ internal sealed record Roster(string Kind, int MemberCount, IReadOnlyDictionary<
 
     private static readonly Failure _roleRequired = new(
         FailureKind.Forbidden, "group.role_required", "Your role in the group does not allow this.");
+
+    private static readonly Failure _ownerMustTransfer = new(
+        FailureKind.RuleViolation,
+        "group.owner_must_transfer",
+        "The owner has to transfer the ownership first.");
 
     public Result<Addition> PlanAddition(Guid caller, IReadOnlyList<Guid> userIds)
     {
@@ -68,10 +88,8 @@ internal sealed record Roster(string Kind, int MemberCount, IReadOnlyDictionary<
         return me switch
         {
             { IsCurrent: false } => Removal.AlreadyGone,
-            { Role: "owner" } => new Failure(
-                FailureKind.RuleViolation,
-                "group.owner_must_transfer",
-                "The owner has to transfer the ownership before leaving."),
+            // Alone, the owner may go, and the group is archived (BR-007).
+            { Role: "owner" } when MemberCount > 1 => _ownerMustTransfer,
             _ => Removal.Remove,
         };
     }
@@ -94,6 +112,34 @@ internal sealed record Roster(string Kind, int MemberCount, IReadOnlyDictionary<
             { Role: "member" } => Removal.Remove,
             { Role: "admin" } when People[caller].Role == "owner" => Removal.Remove,
             _ => _roleRequired,
+        };
+    }
+
+    /// <param name="caller">Who asks for it.</param>
+    /// <param name="person">Whose role it is about.</param>
+    /// <param name="role">The new role; <c>owner</c> transfers the ownership.</param>
+    public Result<RoleChange> PlanRoleChange(Guid caller, Guid person, string role)
+    {
+        if (!IsCurrent(caller))
+        {
+            return Failure.NotFound;
+        }
+
+        if (Kind != "group")
+        {
+            return _notAGroup;
+        }
+
+        var isAlready = IsCurrent(person) && People[person].Role == role;
+        return People[caller].Role switch
+        {
+            // The previous owner sends the transfer again, because its answer was lost.
+            RoleOfPreviousOwner when role == "owner" && isAlready => RoleChange.Unchanged,
+            not "owner" => _roleRequired,
+            _ when !IsCurrent(person) => Failure.NotFound,
+            _ when isAlready => RoleChange.Unchanged,
+            _ when caller == person => _ownerMustTransfer,
+            _ => role == "owner" ? RoleChange.Transfer : RoleChange.Change,
         };
     }
 

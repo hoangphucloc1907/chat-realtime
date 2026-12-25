@@ -7,6 +7,15 @@ public sealed record ConversationCreatedV1(
     public const string EventType = "chatcore.messaging.conversation.created.v1";
 }
 
+/// <summary>EVT-011.</summary>
+/// <param name="ConversationId">The conversation.</param>
+/// <param name="Changed">What is different: <c>status</c> when the last member has left and the group is archived.</param>
+/// <param name="Seq">Of the system message about it.</param>
+public sealed record ConversationUpdatedV1(Guid ConversationId, IReadOnlyList<string> Changed, long Seq)
+{
+    public const string EventType = "chatcore.messaging.conversation.updated.v1";
+}
+
 /// <summary>EVT-012. One event for everyone who was added at the same moment.</summary>
 /// <param name="ConversationId">The conversation.</param>
 /// <param name="UserIds">The new members.</param>
@@ -30,4 +39,17 @@ public sealed record MemberRemovedV1(
     Guid ConversationId, Guid UserId, Guid? RemovedBy, string Reason, long Seq, long MembershipVersion)
 {
     public const string EventType = "chatcore.messaging.member.removed.v1";
+}
+
+/// <summary>EVT-014. One event per person; a transfer of the ownership changes two roles.</summary>
+/// <param name="ConversationId">The conversation.</param>
+/// <param name="UserId">Whose role changed.</param>
+/// <param name="Role">The new role: <c>owner</c>, <c>admin</c> or <c>member</c>.</param>
+/// <param name="ChangedBy">The owner at that moment.</param>
+/// <param name="Seq">Of the system message about it.</param>
+/// <param name="MembershipVersion">After the change.</param>
+public sealed record MemberRoleChangedV1(
+    Guid ConversationId, Guid UserId, string Role, Guid ChangedBy, long Seq, long MembershipVersion)
+{
+    public const string EventType = "chatcore.messaging.member.role_changed.v1";
 }

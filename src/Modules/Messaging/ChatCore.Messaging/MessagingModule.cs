@@ -32,8 +32,10 @@ public static class MessagingModule
             services.AddSingleton<OpenDirectHandler>();
             services.AddSingleton<CreateGroupHandler>();
             services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();
+            services.AddSingleton<ListMembersHandler>();
             services.AddSingleton<AddMembersHandler>();
             services.AddSingleton<RemoveMemberHandler>();
+            services.AddSingleton<ChangeRoleHandler>();
             services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();
         }
 
@@ -54,6 +56,11 @@ public static class MessagingModule
         services.AddSingleton<IMessageTypeHandler, TextMessageHandler>();
         services.AddSingleton<IMessageTypeHandler, GroupCreatedMessageHandler>();
         foreach (var handler in MemberMessageHandler.All)
+        {
+            services.AddSingleton<IMessageTypeHandler>(handler);
+        }
+
+        foreach (var handler in RoleMessageHandler.All)
         {
             services.AddSingleton<IMessageTypeHandler>(handler);
         }

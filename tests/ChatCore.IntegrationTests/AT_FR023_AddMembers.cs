@@ -311,7 +311,10 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
             HttpMethod.Post, $"/v1/conversations/{group}/members", alice, new { user_ids = new[] { carol.Id } }, key, client: client);
         using var remove = await cluster.CallAsync(
             HttpMethod.Delete, $"/v1/conversations/{group}/members/{bob.Id}", alice, client: client);
+        using var transfer = await cluster.CallAsync(
+            HttpMethod.Patch, $"/v1/conversations/{group}/members/{bob.Id}", alice, new { role = "owner" }, client: client);
 
+        Assert.Equal(HttpStatusCode.InternalServerError, transfer.StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, add.StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, remove.StatusCode);
         Assert.Equal(1, await cluster.LastSeqAsync(group));

@@ -1504,6 +1504,7 @@ export interface paths {
     };
   };
   "/v1/conversations/{conversation_id}/members": {
+    /** Current members with their names (FR-024, FR-025); current members only */
     "get": {
       "parameters": {
         "query"?: {
@@ -1527,8 +1528,26 @@ export interface paths {
             };
           };
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -1651,10 +1670,22 @@ export interface paths {
         };
       };
       "responses": {
-        /** Changed */
+        /** Changed, or the role already */
         200: {
           "content": {
             "application/json": Schemas["Member"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
           };
         };
         /** A member, but without a sufficient role for the operation */
@@ -1665,6 +1696,36 @@ export interface paths {
         };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2701,7 +2762,7 @@ export interface Schemas {
     "type": "attachment";
     "attachment_id": Schemas["Uuid"];
   };
-  /** Structured data of a system message; the client builds the displayed sentence in its own language. system.group_created: event group_created, actor_id is the creator, data.title is the name of the group. system.member_added: event member_added, actor_id added the people in target_ids. system.member_removed: event member_removed, actor_id removed the one person in target_ids. system.member_left: event member_left, actor_id is the person who left. */
+  /** Structured data of a system message; the client builds the displayed sentence in its own language. system.group_created: event group_created, actor_id is the creator, data.title is the name of the group. system.member_added: event member_added, actor_id added the people in target_ids. system.member_removed: event member_removed, actor_id removed the one person in target_ids. system.member_left: event member_left, actor_id is the person who left. system.role_changed: event role_changed, actor_id is the owner, target_ids has the one person whose role is now data.role (admin or member). system.owner_transferred: event owner_transferred, the one person in target_ids is the owner now, and actor_id, the previous owner, is an admin. */
   "SystemBlock": {
     "type": "system";
     "event": string;
@@ -2839,7 +2900,7 @@ export interface Schemas {
   "ConversationUpdatedData": {
     "conversation": Schemas["ConversationSummary"];
   };
-  /** Sent only to the person it is about. conversation is their current state when the frame was made, which may be newer than change: take the state from conversation (realtime-protocol §7). */
+  /** Sent only to the person it is about. conversation is their current state when the frame was made, which may be newer than change: take the state from conversation (realtime-protocol §7). Without conversation, the person has no access any more, because the group was archived when its last member left (BR-007): remove it. */
   "MembershipChangedData": {
     "conversation_id": Schemas["Uuid"];
     "change": "added" | "removed" | "role_changed" | "request_accepted";

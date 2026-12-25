@@ -65,7 +65,7 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
         await held.WaitForWaitingAsync();
         // Bob is still a member when this request starts, and queues behind the removal.
         var message = SendAsync(bob, group);
-        await WaitForTransactionsAsync(2);
+        await cluster.WaitForTransactionsAsync(2);
 
         await held.ReleaseAsync();
 
@@ -245,7 +245,7 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
         var (alice, bob) = (User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob);
         await using var held = await HeldConversation.LockAsync(cluster, group);
-        // Bob is a member when the request starts; the transfer (STORY-0204) commits while it waits.
+        // Bob is a member when the request starts; the transfer commits while it waits.
         var leaving = RemoveAsync(bob, group, bob);
         await held.WaitForWaitingAsync();
         await held.ExecuteAsync($"""
@@ -270,7 +270,7 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
         await using var held = await HeldConversation.LockAsync(cluster, group);
         var removal = RemoveAsync(bob, group, carol);
         var addition = AddAsync(bob, group, User.Create().Id);
-        await WaitForTransactionsAsync(2);
+        await cluster.WaitForTransactionsAsync(2);
         await held.ExecuteAsync(roleOfBob.Replace("{0}", "member", StringComparison.Ordinal));
 
         await held.ReleaseAsync();
@@ -368,23 +368,6 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
                 $"SELECT membership_version FROM messaging.conversations WHERE id = '{group}'") > 3, "The members hardly changed.");
             await cluster.AssertConsistentAsync(group);
         }
-    }
-
-    /// <summary>Requests that queue behind another waiting one are blocked by that one, so all of them are counted.</summary>
-    private async Task WaitForTransactionsAsync(int count)
-    {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            if (await cluster.CountAsync(
-                "pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0") >= count)
-            {
-                return;
-            }
-
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
-        Assert.Fail("The requests do not wait.");
     }
 
     private async Task<User> SomeMemberAsync(Guid group) => new(

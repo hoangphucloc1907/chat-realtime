@@ -737,25 +737,45 @@ sequenceDiagram
     API->>PG: Transaction: idempotency key; lock the row; check the same again (other people than planned → roll back and plan again); system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added, message.created; answer under the key
     API->>R: Fan-out message.new (system) to everyone; membership.changed {added} to N
     API-->>O: 200 {added, rejected}
-    O->>API: PATCH …/members/{N} {role: admin} → tin system.role_changed
+    O->>API: PATCH …/members/{N} {role: admin | member | owner}
+    API->>PG: Without a lock: role of O, N is a member; IUserDirectory: public data of N
+    API->>PG: Transaction: lock the row; check the same again; system.role_changed or system.owner_transferred message; role of N, and with owner in the same statement O becomes admin; membership_version + 1; outbox member.role_changed per person, message.created; audit
+    API->>R: Fan-out message.new (system) to everyone; membership.changed {role_changed} to N, and to O after a transfer
+    API-->>O: 200 with N as a member (nothing is stored if N has the role already)
     O->>API: DELETE …/members/{N}
     API->>PG: Transaction: lock the row; check the role; system.member_removed message (seq r); left_at_seq = r, with the name and picture of the group at this moment; membership_version + 1; outbox member.removed, message.created; audit conversation.member.removed
     API-->>O: 204 (also when N is not a member any more; then nothing is stored)
     API->>R: Fan-out message.new (system) to everyone, also to N; membership.changed {removed} to N (N can still read up to seq r; no member_count, BR-008)
-    N->>API: DELETE …/members/{N}: leaving is the same with system.member_left, without audit; the owner gets 422 (BR-007)
+    N->>API: DELETE …/members/{N}: leaving is the same with system.member_left, without audit; an owner with other members gets 422 (BR-007)
+    Note over API,PG: An owner who is alone leaves in the same way; member_count becomes 0, so the same UPDATE sets status = archived; outbox also conversation.updated {status}; membership.changed {removed} without conversation
 ```
 
 **One change after the other:** adding, removing and leaving lock the row of the conversation, like sending a message (F02). A message that a person sends while being removed gets a `seq` before the removal, or `404`; the same person added twice at the same time is added once; and of a removal and a leaving at the same time, only the first one posts a message.
 
-**Do the people exist?** Messaging asks `IUserDirectory` of Identity, with one query for everybody in the request, before its own transaction and never while it holds the lock of a conversation. Only `active` accounts can be brought into a conversation (`BR-003`, `BR-024`):
+**Exactly one owner (`INV-16`).** What a request has read before the lock may be wrong when it gets the lock, so the rules are checked again there:
+
+| First | Then | Result of the second |
+|---|---|---|
+| B leaves or is removed | Ownership to B | `404`; the owner stays |
+| Ownership to B | B leaves / an admin removes B | `422` `group.owner_must_transfer` / `403` |
+| Ownership to B | The same owner transfers to C | `403`: they are an admin now |
+| Somebody is added | The owner, alone until then, leaves | `422`; the owner stays |
+| The owner, alone, leaves | Somebody is added, or a message is sent | `404`: the group is archived |
+
+**An archived group** has no members, never gets any again, and is `404` for everybody, also for people who left earlier and could read their part of the history until then (`BR-007`). They get no frame about it and find out with their next sync (realtime-protocol §7). Its rows are deleted after 90 days (data-model §6). Repeating a message that was acknowledged before still gives its first answer.
+
+**Do the people exist?** Messaging asks `IUserDirectory` of Identity, with one query for everybody in the request, before its own transaction and never while it holds the lock of a conversation. Only `active` accounts can be brought into a conversation (`BR-003`, `BR-024`) or become the owner of a group:
 
 | Request | Somebody unknown, unverified, suspended, being deleted or deleted |
 |---|---|
 | `POST …/direct` | `404`. A conversation that exists already is still opened with `200`: it is in the list of the caller anyway |
 | `POST …/groups` | `422`, `errors[0]` = `cannot_add` with a pointer to the first such person; no group, and the limit is not used up |
 | `POST …/members` | In `rejected` with `cannot_add`; the others are added. A current member is `already_member`, whatever the state of the account |
+| `PATCH …/members/{user_id}` with `owner` | `422` `group.cannot_be_owner`: nobody could take the ownership back from an account that nobody can use. `admin` and `member` work, because the owner can change them again |
 
 An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
+
+**Names of members.** Messages carry only `sender_id`. `GET …/members` gives the current members of a group or a 1-1 with their public data, for current members only; everybody else gets `404`. One statement checks the reader and reads the page, ordered by user ID; when it is over, one question to `IUserDirectory` brings the names of the whole page. Clients keep the list and read it again when `membership_version` in the head has changed. A member without a row in Identity is shown like a deleted account, as in `peer` below. Somebody who has left is not in the list, although their messages are still in the history, and a former member gets no list at all: a client that has no name for a `sender_id` shows "Former member" in the language of the reader until `OQ-035` is decided.
 
 **A new 1-1** has no system message (`last_seq` 0) and is in the inbox of both people at once. The web client hides it, except in the browser in which this user opened it: the other person should not see a conversation in which nobody wrote (EM/PO, 2026-12-25; `FR-027`). The answer of the inbox does not say who opened it, so the client keeps the IDs in `localStorage` until signing out (STORY-0315). Two requests for one pair at the same time: the second `INSERT` waits for the first transaction and then finds its conversation. Only the request that creates the conversation uses up the limit.
 
@@ -800,3 +820,9 @@ sequenceDiagram
 
 1. Each diagram is an integration or e2e test scenario with the same flow ID (F01–F19), mapped in `traceability-matrix.md`.
 2. Phase 2: add flows for an agent receiving `message.created`, streaming `message.delta`, and action approval cards.
+
+## Open questions
+
+| ID | Question | Impact | Interim value | Decision maker |
+|---|---|---|---|---|
+| `OQ-035` | How does a client get the name of a sender who is not a current member any more, and how does a former member get any names? `GET …/members` lists current members for current members only. (a) History and `changes` get an additional field `users` with the public data of everybody who is named on the page (senders, `actor_id`, `target_ids`): one question to `IUserDirectory` per page, and only people whose messages the reader may read anyway. (b) `GET …/members` gets a parameter for former members: does not help former members, and shows who was in the group before the reader came. (c) An endpoint for names by ID: every ID could be asked, so it needs a check of shared conversations. Proposed: (a), an additive change of the contract | Without it a new device shows no names for people who have left, and none at all in a group the reader has left | The client uses a name it already knows, otherwise "Former member" | EM/PO |

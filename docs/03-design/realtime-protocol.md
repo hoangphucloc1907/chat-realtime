@@ -127,10 +127,13 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
    - `message.updated`: apply if `mod_seq` > that message's local `mod_seq`; if `mod_seq` > `M + 1` (the conversation's contiguous `mod_seq` pointer), call `…/changes?after_mod_seq=M`.
    - `read_marker`, `receipt`: take the `max` with the local value (only increases, INV-18).
    - `system.member_added`, `system.member_removed` and `system.member_left`: `membership_version` + 1, and `member_count` plus the length of `target_ids`, or minus 1. Only if the `seq` is larger than the `head.last_seq` of the stored conversation, which then becomes this `seq`; otherwise the stored numbers contain the change already (they came from a sync or from `membership.changed`). Members who stay get no other frame about it.
+   - `system.role_changed` and `system.owner_transferred`: under the same condition `membership_version` + 1, and `me.role` if it is about me: `data.role` for the person in `target_ids`; after a transfer `owner` for the person in `target_ids` and `admin` for `actor_id`. This does not depend on `membership.changed`, which can be older than a message that arrived before it and is then ignored.
+   - A `membership_version` that differs from the one of the stored list of members means: read `GET …/members` again.
    - `membership.changed` (only for the person concerned) carries the state at the time of the frame, which may be newer than `change` or older than what the client has. Compare `me` of the frame with the local state:
      - larger `joined_at_seq`, or conversation unknown: a new read window. Store `conversation`, delete the messages of the old window (`BR-008`) and set `L = joined_at_seq`; the messages in between will never come.
      - same `joined_at_seq`: with a `left_at_seq`, store it, because a membership ends once. Without one, store it only if the local state has none either and `head.last_seq` of the frame is not smaller than the local one.
      - smaller `joined_at_seq`: ignore.
+     - no `conversation`: the group was archived because its last member has left, and nobody has access any more (`BR-007`). Delete the conversation and its messages. People who left it earlier get no frame. So when a conversation is missing after a complete sync of the inbox, ask for its messages: `404` means the same, anything else means that it only moved between two pages.
 
      "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
 
