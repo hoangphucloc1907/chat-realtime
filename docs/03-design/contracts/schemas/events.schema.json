@@ -132,7 +132,8 @@
         "user_id": { "$ref": "common.schema.json#/$defs/Uuid" },
         "role": { "type": "string", "enum": ["owner", "admin", "member"] },
         "changed_by": { "$ref": "common.schema.json#/$defs/Uuid" },
-        "seq": { "$ref": "common.schema.json#/$defs/Seq" }
+        "seq": { "$ref": "common.schema.json#/$defs/Seq" },
+        "membership_version": { "type": "integer" }
       }
     },
     "MessageCreatedV1": {

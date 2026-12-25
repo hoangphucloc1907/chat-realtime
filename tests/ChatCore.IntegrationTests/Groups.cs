@@ -40,6 +40,17 @@ internal static class Groups
         Assert.Empty(result.GetProperty("rejected").EnumerateArray());
     }
 
+    /// <summary>With <c>owner</c>, transfers the ownership.</summary>
+    public static Task<HttpResponseMessage> ChangeRoleAsync(
+        this TestSystem system, User? actor, Guid group, Guid person, string role, RoleHost? api = null) =>
+        system.CallAsync(HttpMethod.Patch, $"/v1/conversations/{group}/members/{person}", actor, new { role }, api: api);
+
+    public static async Task RoleChangedAsync(this TestSystem system, User actor, Guid group, User person, string role)
+    {
+        using var response = await system.ChangeRoleAsync(actor, group, person.Id, role);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     public static async Task RemovedAsync(this TestSystem system, User actor, Guid group, User person)
     {
         using var response = await system.RemoveAsync(actor, group, person.Id);
@@ -197,12 +208,33 @@ internal static class Groups
     public static Task<T?> QueryAsync<T>(this TestSystem system, string sql) =>
         PostgreSqlFixture.QueryAsync<T>(system.AdminConnectionString, sql, Token);
 
+    /// <summary>
+    /// Until this many transactions wait for a lock. Requests that queue behind another waiting one are blocked by that
+    /// one, so all of them are counted.
+    /// </summary>
+    public static async Task WaitForTransactionsAsync(this TestSystem system, int count)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (await system.CountAsync(
+                "pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0") >= count)
+            {
+                return;
+            }
+
+            await Task.Delay(10, Token);
+        }
+
+        Assert.Fail("The requests do not wait.");
+    }
+
     public static async Task<long> CountAsync(this TestSystem system, string condition) =>
         await system.QueryAsync<long>($"SELECT count(*) FROM {condition}");
 
     /// <summary>
-    /// Everything that has to be true of a group at any moment: seq has no gaps (INV-10), one owner (INV-16), one version
-    /// and one system message per change (INV-17, INV-22), and every window begins and ends at the message that says so.
+    /// Everything that has to be true of a group at any moment: seq has no gaps (INV-10), one owner, or archived without
+    /// members (INV-16), one version and one system message per change (INV-17, INV-22), and every window begins and ends
+    /// at the message that says so.
     /// </summary>
     public static async Task AssertConsistentAsync(this TestSystem system, Guid group) => Assert.Equal(
         "t t t t t t",
@@ -213,7 +245,8 @@ internal static class Groups
             SELECT concat_ws(' ',
               (SELECT c.last_seq = (SELECT count(*) FROM s) AND c.last_seq = (SELECT max(seq) FROM s) FROM c),
               (SELECT c.member_count = (SELECT count(*) FROM m WHERE left_at_seq IS NULL) FROM c),
-              (SELECT count(*) = 1 FROM m WHERE left_at_seq IS NULL AND role = 'owner'),
+              (SELECT CASE WHEN c.status = 'archived' THEN c.member_count = 0
+                           ELSE (SELECT count(*) = 1 FROM m WHERE left_at_seq IS NULL AND role = 'owner') END FROM c),
               (SELECT c.membership_version = (SELECT count(*) FROM s WHERE type LIKE 'system.%') FROM c),
               (SELECT coalesce(bool_and(EXISTS (
                         SELECT FROM s WHERE s.seq = m.joined_at_seq + 1

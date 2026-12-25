@@ -126,7 +126,7 @@
       "properties": { "conversation": { "$ref": "conversation.schema.json#/$defs/ConversationSummary" } }
     },
     "MembershipChangedData": {
-      "description": "Sent only to the person it is about. conversation is their current state when the frame was made, which may be newer than change: take the state from conversation (realtime-protocol §7).",
+      "description": "Sent only to the person it is about. conversation is their current state when the frame was made, which may be newer than change: take the state from conversation (realtime-protocol §7). Without conversation, the person has no access any more, because the group was archived when its last member left (BR-007): remove it.",
       "type": "object",
       "required": ["conversation_id", "change"],
       "properties": {

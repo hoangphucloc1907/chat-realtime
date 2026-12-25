@@ -275,13 +275,66 @@ public sealed class AT_FR024_RemoveMembers(Cluster cluster) : IClassFixture<Clus
         Assert.Equal("group.owner_must_transfer", await refused.CodeAsync());
         Assert.Equal(1, await cluster.LastSeqAsync(group));
 
-        // As STORY-0204 will do it.
-        await cluster.ExecuteAsync($"""
-            UPDATE messaging.conversation_members SET role = CASE WHEN user_id = '{bob.Id}' THEN 'owner' ELSE 'member' END
-             WHERE conversation_id = '{group}'
-            """);
+        await cluster.RoleChangedAsync(alice, group, bob, "owner");
         await cluster.RemovedAsync(alice, group, alice);
         await cluster.AssertConsistentAsync(group);
+    }
+
+    [Fact]
+    public async Task BR007_an_owner_who_is_alone_leaves_and_nobody_has_access_to_the_group_any_more()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+        await cluster.RemovedAsync(alice, group, bob); // 2
+        await using var ofAlice = await RealtimeClient.ConnectAsync(cluster.Gateway1, alice);
+        await using var phoneOfAlice = await RealtimeClient.ConnectAsync(cluster.Gateway2, alice.OnAnotherDevice());
+
+        await cluster.RemovedAsync(alice, group, alice); // 3
+
+        Assert.Equal("archived 0 3 3 system.member_left", await cluster.QueryAsync<string>($"""
+            SELECT concat_ws(' ', c.status, c.member_count, c.last_seq, m.left_at_seq, l.type)
+              FROM messaging.conversations c
+              JOIN messaging.conversation_members m ON m.conversation_id = c.id AND m.user_id = '{alice.Id}'
+              JOIN messaging.messages l ON l.conversation_id = c.id AND l.seq = c.last_seq
+             WHERE c.id = '{group}'
+            """));
+        await cluster.AssertConsistentAsync(group);
+        // Every device learns that the conversation is gone, as a reload shows it: it is not in the list any more.
+        foreach (var socket in new[] { ofAlice, phoneOfAlice })
+        {
+            var changed = (await socket.ReceiveAsync(3, 3, "removed")).Change!.Value;
+            Assert.Equal(group, changed.GetProperty("conversation_id").GetGuid());
+            Assert.False(changed.TryGetProperty("conversation", out _));
+        }
+
+        foreach (var person in new[] { alice, bob })
+        {
+            foreach (var filter in new[] { "main", "archived", "requests" })
+            {
+                using var inbox = await cluster.GetAsync(person, $"/v1/sync/inbox?filter={filter}");
+                Assert.Empty((await FLOW_F02_SendAcrossGateways.ReadAsync(inbox)).GetProperty("items").EnumerateArray());
+            }
+
+            using var history = await cluster.GetAsync(person, $"/v1/conversations/{group}/messages?after_seq=0");
+            using var members = await cluster.GetAsync(person, $"/v1/conversations/{group}/members");
+            using var send = await cluster.SendAsync(person, group, "x");
+            using var add = await cluster.AddAsync(person, group, [person.Id]);
+            using var change = await cluster.ChangeRoleAsync(person, group, person.Id, "owner");
+            using var leave = await cluster.RemoveAsync(person, group, person.Id);
+            foreach (var response in new[] { history, members, send, add, change, leave })
+            {
+                Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            }
+        }
+
+        Assert.Equal(3, await cluster.LastSeqAsync(group));
+        var payload = JsonDocument.Parse((await cluster.QueryAsync<string>($"""
+            SELECT payload::text FROM platform.outbox_events
+             WHERE aggregate_id = '{group}' AND type = '{ConversationUpdatedV1.EventType}'
+            """))!).RootElement;
+        Contract.Current.CheckRequest("ConversationUpdatedV1", payload);
+        Assert.Equal(["status"], payload.GetProperty("changed").EnumerateArray().Select(part => part.GetString()));
+        Assert.Equal(3, payload.GetProperty("seq").GetInt64());
     }
 
     [Theory]

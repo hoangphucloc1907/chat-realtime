@@ -794,20 +794,30 @@ paths:
       tags: [members]
       operationId: changeMemberRole
       summary: Change role (FR-025); owner only; role=owner means transferring ownership
+      description: |
+        `admin` and `member` promote and demote; the group gets the system message `system.role_changed`. `owner` transfers the ownership: in the same step the previous owner becomes `admin`, and the group gets `system.owner_transferred`. The answer is the person after the change.
+        Idempotent: somebody who has the role already keeps it, without another message; the previous owner can repeat the transfer when its answer was lost. `404`: the person is not a current member, also when they left a moment ago; then the owner stays the owner. `422` `group.owner_must_transfer`: the owner gives up the role only by transferring it (BR-007). `422` `conversation.not_a_group`: a 1-1 conversation has no roles.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: './schemas/conversation.schema.json#/$defs/Role' } } } } }
       responses:
-        '200': { description: Changed, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/Member' } } } }
+        '200': { description: 'Changed, or the role already', content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/Member' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
     delete:
       tags: [members]
       operationId: removeMember
       summary: Remove a member, or leave the group if user_id is me (FR-024)
       description: |
         The group gets the system message `system.member_removed` or `system.member_left`, the last one the person can read (BR-008). Owner and admins remove members; only the owner removes admins (BR-006).
-        Idempotent: somebody who is not a member any more is already removed, and nothing happens. `422` `group.owner_must_transfer`: the owner cannot leave before transferring the ownership (BR-007). `422` `conversation.not_a_group`: nobody leaves a 1-1 conversation.
+        Idempotent: somebody who is not a member any more is already removed, and nothing happens. `422` `group.owner_must_transfer`: an owner with other members cannot leave before transferring the ownership (BR-007). An owner who is alone can: the group is archived, and from then on it is `404` for everybody. `422` `conversation.not_a_group`: nobody leaves a 1-1 conversation.
       responses:
         '204': { description: 'Removed/left, or not a member any more' }
         '401': { $ref: '#/components/responses/Unauthorized' }

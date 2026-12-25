@@ -121,13 +121,13 @@ stateDiagram-v2
 | `INV-13` | A reader sees message `seq` if and only if `joined_at_seq < seq ≤ coalesce(left_at_seq, ∞)` |
 | `INV-14` | Each pair of users has at most one `direct` conversation in a workspace |
 | `INV-15` | A `direct` conversation has exactly 2 `user` members, no administrative roles, and cannot gain members |
-| `INV-16` | A `group` conversation has exactly 1 `owner` among its current members; at most 500 current members |
-| `INV-17` | `membership_version` increases in every transaction that changes the set of current members |
+| `INV-16` | A `group` conversation has exactly 1 `owner` among its current members, except an `archived` group, which has no current members and never gets any again (`BR-007`); at most 500 current members |
+| `INV-17` | `membership_version` increases in every transaction that changes the set of current members or the role of one of them |
 | `INV-18` | `last_delivered_seq` and `last_read_seq` only increase, never exceed `last_seq`, and `last_delivered_seq ≥ last_read_seq` |
 | `INV-19` | `(conversation_id, sender_id, client_msg_id)` is unique |
 | `INV-20` | A recalled message keeps its `seq`, loses `content`, `fallback`, `metadata`, and can no longer be edited |
 | `INV-21` | Only the sender's own messages with `type = text` can be edited, within 15 minutes |
-| `INV-22` | Every change to the member set of a `group` creates exactly one system message in the same transaction |
+| `INV-22` | Every change to the member set or the roles of a `group` creates exactly one system message in the same transaction |
 
 ### 4.3. State machines
 
@@ -165,8 +165,8 @@ stateDiagram-v2
 | `OpenDirect(a, b)` | Conversation | Creates or returns the 1-1 conversation | `conversation.created` (when created) |
 | `CreateGroup(owner, title, members)` | Conversation | Group + system message `system.group_created` | `conversation.created`, `member.added` (one event with all members), `message.created` |
 | `AddMembers(actor, users)` | Conversation | New members, `joined_at_seq = system message seq − 1` | `member.added` |
-| `RemoveMember(actor, user)` / `Leave(user)` | Conversation | `left_at_seq = system message seq` (the removed person still sees the message announcing their removal, and keeps the name and picture of the group at that moment, `BR-008`) | `member.removed` |
-| `ChangeRole(actor, user, role)` / `TransferOwnership` | Conversation | New role + system message | `member.role_changed` |
+| `RemoveMember(actor, user)` / `Leave(user)` | Conversation | `left_at_seq = system message seq` (the removed person still sees the message announcing their removal, and keeps the name and picture of the group at that moment, `BR-008`). When the owner leaves as the last member, the group becomes `archived` | `member.removed`, and `conversation.updated` when the group is archived |
+| `ChangeRole(actor, user, role)` / `TransferOwnership` | Conversation | New role + system message `system.role_changed` or `system.owner_transferred`; the previous owner becomes `admin` | `member.role_changed` (one event per changed role: two for a transfer) |
 | `UpdateGroup(actor, title, avatar)` | Conversation | New metadata + system message | `conversation.updated` |
 | `SendMessage(sender, draft)` | Conversation + Message | New message with a `seq` | `message.created` |
 | `EditMessage` / `RecallMessage` | Message (+ Head for `mod_seq`) | Changed message, new `mod_seq` | `message.edited` / `message.recalled` |

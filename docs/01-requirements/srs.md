@@ -117,7 +117,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given B was removed or has left, When B opens the group later, Then B sees edits and recalls of messages inside B's read window, the group name and picture as they were at the removal, and no member count (`BR-008`).
 - Given I am a member, When leaving the group, Then the same applies to me.
 - Given I am the owner and the group has other members, When leaving the group, Then ownership must be transferred first (`BR-007`).
-- Given I am the owner and the only member, When leaving the group, Then I leave and the group becomes `archived` (`BR-007`; EM/PO, 2026-12-25; built in STORY-0204, until then it is refused with `422`).
+- Given I am the owner and the only member, When leaving the group, Then I leave and the group becomes `archived` (`BR-007`; EM/PO, 2026-12-25; built in STORY-0204).
 
 **FR-025. Change roles** · M · JTBD-03, UJ-03
 - Given I am the owner, When promoting B to admin, demoting an admin to member, or transferring ownership to B, Then the role changes immediately and a system message is posted.

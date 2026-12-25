@@ -22,6 +22,10 @@ internal sealed record MembershipChange(
 /// <param name="Message">The stored system message, or null when nothing was changed.</param>
 internal sealed record AdditionOutcome(bool IsOutdated, StoredResponse? Response, Message? Message);
 
+/// <param name="Member">The person after the change.</param>
+/// <param name="Message">The stored system message, or null when the person had the role already.</param>
+internal sealed record RoleOutcome(Member Member, Message? Message);
+
 /// <summary>
 /// Changes the members of existing groups. Every change locks the row of the conversation, like a message that is sent:
 /// so all of them happen one after the other, and the read windows fit the seqs exactly (INV-12, INV-13, INV-17).
@@ -66,8 +70,16 @@ internal interface IMembershipStore
 
     /// <summary>
     /// Ends the membership with the system message as the last one the person can read. The value is null when the person
-    /// was not a member any more; then <paramref name="auditEntry"/> is not written either.
+    /// was not a member any more; then <paramref name="auditEntry"/> is not written either. When the last member leaves,
+    /// the group is archived in the same transaction (BR-007).
     /// </summary>
     Task<Result<Message?>> RemoveAsync(
         MembershipChange change, Guid personId, AuditEntry? auditEntry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gives the person the role. With <c>owner</c>, the actor stops being the owner in the same statement, so there is
+    /// exactly one at every moment (INV-16).
+    /// </summary>
+    Task<Result<RoleOutcome>> ChangeRoleAsync(
+        MembershipChange change, Guid personId, string role, AuditEntry auditEntry, CancellationToken cancellationToken);
 }
