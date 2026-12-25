@@ -187,6 +187,9 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
             Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
             Assert.NotNull(response.Headers.RetryAfter);
         });
+
+        // All tests come from this address, and the next one must not find the bucket empty.
+        await accounts.ClearAddressLimitAsync();
     }
 
     [Fact]

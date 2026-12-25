@@ -123,7 +123,9 @@ public class ValkeyServer : IAsyncLifetime
     // Docker answers 500 for this as for much else, so only the text tells them apart.
     private static bool IsPortTaken(DockerApiException exception) =>
         exception.Message.Contains("address already in use", StringComparison.Ordinal)
-        || exception.Message.Contains("port is already allocated", StringComparison.Ordinal);
+        || exception.Message.Contains("port is already allocated", StringComparison.Ordinal)
+        // Docker Desktop on Windows, when a program outside Docker has the port, also for an outgoing connection.
+        || exception.Message.Contains("ports are not available", StringComparison.Ordinal);
 
     private IContainer Build(IContainer? dataOf = null) =>
         new ContainerBuilder(Image)
