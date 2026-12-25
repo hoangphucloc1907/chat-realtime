@@ -45,8 +45,6 @@ function createInbox(userId: string) {
   };
   let pages = 1;
   let last = Promise.resolve();
-  /** Where a search that failed goes on, so that trying again does not read all pages once more. */
-  const resumeAt = new Map<string, string>();
   const listeners = new Set<() => void>();
 
   function change(next: Partial<InboxState>) {
@@ -93,8 +91,12 @@ function createInbox(userId: string) {
         next = data.next_cursor ?? null;
         if (next === null) break;
       }
-      // The server answers again, so searches that failed go on. One that is done stays done.
-      const searches = new Map([...state.searches].filter(([, search]) => search !== 'failed'));
+      // The server answers again, so searches that failed may start again. Not after every load: a page that always
+      // fails would be asked for with every poll.
+      const searches =
+        state.problem === null
+          ? state.searches
+          : new Map([...state.searches].filter(([, search]) => search !== 'failed'));
       change({ all: [...found.values()], next, problem: null, searches });
     });
 
@@ -130,9 +132,8 @@ function createInbox(userId: string) {
     const result = (search: Search) => ({ searches: new Map(state.searches).set(id, search) });
     change(result('running'));
     try {
-      let next = resumeAt.get(id) ?? state.next;
+      let next = state.next;
       while (next !== null && !state.known.has(id)) {
-        resumeAt.set(id, next);
         const { data, problem }: Result<InboxPage> = await readInbox(next);
         if (problem !== null) {
           change(result('failed'));

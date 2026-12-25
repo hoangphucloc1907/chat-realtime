@@ -661,21 +661,38 @@ describe('pages of the list', () => {
     await heading('Person 2');
   });
 
-  test('a search that failed goes on where it stopped once the list loads again', async () => {
-    let works = false;
-    const { sent } = await open(`/c/${id(3)}`, {
-      [INBOX]: (request) =>
-        works || !request.url.includes('cursor=3')
-          ? pages(3)(request)
-          : problem(500, { code: 'x' }),
-    });
+  test('a search that failed starts again from the end of the list when the list recovers', async () => {
+    let answer = (request: Request): Response => {
+      if (request.url.includes('cursor=3')) throw new TypeError('Failed to fetch');
+      return pages(4)(request);
+    };
+    await open(`/c/${id(4)}`, { [INBOX]: (request) => answer(request) });
     const pane = within(await screen.findByRole('main'));
     await pane.findByText(/could not be loaded/);
-    expect(sent).toHaveLength(3);
-    works = true;
+    answer = () => {
+      throw new TypeError('Failed to fetch');
+    };
     await pass(15_000);
-    await heading('Person 3');
-    expect(sent.slice(3).map(({ query }) => query)).toEqual(['', '?cursor=3']);
+    // Meanwhile it has moved up, before the page at which the search stopped.
+    answer = (request) =>
+      request.url.includes('cursor=2')
+        ? page([direct(4, 'Person 4', message('New'))], '3')
+        : pages(3)(request);
+    await pass(15_000);
+    await heading('Person 4');
+  });
+
+  test('a page that always fails is not asked for with every poll, and the error stays', async () => {
+    const { sent } = await open(`/c/${id(3)}`, {
+      [INBOX]: (request) =>
+        request.url.includes('cursor') ? problem(500, { code: 'x' }) : pages(3)(request),
+    });
+    const pane = within(await screen.findByRole('main'));
+    const error = await pane.findByText(/could not be loaded/);
+    expect(sent).toHaveLength(2);
+    await pass(45_000);
+    expect(sent.slice(2).map(({ query }) => query)).toEqual(['', '', '']);
+    expect(error.isConnected).toBe(true);
   });
 
   test('a double click on "Show more" loads one page, and the button says that it is busy', async () => {
