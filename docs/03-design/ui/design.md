@@ -24,7 +24,7 @@ The rules every screen of the web client follows, and the sketches they come fro
 
 ## 2. Shared values
 
-Defined once as CSS custom properties. Components use the names, never a literal colour.
+Defined once as CSS custom properties (STORY-0304). Components use the names, never a literal colour. The table and the CSS change in the same PR.
 
 | Name | Light | Dark | Use |
 |---|---|---|---|
@@ -41,10 +41,13 @@ Defined once as CSS custom properties. Components use the names, never a literal
 | `focus` | `#3f69ad` | `#8fb0ea` | Focus outline, 2 px with a 2 px offset |
 | `danger` | `#a3211a` | `#f2a59e` | Errors and failed messages |
 | `warning`, `on-warning` | `#fbeccb`, `#5a3d00` | `#3a2c0c`, `#f6dca4` | Offline bar |
+| `person-1` … `person-8` | `#cfe3c4` `#e9c8d8` `#d6d0ee` `#bcd3ea` `#f3d9a4` `#bfe0dc` `#e3d3c2` `#f0c9b4` | The same, always with `#161b24` text | Initials of people and groups without a picture, chosen by ID so that everybody sees the same colour |
 
 **Contrast**, calculated with the WCAG formula from the values above: the lowest text pair is 4.93:1 (`mute` on `selected`, light; limit 4.5:1), the lowest control border 3.49:1 (`control` on `side`, light; limit 3:1). A new pair is calculated before it is used.
 
-- **Type:** Be Vietnam Pro, weights 400, 500 and 600, served from our own origin (no request to a font service); fallback `system-ui, sans-serif`. Sizes: 13 px times and states, 14 px previews and labels, 15 px messages on a wide screen and 16 px on a phone, 16 px inputs, 18–20 px product name, 28–32 px titles of account screens. Line height 1.5.
+**Themes:** follow the system setting until the user chooses light or dark. Set `color-scheme`, so that scrollbars and form controls match. In forced colours (Windows contrast themes) backgrounds disappear: bubbles, the selected row and the unread count then need a border.
+
+- **Type:** Be Vietnam Pro, weights 400, 500 and 600, served from our own origin (no request to a font service) as WOFF2 with only the Latin and Vietnamese subsets and `font-display: swap`; fallback `system-ui, sans-serif`. Sizes are written in `rem` (the px values below are at 16 px per rem), and nothing is cut off at 200% text size (WCAG 1.4.4): 13 px times and states, 14 px previews and labels, 15 px messages on a wide screen and 16 px on a phone, 16 px inputs, 18–20 px product name, 28–32 px titles of account screens. Line height 1.5.
 - **Space:** steps of 4 px; 3 px between messages of one group and 18 px between groups.
 - **Corners:** 16 px bubbles with a 5 px corner towards the sender, 11 px buttons and inputs, 18 px dialogs. People have round pictures, groups have pictures with 14 px corners.
 - **Targets:** main controls are at least 44 px high; nothing is below 24 × 24 px (WCAG 2.2, 2.5.8).
@@ -54,9 +57,15 @@ Defined once as CSS custom properties. Components use the names, never a literal
 
 - **Widths:** list 328 px plus conversation, whose content is at most 820 px wide. Below 760 px one of the two is shown at a time, with a back button. Bubbles are at most 72% wide, 86% below 760 px. Everything works from 320 px (`NFR-062`).
 - **Message group:** consecutive messages of one person share one name, time and picture.
-- **Composer:** grows from one line to 168 px, then scrolls. On a keyboard `Enter` sends and `Shift+Enter` starts a new line; `Enter` never sends while an input method is composing (Vietnamese typing).
-- **States of an own message:** sending → sent → seen; waiting for the network has a dashed border and no fill; failed has a "Try again" button next to the text.
+- **Composer:** grows from one line to 168 px, then scrolls. With a physical keyboard `Enter` sends and `Shift+Enter` starts a new line; `Enter` never sends while an input method is composing (Vietnamese typing). On a touch keyboard `Enter` starts a new line and the button sends.
+- **States of an own message:** sending → sent → delivered → seen (`FR-060`), shown under the last own message only. Waiting and failed are shown on every message concerned: waiting for the network has a dashed border and no fill; failed has a "Try again" button next to the text.
 - **Offline:** one bar under the header says that messages will be sent later. The composer stays usable.
+- **Readers:** at most 5 pictures, then "+N"; the names are readable by a screen reader and on hover or focus. Groups above 50 people show only a count (`BR-015`).
+- **Scrolling:** a new message scrolls the list only when the user is already at the end; otherwise a button "N new messages" leads there. Loading older messages keeps the reading position.
+- **Long content:** links and words without spaces wrap inside the bubble; names in lists are cut with an ellipsis; counts end at "99+" (`BR-013`).
+- **Links:** underlined, in `accent`; in own messages in `on-bubble-out`.
+- **Screen readers:** the message list has a name and `role="log"`, and announces only messages that arrive while the conversation is open, not history that is loaded. After sending, the focus stays in the composer.
+- **Actions that cannot be undone** (recall, leave a group, remove a member) ask first; the button names the action.
 - **Unread:** a line "N new messages" stays where the user stopped reading until the conversation is left.
 - **Empty and loading:** an empty screen offers the next action; loading shows the shape of the content, not a spinner.
 - **Forms:** the label is always visible above the input; an error is under its input and says what to do.
@@ -70,6 +79,7 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 | Offline | Đang mất mạng. Tin bạn viết sẽ tự gửi khi có lại. | You are offline. Your messages will be sent when you are back. |
 | Failed message | Chưa gửi được. Gửi lại | Not sent. Try again |
 | Wrong sign-in (`FR-003`) | Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa. | Incorrect email or password. Check both and try again. |
+| Own message arrived, read (`FR-060`) | Đã nhận · Ánh đã xem | Delivered · Seen by Ánh |
 | After registration (`FR-001`) | Nếu email này dùng được để đăng ký, bạn sẽ nhận một đường dẫn xác minh trong ít phút. | If this email can be used to register, you will receive a verification link in a few minutes. |
 
 ## 5. Avoid
@@ -93,6 +103,12 @@ They fix layout, content and tone, not pixels. Names and messages are invented. 
 | New group | [new-group.png](./new-group.png) | After STORY-0315 |
 
 The sketches also show parts of later stories: files (STORY-0704), reactions (STORY-0313), receipts (STORY-0502) and who has read in groups of at most 50 people (STORY-0503). Leave them out until their story; do not draw inactive controls.
+
+## References
+
+- W3C: [WCAG 2.2](https://www.w3.org/TR/WCAG22/); [ARIA23, `role="log"` for chats](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA23.html).
+- Chrome: [colour, contrast and forced colours](https://developer.chrome.com/docs/modern-web-guidance/guides/visual-design/color); web.dev: [`light-dark()`](https://web.dev/articles/light-dark).
+- Considered, not used: Google's [DESIGN.md format](https://github.com/google-labs-code/design.md) (still changing) and [Design Tokens 2025.10](https://www.designtokens.org/tr/2025.10/) (made for exchange between tools; one CSS file needs none).
 
 ## Open questions
 
