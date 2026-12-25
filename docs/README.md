@@ -57,6 +57,7 @@ related:
 | Events after a host crash | Valkey keeps `everysec`; the relay replays the last 10 s when it takes over. Built in STORY-0314 | EM/PO, 2026-12-25; ADR-0027 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Replaced refresh token | Accepted for 10 seconds (`ASSUMPTION`); any other reuse ends the session | EM/PO, 2026-12-25; ADR-0030 |
+| Sign-in on a new device during an attack | The risk that somebody with many networks keeps the owner out there is accepted; no separate story | EM/PO, 2026-12-25; threat-model `TH-10` |
 | Breaking contract changes | Accepted one by one, with the approval of the EM/PO, until the demo is public | EM/PO, 2026-12-25; ADR-0029 |
 | Trace sampling | 100% until STORY-1201, then the 10% rule of ADR-0017 | EM/PO, 2026-12-25 |
 | Size of a story | Split a story before starting when more than about 800 lines of code are expected, without tests and documentation | EM/PO, 2026-12-25; CONTRIBUTING.md |

@@ -104,7 +104,7 @@ flowchart LR
 
 | ID | Component | STRIDE | Threat | Measures | Residual risk |
 |---|---|---|---|---|---|
-| `TH-10` | Identity | S | Password guessing (brute force, credential stuffing) | Rate limits by account and IP, growing waits; a stranger cannot use up the limit of a device that the owner has used; from many networks together they can keep the owner out on new devices while the attack lasts (F01); at most as many hashes at the same time as processors; Argon2id; breached password check; existence of an email is not revealed | Medium |
+| `TH-10` | Identity | S | Password guessing (brute force, credential stuffing) | Rate limits by account and IP, growing waits; a stranger cannot use up the limit of a device that the owner has used; from many networks together they can keep the owner out on new devices while the attack lasts (F01; accepted by the EM/PO on 2026-12-25, section 4); at most as many hashes at the same time as processors; Argon2id; breached password check; existence of an email is not revealed | Medium |
 | `TH-11` | Identity | I | Account enumeration through registration/sign-in/forgotten password/username lookup | Sign-in gives the same `401` after the same work for every reason (F01); Uniform `202` response; registration, also when it asks for another link, does the same work whether the email exists or not, and the worker sends what follows from the difference (F14); a username is checked only for somebody with a valid link, 30 attempts per hour; exact username lookup rate-limited to 30/minute (`RV-018`) | Low |
 | `TH-12` | Identity | E | Privilege escalation to administrator | `platform_role` is set only through a migration/operational CLI; admin endpoints require `amr` with `otp` + re-authentication within 10 minutes for write operations (`RV-019`); audit | Low |
 | `TH-13` | Gateway | S | Cross-site WebSocket hijacking | A ticket can be obtained only with an access token (not a cookie); `Origin` check | Low |
@@ -129,6 +129,7 @@ flowchart LR
 |---|---|---|
 | No malware scanning yet (TH-06) | Cost; test users; non-image files are always downloaded as attachments | There are real users (`OQ-015`) |
 | No CAPTCHA, no protection against mass junk accounts yet (TH-07) | Demo scale | Abnormal registrations are observed |
+| Somebody with many networks can keep an owner out on a new device while the attack lasts (TH-10) | Decision of the EM/PO, 2026-12-25: no separate story. Devices that have signed in before are not affected; STORY-0104 lets the owner in after a reset through the email | Owners report it, or `chat_ratelimit_rejected_total` shows such an attack |
 | MFA for administrators only (TH-03, TH-10) | G1 decision (`OQ-011`) | There are real users |
 | TLS terminated at Cloudflare's edge (TH-24) | Zero cost for the demo | Moving to the reference topology |
 
