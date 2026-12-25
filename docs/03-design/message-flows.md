@@ -432,6 +432,39 @@ sequenceDiagram
 
 ## F14. Registration, email verification, profile
 
+**Decided on 2026-12-25 (`OQ-030`), built in STORY-0109.** Registration takes only the email and the language. The owner of the mailbox sets password, display name and username after opening the link, so it does not matter who registered the address.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker (identity-mailer)
+    participant M as Email (Mailpit in the demo)
+
+    C->>API: POST /v1/auth/register {email, locale}
+    API->>PG: Create the account (unverified, no password), or find the existing one; one outbox event in every case
+    API-->>C: 202 (identical in every case, also when sending again)
+    alt New or still unverified
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (at most 5 per hour and address, then nothing)
+    else Verified
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
+    Note over C: The page behind the link asks for password, display name and username
+    C->>API: Complete the registration {token, password, display_name, username}
+    API->>API: BR-001, BR-002: length, breached password list; Argon2id
+    API->>PG: One transaction: token unused and valid → used; credentials, names, users.active; outbox user.email_verified
+    API-->>C: Done; or an error with the reason, and the token stays valid (password rejected, username taken)
+```
+
+Of several requests with one token at the same time only one succeeds. STORY-0109 decides the path and the exact answers of the last request in `openapi.yaml`.
+
+### As built until STORY-0109
+
+The code and `openapi.yaml` follow this earlier flow.
+
 ```mermaid
 sequenceDiagram
     autonumber

@@ -27,6 +27,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - `docs/03-design/coding-guidelines.md` (`review` version): development principles, module layout, .NET and React/TypeScript conventions, performance when writing code, security review and code review checklists (`CG-xx` rules).
 
 ### Changed
+- `OQ-030` closed (EM/PO, 2026-12-25): registration will take only email and language; password, display name and username are set after opening the verification link, and an unverified account cannot sign in (`FR-001`, `FR-002`, `FR-006`, `BR-003`, F14). The code and `openapi.yaml` are unchanged until the new story STORY-0109 (1 day, M1, before STORY-0102). STORY-0102 also limits how many password hashes run at the same time. Phase 1 total 147 → 148 ideal days.
 - Gate G2 (Implementation Ready) approved on 2026-11-22; the documents of steps 6–9 moved to `approved`.
 - Roadmap, risk register and PRD adjusted to a part-time capacity of 20 hours/week (`OQ-025`, `OQ-026`); added `RISK-019`.
 - Branch names by phase: `m{0-4}/STORY-EENN-slug`.
