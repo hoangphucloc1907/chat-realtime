@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Problem } from '../../api/problem';
+import type { Problem } from '../api/problem';
 
 /**
  * Runs one request at a time: a second submit while one is running is ignored. So is an answer that arrives after the

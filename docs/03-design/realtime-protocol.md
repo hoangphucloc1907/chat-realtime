@@ -169,7 +169,7 @@ on reconnect frame {after_ms}:
 
 The client runs a full sync after every reconnection; during the sync, new realtime events are buffered and applied afterwards (deduplicated by `seq`).
 
-**When the WebSocket cannot be opened** (blocked by a proxy, Redis/Valkey down, FM-13): the client keeps sending over REST and polls `GET /v1/sync/inbox` every 15 s until it can reconnect.
+**When the WebSocket cannot be opened** (blocked by a proxy, Redis/Valkey down, FM-13): the client keeps sending over REST and polls `GET /v1/sync/inbox` every 15 s until it can reconnect. Until STORY-0305 the web client has no WebSocket at all and always works like this, while the page is visible and also when the user comes back to it ([keepFresh.ts](../../web/src/data/keepFresh.ts)).
 
 ## 10. Draining (deploy)
 

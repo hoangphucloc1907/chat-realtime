@@ -130,6 +130,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 *As a user, I want to see conversations by latest message with unread counts, so that I know what to read.*
 - Given conversations exist, When opening the app, Then the list is ordered by most recent activity, pinned conversations are on top, and archived conversations are hidden from the main list.
 - Given a new message, Then the unread count follows `BR-013` and the conversation moves to the top within ≤ 1 second on every open device.
+- Given a 1-1 conversation without messages, Then only the browser in which this user opened it shows it, until it has a message or the user signs out there (EM/PO, 2026-12-25).
 - The list MUST use cursor pagination.
 
 **FR-028. Mute a conversation** · S · JTBD-04, UJ-06

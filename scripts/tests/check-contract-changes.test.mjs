@@ -7,7 +7,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { findBreakingChanges, findProblems, readFromDisk } from '../check-contract-changes.mjs';
 import { contractsPath } from '../contracts.mjs';
-import { getOasdiff, verify } from '../oasdiff.mjs';
+import { getOasdiff } from '../oasdiff.mjs';
+import { verify } from '../release-tool.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const script = path.join(root, 'scripts/check-contract-changes.mjs');

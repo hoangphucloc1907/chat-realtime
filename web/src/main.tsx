@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { session } from './api/session';
 import { App } from './app/App';
+import { forgetOpenedOnSignOut } from './data/openedConversations';
 import { watchAddressForToken } from './features/account/verificationToken';
 import './shared/styles/tokens.css';
 import './shared/styles/fonts.css';
@@ -9,6 +10,7 @@ import './shared/styles/base.css';
 
 // Before anything else can read the address.
 watchAddressForToken();
+forgetOpenedOnSignOut();
 session.start();
 
 const container = document.getElementById('root');

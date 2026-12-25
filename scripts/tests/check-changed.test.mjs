@@ -32,6 +32,7 @@ if (behaviour === 'hang') {
   setTimeout(() => {}, 60000);
 }
 if (behaviour === 'where') { console.log('in ' + process.cwd()); process.exit(1); }
+if (behaviour === 'env') { console.log('reuse off: ' + process.env.MSBUILDDISABLENODEREUSE); process.exit(1); }
 if (behaviour === 'numbers') console.log('\\u2139 tests 3\\n\\u2139 pass 3\\n\\u2139 fail 0');
 `;
 
@@ -123,6 +124,10 @@ test('a failure goes back to Claude once, and then only to the user', (t) => {
   const second = repo.hook({ input: { stop_hook_active: true } });
   assert.equal(second.status, 0);
   assert.deepEqual(JSON.parse(second.stdout), { systemMessage: 'Checks still fail: docs' });
+});
+
+test('builds leave no idle MSBuild processes behind', (t) => {
+  assert.match(createRepo(t, 'env').hook().stderr, /reuse off: 1/);
 });
 
 test('pulled files of dev are not checked, but a change or a commit of our own is', (t) => {
