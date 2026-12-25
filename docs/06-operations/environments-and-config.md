@@ -50,7 +50,7 @@ Per the G1 decision (ADR-0023), there is no production running 24/7. "Demo" is b
 | `cloudflared` | — | during a public demo | |
 | `k6` | — | runs outside Compose, same local network | Not through the Tunnel |
 
-The file is [compose.yaml](../../compose.yaml); `deploy/` holds the configuration of the services and [demo.env](../../deploy/demo.env) the values of the `demo` profile. Both profiles can exist side by side: they use different project names, and therefore different volumes.
+The file is [compose.yaml](../../compose.yaml); `deploy/` holds the configuration of the services and [demo.env](../../deploy/demo.env) the values of the `demo` profile. The profile exists only when that file is loaded (`--env-file deploy/demo.env`, or `COMPOSE_ENV_FILES`): without it, `docker compose --profile demo up` starts nothing instead of starting with development values. This does not protect commands that name a service (`run worker`, `up api`): Compose then ignores the profile, and without the file they act on `local`. Both profiles can exist side by side: they use different project names, and therefore different volumes.
 
 **Ports on the host** listen on `127.0.0.1` only. The defaults avoid the standard ports, which are often taken on a development machine; each can be moved with a variable.
 

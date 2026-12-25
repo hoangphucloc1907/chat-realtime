@@ -19,7 +19,7 @@ related:
 
 ## Runbook template
 
-Each runbook has: **Symptoms** · **Impact** · **Diagnosis** (specific commands/queries) · **Resolution** (step by step, safest first) · **Verification** · **After the incident**. Commands are written for the demo profile (Docker Compose); in the reference topology, replace `docker compose` with the equivalent operation on each VM.
+Each runbook has: **Symptoms** · **Impact** · **Diagnosis** (specific commands/queries) · **Resolution** (step by step, safest first) · **Verification** · **After the incident**. Commands are written for the demo profile (Docker Compose). **First, in every new shell at the repo root**, run `export COMPOSE_ENV_FILES=deploy/demo.env COMPOSE_PROFILES=demo` (PowerShell: `$env:COMPOSE_ENV_FILES = "deploy/demo.env"; $env:COMPOSE_PROFILES = "demo"`); without it, the short commands act on the `local` environment. In the reference topology, replace `docker compose` with the equivalent operation on each VM.
 
 ## Index
 
@@ -242,7 +242,7 @@ Realtime is lost; **sending and reading messages over REST still works** (`NFR-0
 2. Out of memory → check for overly long streams (`XLEN rt:gw:*`, `events:*`), delete streams of dead gateways (`DEL rt:gw:<old id>`), check that `MAXLEN` is applied.
 3. Valkey data lost (empty start, or Valkey killed abruptly so that the part of the AOF not yet flushed to disk is lost):
    - Registry, presence and caches rebuild themselves; gateway streams are lost → gateways send `resync_required`, clients catch up by `seq`. **Unpublished** outbox entries are still in PostgreSQL and the relay keeps publishing them.
-   - Events that were **published but not yet read by consumers** are gone from `events:*` (FM-23). Record when Valkey died (container log or `uptime_in_seconds`), then **replay the outbox** from that time minus 5 minutes until now (times in UTC): `docker compose --profile demo run --rm worker replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z`. It sets `published_at = NULL` for the events published in that interval, and the relay publishes them again. After a crash of the **host** (not only of Valkey), do this always (`OQ-027`). Consumers are idempotent by `event.id`, so already processed events are skipped.
+   - Events that were **published but not yet read by consumers** are gone from `events:*` (FM-23). Record when Valkey died (container log or `uptime_in_seconds`), then **replay the outbox** from that time minus 5 minutes until now (times in UTC): `docker compose --env-file deploy/demo.env --profile demo run --rm worker replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z`. It sets `published_at = NULL` for the events published in that interval, and the relay publishes them again. After a crash of the **host** (not only of Valkey), do this always (`OQ-027`). Consumers are idempotent by `event.id`, so already processed events are skipped.
    - Unprocessed `mark_read`/`ack_delivered` commands in `cmd:receipts` are lost: accepted, the pointers advance again on the next send.
 
 ### Verification
@@ -465,7 +465,7 @@ The standard procedure for starting/stopping the demo profile (ADR-0023), so tha
 
 1. Check the host: Docker running; disk < 70%; secret files present.
 2. `cosign verify` the version's images.
-3. `docker compose --profile demo pull` by digest.
+3. `docker compose --env-file deploy/demo.env --profile demo pull` by digest.
 4. Start the data services: `postgres`, `valkey`, `objectstore`; wait until healthy.
 5. Migration (`app_migrator`).
 6. Start `worker`, `api` ×2, `gateway` ×2, `traefik`, `lgtm`, `mailpit`.

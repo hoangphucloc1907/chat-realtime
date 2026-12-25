@@ -4,6 +4,9 @@
 #   docker compose --profile local up --build --wait
 #   docker compose --env-file deploy/demo.env --profile demo up --build --wait   # --build until signed images exist (STORY-0005)
 #
+# The profile "demo" exists only with deploy/demo.env, which sets CHATCORE_DEMO_PROFILE. Without the file every variable
+# would fall back to its development value, including sign-in without proof (Auth__DevTokens), so nothing may start.
+#
 # Only Traefik and the object storage face the browser. Every port is bound to localhost and can be moved with the
 # CHATCORE_*_PORT variables; the defaults avoid the standard ports of a PostgreSQL or web server already on the machine.
 name: ${COMPOSE_PROJECT_NAME:-chat-core}
@@ -74,7 +77,7 @@ x-api: &api
 # No database credentials and no dependency on PostgreSQL (ADR-0004).
 x-gateway: &gateway
   <<: *app
-  profiles: [local, demo]
+  profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
   # Longer than the longest Gateway__DrainSeconds (60 s, ADR-0020); a gateway that is done exits at once.
   stop_grace_period: 75s
   environment:
@@ -95,7 +98,7 @@ services:
   traefik:
     <<: *restart
     image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     command:
       - --entrypoints.web.address=:8080
       - --ping=true
@@ -120,11 +123,11 @@ services:
 
   api:
     <<: *api
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
 
   api-2:
     <<: *api
-    profiles: [demo]
+    profiles: ["${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
 
   gateway-1:
     <<: *gateway
@@ -134,7 +137,7 @@ services:
 
   worker:
     <<: *app
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     environment:
       <<: [*app-environment, *database-environment]
       APP_ROLE: worker
@@ -147,7 +150,7 @@ services:
   postgres:
     <<: *restart
     image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     environment:
       POSTGRES_DB: chatcore
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
@@ -168,7 +171,7 @@ services:
   # Runs once per start, as the superuser: creates the roles and sets their passwords. Safe to repeat.
   postgres-init:
     image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     entrypoint: ["bash", "/init.sh"]
     secrets: [postgres_password, db_app_password, db_migrator_password]
     volumes:
@@ -181,7 +184,7 @@ services:
   migrate:
     image: ${CHATCORE_IMAGE:-chat-core:local}
     build: .
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     entrypoint: ["dotnet", "/migrator/ChatCore.Migrator.dll"]
     environment:
       Database__ConnectionString: Host=postgres;Database=chatcore;Username=app_migrator;GSS Encryption Mode=Disable
@@ -196,7 +199,7 @@ services:
   valkey:
     <<: *restart
     image: valkey/valkey:9.1.5-trixie@sha256:9ab374a75bc29ec827307db7fb922365ce1e0af211366a886cbf4cc1aa74d93b
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     user: valkey
     # The password goes through a file in memory, so it does not appear in the process list. exec makes the server
     # receive SIGTERM, so it can flush the append-only file.
@@ -223,7 +226,7 @@ services:
   objectstore:
     <<: *restart
     image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     command: ["/garage", "server", "--single-node"]
     environment:
       GARAGE_RPC_SECRET_FILE: /run/secrets/objectstore_rpc_secret
@@ -247,7 +250,7 @@ services:
   # Runs once per start: buckets, application key and CORS rules. Safe to repeat.
   objectstore-init:
     image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     entrypoint: ["sh", "/init.sh"]
     environment:
       ALLOWED_ORIGIN: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
@@ -260,14 +263,14 @@ services:
   mailpit:
     <<: *restart
     image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     ports:
       - 127.0.0.1:${CHATCORE_MAILPIT_PORT:-8025}:8025
 
   lgtm:
     <<: *restart
     image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
-    profiles: [local, demo]
+    profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     ports:
       - 127.0.0.1:${CHATCORE_GRAFANA_PORT:-3000}:3000
       # For an application that runs outside the containers.
