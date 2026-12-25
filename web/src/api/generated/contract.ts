@@ -27,7 +27,7 @@ export interface paths {
         };
       };
       "responses": {
-        /** Always returns 202 even if the email already exists (prevents account enumeration) */
+        /** Always returns 202 even if the email already exists (prevents account enumeration). The body is empty in every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account. */
         202: {
           "content"?: never;
         };
@@ -37,7 +37,13 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** Password does not satisfy BR-002 (too short, breached) */
+        /** Registration is switched off (flag `accounts.registration`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -45,6 +51,12 @@ export interface paths {
         };
         /** Rate limit exceeded (BR-025) */
         429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -73,7 +85,13 @@ export interface paths {
         204: {
           "content"?: never;
         };
-        /** Verification/reset token expired or already used */
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
         410: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -93,9 +111,15 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** Queued for sending */
+        /** Queued for sending; nothing is sent when the email is already verified */
         202: {
           "content"?: never;
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
         /** Rate limit exceeded (BR-025) */
         429: {
@@ -287,13 +311,13 @@ export interface paths {
         204: {
           "content"?: never;
         };
-        /** Verification/reset token expired or already used */
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
         410: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** Password does not satisfy BR-002 (too short, breached) */
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -331,7 +355,7 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** Password does not satisfy BR-002 (too short, breached) */
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
           "content": {
             "application/problem+json": Schemas["Problem"];

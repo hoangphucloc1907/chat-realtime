@@ -62,10 +62,14 @@ paths:
                 locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
       responses:
         '202':
-          description: Always returns 202 even if the email already exists (prevents account enumeration)
+          description: >-
+            Always returns 202 even if the email already exists (prevents account enumeration). The body is empty in
+            every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account.
         '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { description: 'Registration is switched off (flag `accounts.registration`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '422': { $ref: '#/components/responses/PasswordRejected' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/auth/verify-email:
     post:
@@ -80,6 +84,7 @@ paths:
             schema: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } }
       responses:
         '204': { description: Verified }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '410': { $ref: '#/components/responses/TokenExpired' }
 
   /v1/auth/verify-email/resend:
@@ -88,7 +93,8 @@ paths:
       operationId: resendVerification
       summary: Resend the verification email (≤ 5 times/hour)
       responses:
-        '202': { description: Queued for sending }
+        '202': { description: Queued for sending; nothing is sent when the email is already verified }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/auth/login:
@@ -1154,7 +1160,7 @@ components:
       description: State conflict (e.g. username already taken)
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     TokenExpired:
-      description: Verification/reset token expired or already used
+      description: Verification/reset token unknown, expired or already used (not distinguished)
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     PayloadTooLarge:
       description: Size limit exceeded (BR-009, BR-012)
@@ -1166,7 +1172,7 @@ components:
       description: Business rule violation (code tells which BR)
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     PasswordRejected:
-      description: Password does not satisfy BR-002 (too short, breached)
+      description: 'Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached`'
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     RateLimited:
       description: Rate limit exceeded (BR-025)

@@ -26,12 +26,12 @@ related:
 
 | FR | Name | Priority | Sequence diagram | Story | Test |
 |---|---|---|---|---|---|
-| FR-001 | Register by email | M | F14 | STORY-0101 | AT-FR001, E2E-UJ01 |
-| FR-002 | Verify email | M | F14 | STORY-0101 | AT-FR002, E2E-UJ01 |
+| FR-001 | Register by email | M | F14 | STORY-0101, STORY-0109 | AT-FR001, E2E-UJ01 |
+| FR-002 | Verify email | M | F14 | STORY-0101, STORY-0109 | AT-FR002, E2E-UJ01 |
 | FR-003 | Sign in | M | F01 | STORY-0102 | AT-FR003, E2E-UJ01 |
 | FR-004 | Sign out | M | F16 | STORY-0102 | AT-FR004 |
 | FR-005 | Forgotten password and reset | M | F15 | STORY-0104 | AT-FR005 |
-| FR-006 | Profile | M | F14 | STORY-0105, STORY-0704 | AT-FR006, E2E-UJ01 |
+| FR-006 | Profile | M | F14 | STORY-0105, STORY-0109, STORY-0704 | AT-FR006, E2E-UJ01 |
 | FR-007 | Session list | M | F16 | STORY-0103 | AT-FR007, E2E-UJ08 |
 | FR-008 | Remote sign-out | M | F16 | STORY-0103 | AT-FR008, E2E-UJ08 |
 | FR-009 | Change password | M | F15 | STORY-0104 | AT-FR009 |
@@ -135,7 +135,7 @@ Checked by script (automatic comparison) and manual cross-reading. IDs `CK-xx`.
 | Must FR traceability | Diagram, story | See section 3 |
 | QS | Every `QS` ↔ `performance-and-chaos-plan.md` | 22/22 (including `QS-008b`) |
 | Referenced IDs | `STORY-xxxx`, `RB-xx` mentioned ↔ exist | 0 mismatches |
-| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (85 stories) |
+| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (87 stories) |
 | Internal links | Every relative link in `docs/` and the repo's root files | 0 broken |
 | Mandatory sections | Front matter, "Purpose & audience", "Recommendations & future extensions", "Open questions" | Present in every file |
 

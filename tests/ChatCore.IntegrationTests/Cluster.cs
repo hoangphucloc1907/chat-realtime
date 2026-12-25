@@ -73,6 +73,14 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             // Out of the way of the tests that are not about them.
             ("RateLimits:SendPerUser:Permits", "1000000"),
             ("RateLimits:SendPerConversation:Permits", "1000000"),
+            ("RateLimits:RegisterPerAddress:Permits", "1000000"),
+            // Nothing listens there; the tests that send e-mails or register name their own servers.
+            ("Email:SmtpHost", "127.0.0.1"),
+            ("Email:SmtpPort", "1"),
+            ("Email:SmtpSecurity", "None"),
+            ("Email:From", "chat-core <no-reply@chat-core.test>"),
+            ("Public:AppUrl", "http://localhost"),
+            ("BreachedPasswords:BaseUrl", "http://127.0.0.1:1"),
             .. settings,
         ],
         configure);

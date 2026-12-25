@@ -17,6 +17,9 @@ public enum FailureKind
     /// <summary>409</summary>
     Conflict,
 
+    /// <summary>410: it was valid once, such as an expired or used link.</summary>
+    Gone,
+
     /// <summary>422: a business rule forbids it.</summary>
     RuleViolation,
 
