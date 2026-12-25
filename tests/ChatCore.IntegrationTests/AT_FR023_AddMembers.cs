@@ -75,22 +75,19 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
         await cluster.AddedAsync(alice, group, carol);
 
         // In any order: the protocol promises none (realtime-protocol §7).
-        var frames = new[] { await ofCarol.ReceiveAsync(), await ofCarol.ReceiveAsync() }
-            .ToDictionary(frame => frame.GetProperty("type").GetString()!, frame => frame.GetProperty("data"));
-        var changed = frames["membership.changed"];
-        Assert.Equal("added", changed.GetProperty("change").GetString());
+        var (messages, change) = await ofCarol.ReceiveAsync(2, 2, "added");
+        var changed = change!.Value;
         Assert.Equal(group, changed.GetProperty("conversation_id").GetGuid());
         var reloaded = await cluster.InboxItemAsync(carol, group);
         Assert.True(JsonElement.DeepEquals(reloaded, changed.GetProperty("conversation")), changed.GetRawText());
         Assert.True(JsonElement.DeepEquals(
-            Assert.Single(await cluster.HistoryAsync(carol, group)), frames["message.new"].GetProperty("message")));
+            Assert.Single(await cluster.HistoryAsync(carol, group)), Assert.Single(messages)));
 
         // Also the device that added carol: the answer to its request does not contain the message.
         foreach (var socket in new[] { ofBob, ofAlice })
         {
-            var frame = await socket.ReceiveAsync();
-            Assert.Equal("message.new", frame.GetProperty("type").GetString());
-            Assert.Equal("system.member_added", frame.GetProperty("data").GetProperty("message").GetProperty("type").GetString());
+            var message = Assert.Single((await socket.ReceiveAsync(2, 2)).Messages);
+            Assert.Equal("system.member_added", message.GetProperty("type").GetString());
             Assert.Empty(await socket.DrainAsync());
         }
     }

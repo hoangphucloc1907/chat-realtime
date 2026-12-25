@@ -114,6 +114,41 @@ internal static class Groups
     public static async Task<string> CodeAsync(this HttpResponseMessage response) =>
         (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("code").GetString()!;
 
+    /// <summary>
+    /// Receives until the messages up to <paramref name="lastSeq"/> and, if named, the change have arrived. Returns the
+    /// data of the frames from <paramref name="firstSeq"/> on. Delivery runs in the background, so a new connection may
+    /// still get what happened just before it; the same message twice, or <paramref name="neverSeq"/>, is an error.
+    /// </summary>
+    public static async Task<(JsonElement[] Messages, JsonElement? Change)> ReceiveAsync(
+        this RealtimeClient client, long firstSeq, long lastSeq, string? change = null, long? neverSeq = null)
+    {
+        var messages = new SortedDictionary<long, JsonElement>();
+        JsonElement? changed = null;
+        while (Enumerable.Range((int)firstSeq, (int)(lastSeq - firstSeq + 1)).Any(seq => !messages.ContainsKey(seq))
+            || (change is not null && changed is null))
+        {
+            var frame = await client.ReceiveAsync();
+            var data = frame.GetProperty("data");
+            if (frame.GetProperty("type").GetString() == "message.new")
+            {
+                var message = data.GetProperty("message");
+                Assert.NotEqual(neverSeq, message.GetProperty("seq").GetInt64());
+                messages.Add(message.GetProperty("seq").GetInt64(), message);
+            }
+            else
+            {
+                Assert.Equal("membership.changed", frame.GetProperty("type").GetString());
+                if (data.GetProperty("change").GetString() == change)
+                {
+                    Assert.Null(changed);
+                    changed = data;
+                }
+            }
+        }
+
+        return ([.. messages.Where(message => message.Key >= firstSeq).Select(message => message.Value)], changed);
+    }
+
     public static Guid[] Ids(JsonElement list) => [.. list.EnumerateArray().Select(id => id.GetGuid())];
 
     public static Task<T?> QueryAsync<T>(this TestSystem system, string sql) =>

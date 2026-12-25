@@ -63,11 +63,7 @@ public sealed class AT_FR024_RemoveMembers(Cluster cluster) : IClassFixture<Clus
         await cluster.RemovedAsync(leaves ? bob : alice, group, bob);
         foreach (var socket in new[] { ofBob, phoneOfBob })
         {
-            var frames = new[] { await socket.ReceiveAsync(), await socket.ReceiveAsync() }
-                .ToDictionary(frame => frame.GetProperty("type").GetString()!, frame => frame.GetProperty("data"));
-            Assert.Equal(2, frames["message.new"].GetProperty("message").GetProperty("seq").GetInt64());
-            var changed = frames["membership.changed"];
-            Assert.Equal("removed", changed.GetProperty("change").GetString());
+            var changed = (await socket.ReceiveAsync(2, 2, "removed")).Change!.Value;
             // Applying the event gives the same as reloading.
             var reloaded = await cluster.InboxItemAsync(bob, group);
             Assert.True(JsonElement.DeepEquals(reloaded, changed.GetProperty("conversation")), changed.GetRawText());
@@ -75,8 +71,7 @@ public sealed class AT_FR024_RemoveMembers(Cluster cluster) : IClassFixture<Clus
 
         await cluster.SentAsync(alice, group, "secret");
 
-        Assert.Equal(2, (await ofCarol.ReceiveAsync()).GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64());
-        Assert.Equal(3, (await ofCarol.ReceiveAsync()).GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64());
+        await ofCarol.ReceiveAsync(2, 3); // On the same gateway as bob, so his frames have been sent as well.
         Assert.Empty(await ofBob.DrainAsync());
         Assert.Empty(await phoneOfBob.DrainAsync());
     }
@@ -111,10 +106,7 @@ public sealed class AT_FR024_RemoveMembers(Cluster cluster) : IClassFixture<Clus
         Assert.Equal(2, me.GetProperty("unread_count").GetInt64());
         Assert.Equal("member", me.GetProperty("role").GetString()); // Rights have to be given again.
         Assert.Equal("infinity", me.GetProperty("muted_until").GetString()); // The person's own setting.
-        var frames = new[] { await ofBob.ReceiveAsync(), await ofBob.ReceiveAsync(), await ofBob.ReceiveAsync() };
-        Assert.Equal([5, 6], frames
-            .Where(frame => frame.GetProperty("type").GetString() == "message.new")
-            .Select(frame => frame.GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64()).Order());
+        await ofBob.ReceiveAsync(5, 6, "added", neverSeq: 4);
         await cluster.SentAsync(bob, group, "hello again");
         await cluster.AssertConsistentAsync(group);
     }
