@@ -623,6 +623,8 @@ sequenceDiagram
 | Refresh | `401`: the session has ended | Succeeds, and the reset ends the session with its new token |
 | Change of the password | `401`: the hash is another one, and the session has ended | Succeeds; the link gets `410`, and the owner asks for another one |
 
+**The WebSockets close as well:** every session that a reset or a change ends writes `EVT-004`, so its connections close with `4003` within 5 seconds (F16, `QS-014`). After a change the current session stays connected.
+
 **The device that did the reset** counts as known to the account when the request names it (`device`, as for signing in), so the owner gets in there even while strangers use up the limit for unknown devices (F01, TH-10). The client stores the `device_id` of the answer and signs in with it.
 
 **Limits:** `forgot` 20 per hour and address (`ForgotPasswordPerAddress`); `reset` 30 attempts per hour and account with a valid link (`ResetPasswordPerUser`); `change` 10 wrong current passwords per hour and account (`WrongPasswordPerUser`), against guessing from a stolen session, and 30 attempts altogether (`ChangePasswordPerUser`), because each costs password hashes and a change also an event and an email. All of them are an `ASSUMPTION`. Whoever uses up the limits of `change` keeps the owner from changing the password, but not from resetting it, which also ends the stolen session.
