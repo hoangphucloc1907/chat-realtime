@@ -44,20 +44,32 @@ internal sealed class RegisterHandler(
             return invalid;
         }
 
+        if (PasswordPolicy.Normalize(command.Password!) is not { } password)
+        {
+            metrics.CountRegistration("invalid");
+            return Failure.Invalid("/password", "invalid_format", "The password contains something that is not a character.");
+        }
+
         // Before the hash, which is expensive by design, and before the call to another service.
-        var decision = await limiter.AcquireAsync(
-            [RateLimitKey.ForAddress(RateLimitScope.RegisterPerAddress, command.Address)], cancellationToken);
+        var address = RateLimitKey.ForAddress(RateLimitScope.RegisterPerAddress, command.Address);
+        var decision = await limiter.AcquireAsync([address], cancellationToken);
         if (!decision.IsAllowed)
         {
             metrics.CountRegistration("rate_limited");
             return Failure.RateLimited(decision.RetryAfter);
         }
 
-        var password = PasswordPolicy.Normalize(command.Password!);
         if (await CheckPasswordAsync(password, cancellationToken) is { } rejected)
         {
-            metrics.CountRegistration(
-                rejected.Kind is FailureKind.Unavailable ? "unavailable" : "password_rejected");
+            if (rejected.Kind is not FailureKind.Unavailable)
+            {
+                metrics.CountRegistration("password_rejected");
+                return rejected;
+            }
+
+            // The client is told to try again, so an outage must not use up its registrations.
+            await limiter.ReturnAsync(address, CancellationToken.None);
+            metrics.CountRegistration("unavailable");
             return rejected;
         }
 

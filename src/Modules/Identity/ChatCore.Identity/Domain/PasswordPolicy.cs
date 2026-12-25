@@ -17,9 +17,19 @@ internal static class PasswordPolicy
     /// <summary>
     /// The form that is checked and hashed. Keyboards produce the same Vietnamese letter in different ways (NFC, NFD);
     /// without this a password set on one device would be wrong on another (NIST SP 800-63B §3.1.1.2). Sign-in must do
-    /// the same.
+    /// the same. Null when the text contains something that is not a character, such as U+FFFE.
     /// </summary>
-    public static string Normalize(string password) => password.Normalize(NormalizationForm.FormKC);
+    public static string? Normalize(string password)
+    {
+        try
+        {
+            return password.Normalize(NormalizationForm.FormKC);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
 
     public static PasswordProblem? Check(string normalizedPassword) =>
         normalizedPassword.EnumerateRunes().Count() switch

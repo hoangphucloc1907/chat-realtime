@@ -53,7 +53,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     private (string, string)[] Settings =>
     [
         ("BreachedPasswords:BaseUrl", Breaches.Url),
-        ("BreachedPasswords:TimeoutMilliseconds", "1000"),
+        ("BreachedPasswords:TimeoutMilliseconds", "20000"),
         ("Email:SmtpHost", _mailpit.Hostname),
         ("Email:SmtpPort", $"{_mailpit.GetMappedPublicPort(1025)}"),
         ("Public:AppUrl", AppUrl + "/"),
@@ -137,7 +137,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     {
         IReadOnlyList<Mail> mails = [];
         await EventSystem.EventuallyAsync(
-            async () => (mails = await ReadMailsAsync(email)).Count >= count, $"{count} messages have arrived", 20);
+            async () => (mails = await ReadMailsAsync(email)).Count >= count, $"{count} messages have arrived");
         Assert.Equal(count, mails.Count);
         return mails;
     }
@@ -162,6 +162,13 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
         return mails;
     }
 
+    /// <summary>All requests come from one address, so a test with a small limit starts with a full bucket.</summary>
+    public async Task ClearAddressLimitAsync()
+    {
+        await using var valkey = await _valkey.ConnectAsync();
+        await valkey.GetDatabase().KeyDeleteAsync("rl:register_per_address:127.0.0.1");
+    }
+
     /// <summary>The events handled so far include every event in the outbox.</summary>
     public Task AllEventsHandledAsync() => EventSystem.EventuallyAsync(
         async () => await QueryAsync<long>(
@@ -172,8 +179,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
                AND NOT EXISTS (SELECT FROM platform.processed_events p
                                 WHERE p.event_id = e.id AND p.consumer = 'identity-mailer')
             """) == 0,
-        "the mailer has handled every event",
-        20);
+        "the mailer has handled every event");
 
     public static string TokenIn(Mail mail)
     {
@@ -251,7 +257,12 @@ public sealed class LogRecorder : ILoggerProvider
                     return; // The stand-in for the breach service, which runs in this process.
                 }
 
-                Spans.Enqueue((activity.Source.Name, activity.TraceId.ToHexString()));
+                // Npgsql has another kind of span, for a new connection of the pool.
+                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null)
+                {
+                    Statements.Enqueue(activity.TraceId.ToHexString());
+                }
+
                 _entries.Enqueue($"span {activity.Source.Name} {activity.DisplayName} "
                     + string.Join(' ', activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}"))
                     + string.Join(' ', activity.Events.SelectMany(item => item.Tags).Select(tag => $"{tag.Key}={tag.Value}")));
@@ -262,7 +273,8 @@ public sealed class LogRecorder : ILoggerProvider
 
     public IReadOnlyCollection<string> Entries => _entries;
 
-    public ConcurrentQueue<(string Source, string TraceId)> Spans { get; } = new();
+    /// <summary>The trace ID of every SQL statement.</summary>
+    public ConcurrentQueue<string> Statements { get; } = new();
 
     public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _entries);
 

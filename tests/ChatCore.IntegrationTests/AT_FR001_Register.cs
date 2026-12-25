@@ -80,7 +80,7 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
             "/v1/auth/register", AccountSystem.Registration(address), api: api, traceParent: $"00-{trace}-00f067aa0ba902b7-01");
 
         int Statements(string trace) =>
-            accounts.Logs.Spans.Count(span => span.Source == "Npgsql" && span.TraceId == trace);
+            accounts.Logs.Statements.Count(traceId => traceId == trace);
 
         static string NewTrace() => Cluster.NewId().ToString("N");
     }
@@ -148,6 +148,7 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
     [MemberData(nameof(UnusableAnswers))]
     public async Task Given_no_usable_answer_from_the_breach_service_registers_nobody_and_allows_a_retry(string kind, string text)
     {
+        var api = accounts.Start("api", ("BreachedPasswords:TimeoutMilliseconds", "500"));
         var email = AccountSystem.NewEmail();
         accounts.Breaches.Answer = _ => kind switch
         {
@@ -157,7 +158,8 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
         };
         try
         {
-            using var response = await accounts.RegisterAsync(email);
+            using var response = await accounts.PostAsync(
+                "/v1/auth/register", AccountSystem.Registration(email), api: api);
 
             Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.NotNull(response.Headers.RetryAfter);
@@ -169,12 +171,57 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
         }
     }
 
+    [Fact]
+    public async Task Outage_of_the_breach_service_does_not_use_up_the_limit()
+    {
+        var api = accounts.Start(
+            "api", ("RateLimits:RegisterPerAddress:Permits", "2"), ("RateLimits:RegisterPerAddress:Seconds", "86400"));
+        await accounts.ClearAddressLimitAsync();
+        accounts.Breaches.Answer = _ => Results.StatusCode(500);
+        try
+        {
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                using var refused = await RegisterAsync();
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+            }
+        }
+        finally
+        {
+            accounts.Breaches.Answer = BreachService.Normal;
+        }
+
+        using var response = await RegisterAsync();
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+        Task<HttpResponseMessage> RegisterAsync() => accounts.PostAsync(
+            "/v1/auth/register", AccountSystem.Registration(AccountSystem.NewEmail()), api: api);
+    }
+
+    [Fact]
+    public async Task Given_an_existing_but_unverified_email_warns_about_the_link_that_was_sent_before()
+    {
+        // Whoever registered first chose the password; opening that link would activate it for them.
+        var email = AccountSystem.NewEmail();
+        using var first = await accounts.RegisterAsync(email);
+        using var second = await accounts.RegisterAsync(email);
+        var unverified = (await accounts.MailsAsync(email, 2))[0];
+        using var verified = await accounts.VerifyAsync(AccountSystem.TokenIn((await accounts.MailsAsync(email, 2))[1]));
+
+        using var third = await accounts.RegisterAsync(email);
+        var active = (await accounts.MailsAsync(email, 3))[0];
+
+        Assert.Contains("do not open", unverified.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not open", active.Text, StringComparison.Ordinal);
+    }
+
     public static TheoryData<string, string> InvalidBodies => new()
     {
         { """{"password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
         { """{"email":"no-at-sign","password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
         { """{"email":"a@example.test\r\nBcc: b@example.test","password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
         { """{"email":"a@example.test","display_name":"A","locale":"en"}""", "/password" },
+        { """{"email":"a@example.test","password":"correct horse battery\ufffe","display_name":"A","locale":"en"}""", "/password" },
         { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"  ","locale":"en"}""", "/display_name" },
         { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"a\u0000b","locale":"en"}""", "/display_name" },
         { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"A","locale":"fr"}""", "/locale" },
@@ -211,9 +258,9 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
     [Fact]
     public async Task Given_too_many_registrations_from_one_address_returns_429_whether_the_email_exists_or_not()
     {
-        // One address for all tests of this server, so the limit is far above what they use and refills in a day.
         var api = accounts.Start(
             "api", ("RateLimits:RegisterPerAddress:Permits", "1"), ("RateLimits:RegisterPerAddress:Seconds", "86400"));
+        await accounts.ClearAddressLimitAsync();
         var email = AccountSystem.NewEmail();
         using var used = await accounts.PostAsync("/v1/auth/register", AccountSystem.Registration(email), api: api);
 
@@ -304,6 +351,6 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
 
     private sealed class SlowResult : IResult
     {
-        public Task ExecuteAsync(HttpContext httpContext) => Task.Delay(TimeSpan.FromSeconds(5), httpContext.RequestAborted);
+        public Task ExecuteAsync(HttpContext httpContext) => Task.Delay(TimeSpan.FromSeconds(60), httpContext.RequestAborted);
     }
 }

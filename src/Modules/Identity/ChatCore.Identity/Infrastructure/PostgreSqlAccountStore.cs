@@ -5,6 +5,7 @@ using ChatCore.Platform.Events;
 using ChatCore.Platform.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 
 namespace ChatCore.Identity.Infrastructure;
 
@@ -47,10 +48,7 @@ internal sealed class PostgreSqlAccountStore(
         {
             // Not found only if the account was deleted since the statement above; then the request fails and the client
             // may try again.
-            var existing = await database.Users
-                .Where(user => user.WorkspaceId == account.WorkspaceId && user.Email == account.Email)
-                .Select(user => user.Id)
-                .SingleAsync(cancellationToken);
+            var existing = await FindIdAsync(account, transaction, cancellationToken);
             await AddEventAsync(
                 _registrationRepeated, existing, account.WorkspaceId, new UserRegistrationRepeatedV1(existing),
                 transaction, cancellationToken);
@@ -58,6 +56,27 @@ internal sealed class PostgreSqlAccountStore(
 
         await transaction.CommitAsync(cancellationToken);
         return created;
+    }
+
+    /// <summary>
+    /// Not a LINQ query: EF Core translates one on its first use, and that would make the first registration with an
+    /// existing address after a start visibly slower than one with a new address (TH-11).
+    /// </summary>
+    private static async Task<Guid> FindIdAsync(
+        NewAccount account, IDbContextTransaction transaction, CancellationToken cancellationToken)
+    {
+        var npgsql = (NpgsqlTransaction)transaction.GetDbTransaction();
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT id FROM identity.users
+             WHERE workspace_id = @workspace AND email OPERATOR(extensions.=) @email::extensions.citext
+            """,
+            npgsql.Connection,
+            npgsql);
+        command.Parameters.AddWithValue("workspace", account.WorkspaceId);
+        command.Parameters.AddWithValue("email", account.Email);
+        return (Guid)(await command.ExecuteScalarAsync(cancellationToken)
+            ?? throw new InvalidOperationException("The account was deleted during the registration."));
     }
 
     public async Task<bool> VerifyEmailAsync(byte[] tokenHash, CancellationToken cancellationToken)

@@ -211,6 +211,7 @@ None.
 | `OQ-027` | Valkey `appendfsync`: `WAITAOF` confirms too early with `everysec` | [environments-and-config.md](./06-operations/environments-and-config.md) | Before M2 | Closed (2026-12-25): `everysec` with an automatic replay ([ADR-0027](./04-decisions/ADR-0027-automatic-outbox-replay.md)); by hand until STORY-0314 |
 | `OQ-028` | The inbox cache can be older than the WebSocket connection: how does a client not miss a message? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0404 | Closed (2026-12-25): no cache ([ADR-0026](./04-decisions/ADR-0026-no-inbox-cache.md)); the code keeps it until STORY-0408 |
 | `OQ-029` | What does a former member see of later edits and of the group's current title and size? | [srs.md](./01-requirements/srs.md) | Before STORY-0203 | Closed (2026-12-25): edits and recalls stay visible, name and picture stop at the removal, no member count (`BR-008`) |
+| `OQ-030` | Somebody registers with an address that is not theirs and its owner opens the link: whose password counts? | [threat-model.md](./05-security-privacy/threat-model.md) | Before the public demo | **Open** |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

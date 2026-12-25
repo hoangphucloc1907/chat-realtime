@@ -142,3 +142,4 @@ flowchart LR
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-015` | Enable real malware scanning before the beta? | TH-06 | No | EM/PO, at G3 |
+| `OQ-030` | Somebody registers first with an address that is not theirs. If its owner then opens the verification link, the account becomes active with the password of the other person (account pre-hijacking). Should the password of an account count only when it was chosen in the registration that the link belongs to, or be chosen after the verification? | TH-11, `FR-001`, `FR-002`, F14: another behaviour for an existing but unverified email | The verification email says to ignore it if you did not register; the message about a repeated registration warns not to open the earlier link while the account is unverified | EM/PO, before the public demo |

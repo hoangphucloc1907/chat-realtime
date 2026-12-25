@@ -32,6 +32,10 @@ public sealed class PasswordTests
     }
 
     [Fact]
+    public void Text_that_is_not_made_of_characters_has_no_normal_form() =>
+        Assert.Null(PasswordPolicy.Normalize("correct horse battery\ufffe"));
+
+    [Fact]
     public void Hash_verifies_only_the_same_password_and_has_a_salt_of_its_own()
     {
         var first = _hasher.Hash("mật khẩu của tôi");

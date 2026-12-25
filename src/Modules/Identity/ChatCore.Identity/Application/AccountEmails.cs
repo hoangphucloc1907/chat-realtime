@@ -1,4 +1,5 @@
 using ChatCore.Identity.Application.Ports;
+using ChatCore.Identity.Domain;
 
 namespace ChatCore.Identity.Application;
 
@@ -38,21 +39,39 @@ internal sealed class AccountEmails(PublicOptions options)
                 """);
     }
 
-    public static EmailMessage RegistrationRepeated(EmailRecipient recipient) => recipient.Locale == "vi"
-        ? new EmailMessage(recipient.Email, "Có người vừa thử đăng ký bằng địa chỉ email của bạn", """
-            Xin chào,
+    /// <summary>
+    /// To the owner of the address. While the account is not verified, nobody has shown that it belongs to them: whoever
+    /// registered first chose the password, and the link sent then would activate it.
+    /// </summary>
+    public static EmailMessage RegistrationRepeated(EmailRecipient recipient)
+    {
+        var isVerified = recipient.Status is not UserStatus.Unverified;
+        return recipient.Locale == "vi"
+            ? new EmailMessage(recipient.Email, "Có người vừa thử đăng ký bằng địa chỉ email của bạn", $"""
+                Xin chào,
 
-            Có người vừa thử đăng ký chat-core bằng địa chỉ email này, nhưng địa chỉ đã có tài khoản.
-            Tài khoản và mật khẩu không thay đổi.
+                Có người vừa thử đăng ký chat-core bằng địa chỉ email này, nhưng địa chỉ đã được đăng ký trước đó.
+                Tài khoản và mật khẩu không thay đổi.
 
-            Nếu đó là bạn, hãy đăng nhập bằng tài khoản hiện có. Nếu không phải, bạn không cần làm gì.
-            """)
-        : new EmailMessage(recipient.Email, "Someone tried to register with your email address", """
-            Hello,
+                {(isVerified
+                    ? "Nếu đó là bạn, hãy đăng nhập bằng tài khoản hiện có. Nếu không phải, bạn không cần làm gì."
+                    : """
+                      Địa chỉ này chưa được xác minh. Nếu lần đăng ký trước là của bạn, hãy dùng mật khẩu bạn đã chọn khi đó và mở liên kết trong email xác minh.
+                      Nếu lần đăng ký trước không phải của bạn, đừng mở liên kết đó: nó sẽ kích hoạt tài khoản có mật khẩu do người khác chọn.
+                      """)}
+                """)
+            : new EmailMessage(recipient.Email, "Someone tried to register with your email address", $"""
+                Hello,
 
-            Someone tried to register for chat-core with this email address, which already has an account.
-            The account and its password have not changed.
+                Someone tried to register for chat-core with this email address, which was registered before.
+                The account and its password have not changed.
 
-            If it was you, sign in with the account you have. If it was not, there is nothing you need to do.
-            """);
+                {(isVerified
+                    ? "If it was you, sign in with the account you have. If it was not, there is nothing you need to do."
+                    : """
+                      The address is not verified yet. If the earlier registration was yours, use the password you chose then and open the link in the verification email.
+                      If the earlier registration was not yours, do not open that link: it would activate an account whose password somebody else chose.
+                      """)}
+                """);
+    }
 }
