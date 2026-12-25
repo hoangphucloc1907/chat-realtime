@@ -208,7 +208,7 @@ public sealed class AT_FR025_ChangeRoles(Cluster cluster) : IClassFixture<Cluste
         var (alice, bob) = (User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob);
         var answers = new List<string>();
-        foreach (var role in new[] { "admin", "admin", "owner", "owner" })
+        foreach (var role in new[] { "admin", "admin", "member", "member", "owner", "owner" })
         {
             // The second transfer comes from somebody who is not the owner any more, because of the first one.
             using var response = await cluster.ChangeRoleAsync(alice, group, bob.Id, role);
@@ -218,8 +218,9 @@ public sealed class AT_FR025_ChangeRoles(Cluster cluster) : IClassFixture<Cluste
 
         Assert.Equal(answers[0], answers[1]);
         Assert.Equal(answers[2], answers[3]);
-        Assert.Equal(3, await cluster.LastSeqAsync(group));
-        Assert.Equal(2, await cluster.CountAsync($"platform.audit_logs WHERE target_id = '{bob.Id}'"));
+        Assert.Equal(answers[4], answers[5]);
+        Assert.Equal(4, await cluster.LastSeqAsync(group));
+        Assert.Equal(3, await cluster.CountAsync($"platform.audit_logs WHERE target_id = '{bob.Id}'"));
         await cluster.AssertConsistentAsync(group);
     }
 
@@ -344,6 +345,44 @@ public sealed class AT_FR025_ChangeRoles(Cluster cluster) : IClassFixture<Cluste
         }
 
         string Rest() => $"user {alice.Id} user {bob.Id} {group} true";
+    }
+
+    [Theory]
+    [InlineData("admin", "system.role_changed")]
+    [InlineData("owner", "system.owner_transferred")]
+    public async Task Writes_the_message_event_of_the_catalogue(string role, string type)
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+
+        await cluster.RoleChangedAsync(alice, group, bob, role);
+
+        var message = JsonDocument.Parse((await cluster.QueryAsync<string>($"""
+            SELECT payload::text FROM platform.outbox_events
+             WHERE aggregate_id = '{group}' AND type = '{MessageCreatedV1.EventType}' AND payload ->> 'seq' = '2'
+            """))!).RootElement;
+        Contract.Current.CheckRequest("MessageCreatedV1", message);
+        Assert.Equal(type, message.GetProperty("type").GetString());
+        Assert.Equal(2, message.GetProperty("seq").GetInt64());
+        Assert.Equal(2, message.GetProperty("membership_version").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("owner")]
+    public async Task BR013_the_message_is_read_for_the_actor_and_unread_for_everyone_else(string role)
+    {
+        var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob, carol);
+        var before = await UnreadAsync(carol);
+
+        await cluster.RoleChangedAsync(alice, group, bob, role);
+
+        Assert.Equal(0, await UnreadAsync(alice));
+        Assert.Equal(before + 1, await UnreadAsync(carol));
+
+        async Task<long> UnreadAsync(User person) =>
+            (await cluster.InboxItemAsync(person, group)).GetProperty("me").GetProperty("unread_count").GetInt64();
     }
 
     [Fact]

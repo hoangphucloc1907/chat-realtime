@@ -98,6 +98,22 @@ public sealed class INV16_ConcurrentOwnershipTests(Cluster cluster) : IClassFixt
         await cluster.AssertConsistentAsync(group);
     }
 
+    [Theory]
+    [InlineData(false, HttpStatusCode.NotFound)]
+    [InlineData(true, HttpStatusCode.Forbidden)]
+    public async Task Somebody_without_the_right_is_refused_without_waiting_for_the_lock(bool isMember, HttpStatusCode refusal)
+    {
+        var (alice, bob, carol, outsider) = (User.Create(), User.Create(), User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob, carol);
+        await using var held = await HeldConversation.LockAsync(cluster, group);
+
+        // The lock is not released before the answer. A request that waits for it fails here instead of hanging.
+        var status = await ChangeAsync(isMember ? carol : outsider, group, bob, "admin")
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(refusal, status);
+    }
+
     [Fact]
     public async Task Last_owner_does_not_leave_when_somebody_was_added_first()
     {
