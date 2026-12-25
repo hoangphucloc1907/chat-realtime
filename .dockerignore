@@ -1,6 +1,7 @@
 # Only what the image build needs; keeps secrets and local builds out of the build context.
 *
 !src/
+!migrations/
 !global.json
 !Directory.Build.props
 !Directory.Packages.props

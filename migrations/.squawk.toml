@@ -1,0 +1,7 @@
+# Migration rules of data-model §7, checked by scripts/check-migrations.mjs.
+pg_version = "18.0"
+included_rules = ["require-table-schema"]
+excluded_rules = [
+  # Used on purpose where the value range is small and known, for example data_epoch and member_count.
+  "prefer-bigint-over-int",
+]

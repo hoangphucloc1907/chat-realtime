@@ -55,7 +55,7 @@ related:
 | `scripts/` | `demo up/down` and operational scripts |
 | `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, the application image, and the configuration of the services |
 
-The location of the migration folder is settled in STORY-0007 per [data-model.md](./data-model.md) §7.
+Migrations are in `migrations/` and applied by `src/ChatCore.Migrator/`; rules and naming: [data-model.md](./data-model.md) §7.
 
 ### 2.2. Inside a module
 
@@ -231,6 +231,7 @@ Reviewers (self-review after a break and AI review, per the DoD) go through the 
 | Lint suppressions must state the rule and reason (`CG-14`, web side) | `@eslint-community/eslint-plugin-eslint-comments`; `reportUnusedDisableDirectives` | STORY-0001 |
 | JS bundle budget (`CG-60`) | `size-limit` (or equivalent) on the production build | STORY-0004 |
 | Automatic memoisation (`CG-62`) | React Compiler through `@rolldown/plugin-babel` + `babel-plugin-react-compiler` (the plugin's Rust version is still experimental); compiler rules in `eslint-plugin-react-hooks` | STORY-0001 |
+| Migration rules (data-model §7) | [check-migrations.mjs](../../scripts/check-migrations.mjs) with Squawk; [its tests](../../scripts/tests/check-migrations.test.mjs) contain a violation of every rule | STORY-0007, STORY-0004 |
 | SAST, secrets, dependencies | CodeQL, gitleaks, NuGet audit, `npm audit` | STORY-0004 |
 | The rules in this table themselves | A sample code suite with deliberate violations: CI fails if a sample is **not** reported, so that upgrading the SDK, analyzers or ESLint cannot silently drop a rule | STORY-0004 |
 

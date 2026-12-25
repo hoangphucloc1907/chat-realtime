@@ -13,6 +13,8 @@ const parts = {
     paths: [
       'src',
       'tests',
+      'migrations',
+      'deploy/postgres',
       'ChatCore.slnx',
       'Directory.Build.props',
       'Directory.Packages.props',
@@ -29,6 +31,10 @@ const parts = {
   web: {
     paths: ['web'],
     commands: ['npm --prefix web run build', 'npm --prefix web run format:check'],
+  },
+  migrations: {
+    paths: ['migrations', 'scripts/check-migrations.mjs', 'scripts/tests', 'web/package-lock.json'],
+    commands: ['node --test "scripts/tests/*.test.mjs"'],
   },
   docs: {
     paths: ['*.md', 'docs', 'scripts/check-docs.mjs'],

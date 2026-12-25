@@ -20,7 +20,7 @@ related:
 | **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
 | **When to update** | Every migration that changes the schema must update this file in the same PR. |
 
-**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the migration folder in the repo (ADR-0020).
+**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4).
 
 ## 1. ERD
 
@@ -452,6 +452,8 @@ REVOKE UPDATE, DELETE ON platform.audit_logs FROM app_rw;
 | `app_maintenance` | Retention jobs | `DELETE` by retention period on `audit_logs`, `outbox_events` |
 | `app_readonly` | Debugging | `SELECT` except `identity.credentials` |
 
+The roles come from [deploy/postgres/roles.sql](../../deploy/postgres/roles.sql); each migration grants the rights on the tables it creates. `app_maintenance` and `app_readonly` have no login yet: the superuser enters them with `SET ROLE`. A retention job that needs `app_maintenance` adds its login and secret.
+
 The `gateway` role has no database credentials (ADR-0004, 0021).
 
 ## 3. Mapping to the prompt's minimum table list
@@ -536,6 +538,8 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 5. Do not rename a column or change its type directly: add a new column + dual writes.
 6. Backfill in batches of ≤ 5,000 rows, with pauses, and rerunnable.
 7. Migrations are numbered, forward-only SQL scripts; there are no "down" scripts (ADR-0020).
+
+**Files and tools:** `migrations/NNNN_name.sql`, one sequence for all modules, applied by `src/ChatCore.Migrator` (DbUp) as `app_migrator` and recorded in `platform.schema_migrations`. Each script runs in its own transaction; one that cannot, because of `CREATE INDEX CONCURRENTLY`, is named `NNNN_name.notx.sql` and must be safe to repeat. A script that has been applied is not edited: the tool would not run it again. `node scripts/check-migrations.mjs` checks names, numbers and rules 1–5 (with Squawk); rule 6 is for reviewers. An intended exception, such as dropping a column in the contract phase, has the comment `-- squawk-ignore <rule>` and the reason above the statement.
 
 ## Recommendations & future extensions
 

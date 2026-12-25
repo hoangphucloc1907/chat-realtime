@@ -81,9 +81,11 @@ npm run format:check
 |---|---|
 | `src/ChatCore.Host/` | Single entry point for the `api`, `gateway` and `worker` roles |
 | `src/Platform/ChatCore.Platform/` | Configuration, secrets, feature flags, health, errors, telemetry for every role |
+| `src/ChatCore.Migrator/`, `migrations/` | Database migrations (data-model §7) |
 | `src/Modules/<Module>/` | Each module has `ChatCore.<Module>.Contracts` (public API) and `ChatCore.<Module>` (ADR-0002) |
 | `tests/ChatCore.ArchitectureTests/` | Module boundary rules (ADR-0002, coding-guidelines §2.2), checked against every module |
 | `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, application image |
+| `tests/ChatCore.Host.Tests/`, `tests/ChatCore.IntegrationTests/` | Behaviour of the host; tests against real containers (need Docker) |
 | `web/` | React + TypeScript + Vite, with React Compiler enabled |
 | `docs/` | All product, architecture and operations documentation |
 

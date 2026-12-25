@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests against real PostgreSQL and Valkey containers started by Testcontainers (test-strategy §2). Needs Docker. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ChatCore.Migrator\ChatCore.Migrator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\migrations\*.sql" LinkBase="migrations" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\postgres\roles.sql" LinkBase="postgres" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -72,8 +72,8 @@ Applies to the demo profile (one host, local Traefik) and the reference topology
 
 ## 5. Migrations
 
-- Tool: numbered SQL scripts run by a migration tool (DbUp or Grate, settled in M0) in step 2.
-- **Automated checks in the PR** (a script or Squawk for PostgreSQL): forbid `CREATE INDEX` without `CONCURRENTLY`, `ALTER COLUMN TYPE`, `ADD CONSTRAINT` without `NOT VALID` on large tables, and `DROP COLUMN` in the same release as code that still uses it; require `SET lock_timeout`.
+- Tool: numbered SQL scripts run by `ChatCore.Migrator` (DbUp) in step 2, from the same image as the application. An advisory lock lets two deploys at the same time apply each script once. DbUp was chosen over Grate because it can run one script outside a transaction and all others each in their own; Grate sets this per folder.
+- **Automated checks in the PR** (`node scripts/check-migrations.mjs`, with Squawk): forbid `CREATE INDEX` without `CONCURRENTLY`, `ALTER COLUMN TYPE`, `ADD CONSTRAINT` without `NOT VALID` on large tables, and `DROP COLUMN` in the same release as code that still uses it; require `SET lock_timeout`.
 - The expand → migrate → contract process and rules are in [data-model.md §7](../03-design/data-model.md#7-uninterrupted-migrations).
 - Migrations with long backfills run as a separate job in the worker, in batches, resumable after a stop.
 

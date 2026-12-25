@@ -10,6 +10,8 @@ const hex = (bytes) => randomBytes(bytes).toString('hex');
 
 const secrets = {
   postgres_password: password,
+  db_app_password: password,
+  db_migrator_password: password,
   redis_password: password,
   objectstore_rpc_secret: () => hex(32),
   objectstore_admin_token: password,

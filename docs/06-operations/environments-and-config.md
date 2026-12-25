@@ -40,6 +40,7 @@ Per the G1 decision (ADR-0023), there is no production running 24/7. "Demo" is b
 | `gateway` | 2 | 2 | `gateway-1`, `gateway-2`; always ≥ 2 |
 | `worker` | 1 | 1 (2 when testing the standby relay) | |
 | `postgres` | 1 | 1 + WAL-G | Durable volume |
+| `postgres-init`, `migrate` | run once | run once | At every start: create the database roles, then apply pending migrations; `api` and `worker` wait for them |
 | `valkey` | 1 | 1, AOF | Durable volume |
 | `objectstore` | 1 | 1 | Garage ([ADR-0024](../04-decisions/ADR-0024-self-hosted-data-services.md)) |
 | `objectstore-init` | runs once | runs once | Creates the application key, the buckets `uploads` and `media`, and their CORS rules at every start |

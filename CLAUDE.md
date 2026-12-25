@@ -11,8 +11,9 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Part | Command (from the repo root) |
 |---|---|
 | Backend | `dotnet build ChatCore.slnx` · `dotnet format ChatCore.slnx --verify-no-changes` |
-| Backend tests | all: `dotnet test --solution ChatCore.slnx` · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
+| Backend tests (`ChatCore.IntegrationTests` needs Docker) | all: `dotnet test --solution ChatCore.slnx` · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
 | Web | `npm --prefix web run build` (typecheck, lint, build) · `npm --prefix web run format:check` |
+| Migrations | `node scripts/check-migrations.mjs` · its tests: `node --test "scripts/tests/*.test.mjs"` |
 | Documentation | `node scripts/check-docs.mjs` (links, IDs, contracts, backlog.csv) |
 | Web, new checkout | `npm --prefix web ci` |
 

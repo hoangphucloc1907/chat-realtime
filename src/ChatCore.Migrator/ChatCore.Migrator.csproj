@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Applies the SQL scripts in migrations/ as the role app_migrator, before a new version of the application starts
+       (ci-cd-and-release §4). A separate program, because the application has no right to change the schema. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="dbup-postgresql" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+  </ItemGroup>
+</Project>

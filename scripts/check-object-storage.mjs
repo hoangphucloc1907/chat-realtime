@@ -12,7 +12,11 @@ const region = 'garage';
 const bucket = 'uploads';
 const limit = 1024;
 
-const secrets = path.resolve(import.meta.dirname, '..', process.env.CHATCORE_SECRETS_DIR ?? '.secrets');
+const secrets = path.resolve(
+  import.meta.dirname,
+  '..',
+  process.env.CHATCORE_SECRETS_DIR ?? '.secrets',
+);
 const secret = (name) => readFileSync(path.join(secrets, name), 'utf8').trim();
 const accessKey = secret('objectstore_access_key');
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
@@ -105,13 +109,23 @@ report('GET without a signature is rejected', unsigned.status === 403, 'HTTP ' +
 
 const own = await preflight(origin);
 const ownOrigin = own.headers.get('access-control-allow-origin');
-report('Preflight allows the application origin', own.ok && ownOrigin === origin, 'HTTP ' + own.status);
+report(
+  'Preflight allows the application origin',
+  own.ok && ownOrigin === origin,
+  'HTTP ' + own.status,
+);
 const foreign = await preflight('https://attacker.example');
 // A browser refuses a preflight whose status is not 2xx, whatever its headers are. Garage 2.6 adds "allow-origin: *"
 // to every error answer (src/api/s3/error.rs), so the header alone says nothing here.
 report('Preflight refuses another origin', !foreign.ok, 'HTTP ' + foreign.status);
-const foreignRead = await fetch(presignGet(key), { headers: { origin: 'https://attacker.example' } });
+const foreignRead = await fetch(presignGet(key), {
+  headers: { origin: 'https://attacker.example' },
+});
 const foreignOrigin = foreignRead.headers.get('access-control-allow-origin');
-report('Another origin may not read an object', foreignOrigin === null, 'allow-origin ' + foreignOrigin);
+report(
+  'Another origin may not read an object',
+  foreignOrigin === null,
+  'allow-origin ' + foreignOrigin,
+);
 
 process.exitCode = failed ? 1 : 0;

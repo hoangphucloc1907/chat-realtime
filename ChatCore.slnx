@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ChatCore.Host/ChatCore.Host.csproj" />
+    <Project Path="src/ChatCore.Migrator/ChatCore.Migrator.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Platform/">
@@ -37,5 +38,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/ChatCore.ArchitectureTests/ChatCore.ArchitectureTests.csproj" />
     <Project Path="tests/ChatCore.Host.Tests/ChatCore.Host.Tests.csproj" />
+    <Project Path="tests/ChatCore.IntegrationTests/ChatCore.IntegrationTests.csproj" />
   </Folder>
 </Solution>
