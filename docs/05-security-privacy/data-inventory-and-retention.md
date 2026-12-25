@@ -64,7 +64,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Backups (entire DB) | WAL-G → off-host object storage | Confidential | Recovery | Base backups 35 days | Natural expiry; `erasure_log` replayed on restore |
 | Local data (messages, conversations) | IndexedDB in the browser | Confidential | Fast opening, offline | Until sign-out | Deleted on sign-out |
 | ID of the device (a random number), chosen language and theme | `localStorage` in the browser | Internal | One session per device (`BR-026`), display | Until the user clears the data of the site; also after sign-out (F01) | By the user |
-| IDs of 1-1 conversations that the user opened in this browser, at most 100 | `localStorage` in the browser | Internal | A conversation without messages is shown only where it was opened (`FR-027`) | Until sign-out | Deleted on sign-out in the tab where the user signs out |
+| IDs of 1-1 conversations that the user opened in this browser, at most 100 | `localStorage` in the browser | Internal | A conversation without messages is shown only where it was opened (`FR-027`) | Until the user signs out; they stay when the session ends by itself | Deleted on sign-out |
 
 ## 3. Processors and where data passes through
 
