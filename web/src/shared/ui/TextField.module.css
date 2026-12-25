@@ -1,0 +1,45 @@
+.field {
+  display: grid;
+}
+
+.label {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-size: var(--text-input);
+}
+
+.input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.error,
+.hint {
+  margin-top: var(--space-1);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.hint {
+  color: var(--mute);
+}
+
+/* Colours are replaced here, so the width shows the error. */
+@media (forced-colors: active) {
+  .input[aria-invalid] {
+    border-width: 3px;
+  }
+}

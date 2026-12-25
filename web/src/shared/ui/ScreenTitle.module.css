@@ -1,0 +1,11 @@
+.title {
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* It takes the focus only to be read; there is nothing to operate. */
+.title:focus {
+  outline: none;
+}

@@ -1,0 +1,104 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useTranslations } from 'use-intl';
+import { completeRegistration } from '../../api/account';
+import { ScreenTitle } from '../../shared/ui/ScreenTitle';
+import styles from './account.module.css';
+import { AccountForm } from './AccountForm';
+import { AccountFrame } from './AccountFrame';
+import { LinkRequest } from './LinkRequest';
+import { useRequest } from './useRequest';
+import { checkDisplayName, checkNewPassword, checkUsername } from './validate';
+import { useVerificationToken } from './verificationToken';
+
+/** The page behind the link of the verification email (FR-002). */
+export function VerifyEmailPage() {
+  const token = useVerificationToken();
+  const [refused, setRefused] = useState<string | null>(null);
+
+  if (token === null) return <NewLink reason="missing" />;
+  // The key gives a second link its own screen.
+  if (token === refused) return <NewLink key={token} reason="expired" />;
+  return (
+    <CompleteAccount
+      key={token}
+      token={token}
+      onRefused={() => {
+        setRefused(token);
+      }}
+    />
+  );
+}
+
+function CompleteAccount({ token, onRefused }: { token: string; onRefused: () => void }) {
+  const t = useTranslations('complete');
+  const navigate = useNavigate();
+  const { busy, problem, run } = useRequest();
+
+  async function send(values: Record<'password' | 'display_name' | 'username', string>) {
+    const result = await completeRegistration({ token, ...values });
+    // Used, expired or not a token at all: only a new link helps.
+    if (result?.code === 'email_verification.invalid_link' || result?.code.startsWith('token.')) {
+      onRefused();
+    }
+    return result;
+  }
+
+  return (
+    <AccountFrame>
+      <ScreenTitle>{t('title')}</ScreenTitle>
+      <p className={styles.subtitle}>{t('subtitle')}</p>
+      <AccountForm
+        fields={[
+          {
+            name: 'password',
+            label: t('password'),
+            hint: t('passwordHint'),
+            input: { type: 'password', autoComplete: 'new-password' },
+            check: checkNewPassword,
+          },
+          {
+            name: 'display_name',
+            label: t('displayName'),
+            input: { autoComplete: 'name' },
+            check: checkDisplayName,
+          },
+          {
+            name: 'username',
+            label: t('username'),
+            hint: t('usernameHint'),
+            // Not `username`: password managers would save it as the sign-in name, which is the email.
+            input: { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false },
+            check: checkUsername,
+          },
+        ]}
+        submitLabel={busy ? t('submitting') : t('submit')}
+        busy={busy}
+        problem={problem}
+        onSubmit={(values) => {
+          void run(
+            () => send(values),
+            () => {
+              // STORY-0304 part 2 signs in here with the password just set.
+              void navigate('/sign-in', { replace: true, state: { accountReady: true } });
+            },
+          );
+        }}
+      />
+    </AccountFrame>
+  );
+}
+
+function NewLink({ reason }: { reason: 'expired' | 'missing' }) {
+  const t = useTranslations('link');
+  const register = useTranslations('register');
+  return (
+    <LinkRequest>
+      <ScreenTitle>{t(`${reason}Title`)}</ScreenTitle>
+      <p className={styles.subtitle}>{t(reason)}</p>
+      <p className={styles.subtitle}>
+        {register('haveAccount')} <Link to="/sign-in">{register('signIn')}</Link>
+      </p>
+    </LinkRequest>
+  );
+}

@@ -1,0 +1,78 @@
+/* The shared values of docs/03-design/ui/design.md §2, declared only here. The table and this file change together
+   (tokens.test.ts compares the colours). A new colour pair is checked for contrast first. */
+:root {
+  /* Follows the system until the user chooses a theme (shared/theme.ts, public/theme.js). */
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #11141a);
+  --side: light-dark(#f5f6f8, #171b22);
+  --ink: light-dark(#161b24, #e8ebf0);
+  --mute: light-dark(#59616f, #9da6b5);
+  --line: light-dark(#dfe3e9, #2a303a);
+  --control: light-dark(#7a8496, #737e91);
+  --bubble-in: light-dark(#eceff3, #222833);
+  --bubble-out: light-dark(#263d63, #34507f);
+  --on-bubble-out: light-dark(#ffffff, #ffffff);
+  --accent: light-dark(#263d63, #b3c8ec);
+  --on-accent: light-dark(#ffffff, #14233d);
+  --selected: light-dark(#dfe5ef, #263043);
+  --hover: light-dark(#eaedf2, #1f252f);
+  --focus: light-dark(#3f69ad, #8fb0ea);
+  --danger: light-dark(#a3211a, #f2a59e);
+  --warning: light-dark(#fbeccb, #3a2c0c);
+  --on-warning: light-dark(#5a3d00, #f6dca4);
+  --person-1: #cfe3c4;
+  --person-2: #e9c8d8;
+  --person-3: #d6d0ee;
+  --person-4: #bcd3ea;
+  --person-5: #f3d9a4;
+  --person-6: #bfe0dc;
+  --person-7: #e3d3c2;
+  --person-8: #f0c9b4;
+  --on-person: #161b24;
+
+  --font: 'Be Vietnam Pro', system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  /* In rem, so that they follow the text size of the browser; px values are at 16 px per rem. */
+  --text-small: 0.8125rem; /* 13 px */
+  --text-label: 0.875rem; /* 14 px */
+  --text-body: 1rem; /* 16 px on a phone, 15 px on a wide screen */
+  --text-input: 1rem;
+  --text-brand: 1.125rem; /* 18 px */
+  --text-title: 1.75rem; /* 28 px, 32 px on a wide screen */
+  --leading: 1.5;
+
+  /* Steps of 4 px. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-control: 11px;
+  --radius-bubble: 16px;
+  --radius-bubble-tail: 5px;
+  --radius-dialog: 18px;
+  --radius-group-picture: 14px;
+
+  --target: 44px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@media (width >= 760px) {
+  :root {
+    --text-body: 0.9375rem;
+    --text-title: 2rem;
+  }
+}

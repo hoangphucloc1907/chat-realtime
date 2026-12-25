@@ -1,8 +1,43 @@
+import { readFileSync } from 'node:fs';
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+// The SPA and the API share one origin (api-guidelines §10): here through a proxy to the Compose environment.
+const proxy = { '/v1': process.env.CHATCORE_API_URL ?? 'http://localhost:18080' };
+
+// The policy of threat-model TH-05, so that a violation shows in `npm run preview`. The development server cannot use
+// it, because Vite adds inline styles there.
+const headers = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+};
+
+/** The Open Font License requires its text next to the font files. */
+const fontLicence: Plugin = {
+  name: 'font-licence',
+  generateBundle() {
+    const file = new URL('node_modules/@fontsource/be-vietnam-pro/LICENSE', import.meta.url);
+    this.emitFile({
+      type: 'asset',
+      fileName: 'assets/be-vietnam-pro-LICENSE.txt',
+      source: readFileSync(file, 'utf8'),
+    });
+  },
+};
 
 // CG-62: React Compiler memoises automatically; use the Babel version (stable) instead of the Rust version (experimental).
 export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), fontLicence],
+  // Files built into the CSS as data: URLs would need an exception in the CSP.
+  build: { assetsInlineLimit: 0 },
+  server: { proxy },
+  preview: { proxy, headers },
+  test: {
+    environment: 'happy-dom',
+    environmentOptions: { happyDOM: { url: 'http://localhost/' } },
+    css: true, // tokens.test.ts reads the values
+    setupFiles: ['src/test/setup.ts'],
+  },
 });
