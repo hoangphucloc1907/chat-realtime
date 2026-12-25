@@ -2,6 +2,7 @@ import { Link, NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
 import { Button } from '../../shared/ui/Button';
+import { useToday } from '../../shared/useToday';
 import styles from './ConversationList.module.css';
 import { useLastMessage } from './lastMessage';
 import { useConversationName } from './names';
@@ -13,7 +14,9 @@ import { timeLabel } from './timeLabel';
  */
 export function ConversationList() {
   const t = useTranslations('chat');
-  const { all, listed, next, problem, loadedAt, load, loadMore } = useInbox();
+  const { all, listed, next, problem, isLoadingMore, load, loadMore } = useInbox();
+
+  const today = useToday();
 
   if (all === null) {
     return problem === null ? <Loading /> : <LoadFailed retry={load} />;
@@ -34,13 +37,18 @@ export function ConversationList() {
       )}
       <ul className={styles.rows}>
         {listed.map((conversation) => (
-          <Row key={conversation.id} conversation={conversation} now={loadedAt} />
+          <Row key={conversation.id} conversation={conversation} today={today} />
         ))}
       </ul>
       {next !== null && (
         <div className={styles.more}>
-          <Button type="button" variant="secondary" onClick={() => void loadMore()}>
-            {t('more')}
+          <Button
+            type="button"
+            variant="secondary"
+            busy={isLoadingMore}
+            onClick={() => void loadMore()}
+          >
+            {isLoadingMore ? t('loadingMore') : t('more')}
           </Button>
         </div>
       )}
@@ -48,7 +56,7 @@ export function ConversationList() {
   );
 }
 
-function Row({ conversation, now }: { conversation: Conversation; now: number }) {
+function Row({ conversation, today }: { conversation: Conversation; today: number }) {
   const t = useTranslations('chat');
   const locale = useLocale();
   const name = useConversationName()(conversation);
@@ -63,7 +71,7 @@ function Row({ conversation, now }: { conversation: Conversation; now: number })
           {name}
         </span>{' '}
         <time className={styles.time} dateTime={at}>
-          {timeLabel(at, now, locale, t('yesterday'))}
+          {timeLabel(at, today, locale, t('yesterday'))}
         </time>{' '}
         <span className={styles.preview} dir="auto">
           {preview}

@@ -14,7 +14,11 @@ export function keepFresh(load: () => Promise<void>) {
     if (isLoading || document.visibilityState !== 'visible') return;
     isLoading = true;
     clearTimeout(timer);
-    await load();
+    try {
+      await load();
+    } catch {
+      // It has to say itself what went wrong. Here only the next load counts.
+    }
     isLoading = false;
     if (!isStopped) timer = setTimeout(refresh, PAUSE);
   }

@@ -32,6 +32,7 @@ export const en: Messages = {
     updateFailed: 'The list could not be updated. The page tries again by itself.',
     retry: 'Try again',
     more: 'Show more',
+    loadingMore: 'Loading…',
     back: 'Back to the list',
     yesterday: 'Yesterday',
     you: 'You',

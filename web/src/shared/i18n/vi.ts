@@ -31,6 +31,7 @@ export const vi = {
     updateFailed: 'Chưa cập nhật được danh sách. Trang sẽ tự thử lại.',
     retry: 'Thử lại',
     more: 'Xem thêm',
+    loadingMore: 'Đang tải…',
     back: 'Về danh sách',
     yesterday: 'Hôm qua',
     you: 'Bạn',

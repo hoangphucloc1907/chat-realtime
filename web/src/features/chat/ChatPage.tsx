@@ -4,7 +4,6 @@ import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { session } from '../../api/session';
 import { InboxContext, useLiveInbox } from '../../data/inbox';
-import { forgetOpened } from '../../data/openedConversations';
 import { useSession } from '../../data/session';
 import { Button } from '../../shared/ui/Button';
 import { DisplayOptions } from '../../shared/ui/DisplayOptions';
@@ -71,7 +70,6 @@ function Account({ me }: { me: Schema<'Me'> }) {
     if (signingOut === 'running') return;
     setSigningOut('running');
     const problem = await session.signOut();
-    if (problem === null) forgetOpened(me.id);
     setSigningOut(problem === null ? 'no' : 'failed');
   }
 

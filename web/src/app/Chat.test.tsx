@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
-import { ME, noContent, problem, serve, signedIn } from '../test/server';
+import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
 import { App } from './App';
 
 type Conversation = Schema<'ConversationSummary'>;
@@ -99,7 +99,10 @@ function look(visibility: 'visible' | 'hidden') {
 const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    shouldAdvanceTime: true,
+  });
   vi.setSystemTime(NOW);
   localStorage.setItem('chat-core.locale', 'en');
 });
@@ -437,4 +440,257 @@ describe('the address of a conversation', () => {
     await open(`/c/${id(3)}`, { [INBOX]: () => page([direct(1, 'One', message('1'))]) });
     await heading('This conversation is not here');
   });
+});
+
+/** An answer that arrives when the test says so. */
+function pending() {
+  let answer: (response: Response) => void = () => undefined;
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  return {
+    response,
+    answer: (value: Response) =>
+      act(async () => {
+        answer(value);
+        await response;
+      }),
+  };
+}
+const OPENED = `chat-core.opened.${ME}`;
+const LOGOUT = 'POST /v1/auth/logout';
+
+describe('when something unexpected happens', () => {
+  const broken = () => page([{ ...direct(1, 'Broken'), head: null } as unknown as Conversation]);
+
+  test('an answer that cannot be read is a normal problem: the next poll works', async () => {
+    let answer = () => page([direct(1, 'One', message('1'))]);
+    await open('/', { [INBOX]: () => answer() });
+    await waitForRows(1);
+    answer = broken;
+    await pass(15_000);
+    screen.getByText(/could not be updated/);
+    expect(rowTexts()).toEqual([expect.stringContaining('One')]);
+
+    answer = () => page([direct(2, 'Two', message('2'))]);
+    await pass(15_000);
+    expect(screen.queryByText(/could not be updated/)).toBeNull();
+    expect(rowTexts()).toEqual([expect.stringContaining('Two')]);
+  });
+
+  test('the same in the first load: "Try again" works', async () => {
+    let answer = broken;
+    const { user } = await open('/', { [INBOX]: () => answer() });
+    await screen.findByText(/could not be loaded/);
+    answer = () => page([direct(2, 'Two', message('2'))]);
+    await user.click(button('Try again'));
+    await waitForRows(1);
+  });
+
+  test('an older answer does not replace a newer one', async () => {
+    const friend = direct(2, 'Minh Thư');
+    const slow = pending();
+    let inbox: () => Response | Promise<Response> = () => page([]);
+    const { user } = await open('/new', {
+      [INBOX]: () => inbox(),
+      [LOOKUP]: () => Response.json(friend.peer),
+      [DIRECT]: () => Response.json(friend, { status: 201 }),
+    });
+    await user.type(await screen.findByLabelText('Username'), 'minhthu');
+    await user.click(button('Find'));
+    await screen.findByText('Minh Thư');
+    inbox = () => slow.response;
+    await pass(15_000);
+    inbox = () => page([friend]);
+    await user.click(button('Send a message'));
+    await heading('Minh Thư');
+    await slow.answer(page([]));
+    await pass(100);
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe('what stays in the browser after signing out (FR-004)', () => {
+  test('nothing of a 1-1 whose answer arrives later', async () => {
+    const friend = direct(2, 'Minh Thư');
+    const slow = pending();
+    const { user } = await open('/new', {
+      [INBOX]: () => page([]),
+      [LOOKUP]: () => Response.json(friend.peer),
+      [DIRECT]: () => slow.response,
+      [LOGOUT]: noContent,
+    });
+    await user.type(await screen.findByLabelText('Username'), 'minhthu');
+    await user.click(button('Find'));
+    await user.click(await screen.findByRole('button', { name: 'Send a message' }));
+    await user.click(button('Sign out'));
+    await heading('Sign in');
+    await slow.answer(Response.json(friend, { status: 201 }));
+    await pass(100);
+    expect(localStorage.getItem(OPENED)).toBeNull();
+  });
+
+  test('everything, when the sign-out failed or the session ended by itself', async () => {
+    localStorage.setItem(OPENED, JSON.stringify([id(1)]));
+    const { user } = await open('/', {
+      [INBOX]: () => page([direct(1, 'Mẹ')]),
+      [LOGOUT]: () => problem(503, { code: 'unavailable' }),
+    });
+    await waitForRows(1);
+    await user.click(button('Sign out'));
+    await screen.findByText(/You are still signed in/);
+    expect(localStorage.getItem(OPENED)).not.toBeNull();
+
+    serve({ [REFRESH]: sessionEnded });
+    await act(() => session.refresh());
+    await heading('Sign in');
+    expect(localStorage.getItem(OPENED)).not.toBeNull();
+  });
+
+  test('nothing, also when another tab signed out', async () => {
+    localStorage.setItem(OPENED, JSON.stringify([id(1)]));
+    await open('/', { [INBOX]: () => page([direct(1, 'Mẹ')]) });
+    await waitForRows(1);
+    const otherTab = new BroadcastChannel('chat-core.session');
+    otherTab.postMessage('signed-out');
+    await heading('Sign in');
+    otherTab.close();
+    expect(localStorage.getItem(OPENED)).toBeNull();
+  });
+});
+
+test('another account sees nothing of the first one', async () => {
+  await open(`/c/${id(1)}`, { [INBOX]: () => page([direct(1, 'Secret', message('Hi'))]) });
+  await heading('Secret');
+  const other = (await signedIn('Somebody else').json()) as { user: object };
+  serve({
+    [REFRESH]: () => Response.json({ ...other, user: { ...other.user, id: id(77) } }),
+    [INBOX]: () => pending().response,
+  });
+  await act(() => session.refresh());
+  screen.getByText('Somebody else');
+  expect(document.body.textContent).not.toContain('Secret');
+});
+
+test('after a night without a connection the times are still right', async () => {
+  let works = true;
+  await open('/', {
+    [INBOX]: () => {
+      if (!works) throw new TypeError('Failed to fetch');
+      return page([direct(1, 'Mẹ', message('Hi'))]);
+    },
+  });
+  await waitForRows(1);
+  expect(rowTexts()[0]).toContain('10:30');
+  works = false;
+  vi.setSystemTime(new Date('2026-12-24T08:00:00'));
+  act(() => {
+    look('visible');
+  });
+  await pass(100);
+  expect(rowTexts()[0]).toContain('Yesterday');
+
+  // Also while the page stays open.
+  vi.setSystemTime(new Date('2026-12-25T00:00:01'));
+  await pass(60_000);
+  expect(rowTexts()[0]).toContain('Wednesday');
+});
+
+describe('pages of the list', () => {
+  const pages = (count: number) => (request: Request) => {
+    const number = Number(new URL(request.url).searchParams.get('cursor') ?? '1');
+    return page(
+      [direct(number, `Person ${String(number)}`, message('Hi'))],
+      number < count ? String(number + 1) : null,
+    );
+  };
+
+  test('looking for an address reads each page once, and polls only the list', async () => {
+    const { sent } = await open(`/c/${id(99)}`, { [INBOX]: pages(10) });
+    await heading('This conversation is not here');
+    expect(sent).toHaveLength(10);
+    await pass(45_000);
+    expect(sent).toHaveLength(13);
+    screen.getByRole('heading', { name: 'This conversation is not here' });
+    expect(rows()).toHaveLength(1);
+  });
+
+  test('a found conversation further down stays, without its pages in the list', async () => {
+    const { sent } = await open(`/c/${id(3)}`, { [INBOX]: pages(10) });
+    const title = await heading('Person 3');
+    expect(sent).toHaveLength(3);
+    await pass(15_000);
+    expect(sent).toHaveLength(4);
+    expect(title.isConnected).toBe(true);
+    expect(rows()).toHaveLength(1);
+  });
+
+  test('a search that fails says so and can be tried again', async () => {
+    let works = false;
+    const { user } = await open(`/c/${id(2)}`, {
+      [INBOX]: (request) =>
+        works || !request.url.includes('cursor') ? pages(2)(request) : problem(500, { code: 'x' }),
+    });
+    const pane = within(await screen.findByRole('main'));
+    await pane.findByText(/could not be loaded/);
+    works = true;
+    await user.click(pane.getByRole('button', { name: 'Try again' }));
+    await heading('Person 2');
+  });
+
+  test('a double click on "Show more" loads one page, and the button says that it is busy', async () => {
+    const slow = pending();
+    const { sent, user } = await open('/', {
+      [INBOX]: (request) => (request.url.includes('cursor=2') ? slow.response : pages(3)(request)),
+    });
+    await waitForRows(1);
+    await user.dblClick(button('Show more'));
+    expect(button('Loading…').getAttribute('aria-disabled')).toBe('true');
+    await slow.answer(page([direct(2, 'Person 2', message('Hi'))], '3'));
+    await waitForRows(2);
+    await pass(100);
+    expect(sent).toHaveLength(2);
+    expect(button('Show more').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('"Show more" can be pressed again after a failure', async () => {
+    let works = false;
+    const { user } = await open('/', {
+      [INBOX]: (request) =>
+        works || !request.url.includes('cursor') ? pages(2)(request) : problem(500, { code: 'x' }),
+    });
+    await waitForRows(1);
+    await user.click(button('Show more'));
+    await screen.findByText(/could not be updated/);
+    works = true;
+    await user.click(button('Show more'));
+    await waitForRows(2);
+  });
+});
+
+test('a conversation that arrives does not take the first-use form away while the user types', async () => {
+  let items: Conversation[] = [];
+  const { user } = await open('/', { [INBOX]: () => page(items) });
+  await heading('Write to somebody first');
+  await user.type(screen.getByLabelText('Username'), 'minh');
+  items = [direct(1, 'Mẹ', message('Hi'))];
+  await pass(15_000);
+  await waitForRows(1);
+  expect(screen.getByLabelText<HTMLInputElement>('Username').value).toBe('minh');
+});
+
+test('a deleted account has a name in the language of the user', async () => {
+  localStorage.setItem('chat-core.locale', 'vi');
+  const deleted = direct(1, 'Deleted user', message('Hi'));
+  await open(`/c/${deleted.id}`, {
+    [INBOX]: () =>
+      page([
+        {
+          ...deleted,
+          peer: { id: id(501), kind: 'user', display_name: 'Deleted user', deleted: true },
+        },
+      ]),
+  });
+  await heading('Tài khoản đã xóa');
+  expect(document.body.textContent).not.toContain('Deleted user');
 });

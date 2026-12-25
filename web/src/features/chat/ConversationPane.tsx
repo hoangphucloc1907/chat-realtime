@@ -42,7 +42,7 @@ export function NewPane() {
 export function ConversationPane() {
   const { conversationId = '' } = useParams();
   const t = useTranslations('chat');
-  const { conversation, isSearching, problem, load } = useConversation(conversationId);
+  const { conversation, isSearching, hasFailed, retry } = useConversation(conversationId);
   const nameOf = useConversationName();
 
   if (conversation === undefined) {
@@ -53,7 +53,7 @@ export function ConversationPane() {
         </div>
         {isSearching ? (
           <div className={styles.searching}>
-            {problem === null ? <p role="status">{t('loading')}</p> : <LoadFailed retry={load} />}
+            {hasFailed ? <LoadFailed retry={retry} /> : <p role="status">{t('loading')}</p>}
           </div>
         ) : (
           <div className={styles.notice}>

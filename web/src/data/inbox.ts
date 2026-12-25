@@ -2,10 +2,13 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import { openDirect, readInbox } from '../api/conversations';
 import type { Schema } from '../api/generated/contract';
 import type { Problem, Result } from '../api/problem';
+import { session } from '../api/session';
 import { keepFresh } from './keepFresh';
-import { openedConversations, rememberOpened } from './openedConversations';
+import { forgetOpened, openedConversations, rememberOpened } from './openedConversations';
 
 export type Conversation = Schema<'ConversationSummary'>;
+
+type Search = 'running' | 'done' | 'failed';
 
 interface InboxState {
   /** In the order of the server. Null until the first answer. */
@@ -21,7 +24,9 @@ interface InboxState {
   next: string | null;
   /** Why the last load failed. What was loaded before stays. */
   problem: Problem | null;
-  loadedAt: number;
+  isLoadingMore: boolean;
+  /** The addresses that were looked for below the list. */
+  searches: ReadonlyMap<string, Search>;
 }
 
 /**
@@ -35,21 +40,26 @@ function createInbox(userId: string) {
     listed: [],
     next: null,
     problem: null,
-    loadedAt: 0,
+    isLoadingMore: false,
+    searches: new Map(),
   };
   let pages = 1;
   let last = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function change(next: Partial<InboxState>) {
-    state = { ...state, ...next };
-    if (next.all) {
-      state.known = withThese(next.all);
-      const opened = openedConversations(userId);
-      state.listed = next.all.filter(
-        ({ id, kind, head }) => kind !== 'direct' || head.last_seq > 0 || opened.includes(id),
-      );
-    }
+    // Complete before it counts: when an answer cannot be read, everything stays as it was.
+    const opened = openedConversations(userId);
+    state = {
+      ...state,
+      ...next,
+      ...(next.all && {
+        known: withThese(next.all),
+        listed: next.all.filter(
+          ({ id, kind, head }) => kind !== 'direct' || head.last_seq > 0 || opened.includes(id),
+        ),
+      }),
+    };
     for (const listener of listeners) listener();
   }
 
@@ -58,7 +68,10 @@ function createInbox(userId: string) {
 
   /** One change after the other, or an older answer could replace a newer one. */
   function inTurn(work: () => Promise<void>) {
-    last = last.then(work);
+    // Whatever goes wrong in one of them, the next one runs.
+    last = last.then(work).catch(() => {
+      change({ problem: { code: 'unknown' } });
+    });
     return last;
   }
 
@@ -78,34 +91,71 @@ function createInbox(userId: string) {
         next = data.next_cursor ?? null;
         if (next === null) break;
       }
-      change({ all: [...found.values()], next, problem: null, loadedAt: Date.now() });
+      change({ all: [...found.values()], next, problem: null });
     });
 
-  const loadMore = () =>
-    inTurn(async () => {
+  /** Adds one page to the list, also when it is asked for twice. */
+  async function loadMore() {
+    if (state.isLoadingMore) return;
+    change({ isLoadingMore: true });
+    await inTurn(async () => {
       if (state.next === null) return;
       const { data, problem } = await readInbox(state.next);
       if (problem !== null) {
         change({ problem });
         return;
       }
-      pages++;
-      const known = new Set(state.all?.map(({ id }) => id));
-      const more = data.items.filter(({ id }) => !known.has(id));
+      const shown = new Set(state.all?.map(({ id }) => id));
+      const more = data.items.filter(({ id }) => !shown.has(id));
       change({
         all: [...(state.all ?? []), ...more],
         next: data.next_cursor ?? null,
         problem: null,
       });
+      pages++;
     });
+    change({ isLoadingMore: false });
+  }
+
+  /**
+   * Looks for a conversation on the pages below the list. They do not become part of the list, or every later load
+   * would read them again. Looks once: whether nothing was found or the search failed, only the user starts another.
+   */
+  async function find(id: string) {
+    if (state.searches.get(id) === 'running') return;
+    const result = (search: Search) => ({ searches: new Map(state.searches).set(id, search) });
+    change(result('running'));
+    try {
+      let next = state.next;
+      while (next !== null && !state.known.has(id)) {
+        const { data, problem }: Result<InboxPage> = await readInbox(next);
+        if (problem !== null) {
+          change(result('failed'));
+          return;
+        }
+        // A load may have brought newer data of the same conversations meanwhile.
+        change({ known: withThese(data.items.filter((item) => !state.known.has(item.id))) });
+        next = data.next_cursor ?? null;
+      }
+      change(result('done'));
+    } catch {
+      change(result('failed')); // The answer cannot be read.
+    }
+  }
 
   /** Opens the 1-1 with this person, also when it is new. Its place in the list comes from the server. */
   async function open(personId: string): Promise<Result<Conversation>> {
+    const user = { hasLeft: false };
+    const stopWatching = session.subscribe(() => {
+      const now = session.current();
+      if (now.status !== 'signedIn' || now.user.id !== userId) user.hasLeft = true;
+    });
     const result = await openDirect(personId);
-    const conversation = result.data;
-    if (conversation !== null) {
-      rememberOpened(userId, conversation.id);
-      change({ known: withThese([conversation]) });
+    stopWatching();
+    // After signing out nothing may be stored any more (FR-004), and nobody is looking.
+    if (result.data !== null && !user.hasLeft) {
+      rememberOpened(userId, result.data.id);
+      change({ known: withThese([result.data]) });
       void load();
     }
     return result;
@@ -114,6 +164,7 @@ function createInbox(userId: string) {
   return {
     load,
     loadMore,
+    find,
     open,
     current: () => state,
     subscribe: (listener: () => void) => {
@@ -134,6 +185,15 @@ export const InboxContext = createContext<Inbox | null>(null);
 export function useLiveInbox(userId: string) {
   const [inbox] = useState(() => createInbox(userId));
   useEffect(() => keepFresh(inbox.load), [inbox]);
+  useEffect(
+    () =>
+      // In every tab, whichever the user signed out in. A session that ended by itself is no sign-out.
+      session.subscribe(() => {
+        const now = session.current();
+        if (now.status === 'signedOut' && !now.ended) forgetOpened(userId);
+      }),
+    [userId],
+  );
   return inbox;
 }
 
@@ -141,18 +201,25 @@ export function useInbox() {
   const inbox = use(InboxContext);
   if (inbox === null) throw new Error('useInbox() needs an InboxContext');
   const state = useSyncExternalStore(inbox.subscribe, inbox.current);
-  return { ...state, load: inbox.load, loadMore: inbox.loadMore, open: inbox.open };
+  const { load, loadMore, find, open } = inbox;
+  return { ...state, load, loadMore, find, open };
 }
 
 /** One conversation by its ID, also when it is further down than what the list has loaded. */
 export function useConversation(id: string) {
-  const { all, known, next, problem, load, loadMore } = useInbox();
+  const { all, known, searches, problem, load, find } = useInbox();
   const conversation = known.get(id);
-  const isSearching = conversation === undefined && (all === null || next !== null);
+  const search = searches.get(id);
+  const isBelow = conversation === undefined && all !== null && search === undefined;
 
   useEffect(() => {
-    if (isSearching && next !== null && problem === null) void loadMore();
-  }, [isSearching, next, problem, loadMore]);
+    if (isBelow) void find(id);
+  }, [isBelow, find, id]);
 
-  return { conversation, isSearching, problem, load };
+  return {
+    conversation,
+    isSearching: conversation === undefined && search !== 'done',
+    hasFailed: all === null ? problem !== null : search === 'failed',
+    retry: () => (all === null ? load() : find(id)),
+  };
 }
