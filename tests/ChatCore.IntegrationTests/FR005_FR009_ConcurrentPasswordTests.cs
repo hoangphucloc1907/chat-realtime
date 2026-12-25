@@ -191,6 +191,38 @@ public sealed class FR005_FR009_ConcurrentPasswordTests(AccountSystem accounts)
         await accounts.AssertPasswordAsync(email, NewPassword, "the password of the thief");
     }
 
+    [Fact]
+    public async Task Sign_out_of_the_session_while_its_change_waits_stops_the_change()
+    {
+        // The access token was still good when the request began. Whoever has signed out must not find another password.
+        var email = await accounts.RegisterVerifiedAsync();
+        var session = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        var token = TestContext.Current.CancellationToken;
+        await using var connection = new NpgsqlConnection(accounts.System.AdminConnectionString);
+        await connection.OpenAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await using var command = new NpgsqlCommand(
+            $"SELECT 1 FROM identity.users WHERE id = '{session.UserId}' FOR UPDATE", connection, transaction);
+        await command.ExecuteNonQueryAsync(token);
+        var waiting = accounts.ChangeAsync(session, AccountSystem.Password, NewPassword);
+        await WaitingAsync(1);
+
+        // Locks only the session, so it does not wait for the account.
+        using var signedOut = await accounts.PostSessionAsync("logout", session.Cookie, session.AccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, signedOut.StatusCode);
+        Assert.False(waiting.IsCompleted);
+        await transaction.CommitAsync(token);
+        using var change = await waiting;
+
+        Assert.Equal(HttpStatusCode.Unauthorized, change.StatusCode);
+        await accounts.AssertPasswordAsync(email, AccountSystem.Password, NewPassword);
+        Assert.Equal(0, await CountAuditAsync("auth.password.changed", session.UserId));
+        // The password was right, so this is no failed attempt either.
+        Assert.Equal(0, await CountAuditAsync("auth.password.change_failed", session.UserId));
+        Assert.Equal(0, await accounts.QueryAsync<long>(
+            $"SELECT count(*) FROM platform.outbox_events WHERE aggregate_id = '{session.UserId}' AND type = 'chatcore.identity.user.password_changed.v1'"));
+    }
+
     private static string PasswordOf(int index) => $"{NewPassword} {index}";
 
     private Task<long> CountActiveAsync(Guid user) => accounts.QueryAsync<long>(
@@ -219,10 +251,10 @@ public sealed class FR005_FR009_ConcurrentPasswordTests(AccountSystem accounts)
         await WaitingAsync(2);
         await transaction.CommitAsync(token);
         return isResetFirst ? (await first, await second) : (await second, await first);
-
-        Task WaitingAsync(int count) => EventSystem.EventuallyAsync(
-            async () => await accounts.QueryAsync<long>(
-                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == count,
-            $"{count} requests wait for the row");
     }
+
+    private Task WaitingAsync(int count) => EventSystem.EventuallyAsync(
+        async () => await accounts.QueryAsync<long>(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == count,
+        $"{count} requests wait for the row");
 }

@@ -25,6 +25,7 @@ public sealed class AT_FR095_AuditLog(Cluster cluster) : IClassFixture<Cluster>
         ["auth.login.succeeded"] = IdentityAudit.SignInSucceeded(Cluster.WorkspaceId, _user, _session, _device, _origin),
         ["auth.login.failed"] = IdentityAudit.SignInFailed(Cluster.WorkspaceId, _user, SignInFailure.WrongPassword, _origin),
         ["auth.password.changed"] = IdentityAudit.PasswordChanged(Cluster.WorkspaceId, _user, _origin),
+        ["auth.password.change_failed"] = IdentityAudit.PasswordChangeFailed(Cluster.WorkspaceId, _user, _session, _origin),
         ["auth.password.reset"] = IdentityAudit.PasswordReset(Cluster.WorkspaceId, _user, _origin),
         ["auth.session.revoked"] = IdentityAudit.SessionRevoked(
             Cluster.WorkspaceId, _user, _session, SessionRevocation.RemoteLogout, _origin),
@@ -42,7 +43,7 @@ public sealed class AT_FR095_AuditLog(Cluster cluster) : IClassFixture<Cluster>
         Assert.Equal(action, row.GetProperty("action").GetString());
         Assert.Equal(Cluster.WorkspaceId, row.GetProperty("workspace_id").GetGuid());
         Assert.Equal("user", row.GetProperty("actor_type").GetString());
-        if (action != "auth.login.failed")
+        if (action is not ("auth.login.failed" or "auth.password.change_failed"))
         {
             Assert.Equal(_user, row.GetProperty("actor_id").GetGuid());
         }

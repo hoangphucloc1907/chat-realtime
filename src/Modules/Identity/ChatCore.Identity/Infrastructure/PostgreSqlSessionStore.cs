@@ -48,13 +48,16 @@ internal sealed partial class PostgreSqlSessionStore(NpgsqlDataSource database, 
             : null;
     }
 
-    public async Task RecordFailureAsync(
-        Guid? user, SignInFailure failure, RequestOrigin origin, CancellationToken cancellationToken)
+    public Task RecordFailureAsync(
+        Guid? user, SignInFailure failure, RequestOrigin origin, CancellationToken cancellationToken) => WriteAuditAsync(
+            IdentityAudit.SignInFailed(DefaultWorkspace.Id, user, failure, origin), cancellationToken);
+
+    /// <summary>For something that failed, so there is no other change that the entry belongs to.</summary>
+    private async Task WriteAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await audit.WriteAsync(
-            IdentityAudit.SignInFailed(DefaultWorkspace.Id, user, failure, origin), transaction, cancellationToken);
+        await audit.WriteAsync(entry, transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

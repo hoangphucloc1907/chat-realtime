@@ -68,6 +68,10 @@ internal sealed partial class PostgreSqlSessionStore : IPasswordStore
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
     }
 
+    public Task RecordWrongPasswordAsync(
+        Guid userId, Guid sessionId, RequestOrigin origin, CancellationToken cancellationToken) => WriteAuditAsync(
+            IdentityAudit.PasswordChangeFailed(DefaultWorkspace.Id, userId, sessionId, origin), cancellationToken);
+
     public async Task<IReadOnlyList<EndedSession>?> ChangeAsync(
         PasswordChange change, CancellationToken cancellationToken)
     {

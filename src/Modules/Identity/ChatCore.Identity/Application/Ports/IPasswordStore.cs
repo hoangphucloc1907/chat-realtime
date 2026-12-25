@@ -46,6 +46,10 @@ internal interface IPasswordStore
     /// <summary>The current hash of an active account.</summary>
     Task<string?> FindHashAsync(Guid userId, CancellationToken cancellationToken);
 
+    /// <summary>Writes the audit entry for a wrong current password.</summary>
+    Task RecordWrongPasswordAsync(
+        Guid userId, Guid sessionId, RequestOrigin origin, CancellationToken cancellationToken);
+
     /// <summary>
     /// Sets the password; links for a reset that were sent before stop working. Returns the sessions that ended; null, and
     /// nothing has changed, when the password, the account or the session is no longer the one that was checked.

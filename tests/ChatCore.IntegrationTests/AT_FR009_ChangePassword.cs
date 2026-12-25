@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using ChatCore.Identity.Application.Ports;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
 
@@ -71,6 +75,8 @@ public sealed class AT_FR009_ChangePassword(AccountSystem accounts)
             current = next;
         }
 
+        Assert.Equal(0, await CountFailuresAsync(session)); // The current password was right.
+
         for (var attempt = 0; attempt < 2; attempt++)
         {
             using var wrong = await accounts.ChangeAsync(session, WrongPassword, NewPassword, api: api);
@@ -83,7 +89,66 @@ public sealed class AT_FR009_ChangePassword(AccountSystem accounts)
 
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.NotNull(limited.Headers.RetryAfter);
+        Assert.Equal(2, await CountFailuresAsync(session)); // Not for the one that was not checked.
         Assert.Equal(HttpStatusCode.OK, await accounts.UseAsync(session.AccessToken));
+    }
+
+    [Fact]
+    public async Task Given_a_wrong_password_the_audit_entry_names_the_account_as_target_and_the_session()
+    {
+        // FR-095. Not as actor: the session may be stolen.
+        var session = await accounts.SignInNewAsync();
+
+        using var response = await accounts.ChangeAsync(session, WrongPassword, NewPassword);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(
+            $$"""user|none|user|{{session.UserId}}|true|{"session_id": "{{session.SessionId}}"}""",
+            await accounts.QueryAsync<string>(
+                $"""
+                SELECT concat_ws('|', actor_type, coalesce(actor_id::text, 'none'), target_type, target_id, (ip IS NOT NULL)::text, metadata)
+                  FROM platform.audit_logs WHERE action = 'auth.password.change_failed' AND target_id = '{session.UserId}'
+                """));
+    }
+
+    [Fact]
+    public async Task Given_a_wrong_password_the_entry_is_written_also_when_the_client_has_gone()
+    {
+        using var hasher = new AT_FR003_SignIn.BlockingHasher(accounts.Api.Services.GetRequiredService<IPasswordHasher>());
+        var api = accounts.Start("api", services => services.AddSingleton<IPasswordHasher>(hasher));
+        var session = await accounts.SignInNewAsync();
+        using var client = new CancellationTokenSource();
+        using var message = new HttpRequestMessage(HttpMethod.Post, "/v1/auth/password/change");
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        message.Content = JsonContent.Create(new { current_password = WrongPassword, new_password = NewPassword });
+        var request = api.Client.SendAsync(message, client.Token);
+        await EventSystem.EventuallyAsync(() => Task.FromResult(hasher.IsBusy), "the password is being checked");
+
+        await client.CancelAsync();
+        await Task.WhenAny(request);
+        await Task.Delay(500, TestContext.Current.CancellationToken); // Until the server has noticed.
+        hasher.Release();
+
+        await EventSystem.EventuallyAsync(
+            async () => await CountFailuresAsync(session) == 1, "the failure is in the audit log", seconds: 10);
+    }
+
+    [Fact]
+    public async Task Given_no_free_slot_in_time_returns_503_and_writes_no_audit_entry()
+    {
+        using var hasher = new AT_FR003_SignIn.BlockingHasher(accounts.Api.Services.GetRequiredService<IPasswordHasher>());
+        var api = accounts.Start(
+            "api", services => services.AddSingleton<IPasswordHasher>(hasher), ("Auth:MaxConcurrentPasswordHashes", "1"));
+        var session = await accounts.SignInNewAsync();
+        var first = Task.Run(() => accounts.SignInAsync(AccountSystem.NewEmail(), WrongPassword, api: api));
+        await EventSystem.EventuallyAsync(() => Task.FromResult(hasher.IsBusy), "the only slot is taken");
+
+        using var refused = await accounts.ChangeAsync(session, WrongPassword, NewPassword, api: api);
+        hasher.Release();
+        using var other = await first;
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+        Assert.Equal(0, await CountFailuresAsync(session));
     }
 
     [Fact]
@@ -143,6 +208,9 @@ public sealed class AT_FR009_ChangePassword(AccountSystem accounts)
         var problem = await FLOW_F02_SendAcrossGateways.ReadAsync(response);
         Assert.Equal("/" + missing, problem.GetProperty("errors")[0].GetProperty("pointer").GetString());
     }
+
+    private Task<long> CountFailuresAsync(TestSession session) => accounts.QueryAsync<long>(
+        $"SELECT count(*) FROM platform.audit_logs WHERE action = 'auth.password.change_failed' AND target_id = '{session.UserId}'");
 
     [Fact]
     public async Task Given_the_flag_is_off_the_password_stays()

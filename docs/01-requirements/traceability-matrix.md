@@ -76,7 +76,7 @@ related:
 | FR-092 | Prevent spam with rate limits | M | F19 | STORY-0107, STORY-0903 | AT-FR092 |
 | FR-093 | Administration: handle reports | S | — | STORY-0904 | AT-FR093, E2E-UJ07 |
 | FR-094 | Administration: suspend an account | S | — | STORY-0905 | AT-FR094 |
-| FR-095 | Audit log | M | F19 | STORY-0108 | AT-FR095 |
+| FR-095 | Audit log | M | F19, F15 | STORY-0108, STORY-0104 | AT-FR095, AT-FR009 |
 | FR-100 | Search messages | C | — | STORY-1101 | AT-FR100 |
 | FR-110 | Multiple languages | S | — | STORY-0601 | AT-FR110 |
 

@@ -58,6 +58,14 @@ internal static class IdentityAudit
     public static AuditEntry PasswordChanged(Guid workspace, Guid user, RequestOrigin origin) =>
         new(workspace, ActorType.User, user, "auth.password.changed", User, user, origin);
 
+    /// <summary>
+    /// Somebody in a session of the account entered a wrong current password. The account is the target, not the actor:
+    /// the session may be stolen. The input itself is never recorded.
+    /// </summary>
+    public static AuditEntry PasswordChangeFailed(Guid workspace, Guid user, Guid session, RequestOrigin origin) => new(
+        workspace, ActorType.User, ActorId: null, "auth.password.change_failed", User, user, origin,
+        new AuditDetails().AddId("session_id", session));
+
     /// <summary>With the link from an e-mail.</summary>
     public static AuditEntry PasswordReset(Guid workspace, Guid user, RequestOrigin origin) =>
         new(workspace, ActorType.User, user, "auth.password.reset", User, user, origin);

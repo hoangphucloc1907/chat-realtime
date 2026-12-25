@@ -65,6 +65,7 @@ related:
 | Size of a story | Split a story before starting when more than about 800 lines of code are expected, without tests and documentation | EM/PO, 2026-12-25; CONTRIBUTING.md |
 | Look of the web client | Direction "A2": ink blue, Be Vietnam Pro, readers shown at the last message they read; rules in [design.md](./03-design/ui/design.md) | EM/PO, 2026-12-25 |
 | Registration | Only email and language; password, display name and username are set after opening the verification link; an unverified account has no password and cannot sign in. Built in STORY-0109 | EM/PO, 2026-12-25 (`OQ-030`); `FR-001`, `FR-002`, `FR-006`, `BR-003` |
+| Failed password change | A wrong current password writes an audit entry with the account as target and the session ID. Built in STORY-0104 | EM/PO, 2026-12-25; `FR-095`, F15 |
 | Open source research | For complex parts (correctness core, security, concurrency, protocols), research reputable OSS projects, compare ≥ 2 options and check the licence in `LICENSE` before building in-house; record it in an ADR or the PR's "Research" section | EM/PO, 2026-12-19; CLAUDE.md §6 |
 
 ## 3. Reading order

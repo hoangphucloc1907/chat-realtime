@@ -600,7 +600,7 @@ sequenceDiagram
     API->>API: Rate limits per account (all attempts, wrong passwords); Argon2id of the current one; BR-002; Argon2id of the new one
     API->>PG: One transaction: lock the account, check that hash and session are still the same; password_hash; all reset tokens used; revoke the other sessions if asked; audit; outbox as above
     API->>R: Revoked sessions into auth:revoked
-    API-->>C: 204; or 401 (current password wrong)
+    API-->>C: 204; or 401 (current password wrong; audit auth.password.change_failed)
     WK->>M: Password change notification email
 ```
 
@@ -619,6 +619,8 @@ sequenceDiagram
 **The device that did the reset** counts as known to the account when the request names it (`device`, as for signing in), so the owner gets in there even while strangers use up the limit for unknown devices (F01, TH-10). The client stores the `device_id` of the answer and signs in with it.
 
 **Limits:** `forgot` 20 per hour and address (`ForgotPasswordPerAddress`); `reset` 30 attempts per hour and account with a valid link (`ResetPasswordPerUser`); `change` 10 wrong current passwords per hour and account (`WrongPasswordPerUser`), against guessing from a stolen session, and 30 attempts altogether (`ChangePasswordPerUser`), because each costs password hashes and a change also an event and an email. All of them are an `ASSUMPTION`. Whoever uses up the limits of `change` keeps the owner from changing the password, but not from resetting it, which also ends the stolen session.
+
+**A wrong current password writes the audit entry** `auth.password.change_failed` (`FR-095`; EM/PO, 2026-12-25), also when the client does not wait for the answer. It names the account as the target and not as the actor, because the session may be stolen, and has the ID of the session, never the input. There is none for `429`, `422` and `503`, nor when the password was right but it changed, or the session ended, before the change got the lock.
 
 **The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page behind it comes with part 2 of STORY-0104.
 

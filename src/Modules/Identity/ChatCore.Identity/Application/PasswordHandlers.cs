@@ -201,6 +201,9 @@ internal sealed class ChangePasswordHandler(
         var isRight = await passwords.VerifyAsync(current.Value!, verified, cancellationToken);
         if (isRight is false)
         {
+            // Also when the client has gone: nobody can guess unnoticed by not waiting for the answer.
+            await store.RecordWrongPasswordAsync(
+                command.UserId, command.SessionId, command.Origin, CancellationToken.None);
             return Fail("wrong_password", WrongPassword());
         }
 
@@ -230,7 +233,7 @@ internal sealed class ChangePasswordHandler(
             cancellationToken);
         if (ended is null)
         {
-            // It changed, or the session ended, during the last milliseconds.
+            // It changed, or the session ended, since the check. No audit entry: the password was right then.
             return Fail("wrong_password", WrongPassword());
         }
 
