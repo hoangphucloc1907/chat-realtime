@@ -24,6 +24,8 @@ const npmDevelopmentOnly = {
   'caniuse-lite': 'CC-BY-4.0',
   'language-subtag-registry': 'CC0-1.0',
 };
+// Font files only (OQ-032): the scopes of Fontsource contain nothing else.
+const isFont = (name, licence) => licence === 'OFL-1.1' && /^@fontsource(-variable)?\//.test(name);
 const nugetTestsOnly = { CycleDetection: '2.0.0' };
 
 const errors = [];
@@ -37,7 +39,7 @@ for (const [location, entry] of Object.entries(readJson('web/package-lock.json')
     entry.dev === true &&
     Object.hasOwn(npmDevelopmentOnly, name) &&
     npmDevelopmentOnly[name] === entry.license;
-  if (!exception && !isAllowed(entry.license)) {
+  if (!exception && !isFont(name, entry.license) && !isAllowed(entry.license)) {
     report(
       'npm',
       `${name}@${entry.version}`,

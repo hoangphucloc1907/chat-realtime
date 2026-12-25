@@ -1,6 +1,6 @@
 ---
 title: "Web interface design rules"
-status: review
+status: approved
 related:
   - ../coding-guidelines.md
   - ../../00-product/personas-and-jtbd.md
@@ -13,7 +13,7 @@ related:
 
 ## Purpose & audience
 
-The rules every screen of the web client follows, and the sketches they come from. The EM/PO chose this direction ("A2") on 2026-12-25. Audience: whoever builds or reviews UI. Update it when a shared value or component changes, in the same PR as the code. Checks for a finished screen are in `.claude/rules/ui-checklist.md`.
+The rules every screen of the web client follows, and the sketches they come from. The EM/PO chose this direction ("A2") and approved the rules on 2026-12-25. Audience: whoever builds or reviews UI. Update it when a shared value or component changes, in the same PR as the code. Checks for a finished screen are in `.claude/rules/ui-checklist.md`.
 
 ## 1. Principles
 
@@ -47,7 +47,7 @@ Defined once as CSS custom properties (STORY-0304). Components use the names, ne
 
 **Themes:** follow the system setting until the user chooses light or dark. Set `color-scheme`, so that scrollbars and form controls match. In forced colours (Windows contrast themes) backgrounds disappear: bubbles, the selected row and the unread count then need a border.
 
-- **Type:** Be Vietnam Pro, weights 400, 500 and 600, served from our own origin (no request to a font service) as WOFF2 with only the Latin and Vietnamese subsets and `font-display: swap`; fallback `system-ui, sans-serif`. Sizes are written in `rem` (the px values below are at 16 px per rem), and nothing is cut off at 200% text size (WCAG 1.4.4): 13 px times and states, 14 px previews and labels, 15 px messages on a wide screen and 16 px on a phone, 16 px inputs, 18–20 px product name, 28–32 px titles of account screens. Line height 1.5.
+- **Type:** Be Vietnam Pro, weights 400, 500 and 600, served from our own origin (no request to a font service) as WOFF2 with only the Latin and Vietnamese subsets and `font-display: swap`; fallback `system-ui, sans-serif`. The package `@fontsource/be-vietnam-pro` is pinned to an exact version, its `LICENSE` is shipped with the font files, and the family is named in one custom property. Latin and Vietnamese in three weights are 101 KB (version 5.3.1, measured). Sizes are written in `rem` (the px values below are at 16 px per rem), and nothing is cut off at 200% text size (WCAG 1.4.4): 13 px times and states, 14 px previews and labels, 15 px messages on a wide screen and 16 px on a phone, 16 px inputs, 18–20 px product name, 28–32 px titles of account screens. Line height 1.5.
 - **Space:** steps of 4 px; 3 px between messages of one group and 18 px between groups.
 - **Corners:** 16 px bubbles with a 5 px corner towards the sender, 11 px buttons and inputs, 18 px dialogs. People have round pictures, groups have pictures with 14 px corners.
 - **Targets:** main controls are at least 44 px high; nothing is below 24 × 24 px (WCAG 2.2, 2.5.8).
@@ -115,4 +115,4 @@ The sketches also show parts of later stories: files (STORY-0704), reactions (ST
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-031` | What is the product called, and does the logo stay as sketched? | Header, account screens, emails, PWA manifest | "chat-core" and the sketched logo, each defined in one place | EM/PO; before the demo is public (STORY-0010) |
-| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? It is not in the licence table of the `oss-research` skill | Be Vietnam Pro; CI blocks the package until the table allows it | `system-ui` | EM/PO; before STORY-0304 |
+| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | Be Vietnam Pro; the licence check in CI | **Closed at the review of the design rules (2026-12-25):** yes, for fonts only. The alternatives were system fonts, which look different on every system, and other open fonts: Roboto, Inter, Open Sans and Noto Sans have the same licence (`LICENSE` of the Fontsource packages 5.3 read) | EM/PO |

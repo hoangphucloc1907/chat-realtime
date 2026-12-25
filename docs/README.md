@@ -84,9 +84,7 @@ related:
 
 The `status` field at the top of each file is the source of truth. This table lists only the files that are still `draft` or `review`.
 
-| File | Status | Waits for |
-|---|---|---|
-| [design.md](./03-design/ui/design.md) Web interface design rules | `review` | EM/PO, before STORY-0304 |
+None.
 
 ### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 on 2026-12-25)
 
@@ -215,7 +213,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | `OQ-028` | The inbox cache can be older than the WebSocket connection: how does a client not miss a message? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0404 | Closed (2026-12-25): no cache ([ADR-0026](./04-decisions/ADR-0026-no-inbox-cache.md)); the code keeps it until STORY-0408 |
 | `OQ-029` | What does a former member see of later edits and of the group's current title and size? | [srs.md](./01-requirements/srs.md) | Before STORY-0203 | Closed (2026-12-25): edits and recalls stay visible, name and picture stop at the removal, no member count (`BR-008`) |
 | `OQ-031` | Name and logo of the product | [design.md](./03-design/ui/design.md) | Before STORY-0010 is public | **Open**; interim: "chat-core" |
-| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | [design.md](./03-design/ui/design.md) | Before STORY-0304 | **Open**; interim: `system-ui` |
+| `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | [design.md](./03-design/ui/design.md) | Before STORY-0304 | Closed (2026-12-25): yes, for fonts only |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions
