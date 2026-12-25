@@ -53,7 +53,7 @@ internal sealed class JsonLogFormatter(ServiceIdentity service, TimeProvider tim
 
             if (logEntry.Exception is not null)
             {
-                json.WriteString("exception", logEntry.Exception.ToString());
+                json.WriteString("exception", LogFields.MaskUrls(logEntry.Exception.ToString()));
             }
 
             json.WriteEndObject();

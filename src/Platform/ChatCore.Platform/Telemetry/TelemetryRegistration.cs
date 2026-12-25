@@ -44,7 +44,12 @@ internal static class TelemetryRegistration
                 .SetSampler(new ParentBasedSampler(ratio, remoteParentSampled: ratio, remoteParentNotSampled: ratio))
                 .AddSource(OwnSources, "Npgsql")
                 .AddAspNetCoreInstrumentation(instrumentation =>
-                    instrumentation.Filter = context => !context.Request.Path.StartsWithSegments(HealthEndpoints.Prefix)))
+                {
+                    instrumentation.Filter = context => !context.Request.Path.StartsWithSegments(HealthEndpoints.Prefix);
+                    // The query of the WebSocket has the ticket. The library masks values too, unless an environment
+                    // variable tells it not to.
+                    instrumentation.EnrichWithHttpRequest = (activity, _) => activity.SetTag("url.query", null);
+                }))
             .WithMetrics(metrics => metrics
                 .AddMeter(
                     OwnSources, "Npgsql", "System.Runtime",

@@ -70,7 +70,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `media-processing` | worker | `events:media` | By attachment state | Image processing, scanning |
 | `search-indexer` | worker | `events:messaging` | Upsert by `(conversation_id, seq)` | Could; behind flag `search.messages` |
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
-| `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
+| `realtime-control` | worker | `events:identity` | Writing the key and closing a connection are idempotent; everything goes by session ID | So far `EVT-004`: writes `auth:revoked` (also for the case that the api could not), then `XADD`s a `control` entry to every gateway in `rt:session:{session_id}` (F16). `EVT-005` follows with STORY-0905 |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
 | `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`; `EVT-034` and `EVT-035` for an unverified account; at most 5 per hour and account), notice of a repeated registration (`EVT-034` for a verified account, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
 | `analytics` | worker | `events:messaging`; others with their metrics | Upsert of the earliest and latest time per day, conversation and sender | So far `KPI-01` from `EVT-015`; keeps IDs and times, never content. Flag `analytics.consumer`, read at startup |

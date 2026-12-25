@@ -48,6 +48,47 @@ internal sealed class LocalConnections
 
     public ClientConnection? Find(Guid deviceId) => _byDevice.GetValueOrDefault(deviceId);
 
+    /// <summary>The sessions of all connections, also of those before hello.</summary>
+    public IReadOnlyCollection<Guid> Sessions() =>
+        _all.Keys.Where(connection => connection.ClosedWith is null)
+            .Select(connection => connection.Identity.SessionId)
+            .ToHashSet();
+
+    /// <summary>
+    /// Closes every connection of a session that has ended. Looks at all of them: that takes less than a millisecond, and
+    /// sessions rarely end.
+    /// </summary>
+    public void CloseSession(Guid sessionId)
+    {
+        foreach (var (connection, _) in _all)
+        {
+            if (connection.Identity.SessionId == sessionId)
+            {
+                connection.Close(CloseCode.SessionEnded);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Closes the connections whose session has expired by now, as far as this gateway knows: a refresh may have extended
+    /// it. A client whose session goes on connects again with a new ticket, which says until when.
+    /// </summary>
+    public void CloseExpired(DateTimeOffset now) => Reconnect(connection => connection.Identity.SessionExpiresAt <= now);
+
+    /// <summary>Lets every client connect again, with a new ticket.</summary>
+    public void ReconnectAll() => Reconnect(_ => true);
+
+    private void Reconnect(Func<ClientConnection, bool> which)
+    {
+        foreach (var (connection, _) in _all)
+        {
+            if (which(connection))
+            {
+                connection.Close(CloseCode.GoingAway);
+            }
+        }
+    }
+
     /// <summary>Closes all connections, and every later one as soon as it is tracked.</summary>
     public void CloseAll(CloseCode code)
     {

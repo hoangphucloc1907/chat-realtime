@@ -34,14 +34,15 @@ internal static partial class LogFields
 
     /// <summary>
     /// The message text. In our own logs a value that is not allowed stays a placeholder, because the rendered text would
-    /// carry it past the allowlist. Framework messages contain no user data at the levels in appsettings.json.
+    /// carry it past the allowlist. Framework messages contain no user data at the levels in appsettings.json; at a lower
+    /// one they contain URLs, see <see cref="MaskUrls"/>.
     /// </summary>
     public static string Render(
         string category, string message, IEnumerable<KeyValuePair<string, object?>>? values)
     {
         if (values is null || !category.StartsWith("ChatCore.", StringComparison.Ordinal))
         {
-            return message;
+            return MaskUrls(message);
         }
 
         var byName = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -59,8 +60,23 @@ internal static partial class LogFields
             : message;
     }
 
+    /// <summary>
+    /// Without the query of any URL: the one of the WebSocket has the ticket (ADR-0013 §6). The whole query, because names
+    /// in it can be spelled in several ways.
+    /// </summary>
+    public static string MaskUrls(string text) => UrlQuery().Replace(text, "${start}***");
+
+    [GeneratedRegex(@"(?<start>\b(?:https?|wss?)://[^\s?]*\?|\bticket=)\S+", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlQuery();
+
     [GeneratedRegex(@"\{(?<name>\w+)[^{}]*\}")]
     private static partial Regex Placeholder();
+}
+
+/// <summary>Stands for an exception whose text contained the query of a URL; the text begins with the original type.</summary>
+internal sealed class MaskedException(string message, string text) : Exception(message)
+{
+    public override string ToString() => text;
 }
 
 /// <summary>Applies the same allowlist to the logs sent over OTLP.</summary>
@@ -71,6 +87,13 @@ internal sealed class LogFieldFilter : BaseProcessor<LogRecord>
         if (data.FormattedMessage is not null)
         {
             data.FormattedMessage = LogFields.Render(data.CategoryName ?? "", data.FormattedMessage, data.Attributes);
+        }
+
+        // The exporter sends the text of the exception; Kestrel, for example, quotes the address of a broken request.
+        if (data.Exception is { } exception && exception.ToString() is var text && LogFields.MaskUrls(text) is var masked
+            && masked != text)
+        {
+            data.Exception = new MaskedException(LogFields.MaskUrls(exception.Message), masked);
         }
 
         data.Attributes = data.Attributes?

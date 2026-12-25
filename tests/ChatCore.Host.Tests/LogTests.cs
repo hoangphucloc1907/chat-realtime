@@ -71,6 +71,41 @@ public sealed class LogTests
         return writer.ToString();
     }
 
+    [Theory]
+    [InlineData("Request starting HTTP/1.1 GET http://h/rt/v1?ticket=SECRET-1_a - - -")]
+    [InlineData("Request starting HTTP/1.1 GET http://h/rt/v1?a=b&Ticket=SECRET-1_a&c=d - - -")]
+    [InlineData("Request starting HTTP/1.1 GET http://h/rt/v1?%74icket=SECRET-1_a&c=d - - -")]
+    public void Ticket_in_a_URL_is_masked_also_in_logs_of_the_framework(string message)
+    {
+        var exported = new List<LogRecord>();
+        using var factory = LoggerFactory.Create(logging => logging.AddOpenTelemetry(options =>
+        {
+            options.IncludeFormattedMessage = true;
+            options.AddProcessor(new LogFieldFilter()).AddInMemoryExporter(exported);
+        }));
+        const string Category = "Microsoft.AspNetCore.Hosting.Diagnostics";
+        var error = new InvalidOperationException(message);
+        factory.CreateLogger(Category).Log(LogLevel.Information, 0, _values, error, (_, _) => message);
+        using var output = new StringWriter();
+        new JsonLogFormatter(new ServiceIdentity("gateway", "1.0.0"), TimeProvider.System).Write(
+            new LogEntry<KeyValuePair<string, object?>[]>(
+                LogLevel.Information, Category, 0, _values, new InvalidOperationException(message), (_, _) => message),
+            null,
+            output);
+
+        // The exporter sends the type, the message and the text of the exception.
+        var record = Assert.Single(exported);
+        Assert.Contains("InvalidOperationException", record.Exception!.ToString(), StringComparison.Ordinal);
+        foreach (var text in new[]
+        {
+            record.FormattedMessage!, record.Exception!.Message, record.Exception.ToString(), output.ToString(),
+        })
+        {
+            Assert.DoesNotContain("SECRET", text, StringComparison.Ordinal);
+            Assert.Contains("Request starting HTTP/1.1 GET http://h/rt/v1?", text, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Value_that_is_not_allowed_is_left_out_of_the_message_of_our_own_logs()
     {

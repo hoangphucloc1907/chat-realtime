@@ -35,10 +35,19 @@ function gatewayOf({ id, device }) {
   return inContainer('valkey', `${auth} valkey-cli hget rt:route:${id} ${device}`).split('|')[0];
 }
 
-function connect(person) {
+async function connect(person) {
+  const response = await fetch(http + '/v1/realtime/tickets', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + person.token },
+  });
+  if (response.status !== 201) throw new Error('No ticket: HTTP ' + response.status);
+  const { ticket, url } = await response.json();
   return new Promise((resolve, reject) => {
-    const url = http.replace('http', 'ws') + '/rt/v1?ticket=' + person.token;
-    const socket = new WebSocket(url, 'chatcore.v1');
+    // A browser sends Origin by itself.
+    const socket = new WebSocket(url + '?ticket=' + ticket, {
+      protocols: 'chatcore.v1',
+      headers: { origin: process.env.CHATCORE_APP_URL ?? http },
+    });
     const messages = [];
     socket.onerror = () => reject(new Error('The WebSocket could not be opened'));
     socket.onopen = () => {

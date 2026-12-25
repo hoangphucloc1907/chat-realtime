@@ -31,6 +31,7 @@ public static class IdentityModule
                 services.AddRegistration();
                 services.AddSessions();
                 services.AddProfile();
+                services.AddRealtimeTickets();
                 services.AddDirectory();
                 services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(
@@ -38,11 +39,13 @@ public static class IdentityModule
                 services.AddAuthorization();
                 break;
             case AppRole.Gateway:
-                services.AddSingleton<IRealtimeTickets, DevRealtimeTickets>();
+                services.AddSingleton<IRealtimeTickets, ValkeyRealtimeTickets>();
+                services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
                 break;
             case AppRole.Worker:
                 services.AddAccounts();
                 services.AddMailer();
+                services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
                 break;
             default:
                 break;
@@ -120,6 +123,18 @@ public static class IdentityModule
         services.AddSingleton<ChangeUsernameHandler>();
     }
 
+    private static void AddRealtimeTickets(this IServiceCollection services)
+    {
+        services.AddOptions<RealtimeOptions>()
+            .BindConfiguration(RealtimeOptions.Section)
+            .Validate(options => options.IsValid, "Public__RealtimeUrl must be the ws or wss URL of the gateways.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<RealtimeOptions>>().Value);
+        services.AddSingleton<ISessionExpiry, PostgreSqlSessionExpiry>();
+        services.AddSingleton<IRealtimeTicketStore, ValkeyRealtimeTickets>();
+        services.AddSingleton<IssueRealtimeTicketHandler>();
+    }
+
     private static void AddDirectory(this IServiceCollection services)
     {
         services.AddSingleton<PostgreSqlUserDirectory>();
@@ -165,6 +180,7 @@ public static class IdentityModule
         endpoints.MapAccounts();
         endpoints.MapSessions();
         endpoints.MapProfile();
+        endpoints.MapRealtimeTickets();
         endpoints.MapUsers();
         return endpoints;
     }

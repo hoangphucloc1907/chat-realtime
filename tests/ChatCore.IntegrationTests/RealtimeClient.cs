@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -10,19 +11,43 @@ public sealed class RealtimeClient : IAsyncDisposable
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
     private readonly ClientWebSocket _socket = new();
 
-    public static async Task<RealtimeClient> OpenAsync(RoleHost gateway, string ticket)
+    /// <summary>What the test hosts allow, unless a test says otherwise.</summary>
+    public const string DefaultOrigin = "http://localhost";
+
+    public static async Task<RealtimeClient> OpenAsync(
+        RoleHost gateway, string ticket, string? origin = DefaultOrigin)
     {
         var client = new RealtimeClient();
         client._socket.Options.AddSubProtocol("chatcore.v1");
-        await client._socket.ConnectAsync(
-            new Uri($"{gateway.RealtimeUrl}?ticket={ticket}"), TestContext.Current.CancellationToken);
+        client._socket.Options.CollectHttpResponseDetails = true;
+        if (origin is not null)
+        {
+            client._socket.Options.SetRequestHeader("Origin", origin);
+        }
+
+        try
+        {
+            await client._socket.ConnectAsync(
+                new Uri($"{gateway.RealtimeUrl}?ticket={ticket}"), TestContext.Current.CancellationToken);
+        }
+        catch (WebSocketException) when (client._socket.HttpStatusCode != default)
+        {
+            // Refused with an HTTP status, which the test looks at.
+        }
+
         return client;
     }
 
+    /// <summary>The answer to the handshake; 101 when it was completed.</summary>
+    public HttpStatusCode HandshakeStatus => _socket.HttpStatusCode;
+
     /// <summary>Opens the connection and completes the hello exchange.</summary>
-    public static async Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user)
+    public static Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user) => ConnectAsync(gateway, user.Token);
+
+    public static async Task<RealtimeClient> ConnectAsync(
+        RoleHost gateway, string ticket, string origin = DefaultOrigin)
     {
-        var client = await OpenAsync(gateway, user.Token);
+        var client = await OpenAsync(gateway, ticket, origin);
         await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities = Array.Empty<string>() });
         var reply = await client.ReceiveAsync();
         Assert.Equal("hello_ok", reply.GetProperty("type").GetString());
@@ -42,12 +67,18 @@ public sealed class RealtimeClient : IAsyncDisposable
         _socket.SendAsync(
             Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, TestContext.Current.CancellationToken);
 
+    public int? CloseCode => (int?)_socket.CloseStatus;
+
     public async Task<JsonElement> ReceiveAsync()
     {
-        var text = await ReceiveTextAsync(_timeout);
-        Assert.True(text is not null, $"The connection was closed: {_socket.CloseStatus}");
-        return JsonDocument.Parse(text).RootElement;
+        var frame = await TryReceiveAsync();
+        Assert.True(frame is not null, $"The connection was closed: {_socket.CloseStatus}");
+        return frame.Value;
     }
+
+    /// <summary>Null when the connection was closed.</summary>
+    public async Task<JsonElement?> TryReceiveAsync() =>
+        await ReceiveTextAsync(_timeout) is { } text ? JsonDocument.Parse(text).RootElement : null;
 
     /// <summary>Sends a ping and returns the frames that arrive before its pong: proves that nothing else was sent.</summary>
     public async Task<IReadOnlyList<JsonElement>> DrainAsync()
@@ -66,9 +97,9 @@ public sealed class RealtimeClient : IAsyncDisposable
         }
     }
 
-    public async Task<int?> WaitForCloseAsync()
+    public async Task<int?> WaitForCloseAsync(TimeSpan? timeout = null)
     {
-        while (await ReceiveTextAsync(_timeout) is not null)
+        while (await ReceiveTextAsync(timeout ?? _timeout) is not null)
         {
         }
 

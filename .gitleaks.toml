@@ -7,3 +7,7 @@ id = "generic-api-key"
 [[rules.allowlists]]
 description = "The stack list in CLAUDE.md: 'Valkey 9.1, S3-compatible storage' reads like a key and its value"
 regexes = ['''^S3-compatible$''']
+
+[[rules.allowlists]]
+description = "Sec-WebSocket-Key of the example in RFC 6455 §1.3, used by a test that speaks raw TCP; it is public and protects nothing"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

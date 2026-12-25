@@ -12,7 +12,6 @@ namespace ChatCore.Identity.Infrastructure;
 internal sealed partial class ValkeyRevokedSessions(
     IConnectionMultiplexer valkey,
     NpgsqlDataSource database,
-    AccessTokenOptions options,
     TimeProvider time,
     ILogger<ValkeyRevokedSessions> logger) : IRevokedSessions
 {
@@ -20,10 +19,6 @@ internal sealed partial class ValkeyRevokedSessions(
     private static readonly TimeSpan _timeout = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(2);
 
-    /// <summary>
-    /// Until the last access token is refused anyway. The margin is for one that was signed while the session ended.
-    /// </summary>
-    private readonly TimeSpan _keep = options.Lifetime + JwtAccessTokens.ClockSkew + TimeSpan.FromSeconds(30);
     private long _pausedUntil;
 
     public async Task AddAsync(IReadOnlyCollection<Guid> sessions, CancellationToken cancellationToken)
@@ -36,7 +31,7 @@ internal sealed partial class ValkeyRevokedSessions(
         try
         {
             // Not skipped during a pause: this is the only attempt.
-            await Task.WhenAll(sessions.Select(session => valkey.GetDatabase().StringSetAsync(Key(session), 1, _keep)))
+            await Task.WhenAll(sessions.Select(session => valkey.GetDatabase().StringSetAsync(Key(session), 1, Keep)))
                 .WaitAsync(_timeout, time, cancellationToken);
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException)
@@ -66,11 +61,19 @@ internal sealed partial class ValkeyRevokedSessions(
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private static RedisKey Key(Guid session) => $"auth:revoked:{session}";
+    /// <summary>
+    /// Until the last access token is refused anyway: the longest lifetime that can be configured, because the worker, which
+    /// writes the same keys, does not know the setting of the api. The margin is for a token that was signed while the
+    /// session ended.
+    /// </summary>
+    public static TimeSpan Keep { get; } =
+        TimeSpan.FromMinutes(AccessTokenOptions.MaxMinutes) + JwtAccessTokens.ClockSkew + TimeSpan.FromSeconds(30);
+
+    public static RedisKey Key(Guid session) => $"auth:revoked:{session}";
 
     [LoggerMessage(LogLevel.Warning, "Valkey does not answer; PostgreSQL is asked whether sessions have ended")]
     private static partial void LogFallback(ILogger logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "A session has ended, but Valkey did not store it; its last access token works until it expires")]
+    [LoggerMessage(LogLevel.Warning, "A session has ended, but Valkey did not store it; the worker will do it when it handles the event")]
     private static partial void LogNotListed(ILogger logger, Exception exception);
 }

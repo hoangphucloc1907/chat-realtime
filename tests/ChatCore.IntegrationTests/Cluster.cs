@@ -95,6 +95,8 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("Email:SmtpSecurity", "None"),
             ("Email:From", "chat-core <no-reply@chat-core.test>"),
             ("Public:AppUrl", "http://localhost"),
+            ("Public:RealtimeUrl", "ws://localhost/rt/v1"),
+            ("Gateway:AllowedOrigins", "http://localhost"),
             ("BreachedPasswords:BaseUrl", "http://127.0.0.1:1"),
             .. settings,
         ],

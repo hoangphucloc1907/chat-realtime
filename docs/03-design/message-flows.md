@@ -69,13 +69,18 @@ sequenceDiagram
         API-->>C: 200 {access_token (5 minutes)} + Set-Cookie refresh (HttpOnly)
     end
     C->>API: POST /v1/realtime/tickets (Bearer)
-    API->>R: SET rt:ticket:{t} {user, session, device} EX 30
-    API-->>C: 201 {ticket, url}
+    API->>R: Rate limit (session)
+    API->>PG: Is the session still active, and until when? Otherwise 401
+    API->>R: SET rt:ticket:{hash of t} user, session, device, workspace, expiry EX 30
+    API-->>C: 201 {ticket, url, expires_at}
     C->>GW: WSS /rt/v1?ticket=t (chatcore.v1)
-    GW->>GW: Check Origin
-    GW->>R: GETDEL rt:ticket:{t}
+    GW->>GW: Check Origin; otherwise 403
+    GW->>R: GETDEL rt:ticket:{hash of t}
+    GW->>R: SADD rt:session:{s} gateway; then EXISTS auth:revoked:{s}
     alt Invalid ticket
         GW-->>C: close 4001
+    else Session has ended
+        GW-->>C: close 4003
     else Valid
         C->>GW: hello {client, capabilities}
         GW->>R: HSET rt:route:{user} device→gateway; SET presence:{user} EX 60
@@ -91,6 +96,8 @@ Failure points: Argon2id is CPU-intensive → rate limit before hashing, and eac
 **Limits** (`BR-025`, `FR-003`). Only failures count, because a success gives the tokens back. Whoever tries has a limit of their own for the account: 10 per 15 minutes and 30 per day (`ASSUMPTION`), so the wait grows from 90 seconds to 48 minutes. "Whoever" is the address, or the device if it has signed in to this account before. So a stranger uses up only their own limit. Against guessing from many addresses there is a limit for all unknown devices together (100 per 15 minutes, `ASSUMPTION`); while an attack lasts, the owner still gets in from every device they have used, because nobody else knows its ID. **Remaining risk:** somebody with many networks (about 10 at a time and 320 per day, calculated from the limits) can keep the owner out on a **new** device for as long as the attack goes on (TH-10). The assumptions are to be checked with `chat_ratelimit_rejected_total` during the first demo with testers.
 
 **`failed_login_count`** of `identity.credentials` is not used: only an existing account has the row, so writing it would take time that shows the difference.
+
+**The ticket is in no log, trace, metric or key.** It is stored under its SHA-256 hash, because errors and the slow log of Valkey contain the names of keys. `ChatCore.Platform` cuts the query from every URL in a log text, also in those of ASP.NET Core, which writes them from the level `Information` on, also in the text of an exception, and from the attributes of a span. Traefik writes no access log and no traces; `compose.yaml` says what is needed before switching the access log on. Checked on 2026-12-25 in the running `local` profile: 34 tickets, none of them in the logs of the containers, Loki, 35 WebSocket traces in Tempo or the metric labels, nor in the log of a gateway at the level `Trace`.
 
 ### Refresh
 
@@ -114,7 +121,7 @@ sequenceDiagram
         API-->>C: 200 {access_token} + Set-Cookie with the current token
     else Any earlier token
         API->>PG: revoked_at, reason reuse_detected; audit; outbox session.revoked
-        API->>R: SET auth:revoked:{s} EX 360
+        API->>R: SET auth:revoked:{s} EX 960
         API-->>C: 401
     end
 ```
@@ -129,7 +136,7 @@ Why: ADR-0030. An unknown token, an expired or revoked session and a suspended a
 - Only a `401` ends the session. After no answer or any other error the client stays signed in and tries again: the first time after at most 1 s, because the replaced token is accepted for only 10 s, then with growing pauses up to 60 s, and at once when the network is back. A refresh waits at most 6 s for its answer (`ASSUMPTION`, together with the pause below the 10 s of ADR-0030; to be checked with `chat_auth_refresh_reuse_total`).
 - Signing in while somebody is signed in, as after completing the registration of another account, first ends that session on the server. Otherwise its cookie would be replaced, and nobody could end it from this browser.
 - Signing out without an answer of the server leaves the user signed in and says so: only the server can delete the cookie.
-- Until the WebSocket is closed with `4003` (STORY-0106), a session that ended elsewhere is noticed at the next refresh, after at most 4.5 minutes in a visible tab.
+- Until the web client opens a WebSocket, which is closed with `4003` (F16), it notices a session that ended elsewhere at the next refresh, after at most 4.5 minutes in a visible tab.
 
 **`device_id` is in `localStorage`** (`chat-core.device`) and stays after signing out, so that the next sign-in belongs to the same device (`BR-026`) and has its own limit of attempts. This is acceptable because it is a random number that opens nothing: without the password it is no proof, the server replaces one that does not belong to the account, and it is in no address and no log. Whoever can run a script in the page could read it and use up the attempts of this device, but could do more harm with the open session (TH-04). If the browser blocks storage, every sign-in is a new device.
 
@@ -607,9 +614,9 @@ sequenceDiagram
     API-->>C1: items[] (device, approximate location, last activity, current)
     C1->>API: DELETE /v1/me/sessions/{s2}
     API->>PG: sessions.revoked_at = now, reason remote_logout; audit; outbox session.revoked
-    API->>R: SET auth:revoked:{s2} EX 360 (REST refuses immediately)
+    API->>R: SET auth:revoked:{s2} EX 960 (REST refuses immediately)
     API-->>C1: 204
-    WK->>R: events:identity → look up the route of s2's device → XADD rt:gw:* {kind: control, close_session}
+    WK->>R: events:identity → SET auth:revoked:{s2}; then SMEMBERS rt:session:{s2} → XADD rt:gw:* {control: close_session, session_id: s2}
     GW->>C2: close 4003
     C2->>C2: Delete IndexedDB, return to the sign-in screen (≤ 5 s, QS-014)
     Note over C1: Signing oneself out (FR-004): POST /v1/auth/logout → as above for the current session; the client deletes local data
@@ -617,7 +624,22 @@ sequenceDiagram
 
 **Signing out** (STORY-0102) ends the session of the access token and the one of the refresh cookie, so it also works after the access token has expired, and it needs the `Origin` of the web client. Every request checks `auth:revoked`; while Valkey does not answer, the api asks PostgreSQL instead, so REST goes on (`FM-13`) and no ended session gets in.
 
-**Gaps until later stories:** the worker does not close the WebSocket yet (`realtime-control`, STORY-0106). If Valkey is away exactly when a session ends and is back before its last access token has expired, or loses the key, that access token works until it expires (at most 5 minutes and 30 seconds; no refresh is possible). The consumer of `EVT-004` in STORY-0106 can write the key again.
+**No connection outlives its session** (STORY-0106), also when the session ends while the connection is being opened. Both sides write first and read afterwards, on the same Valkey, which runs one command after the other:
+
+| | First | Then |
+|---|---|---|
+| Gateway, after `GETDEL` and before it reads the first frame | has the connection in its memory; `SADD rt:session:{s}` | `EXISTS auth:revoked:{s}`: closes with `4003` |
+| Worker, for `EVT-004` | `SET auth:revoked:{s}` | `SMEMBERS rt:session:{s}`: a `control` entry to each of these gateways |
+
+If the gateway reads before the worker has written, the worker reads later and finds the gateway; otherwise the gateway finds the key. Without an answer from Valkey the gateway refuses the connection (`1011`). The gateway repeats its side every 20 s and after every interruption, because `rt:session` expires after 120 s and Valkey can lose both keys.
+
+- **Not the route of the device:** `rt:route` names only the newest connection of a device. An older one can be open on another gateway until its next ping, and after a new sign-in the route already belongs to the next session. For the same reason everything goes by session: a repeated or late event does not touch the next session of the device.
+- **Valkey away when the session ends:** the event waits in the outbox. Once Valkey is back, the worker writes `auth:revoked`, so REST refuses the token, too. Until then PostgreSQL is asked. Between the return of Valkey and the event, a few seconds, such a token can still be accepted.
+- **Measured** on 2026-12-25 on the development machine, from sending the sign-out to receiving `4003`: median 42 ms, maximum 223 ms (20 sign-outs through Traefik in the `local` profile). After Valkey was killed and started again: about 3 s, with and without its data.
+- **Valkey loses the key after the event was handled:** nobody writes it again. REST accepts the access token until it expires (at most 5.5 minutes), but `POST /v1/realtime/tickets` asks PostgreSQL, so no connection comes out of it.
+- **A session that expires** has no event. The ticket says until when the session lasts without a refresh; the gateway then closes with `1001`, and the client finds out with its next ticket whether the session goes on.
+- **A gateway without Valkey for more than 10 minutes** may have missed the end of a session whose keys are gone by now. When Valkey is back, it closes all its connections with `1001`, and every client comes back with a new ticket.
+- **Remaining risk:** if the host crashes in the second after the end of a session was handled, Valkey can lose the key and the entry (`everysec`, ADR-0027) although the event counts as processed. The connection then stays open until it breaks for another reason or the session would have expired; no refresh and no new ticket is possible.
 
 ## F17. Data export, account deletion
 

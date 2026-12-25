@@ -35,6 +35,8 @@ public sealed class ConfigurationTests
     [InlineData("api", "Public:AppUrl", "Public__AppUrl")]
     [InlineData("api", "Auth:Issuer", "Auth__Issuer")]
     [InlineData("api", "Auth:Audience", "Auth__Audience")]
+    [InlineData("api", "Public:RealtimeUrl", "Public__RealtimeUrl")]
+    [InlineData("gateway", "Gateway:AllowedOrigins", "Gateway__AllowedOrigins")]
     public void Missing_setting_stops_startup_and_is_named(string role, string key, string expected)
     {
         using var host = new TestHost(role, overrides: (key, null));
@@ -109,6 +111,12 @@ public sealed class ConfigurationTests
     [InlineData("api", "Database:ConnectionString", "nonsense", "Database__ConnectionString")]
     [InlineData("gateway", "Redis:Configuration", "valkey:6379,conectTimeout=200", "Redis__Configuration")]
     [InlineData("gateway", "Redis:Configuration", "connectTimeout=200", "Redis__Configuration")]
+    [InlineData("gateway", "Gateway:AllowedOrigins", "*", "Gateway__AllowedOrigins")]
+    [InlineData("gateway", "Gateway:AllowedOrigins", "null", "Gateway__AllowedOrigins")]
+    [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example/", "Gateway__AllowedOrigins")]
+    [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example, chat.example", "Gateway__AllowedOrigins")]
+    [InlineData("api", "Public:RealtimeUrl", "https://chat.example/rt/v1", "Public__RealtimeUrl")]
+    [InlineData("api", "Public:RealtimeUrl", "wss://chat.example/rt/v1?x=1", "Public__RealtimeUrl")]
     public void Malformed_setting_stops_startup_and_is_named(string role, string key, string value, string expected)
     {
         using var host = new TestHost(role, overrides: (key, value));
