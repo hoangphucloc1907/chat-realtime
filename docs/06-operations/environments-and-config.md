@@ -78,6 +78,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Public__RealtimeUrl` | api | `ws://localhost:18080/rt/v1` | `wss://{demo-host}/rt/v1` | Returned with the ticket |
 | `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Separate file domain (ADR-0012) |
 | `Secrets__Path` | all | `/run/secrets` (default) | same as left | Folder with one file per secret |
+| `Proxy__TrustedNetworks` | all | private address ranges | same as left | CIDR ranges from which the reverse proxy connects. Only from there `X-Forwarded-For` names the client, for the audit log and IP rate limits; empty: the address of the connection counts. With Cloudflare Tunnel in front (STORY-0010), Traefik MUST also trust the address of `cloudflared` (`entryPoints.web.forwardedHeaders.trustedIPs`), or every client has the address of the tunnel |
 | `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=app_rw;Maximum Pool Size=25` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it. `Maximum Pool Size` × number of `api` and `worker` processes MUST stay below `max_connections` of PostgreSQL (100) |
 | `Redis__Configuration` | all | `valkey:6379` | same as left | Mandatory, without the password (secret `redis_password`) |
 | `ObjectStorage__Endpoint`, `__Region`, `__Buckets__*` | api, worker | `http://objectstore:9000` | same as left | |

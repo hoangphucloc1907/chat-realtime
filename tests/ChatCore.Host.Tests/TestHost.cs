@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -9,6 +10,8 @@ namespace ChatCore.Host.Tests;
 /// <summary>Starts the real host with explicit settings. No setting points at a running service.</summary>
 internal sealed class TestHost : WebApplicationFactory<Program>
 {
+    public const string PeerHeader = "X-Test-Peer";
+
     // Nothing listens on port 1, so connections fail immediately.
     private const string Unreachable = "127.0.0.1";
     private readonly Dictionary<string, string?> _settings;
@@ -64,6 +67,16 @@ internal sealed class TestHost : WebApplicationFactory<Program>
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
+            // The test server has no network, so the test names the other end of the connection.
+            app.Use((HttpContext context, RequestDelegate nextRequest) =>
+            {
+                if (IPAddress.TryParse(context.Request.Headers[PeerHeader], out var peer))
+                {
+                    context.Connection.RemoteIpAddress = peer;
+                }
+
+                return nextRequest(context);
+            });
             next(app);
             app.Use(async (HttpContext context, RequestDelegate nextRequest) =>
             {
@@ -73,6 +86,9 @@ internal sealed class TestHost : WebApplicationFactory<Program>
                         throw new InvalidOperationException("internal detail: table messaging.messages");
                     case "/test/bad-request":
                         throw new BadHttpRequestException("internal detail", StatusCodes.Status413PayloadTooLarge);
+                    case "/test/address":
+                        await context.Response.WriteAsync(context.Connection.RemoteIpAddress!.ToString());
+                        break;
                     case "/test/validation":
                         await TypedResults.ValidationProblem(
                             new Dictionary<string, string[]> { ["/content/0/text"] = ["too long"] }).ExecuteAsync(context);

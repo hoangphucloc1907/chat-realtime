@@ -435,7 +435,7 @@ CREATE TABLE platform.audit_logs (
   target_id    uuid,
   ip           inet,
   user_agent   text,
-  metadata     jsonb NOT NULL DEFAULT '{}',     -- contains no message content, passwords or tokens
+  metadata     jsonb NOT NULL DEFAULT '{}',     -- IDs, numbers, flags and enum members only (AuditDetails)
   occurred_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX audit_actor_idx  ON platform.audit_logs (actor_id, occurred_at);

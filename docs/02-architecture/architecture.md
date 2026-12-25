@@ -446,7 +446,7 @@ Configuration details are in `environments-and-config.md` (step 7).
 | **Observability** | OpenTelemetry: W3C traces through HTTP, the WebSocket envelope and CloudEvents; JSON logs; RED/USE metrics per role | ADR-0017 |
 | **Input security** | JSON Schema checks at the boundary; body and frame size limits; display only through text nodes; strict CSP | ADR-0015 |
 | **Outgoing requests** | The server only calls known destinations: Web Push endpoints must be on the allowed host list; webhooks (Phase 2) block internal addresses. Never call arbitrary user-supplied URLs (prevents SSRF) | FR-080, extensibility §2.4 |
-| **Audit** | `IAuditLog.Write` in the same transaction as the sensitive action; the table is append-only | FR-095 |
+| **Audit** | `IAuditLog.WriteAsync` in the same transaction as the sensitive action; the table is append-only. `AuditDetails` takes only IDs, numbers, flags and enum members, so an entry cannot contain a password, token or message | FR-095 |
 | **Personal data** | Each module implements `IPersonalDataHandler` (export, delete) | ADR-0022 |
 | **Migration** | Forward-only SQL scripts, expand → migrate → contract, `CREATE INDEX CONCURRENTLY`, `lock_timeout` | ADR-0020 |
 | **Testing** | Pyramid: domain unit → integration (Testcontainers) → contract → e2e (Playwright) → load (k6) → chaos (Toxiproxy) | `test-strategy.md` |

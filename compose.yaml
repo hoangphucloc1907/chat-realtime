@@ -42,6 +42,9 @@ x-app-environment: &app-environment
   # Development sign-in without accounts (until STORY-0102); the application refuses it outside Development.
   Auth__DevTokens: ${CHATCORE_DEV_TOKENS:-true}
   Otel__Endpoint: http://lgtm:4317
+  # Traefik names the client in X-Forwarded-For. The port of the application is not published, so only containers of
+  # this Compose network can connect to it, and Docker takes their addresses from these ranges.
+  Proxy__TrustedNetworks: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
 
 # Only the api and worker roles know the database.
 x-database-environment: &database-environment

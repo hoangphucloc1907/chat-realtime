@@ -1,3 +1,4 @@
+using ChatCore.Platform.Audit;
 using ChatCore.Platform.Configuration;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Errors;
@@ -10,6 +11,7 @@ using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -56,6 +58,7 @@ public static class PlatformRegistration
         {
             services.AddPostgreSql();
             services.AddHostedService<DataEpochPublisher>();
+            services.AddSingleton<IAuditLog, PostgreSqlAuditLog>();
             services.AddSingleton<OutboxSignal>();
             services.AddHostedService(provider => provider.GetRequiredService<OutboxSignal>());
             services.AddSingleton<IOutboxWriter, PostgreSqlOutboxWriter>();
@@ -76,6 +79,7 @@ public static class PlatformRegistration
         // Before the host creates the background services: they need the options too, and the first invalid one would
         // hide the others.
         app.Services.GetRequiredService<IStartupValidator>().Validate();
+        app.UseClientAddress();
         app.UseSecurityHeaders();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
@@ -88,6 +92,30 @@ public static class PlatformRegistration
         app.UseStatusCodePages();
         app.MapHealthEndpoints();
         return app;
+    }
+
+    /// <summary>
+    /// Replaces the address of our reverse proxy with the one it reports. X-Forwarded-For is read from the end, where the
+    /// nearest proxy adds its entry, as long as the entries are proxies of ours (two in the public demo). The first other
+    /// address is the client; everything before it was sent by the client and proves nothing.
+    /// </summary>
+    private static void UseClientAddress(this WebApplication app)
+    {
+        var networks = ProxyOptions.ReadTrustedNetworks(app.Configuration);
+        if (networks.Count == 0)
+        {
+            return;
+        }
+
+        var options = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor, ForwardLimit = null };
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+        foreach (var network in networks)
+        {
+            options.KnownIPNetworks.Add(network);
+        }
+
+        app.UseForwardedHeaders(options);
     }
 
     /// <summary>api-guidelines §10. Strict-Transport-Security is set where TLS ends.</summary>
