@@ -13,7 +13,7 @@ related:
 
 ## Purpose & audience
 
-Closes `OQ-027`: events that are marked as published can be lost when the host crashes. Audience: backend engineers, operators. It adds to ADR-0014 (relay) and keeps the persistence setting of ADR-0023. **The code does not replay by itself until STORY-0314 is done;** until then the command `replay-outbox` is run by hand after a host crash (RB-06).
+Closes `OQ-027`: events that are marked as published can be lost when the host crashes. Audience: backend engineers, operators. It adds to ADR-0014 (relay) and keeps the persistence setting of ADR-0023. Built in STORY-0314.
 
 ## Context
 
