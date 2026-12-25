@@ -18,3 +18,16 @@ public sealed record MemberAddedV1(
 {
     public const string EventType = "chatcore.messaging.member.added.v1";
 }
+
+/// <summary>EVT-013. One event per person.</summary>
+/// <param name="ConversationId">The conversation.</param>
+/// <param name="UserId">Who is not a member any more.</param>
+/// <param name="RemovedBy">Null when they left by themselves.</param>
+/// <param name="Reason"><c>removed</c> or <c>left</c>.</param>
+/// <param name="Seq">Of the system message about it: the last message the person can read.</param>
+/// <param name="MembershipVersion">After the change.</param>
+public sealed record MemberRemovedV1(
+    Guid ConversationId, Guid UserId, Guid? RemovedBy, string Reason, long Seq, long MembershipVersion)
+{
+    public const string EventType = "chatcore.messaging.member.removed.v1";
+}

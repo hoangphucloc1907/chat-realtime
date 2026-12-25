@@ -116,7 +116,8 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given I am owner/admin, When removing B (per `BR-006`), Then B no longer receives or reads new messages, B's realtime connections stop receiving the group's events immediately, and B can still read the history up to the time of removal (`BR-008`).
 - Given B was removed or has left, When B opens the group later, Then B sees edits and recalls of messages inside B's read window, the group name and picture as they were at the removal, and no member count (`BR-008`).
 - Given I am a member, When leaving the group, Then the same applies to me.
-- Given I am the owner, When leaving the group, Then ownership must be transferred first (`BR-007`).
+- Given I am the owner and the group has other members, When leaving the group, Then ownership must be transferred first (`BR-007`).
+- Given I am the owner and the only member, When leaving the group, Then I leave and the group becomes `archived` (`BR-007`; EM/PO, 2026-12-25; built in STORY-0204, until then it is refused with `422`).
 
 **FR-025. Change roles** · M · JTBD-03, UJ-03
 - Given I am the owner, When promoting B to admin, demoting an admin to member, or transferring ownership to B, Then the role changes immediately and a system message is posted.
@@ -287,7 +288,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-004` | **1-1 conversation:** exactly one conversation per unordered pair of users; no conversation with oneself. |
 | `BR-005` | **Group:** at most 500 members including the owner; name of 1–100 characters. |
 | `BR-006` | **Group permissions:** see table 3.1. |
-| `BR-007` | **Owner:** every group has exactly 1 owner. The owner must transfer ownership before leaving. When the owner's account is deleted, ownership passes to the longest-serving admin or, if there is none, the longest-serving member. A group with no members left becomes `archived` (read-only, nobody has access). |
+| `BR-007` | **Owner:** every group has exactly 1 owner. The owner must transfer ownership before leaving, except an owner who is the only member: they may leave, and the group becomes `archived` (EM/PO, 2026-12-25; built in STORY-0204). When the owner's account is deleted, ownership passes to the longest-serving admin or, if there is none, the longest-serving member. A group with no members left becomes `archived` (read-only, nobody has access). |
 | `BR-008` | **Member read window:** a member can read messages where `joined_at_seq < seq ≤ left_at_seq` (an empty `left_at_seq` means still a member). New members do not see history from before they joined. When someone is added again, the new window replaces the old one. A former member sees messages inside the window in their current state, including later edits and recalls; the group name and picture stay as they were when the member left, and the member count is not returned (EM/PO, 2026-12-25, `OQ-029`). |
 | `BR-009` | **Message limits:** text ≤ 4,000 characters (Unicode code points); serialised `content` ≤ 16 KiB; ≤ 10 attachments per message (`ASSUMPTION`). |
 | `BR-010` | **Editing:** only by the sender, only text messages, within 15 minutes of sending; no version history is kept; an "edited" label is shown (`ASSUMPTION`). |
@@ -325,7 +326,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | Promote/demote admins | ✓ | | |
 | Transfer ownership | ✓ | | |
 | Edit group name and image | ✓ | ✓ | |
-| Leave the group | after transferring ownership | ✓ | ✓ |
+| Leave the group | after transferring ownership, or as the only member | ✓ | ✓ |
 
 Phase 2: `member_type` `bot` and `agent` will have their own permissions granted by the owner; the matrix above applies only to `member_type = user`.
 
