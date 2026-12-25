@@ -80,6 +80,7 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 | Failed message | Chưa gửi được. Gửi lại | Not sent. Try again |
 | Wrong sign-in (`FR-003`) | Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa. | Incorrect email or password. Check both and try again. |
 | Own message arrived, read (`FR-060`) | Đã nhận · Ánh đã xem | Delivered · Seen by Ánh |
+| Used or expired link (`FR-002`) | Đường dẫn này đã dùng hoặc hết hạn. Nhập lại email để nhận đường dẫn mới. | This link was used or has expired. Enter your email again to get a new one. |
 | After registration (`FR-001`) | Nếu email này dùng được để đăng ký, bạn sẽ nhận một đường dẫn xác minh trong ít phút. | If this email can be used to register, you will receive a verification link in a few minutes. |
 
 ## 5. Avoid
@@ -96,7 +97,7 @@ They fix layout, content and tone, not pixels. Names and messages are invented. 
 | Screen | Sketch | Story |
 |---|---|---|
 | Sign-in, with an error | [sign-in.png](./sign-in.png) | STORY-0304 |
-| Registration, email verification, name | [sign-up.png](./sign-up.png), [verify-email.png](./verify-email.png), [set-name.png](./set-name.png) | STORY-0304 |
+| Registration with the email only, message about the link, page behind the link with password, display name and username | [sign-up.png](./sign-up.png), [verify-email.png](./verify-email.png), [set-name.png](./set-name.png) | STORY-0304 |
 | Conversation, light and dark | [chat.png](./chat.png), [chat-dark.png](./chat-dark.png) | STORY-0315 |
 | Conversation list on a phone, first use | [phone-list.png](./phone-list.png), [first-use.png](./first-use.png) | STORY-0315 |
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |

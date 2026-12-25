@@ -77,7 +77,7 @@ The shared glossary is in [docs/README.md §7](../README.md#7-glossary). Additio
 ```mermaid
 stateDiagram-v2
     [*] --> unverified: register
-    unverified --> active: verify email
+    unverified --> active: open the link, set password and names
     unverified --> [*]: after 7 days (deleted)
     active --> locked: suspended by administrator
     locked --> active: suspension lifted

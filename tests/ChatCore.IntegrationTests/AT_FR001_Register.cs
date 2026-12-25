@@ -1,8 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using ChatCore.Identity.Application.Ports;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
 
@@ -11,7 +8,7 @@ namespace ChatCore.IntegrationTests;
 public sealed class AT_FR001_Register(AccountSystem accounts)
 {
     [Fact]
-    public async Task Given_an_unused_email_creates_an_unverified_account_and_sends_a_verification_email()
+    public async Task Given_an_unused_email_creates_an_unverified_account_without_a_password_and_sends_a_link()
     {
         var email = AccountSystem.NewEmail();
 
@@ -19,12 +16,28 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         Assert.Equal("unverified", await accounts.StatusAsync(email));
+        Assert.Null(await accounts.PasswordHashAsync(email));
         var mail = Assert.Single(await accounts.MailsAsync(email, 1));
         Assert.Equal(email, mail.To);
-        Assert.Equal("Verify your email address", mail.Subject);
+        Assert.Equal("Finish creating your chat-core account", mail.Subject);
         AccountSystem.TokenIn(mail);
-        // Whoever registers chooses the name, so it must not reach the mailbox of somebody else.
-        Assert.DoesNotContain("Nguyễn", mail.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Given_a_password_and_a_name_from_whoever_registers_ignores_them()
+    {
+        // What a client of the earlier contract sends, or somebody who hopes to choose the password of another person.
+        var email = AccountSystem.NewEmail();
+
+        using var response = await accounts.PostAsync(
+            "/v1/auth/register",
+            new { email, locale = "en", password = AccountSystem.Password, display_name = "Chosen by somebody else" });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Null(await accounts.PasswordHashAsync(email));
+        Assert.True(await accounts.QueryAsync<bool>(
+            $"SELECT display_name IS NULL FROM identity.users WHERE id = '{await accounts.UserIdAsync(email)}'"));
+        Assert.DoesNotContain("somebody else", Assert.Single(await accounts.MailsAsync(email, 1)).Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -35,197 +48,99 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
         using var response = await accounts.RegisterAsync(email, locale: "vi");
 
         var mail = Assert.Single(await accounts.MailsAsync(email, 1));
-        Assert.Equal("Xác minh địa chỉ email của bạn", mail.Subject);
+        Assert.Equal("Hoàn tất tạo tài khoản chat-core của bạn", mail.Subject);
         AccountSystem.TokenIn(mail);
     }
 
     [Fact]
-    public async Task Given_an_existing_email_answers_the_same_and_tells_its_owner()
+    public async Task Given_a_new_an_unverified_or_a_verified_email_answers_the_same()
     {
         var email = AccountSystem.NewEmail();
+        var verified = await accounts.RegisterVerifiedAsync();
+        var hash = await accounts.PasswordHashAsync(verified);
+
         using var first = await accounts.RegisterAsync(email);
-        await accounts.MailsAsync(email, 1);
-        var hash = await PasswordHashAsync(email);
+        using var again = await accounts.RegisterAsync(email.ToUpperInvariant()); // Another spelling.
+        using var existing = await accounts.RegisterAsync(verified);
 
-        // Another spelling and another password.
-        using var second = await accounts.RegisterAsync(email.ToUpperInvariant(), "another good password");
-
-        Assert.Equal(await DescribeAsync(first), await DescribeAsync(second));
-        var mails = await accounts.MailsAsync(email, 2);
-        Assert.Equal("Someone tried to register with your email address", mails[0].Subject);
-        Assert.DoesNotContain("token", mails[0].Text, StringComparison.Ordinal);
-        Assert.Equal(hash, await PasswordHashAsync(email));
+        Assert.Equal(await DescribeAsync(first), await DescribeAsync(again));
+        Assert.Equal(await DescribeAsync(first), await DescribeAsync(existing));
+        // Only the owner of the mailbox sees the difference: another link, or a notice without one.
+        var links = await accounts.MailsAsync(email, 2);
+        Assert.NotEqual(AccountSystem.TokenIn(links[0]), AccountSystem.TokenIn(links[1]));
+        var notice = (await accounts.MailsAsync(verified, 2))[0];
+        Assert.Equal("Someone tried to register with your email address", notice.Subject);
+        Assert.DoesNotContain("token", notice.Text, StringComparison.Ordinal);
+        Assert.Equal(hash, await accounts.PasswordHashAsync(verified));
         Assert.Equal(1, await CountUsersAsync(email));
+        Assert.Equal(1, await CountUsersAsync(verified));
     }
 
     [Fact]
     public async Task Existing_email_costs_the_same_work_as_a_new_one()
     {
-        // Time itself is too noisy for a test. What takes time is the hash and the statements of the transaction.
-        var hasher = new CountingHasher();
-        var api = accounts.Start("api", services => services.AddSingleton<IPasswordHasher>(hasher));
+        // Time itself is too noisy for a test. What takes time is the statements of the transaction.
         var email = AccountSystem.NewEmail();
-        using var warmUp = await RegisterAsync(AccountSystem.NewEmail(), NewTrace());
-        var (fresh, existing) = (NewTrace(), NewTrace());
+        var verified = await accounts.RegisterVerifiedAsync();
 
-        using var first = await RegisterAsync(email, fresh);
-        Assert.Equal(2, hasher.Count);
-        using var second = await RegisterAsync(email, existing);
+        var fresh = await StatementsAsync(email);
+        var unverified = await StatementsAsync(email);
+        var existing = await StatementsAsync(verified);
 
-        Assert.Equal(3, hasher.Count);
-        Assert.NotEqual(0, Statements(fresh));
-        Assert.Equal(Statements(fresh), Statements(existing));
+        Assert.NotEqual(0, fresh);
+        Assert.Equal(fresh, unverified);
+        Assert.Equal(fresh, existing);
 
-        Task<HttpResponseMessage> RegisterAsync(string address, string trace) => accounts.PostAsync(
-            "/v1/auth/register", AccountSystem.Registration(address), api: api, traceParent: $"00-{trace}-00f067aa0ba902b7-01");
-
-        int Statements(string trace) =>
-            accounts.Logs.Statements.Count(traceId => traceId == trace);
-
-        static string NewTrace() => Cluster.NewId().ToString("N");
+        async Task<int> StatementsAsync(string address)
+        {
+            var trace = Cluster.NewId().ToString("N");
+            using var response = await accounts.PostAsync(
+                "/v1/auth/register", AccountSystem.Registration(address), traceParent: $"00-{trace}-00f067aa0ba902b7-01");
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            return accounts.Logs.Statements.Count(traceId => traceId == trace);
+        }
     }
 
     [Fact]
-    public async Task Given_many_requests_at_once_for_one_email_creates_one_account_and_limits_the_notices()
+    public async Task Given_many_requests_at_once_for_one_email_creates_one_account_and_sends_at_most_five_links()
     {
         var email = AccountSystem.NewEmail();
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => accounts.RegisterAsync(email)));
 
-        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Accepted, response.StatusCode));
+        // Beyond the limit the answer stays the same, or it would show that the address is waiting for its verification.
+        var answers = await Task.WhenAll(responses.Select(DescribeAsync));
+        Assert.Single(answers.Distinct());
         Assert.Equal(1, await CountUsersAsync(email));
         await accounts.AllEventsHandledAsync();
         var mails = await accounts.ReadMailsAsync(email);
-        Assert.Equal(1, mails.Count(mail => mail.Subject.StartsWith("Verify", StringComparison.Ordinal)));
+        Assert.Equal(5, mails.Count);
+        Assert.Equal(5, mails.Select(AccountSystem.TokenIn).Distinct().Count());
+        Assert.Equal(5, await accounts.QueryAsync<long>(
+            $"SELECT count(*) FROM identity.verification_tokens WHERE user_id = '{await accounts.UserIdAsync(email)}'"));
+    }
+
+    [Fact]
+    public async Task Given_a_verified_email_many_times_limits_the_notices()
+    {
+        var email = await accounts.RegisterVerifiedAsync();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => accounts.RegisterAsync(email)));
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Accepted, response.StatusCode));
+        await accounts.AllEventsHandledAsync();
         // Nobody can fill the mailbox of somebody else.
-        Assert.Equal(3, mails.Count(mail => mail.Subject.StartsWith("Someone", StringComparison.Ordinal)));
-    }
-
-    [Fact]
-    public async Task Given_a_breached_password_rejects_it_with_the_reason()
-    {
-        var email = AccountSystem.NewEmail();
-
-        using var response = await accounts.RegisterAsync(email, BreachService.BreachedPassword);
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal("password.breached", await CodeAsync(response));
-        Assert.Equal(0, await CountUsersAsync(email));
-        // k-anonymity: only the first five characters of the hash leave the system.
-        var hash = BreachService.Hash(BreachService.BreachedPassword);
-        Assert.Contains(accounts.Breaches.Requests, request => request.StartsWith($"/range/{hash[..5]} ", StringComparison.Ordinal));
-        Assert.DoesNotContain(accounts.Breaches.Requests, request =>
-            request.Contains(hash[5..], StringComparison.OrdinalIgnoreCase)
-            || request.Contains("traceparent", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Theory]
-    [InlineData("eleven char", "password.too_short")]
-    [InlineData("👍👍👍👍👍👍👍👍👍👍👍", "password.too_short")] // 11 characters in 22 UTF-16 units.
-    public async Task Given_a_password_that_breaks_BR002_rejects_it(string password, string code)
-    {
-        using var response = await accounts.RegisterAsync(AccountSystem.NewEmail(), password);
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal(code, await CodeAsync(response));
-    }
-
-    [Fact]
-    public async Task Given_a_password_of_more_than_128_characters_rejects_it()
-    {
-        using var response = await accounts.RegisterAsync(AccountSystem.NewEmail(), new string('x', 129));
-
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Equal("password.too_long", await CodeAsync(response));
-    }
-
-    public static TheoryData<string, string> UnusableAnswers => new()
-    {
-        { "error", "" }, { "text", "<html>Sign in to this network</html>" }, { "text", "" }, { "slow", "" },
-    };
-
-    [Theory]
-    [MemberData(nameof(UnusableAnswers))]
-    public async Task Given_no_usable_answer_from_the_breach_service_registers_nobody_and_allows_a_retry(string kind, string text)
-    {
-        var api = accounts.Start("api", ("BreachedPasswords:TimeoutMilliseconds", "500"));
-        var email = AccountSystem.NewEmail();
-        accounts.Breaches.Answer = _ => kind switch
-        {
-            "error" => Results.StatusCode(500),
-            "slow" => new SlowResult(),
-            _ => Results.Text(text),
-        };
-        try
-        {
-            using var response = await accounts.PostAsync(
-                "/v1/auth/register", AccountSystem.Registration(email), api: api);
-
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-            Assert.NotNull(response.Headers.RetryAfter);
-            Assert.Equal(0, await CountUsersAsync(email));
-        }
-        finally
-        {
-            accounts.Breaches.Answer = BreachService.Normal;
-        }
-    }
-
-    [Fact]
-    public async Task Outage_of_the_breach_service_does_not_use_up_the_limit()
-    {
-        var api = accounts.Start(
-            "api", ("RateLimits:RegisterPerAddress:Permits", "2"), ("RateLimits:RegisterPerAddress:Seconds", "86400"));
-        await accounts.ClearAddressLimitAsync();
-        accounts.Breaches.Answer = _ => Results.StatusCode(500);
-        try
-        {
-            for (var attempt = 0; attempt < 4; attempt++)
-            {
-                using var refused = await RegisterAsync();
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
-            }
-        }
-        finally
-        {
-            accounts.Breaches.Answer = BreachService.Normal;
-        }
-
-        using var response = await RegisterAsync();
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-
-        Task<HttpResponseMessage> RegisterAsync() => accounts.PostAsync(
-            "/v1/auth/register", AccountSystem.Registration(AccountSystem.NewEmail()), api: api);
-    }
-
-    [Fact]
-    public async Task Given_an_existing_but_unverified_email_warns_about_the_link_that_was_sent_before()
-    {
-        // Whoever registered first chose the password; opening that link would activate it for them.
-        var email = AccountSystem.NewEmail();
-        using var first = await accounts.RegisterAsync(email);
-        using var second = await accounts.RegisterAsync(email);
-        var unverified = (await accounts.MailsAsync(email, 2))[0];
-        using var verified = await accounts.VerifyAsync(AccountSystem.TokenIn((await accounts.MailsAsync(email, 2))[1]));
-
-        using var third = await accounts.RegisterAsync(email);
-        var active = (await accounts.MailsAsync(email, 3))[0];
-
-        Assert.Contains("do not open", unverified.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("do not open", active.Text, StringComparison.Ordinal);
+        Assert.Equal(3, (await accounts.ReadMailsAsync(email))
+            .Count(mail => mail.Subject.StartsWith("Someone", StringComparison.Ordinal)));
     }
 
     public static TheoryData<string, string> InvalidBodies => new()
     {
-        { """{"password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
-        { """{"email":"no-at-sign","password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
-        { """{"email":"a@example.test\r\nBcc: b@example.test","password":"correct horse battery staple","display_name":"A","locale":"en"}""", "/email" },
-        { """{"email":"a@example.test","display_name":"A","locale":"en"}""", "/password" },
-        { """{"email":"a@example.test","password":"correct horse battery\ufffe","display_name":"A","locale":"en"}""", "/password" },
-        { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"  ","locale":"en"}""", "/display_name" },
-        { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"a\u0000b","locale":"en"}""", "/display_name" },
-        { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"A","locale":"fr"}""", "/locale" },
-        { """{"email":"a@example.test","password":"correct horse battery staple","display_name":"A"}""", "/locale" },
+        { """{"locale":"en"}""", "/email" },
+        { """{"email":"no-at-sign","locale":"en"}""", "/email" },
+        { """{"email":"a@example.test\r\nBcc: b@example.test","locale":"en"}""", "/email" },
+        { """{"email":"a@example.test","locale":"fr"}""", "/locale" },
+        { """{"email":"a@example.test"}""", "/locale" },
     };
 
     [Theory]
@@ -242,8 +157,7 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
     }
 
     [Theory]
-    [InlineData("""{"email":"a@example.test","password":"\ud800 correct horse battery","display_name":"A","locale":"en"}""")]
-    [InlineData("""{"email":"a@example.test","password":"correct horse battery staple","display_name":"\ud800","locale":"en"}""")]
+    [InlineData("""{"email":"\ud800@example.test","locale":"en"}""")]
     [InlineData("""{"email":5}""")]
     [InlineData("null")]
     public async Task Given_text_that_is_not_valid_returns_400(string body)
@@ -273,6 +187,9 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
             Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
             Assert.NotNull(response.Headers.RetryAfter);
         });
+
+        // All tests come from this address, and the next one must not find the bucket empty.
+        await accounts.ClearAddressLimitAsync();
     }
 
     [Fact]
@@ -287,30 +204,33 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
     }
 
     [Fact]
-    public async Task Password_is_stored_as_Argon2id_with_the_parameters_of_OWASP()
-    {
-        var email = AccountSystem.NewEmail();
-        using var response = await accounts.RegisterAsync(email);
-
-        Assert.StartsWith("$argon2id$v=19$m=19456,t=2,p=1$", await PasswordHashAsync(email), StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task Emails_passwords_and_tokens_are_in_no_log_trace_or_event()
     {
         var email = AccountSystem.NewEmail();
         var password = $"secret of {Cluster.NewId()}";
-        using var first = await accounts.RegisterAsync(email, password);
-        using var second = await accounts.RegisterAsync(email, password);
-        var token = AccountSystem.TokenIn((await accounts.MailsAsync(email, 2))[1]);
-        using var verified = await accounts.VerifyAsync(token);
-        using var again = await accounts.VerifyAsync(token);
+        using var first = await accounts.RegisterAsync(email);
+        using var second = await accounts.RegisterAsync(email);
+        var mails = await accounts.MailsAsync(email, 2);
+        var (token, other) = (AccountSystem.TokenIn(mails[1]), AccountSystem.TokenIn(mails[0]));
+        var taken = await accounts.QueryAsync<string>(
+            $"SELECT username::text FROM identity.users WHERE id = '{await accounts.UserIdAsync(await accounts.RegisterVerifiedAsync())}'");
+        // Every way the request can end once the password has been read.
+        using var conflict = await accounts.CompleteAsync(token, password, taken);
+        using var breached = await accounts.CompleteAsync(token, BreachService.BreachedPassword);
+        using var verified = await accounts.CompleteAsync(token, password);
+        using var again = await accounts.CompleteAsync(token, password);
+        using var third = await accounts.RegisterAsync(email);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, breached.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, verified.StatusCode);
         Assert.Equal(HttpStatusCode.Gone, again.StatusCode);
         await accounts.AllEventsHandledAsync();
 
-        var hash = BreachService.Hash(password);
-        string[] forbidden = [email, email.Split('@')[0], password, token, $"range/{hash[..5]}"];
+        string[] forbidden =
+        [
+            email, email.Split('@')[0], password, BreachService.BreachedPassword, token, other,
+            $"range/{BreachService.Hash(password)[..5]}",
+        ];
         Assert.NotEmpty(accounts.Logs.Entries);
         Assert.All(forbidden, secret => Assert.DoesNotContain(
             accounts.Logs.Entries, entry => entry.Contains(secret, StringComparison.OrdinalIgnoreCase)));
@@ -318,14 +238,8 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
         Assert.All(forbidden, secret => Assert.DoesNotContain(secret, events!, StringComparison.OrdinalIgnoreCase));
     }
 
-    private Task<string?> PasswordHashAsync(string email) => accounts.QueryAsync<string>(
-        $"SELECT password_hash FROM identity.credentials JOIN identity.users ON id = user_id WHERE lower(email::text) = lower('{email}')");
-
     private Task<long> CountUsersAsync(string email) => accounts.QueryAsync<long>(
         $"SELECT count(*) FROM identity.users WHERE lower(email::text) = lower('{email}')");
-
-    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
-        (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("code").GetString();
 
     private static async Task<string> DescribeAsync(HttpResponseMessage response) => JsonSerializer.Serialize(new
     {
@@ -333,24 +247,4 @@ public sealed class AT_FR001_Register(AccountSystem accounts)
         Headers = response.Headers.Concat(response.Content.Headers).Where(header => header.Key != "Date"),
         Body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
     });
-
-    private sealed class CountingHasher : IPasswordHasher
-    {
-        private int _count;
-
-        public int Count => _count;
-
-        public string Hash(string password)
-        {
-            Interlocked.Increment(ref _count);
-            return "$argon2id$test";
-        }
-
-        public bool Verify(string password, string hash) => throw new NotSupportedException();
-    }
-
-    private sealed class SlowResult : IResult
-    {
-        public Task ExecuteAsync(HttpContext httpContext) => Task.Delay(TimeSpan.FromSeconds(60), httpContext.RequestAborted);
-    }
 }

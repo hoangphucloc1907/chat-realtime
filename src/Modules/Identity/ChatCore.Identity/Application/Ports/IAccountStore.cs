@@ -2,8 +2,20 @@ using ChatCore.Identity.Domain;
 
 namespace ChatCore.Identity.Application.Ports;
 
-internal sealed record NewAccount(
-    Guid UserId, Guid WorkspaceId, string Email, string PasswordHash, string DisplayName, string Locale);
+/// <summary>All that is known before the owner of the address has opened the link (OQ-030).</summary>
+internal sealed record NewAccount(Guid UserId, Guid WorkspaceId, string Email, string Locale);
+
+/// <summary>What the owner of the address sets after opening the link.</summary>
+internal sealed record AccountProfile(string PasswordHash, string DisplayName, string Username);
+
+internal enum RegistrationCompletion
+{
+    Completed,
+
+    /// <summary>Unknown, expired or used.</summary>
+    InvalidToken,
+    UsernameTaken,
+}
 
 internal sealed record NewVerificationToken(Guid Id, Guid UserId, byte[] Hash, DateTimeOffset ExpiresAt);
 
@@ -18,14 +30,15 @@ internal interface IAccountStore
     /// </summary>
     Task<bool> RegisterAsync(NewAccount account, CancellationToken cancellationToken);
 
+    /// <summary>The account that a valid token belongs to; null when the token is unknown, expired or used.</summary>
+    Task<Guid?> FindUnverifiedAsync(byte[] tokenHash, CancellationToken cancellationToken);
+
     /// <summary>
-    /// Uses the token up and activates its account. False when it is unknown, expired or used; of several requests with
+    /// Sets password and names, activates the account and uses its tokens up, or changes nothing. Of several requests with
     /// the same token only one succeeds (SEC-041).
     /// </summary>
-    Task<bool> VerifyEmailAsync(byte[] tokenHash, CancellationToken cancellationToken);
-
-    /// <summary>Announces that the user wants another verification e-mail; nothing happens if none is needed.</summary>
-    Task RequestVerificationAsync(Guid userId, CancellationToken cancellationToken);
+    Task<RegistrationCompletion> CompleteRegistrationAsync(
+        byte[] tokenHash, AccountProfile profile, CancellationToken cancellationToken);
 
     /// <summary>Null when the account no longer exists or has no address.</summary>
     Task<EmailRecipient?> FindRecipientAsync(Guid userId, CancellationToken cancellationToken);
