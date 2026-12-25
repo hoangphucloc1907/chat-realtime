@@ -486,6 +486,10 @@ paths:
       tags: [realtime]
       operationId: createRealtimeTicket
       summary: Get a single-use ticket, valid for 30 s, to open the WebSocket (ADR-0013)
+      description: |
+        The ticket belongs to the session of the access token. Open `{url}?ticket={ticket}` at once; when the gateway
+        closes with `4001`, get another one. `503` with the code `realtime.unavailable`: there is no WebSocket at the
+        moment; continue over REST (realtime-protocol §9).
       responses:
         '201':
           description: Ticket
@@ -498,7 +502,10 @@ paths:
                   ticket: { type: string, minLength: 43, maxLength: 64 }
                   url: { type: string, format: uri, description: 'Full WebSocket URL, e.g. wss://host/rt/v1' }
                   expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   # ---------------------------------------------------------------- sync
   /v1/sync/inbox:

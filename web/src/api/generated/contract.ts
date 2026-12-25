@@ -986,8 +986,26 @@ export interface paths {
             };
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Rate limit exceeded (BR-025) */
         429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };

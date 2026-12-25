@@ -9,6 +9,7 @@ internal enum CloseCode
     InternalError = 1011,
     InvalidTicket = 4001,
     Replaced = 4002,
+    SessionEnded = 4003,
     SlowConsumer = 4008,
     ProtocolViolation = 4400,
 }

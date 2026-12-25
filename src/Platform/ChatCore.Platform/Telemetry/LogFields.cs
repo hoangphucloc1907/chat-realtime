@@ -34,14 +34,15 @@ internal static partial class LogFields
 
     /// <summary>
     /// The message text. In our own logs a value that is not allowed stays a placeholder, because the rendered text would
-    /// carry it past the allowlist. Framework messages contain no user data at the levels in appsettings.json.
+    /// carry it past the allowlist. Framework messages contain no user data at the levels in appsettings.json; at a lower
+    /// one they contain URLs, see <see cref="MaskUrls"/>.
     /// </summary>
     public static string Render(
         string category, string message, IEnumerable<KeyValuePair<string, object?>>? values)
     {
         if (values is null || !category.StartsWith("ChatCore.", StringComparison.Ordinal))
         {
-            return message;
+            return MaskUrls(message);
         }
 
         var byName = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -58,6 +59,15 @@ internal static partial class LogFields
                     : match.Value)
             : message;
     }
+
+    /// <summary>
+    /// Without the query of any URL: the one of the WebSocket has the ticket (ADR-0013 §6). The whole query, because names
+    /// in it can be spelled in several ways.
+    /// </summary>
+    public static string MaskUrls(string text) => UrlQuery().Replace(text, "${start}***");
+
+    [GeneratedRegex(@"(?<start>\b(?:https?|wss?)://[^\s?]*\?|\bticket=)\S+", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlQuery();
 
     [GeneratedRegex(@"\{(?<name>\w+)[^{}]*\}")]
     private static partial Regex Placeholder();

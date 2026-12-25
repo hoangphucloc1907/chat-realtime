@@ -48,6 +48,27 @@ internal sealed class LocalConnections
 
     public ClientConnection? Find(Guid deviceId) => _byDevice.GetValueOrDefault(deviceId);
 
+    /// <summary>The sessions of all connections, also of those before hello.</summary>
+    public IReadOnlyCollection<Guid> Sessions() =>
+        _all.Keys.Where(connection => connection.ClosedWith is null)
+            .Select(connection => connection.Identity.SessionId)
+            .ToHashSet();
+
+    /// <summary>
+    /// Closes every connection of a session that has ended. Looks at all of them: that takes less than a millisecond, and
+    /// sessions rarely end.
+    /// </summary>
+    public void CloseSession(Guid sessionId)
+    {
+        foreach (var (connection, _) in _all)
+        {
+            if (connection.Identity.SessionId == sessionId)
+            {
+                connection.Close(CloseCode.SessionEnded);
+            }
+        }
+    }
+
     /// <summary>Closes all connections, and every later one as soon as it is tracked.</summary>
     public void CloseAll(CloseCode code)
     {

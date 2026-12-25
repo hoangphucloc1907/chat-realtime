@@ -62,6 +62,15 @@ internal sealed class ValkeyConnectionRegistry(IConnectionMultiplexer valkey, Ga
         valkey.GetDatabase().ScriptEvaluateAsync(
             RemoveRoute, [GatewayKeys.Routes(userId)], [deviceId.ToString(), $"{gateway.Id}|{connectionId}|"]);
 
+    public Task RegisterSessionAsync(Guid sessionId)
+    {
+        var database = valkey.GetDatabase();
+        var key = GatewayKeys.SessionGateways(sessionId);
+        return Task.WhenAll(
+            database.SetAddAsync(key, gateway.Id.ToString()),
+            database.KeyExpireAsync(key, _routeLifetime));
+    }
+
     public Task AnnounceAsync() =>
         valkey.GetDatabase().ScriptEvaluateAsync(
             Announce,

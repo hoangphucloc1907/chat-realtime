@@ -42,8 +42,8 @@ x-app: &app
 x-app-environment: &app-environment
   ASPNETCORE_ENVIRONMENT: ${CHATCORE_ENVIRONMENT:-Development}
   Redis__Configuration: valkey:6379
-  # Sign-in without an account, next to the real one, and the only WebSocket ticket until STORY-0106; the application
-  # refuses it outside Development.
+  # Sign-in without an account and a WebSocket without a ticket, next to the real ones; the application refuses it
+  # outside Development.
   Auth__DevTokens: ${CHATCORE_DEV_TOKENS:-true}
   Otel__Endpoint: http://lgtm:4317
   # Traefik names the client in X-Forwarded-For. The port of the application is not published, so only containers of
@@ -70,6 +70,8 @@ x-api: &api
     Auth__Audience: ${CHATCORE_AUTH_NAME:-chat-core-local}
     # The only origin that may refresh a session or sign out.
     Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
+    # Where the clients open the WebSocket; handed out with every ticket.
+    Public__RealtimeUrl: ${CHATCORE_REALTIME_URL:-ws://localhost:${CHATCORE_HTTP_PORT:-18080}/rt/v1}
   secrets: [redis_password, db_app_password, cursor_hmac_key, jwt_signing_keys]
   depends_on:
     migrate: { condition: service_completed_successfully }
@@ -90,6 +92,8 @@ x-gateway: &gateway
   environment:
     <<: *app-environment
     APP_ROLE: gateway
+    # The only pages that may open a WebSocket (TH-13).
+    Gateway__AllowedOrigins: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
   secrets: [redis_password]
   depends_on:
     valkey: { condition: service_healthy }
@@ -116,6 +120,9 @@ services:
       - --providers.docker.exposedbydefault=false
       # Ignore containers of other Compose projects on the same machine.
       - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME:-chat-core}`)
+      # No access log and no tracing: both would contain the URL of the WebSocket with its ticket (ADR-0013 §6). Whoever
+      # switches the access log on also needs --accesslog.format=json, --accesslog.fields.names.RequestPath=drop and
+      # --accesslog.fields.names.RequestLine=drop.
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
     ports:

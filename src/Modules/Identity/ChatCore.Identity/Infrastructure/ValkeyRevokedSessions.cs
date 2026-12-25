@@ -20,10 +20,7 @@ internal sealed partial class ValkeyRevokedSessions(
     private static readonly TimeSpan _timeout = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(2);
 
-    /// <summary>
-    /// Until the last access token is refused anyway. The margin is for one that was signed while the session ended.
-    /// </summary>
-    private readonly TimeSpan _keep = options.Lifetime + JwtAccessTokens.ClockSkew + TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _keep = KeepFor(options.Lifetime);
     private long _pausedUntil;
 
     public async Task AddAsync(IReadOnlyCollection<Guid> sessions, CancellationToken cancellationToken)
@@ -66,11 +63,17 @@ internal sealed partial class ValkeyRevokedSessions(
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
 
-    private static RedisKey Key(Guid session) => $"auth:revoked:{session}";
+    /// <summary>
+    /// Until the last access token is refused anyway. The margin is for one that was signed while the session ended.
+    /// </summary>
+    public static TimeSpan KeepFor(TimeSpan accessTokenLifetime) =>
+        accessTokenLifetime + JwtAccessTokens.ClockSkew + TimeSpan.FromSeconds(30);
+
+    public static RedisKey Key(Guid session) => $"auth:revoked:{session}";
 
     [LoggerMessage(LogLevel.Warning, "Valkey does not answer; PostgreSQL is asked whether sessions have ended")]
     private static partial void LogFallback(ILogger logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "A session has ended, but Valkey did not store it; its last access token works until it expires")]
+    [LoggerMessage(LogLevel.Warning, "A session has ended, but Valkey did not store it; the worker will do it when it handles the event")]
     private static partial void LogNotListed(ILogger logger, Exception exception);
 }

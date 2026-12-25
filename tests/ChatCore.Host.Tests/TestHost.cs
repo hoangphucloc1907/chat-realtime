@@ -42,6 +42,12 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             _settings["Auth:Issuer"] = "chat-core-test";
             _settings["Auth:Audience"] = "chat-core-test";
             _settings["Public:AppUrl"] = "http://localhost";
+            _settings["Public:RealtimeUrl"] = "ws://localhost/rt/v1";
+        }
+
+        if (role is "gateway")
+        {
+            _settings["Gateway:AllowedOrigins"] = "http://localhost";
         }
 
         if (role is "worker")

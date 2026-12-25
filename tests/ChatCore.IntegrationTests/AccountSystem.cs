@@ -43,6 +43,9 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
         .Build();
     private HttpClient? _mailbox;
 
+    /// <summary>Only for tests that look into it or stop it, and start it again.</summary>
+    public ValkeyServer Valkey => _valkey;
+
     public TestSystem System { get; private set; } = null!;
 
     public BreachService Breaches { get; } = new();
@@ -59,6 +62,7 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
         ("Email:SmtpHost", _mailpit.Hostname),
         ("Email:SmtpPort", $"{_mailpit.GetMappedPublicPort(1025)}"),
         ("Public:AppUrl", AppUrl + "/"),
+        ("Gateway:AllowedOrigins", AppUrl),
         ("Events:RetryBaseMilliseconds", "10"),
     ];
 
@@ -198,6 +202,30 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
 
         return await (api ?? Api).Client.SendAsync(request, cancellation ?? TestContext.Current.CancellationToken);
     }
+
+    /// <summary>POST /v1/realtime/tickets</summary>
+    public async Task<HttpResponseMessage> RequestTicketAsync(string? accessToken, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/realtime/tickets");
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    public async Task<string> TicketAsync(string accessToken, RoleHost? api = null)
+    {
+        using var response = await RequestTicketAsync(accessToken, api);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        return body.GetProperty("ticket").GetString()!;
+    }
+
+    /// <summary>Opens the WebSocket as the web client does: ticket, handshake, hello.</summary>
+    public async Task<RealtimeClient> ConnectAsync(RoleHost gateway, TestSession session) =>
+        await RealtimeClient.ConnectAsync(gateway, await TicketAsync(session.AccessToken), AppUrl);
 
     /// <summary>The status of a request that needs a signed-in user.</summary>
     public async Task<HttpStatusCode> UseAsync(string accessToken, RoleHost? api = null)
