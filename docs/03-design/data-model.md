@@ -20,7 +20,7 @@ related:
 | **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
 | **When to update** | Every migration that changes the schema must update this file in the same PR. |
 
-**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4) and `messaging` without `reactions` (section 2.2).
+**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4), `messaging` without `reactions` (section 2.2), and `workspaces`, `users`, `credentials` and `verification_tokens` of `identity` (section 2.1).
 
 ## 1. ERD
 
@@ -55,8 +55,9 @@ Cross-schema relationships (e.g. `messaging.messages.sender_id → identity.user
 ### 2.1. `identity`
 
 ```sql
+CREATE SCHEMA extensions;                      -- search_path of app_rw (deploy/postgres/roles.sql)
+CREATE EXTENSION citext WITH SCHEMA extensions;
 CREATE SCHEMA identity;
-CREATE EXTENSION IF NOT EXISTS citext;
 
 CREATE TABLE identity.workspaces (
   id          uuid PRIMARY KEY,
@@ -71,9 +72,9 @@ CREATE TABLE identity.users (
   kind                   text NOT NULL DEFAULT 'user' CHECK (kind IN ('user','bot','agent')),
   status                 text NOT NULL CHECK (status IN ('unverified','active','locked','pending_deletion','deleted')),
   platform_role          text NOT NULL DEFAULT 'none' CHECK (platform_role IN ('none','admin')),
-  email                  citext,                 -- NULL after account deletion
+  email                  extensions.citext,                 -- NULL after account deletion
   email_verified_at      timestamptz,
-  username               citext CHECK (username ~ '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$'),
+  username               extensions.citext CHECK (username::text ~ '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$'),
   username_changed_at    timestamptz,
   display_name           text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 64),
   avatar_attachment_id   uuid,
@@ -134,11 +135,12 @@ CREATE TABLE identity.verification_tokens (
   id          uuid PRIMARY KEY,
   user_id     uuid NOT NULL REFERENCES identity.users(id) ON DELETE CASCADE,
   purpose     text NOT NULL CHECK (purpose IN ('email_verify','password_reset')),
-  token_hash  bytea NOT NULL UNIQUE,
+  token_hash  bytea NOT NULL UNIQUE CHECK (octet_length(token_hash) = 32),   -- SHA-256
   expires_at  timestamptz NOT NULL,
   used_at     timestamptz,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX verification_tokens_user_idx ON identity.verification_tokens (user_id);
 
 CREATE TABLE identity.privacy_requests (
   id             uuid PRIMARY KEY,
@@ -454,6 +456,8 @@ REVOKE UPDATE, DELETE ON platform.audit_logs FROM app_rw;
 | `app_readonly` | Debugging | `SELECT` except `identity.credentials` |
 
 The roles come from [deploy/postgres/roles.sql](../../deploy/postgres/roles.sql); each migration grants the rights on the tables it creates. `app_maintenance` and `app_readonly` have no login yet: the superuser enters them with `SET ROLE`. A retention job that needs `app_maintenance` adds its login and secret.
+
+`app_rw` has `search_path = extensions` and nothing else in it, for the operators of `citext`. Without it, PostgreSQL compares a `citext` column as `text`, that is, case-sensitively and without an error. Tables are always named with their schema.
 
 The `gateway` role has no database credentials (ADR-0004, 0021).
 

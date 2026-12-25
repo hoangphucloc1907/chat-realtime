@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Encodings.Web;
 using ChatCore.Identity.Contracts;
+using ChatCore.Identity.Domain;
 using ChatCore.Platform.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Hosting;
@@ -31,9 +32,6 @@ internal sealed class DevTokenOptionsValidator(IHostEnvironment environment) : I
 
 internal static class DevToken
 {
-    /// <summary>The only workspace until workspaces can be created.</summary>
-    public static readonly Guid WorkspaceId = Guid.Parse("00000000-0000-7000-8000-000000000001");
-
     public static bool TryParse(string token, [NotNullWhen(true)] out Caller? caller)
     {
         var parts = token.Split('.');
@@ -42,7 +40,7 @@ internal static class DevToken
             && Guid.TryParse(device, out var deviceId))
         {
             // One session per device is enough for development.
-            caller = new Caller(userId, SessionId: deviceId, deviceId, WorkspaceId);
+            caller = new Caller(userId, SessionId: deviceId, deviceId, DefaultWorkspace.Id);
             return true;
         }
 

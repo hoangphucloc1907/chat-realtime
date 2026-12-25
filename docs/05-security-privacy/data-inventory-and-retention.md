@@ -40,6 +40,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Password hash, TOTP secret | `identity.credentials` | Restricted | Authentication | Until account deletion | Row deleted |
 | Display name, username, profile picture, language, settings | `identity.users`, `media` | Internal | Profile | Until account deletion | Overwritten with "Deleted user", picture deleted |
 | Sessions, devices, latest IP, user agent | `identity.sessions`, `devices` | Confidential | Security, `FR-007` | Expired/revoked sessions: 30 days | Retention job |
+| Emails sent (address, link with token) | Mailpit, temporary file in the container | Confidential | Demo without real emails | Until the container restarts | Restart |
 | Verification/reset tokens (hashed) | `identity.verification_tokens` | Restricted | Verification | Expiry + 1 day | Retention job |
 | Conversations, members, read pointers | `messaging` | Confidential | Core service | While the conversation has members; archived groups without members: 90 days | Hard delete |
 | Message content | `messaging.messages` | Confidential | Core service | Indefinite; recall → content deleted; account deletion → sender anonymised (`OQ-017`) | Overwrite/anonymise |
@@ -65,7 +66,8 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Cloudflare (Tunnel, edge) | All HTTPS traffic, decrypted at the edge | Yes (only during a public demo) | No (own infrastructure's LB) |
 | Off-host backup storage (e.g. R2) | DB backups encrypted client-side by WAL-G (libsodium) | Yes | Bucket in another region |
 | Browser Web Push services | RFC 8291-encrypted payload, endpoint | Yes | Yes |
-| Email provider | Email, display name, links | No (local Mailpit) | Yes |
+| Email provider | Email, links with tokens | No (local Mailpit) | Yes |
+| Pwned Passwords (haveibeenpwned.com, behind Cloudflare) | First 5 of 40 characters of the SHA-1 hash of a new password, address of the server; no email and no user | Yes | Yes |
 | GitHub | Source code, secrets (GitHub Environments), images | Yes | Yes |
 
 Cross-border data transfer: edge infrastructure and backups may be located outside Vietnam. For the demo's test data the risk is accepted; for real users the filings required by regulation must be prepared (`OQ-023`).

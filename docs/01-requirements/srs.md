@@ -30,7 +30,7 @@ The following apply to every `FR` and are not repeated in each acceptance criter
 2. **REST errors** follow RFC 9457 Problem Details, with `type`, `title`, `status`, `detail`, `instance` and `trace_id`.
 3. **Side effects over REST** (POST creation, operations with consequences) MUST accept an `Idempotency-Key`; repeating the same key returns the first result.
 4. **Exceeding a rate limit** returns `429` with `Retry-After` (values in `BR-025`).
-5. **Accounts that are suspended or have an unverified email** may only use the functions allowed by `BR-003`.
+5. **Accounts that are suspended or have an unverified email** cannot use the application (`BR-003`, `BR-024`).
 6. **Multiple languages:** messages shown to users go through the i18n layer (`FR-110`).
 
 ## 2. Functional requirements
@@ -40,15 +40,20 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 ### 2.1. Accounts and sessions
 
 **FR-001. Register by email** · M · JTBD-07, UJ-01
-*As a new user, I want to register with an email and password, so that I have my own account.*
-- Given an unused email and a password valid under `BR-002`, When the registration form is submitted, Then an account is created in the `unverified` state and a verification email is sent.
-- Given an existing email, When registering, Then the response is identical to the success case (prevents account enumeration) and the email owner receives a message saying "someone tried to register with your email".
-- Given a password on the breached password list, When registering, Then it is rejected with the reason.
+*As a new user, I want to register with my email, so that I have my own account.*
+- Given an unused email and a language, and nothing else, When the registration form is submitted, Then an account without a password is created in the `unverified` state and a verification email is sent.
+- Given the email of a verified account, When registering, Then the response is identical to the success case (prevents account enumeration) and the email owner receives a message saying "someone tried to register with your email".
+- Given the email of an unverified account, When registering again, Then the response is identical and another verification email is sent, within the limit of `FR-002`.
+
+*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109. Until that story is done, the code and `openapi.yaml` follow the earlier rule: registration also takes the password (`BR-002`) and the display name, and a repeated registration sends the message "someone tried" to an unverified account as well.*
 
 **FR-002. Verify email** · M · UJ-01
 *As a new user, I want to verify my email, so that I unlock all functions.*
-- Given a verification link that is still valid (24 hours, `ASSUMPTION`), When it is opened, Then the account becomes `active`.
-- Given an expired or used link, When it is opened, Then an error is shown and resending is offered (at most 5 times/hour).
+- Given a verification link that is still valid (24 hours, `ASSUMPTION`), When it is opened and a password valid under `BR-002`, a display name and a username valid under `BR-001` are submitted, Then they are stored, the account becomes `active` and the link is used up. Whoever opens the link chooses the password, no matter who registered the email.
+- Given a password on the breached password list or a username that is taken, When submitting, Then it is rejected with the reason and the link stays valid.
+- Given an expired or used link, When it is opened, Then an error is shown and entering the email again is offered. At most 5 emails per hour are sent to an address; beyond that the response stays the same and nothing is sent.
+
+*Decided on 2026-12-25 (`OQ-030`), built in STORY-0109. Until that story is done, the code and `openapi.yaml` follow the earlier rule: opening the link activates the account at once, and a signed-in user asks for another email.*
 
 **FR-003. Sign in** · M · UJ-01
 *As a user, I want to sign in with my email and password, so that I can use the app on a device.*
@@ -64,7 +69,8 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given a successful reset, Then all other sessions are revoked and a notification email is sent.
 
 **FR-006. Profile** · M · UJ-01
-*As a user, I want to set a display name, username and avatar, so that others recognise me.*
+*As a user, I want to set and change a display name, username and avatar, so that others recognise me.*
+- Given a new account, When its email is verified, Then the display name and the first username are set in the same step (`FR-002`); afterwards they are changed in the profile.
 - Given a username valid under `BR-001` that nobody uses, When saving, Then the username is assigned.
 - Given an avatar image, When uploading, Then the image goes through the same file checks as `FR-043`.
 
@@ -277,7 +283,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 |---|---|
 | `BR-001` | **Username:** 3–32 characters `[a-z0-9_.]`, not starting/ending with `.`, unique case-insensitively. Can be changed at most once every 30 days; the old username is held for 30 days before others can use it (`ASSUMPTION`). |
 | `BR-002` | **Password:** 12–128 characters, any Unicode character allowed, no mandatory composition rules, checked against a breached password list (`ASSUMPTION`, to be checked against ASVS and NIST SP 800-63B in step 7). |
-| `BR-003` | **Accounts with an unverified email** may only: sign in, verify, edit the profile, delete the account. They cannot be found and cannot create or receive conversations. Accounts still unverified after 7 days are deleted. |
+| `BR-003` | **Accounts with an unverified email** have no password and cannot sign in (`INV-02`); the only things possible are to open the verification link and to ask for another one by entering the email again. They cannot be found and cannot create or receive conversations. Accounts still unverified after 7 days are deleted. (Decided on 2026-12-25, `OQ-030`; until STORY-0109 the code still stores a password at registration.) |
 | `BR-004` | **1-1 conversation:** exactly one conversation per unordered pair of users; no conversation with oneself. |
 | `BR-005` | **Group:** at most 500 members including the owner; name of 1–100 characters. |
 | `BR-006` | **Group permissions:** see table 3.1. |

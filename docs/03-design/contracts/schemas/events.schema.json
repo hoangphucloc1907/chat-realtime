@@ -29,6 +29,14 @@
       "type": "object", "required": ["user_id"],
       "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
     },
+    "UserRegistrationRepeatedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
+    "UserVerificationRequestedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
     "UserProfileUpdatedV1": {
       "type": "object", "required": ["user_id", "changed"],
       "properties": {

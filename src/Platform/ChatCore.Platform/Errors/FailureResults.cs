@@ -18,6 +18,7 @@ public static class FailureResults
                 FailureKind.NotFound => StatusCodes.Status404NotFound,
                 FailureKind.Forbidden => StatusCodes.Status403Forbidden,
                 FailureKind.Conflict => StatusCodes.Status409Conflict,
+                FailureKind.Gone => StatusCodes.Status410Gone,
                 FailureKind.RuleViolation => StatusCodes.Status422UnprocessableEntity,
                 FailureKind.RateLimited => StatusCodes.Status429TooManyRequests,
                 FailureKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
