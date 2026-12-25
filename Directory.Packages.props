@@ -1,5 +1,5 @@
 <Project>
-  <!-- Central package version management. New packages: check the licence against CLAUDE.md §6 before adding. -->
+  <!-- Central package version management. New packages: check the licence against the table in .claude/skills/oss-research/SKILL.md before adding. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
