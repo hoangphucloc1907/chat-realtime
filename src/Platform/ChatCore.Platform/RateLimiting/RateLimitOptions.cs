@@ -18,6 +18,8 @@ internal sealed class RateLimitOptions
 
     public RateLimit SendPerConversation { get; set; } = new() { Permits = 60, Seconds = 10 };
 
+    public RateLimit CreateGroupPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
+
     /// <summary>Assumption. All devices of a user together; a full sync of 1,000 conversations takes 20 pages.</summary>
     public RateLimit SyncPerUser { get; set; } = new() { Permits = 60, Seconds = 10 };
 
@@ -41,6 +43,7 @@ internal sealed class RateLimitOptions
     {
         RateLimitScope.SendPerUser => SendPerUser,
         RateLimitScope.SendPerConversation => SendPerConversation,
+        RateLimitScope.CreateGroupPerUser => CreateGroupPerUser,
         RateLimitScope.SyncPerUser => SyncPerUser,
         RateLimitScope.SignInPerAccount => SignInPerAccount,
         RateLimitScope.SignInPerAddress => SignInPerAddress,

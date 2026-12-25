@@ -29,6 +29,8 @@ public static class MessagingModule
             services.AddSingleton<ReadHistoryHandler>();
             services.AddSingleton<ReadInboxHandler>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
+            services.AddSingleton<CreateGroupHandler>();
+            services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();
         }
 
         return services;
@@ -46,6 +48,7 @@ public static class MessagingModule
         // The core uses its own extension points: a new type or hook is one more line of this kind.
         services.AddSingleton<MessageTypes>();
         services.AddSingleton<IMessageTypeHandler, TextMessageHandler>();
+        services.AddSingleton<IMessageTypeHandler, GroupCreatedMessageHandler>();
         services.AddSingleton<BeforePersistPipeline>();
         services.AddSingleton<IBeforePersistHook, ContentHook>();
         services.AddSingleton<IBeforePersistHook, FallbackHook>();
@@ -57,6 +60,7 @@ public static class MessagingModule
     public static IEndpointRouteBuilder MapMessagingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapConversations();
         endpoints.MapMessages();
         endpoints.MapInbox();
         return endpoints;

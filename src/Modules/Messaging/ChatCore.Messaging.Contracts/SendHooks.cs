@@ -15,14 +15,14 @@ public sealed record MessageDraft(
 
 public sealed record SendContext(Caller Sender, PrincipalKinds SenderKind);
 
-/// <summary>A stored message.</summary>
+/// <summary>A stored message. ClientMsgId is null when no client sent it, as for system messages (ADR-0028).</summary>
 public sealed record PersistedMessage(
     Guid Id,
     Guid ConversationId,
     long Seq,
     Guid SenderId,
     Guid SenderDeviceId,
-    Guid ClientMsgId,
+    Guid? ClientMsgId,
     string Type,
     JsonElement Content,
     JsonElement Metadata,
