@@ -38,6 +38,7 @@ public static class RealtimeModule
                 new GatewayIdentity(UuidV7.Create(provider.GetRequiredService<TimeProvider>())));
             services.AddSingleton<LocalConnections>();
             services.AddSingleton<RealtimeMetrics>();
+            services.AddSingleton<IStreamLag>(provider => provider.GetRequiredService<RealtimeMetrics>());
             services.AddSingleton<ConnectionHandler>();
             services.AddSingleton<IConnectionRegistry, ValkeyConnectionRegistry>();
             services.AddSingleton<IGatewayInbox, ValkeyGatewayInbox>();

@@ -1,7 +1,6 @@
-using ChatCore.Realtime.Application;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace ChatCore.Realtime.Infrastructure;
+namespace ChatCore.Realtime.Application;
 
 /// <summary>
 /// Not ready above 90% of the connections (realtime-protocol §12, FM-05): the proxy sends new ones to other gateways, and

@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using ChatCore.Platform.Telemetry;
+using ChatCore.Realtime.Application.Ports;
 
 namespace ChatCore.Realtime.Application;
 
 /// <summary>Metrics of observability §4 for connections and delivery.</summary>
-internal sealed class RealtimeMetrics
+internal sealed class RealtimeMetrics : IStreamLag
 {
     public const string Name = "ChatCore.Realtime";
     public static readonly ActivitySource Activities = new(Name);
@@ -39,8 +40,7 @@ internal sealed class RealtimeMetrics
 
     public void CountResync(string reason) => _resyncs.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
-    /// <summary>How long the oldest entry of the last read had waited; zero when there was none.</summary>
-    public void SetStreamLag(TimeSpan lag) => Volatile.Write(ref _streamLag, Math.Max(lag.TotalSeconds, 0));
+    void IStreamLag.Set(TimeSpan lag) => Volatile.Write(ref _streamLag, Math.Max(lag.TotalSeconds, 0));
 
     public void CountSentFrames(int count) => _framesSent.Add(count);
 

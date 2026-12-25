@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Realtime;
-using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
@@ -17,7 +16,7 @@ namespace ChatCore.Realtime.Infrastructure;
 internal sealed partial class ValkeyGatewayInbox(
     ValkeyConnections connections,
     GatewayIdentity gateway,
-    RealtimeMetrics metrics,
+    IStreamLag streamLag,
     TimeProvider time,
     ILogger<ValkeyGatewayInbox> logger) : IGatewayInbox
 {
@@ -69,7 +68,7 @@ internal sealed partial class ValkeyGatewayInbox(
             }
 
             var entries = Parse(reply).ToList();
-            metrics.SetStreamLag(entries is [var oldest, ..] ? time.GetUtcNow() - TimeOf(oldest.Id) : TimeSpan.Zero);
+            streamLag.Set(entries is [var oldest, ..] ? time.GetUtcNow() - TimeOf(oldest.Id) : TimeSpan.Zero);
             foreach (var (id, entry) in entries)
             {
                 lastId = id;
