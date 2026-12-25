@@ -54,6 +54,11 @@
   stroke-linejoin: round;
 }
 
+.searching {
+  padding: var(--space-4);
+  color: var(--mute);
+}
+
 .notice {
   display: grid;
   gap: var(--space-3);

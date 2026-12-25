@@ -10,6 +10,11 @@ export type Conversation = Schema<'ConversationSummary'>;
 interface InboxState {
   /** In the order of the server. Null until the first answer. */
   all: Conversation[] | null;
+  /**
+   * Every conversation seen so far. The one on screen must not disappear because others have moved it off the pages
+   * that are loaded.
+   */
+  known: ReadonlyMap<string, Conversation>;
   /** The conversations the list shows. */
   listed: Conversation[];
   /** Where the next page starts; null when there is none. */
@@ -24,7 +29,14 @@ interface InboxState {
  * the screens only know useInbox().
  */
 function createInbox(userId: string) {
-  let state: InboxState = { all: null, listed: [], next: null, problem: null, loadedAt: 0 };
+  let state: InboxState = {
+    all: null,
+    known: new Map(),
+    listed: [],
+    next: null,
+    problem: null,
+    loadedAt: 0,
+  };
   let pages = 1;
   let last = Promise.resolve();
   const listeners = new Set<() => void>();
@@ -32,6 +44,7 @@ function createInbox(userId: string) {
   function change(next: Partial<InboxState>) {
     state = { ...state, ...next };
     if (next.all) {
+      state.known = withThese(next.all);
       const opened = openedConversations(userId);
       state.listed = next.all.filter(
         ({ id, kind, head }) => kind !== 'direct' || head.last_seq > 0 || opened.includes(id),
@@ -40,8 +53,11 @@ function createInbox(userId: string) {
     for (const listener of listeners) listener();
   }
 
+  const withThese = (conversations: Conversation[]) =>
+    new Map([...state.known, ...conversations.map((each) => [each.id, each] as const)]);
+
   /** One change after the other, or an older answer could replace a newer one. */
-  function inTurn(work: () => void | Promise<void>) {
+  function inTurn(work: () => Promise<void>) {
     last = last.then(work);
     return last;
   }
@@ -83,17 +99,14 @@ function createInbox(userId: string) {
       });
     });
 
-  /** Opens the 1-1 with this person, also when it is new, and puts it in the list. */
+  /** Opens the 1-1 with this person, also when it is new. Its place in the list comes from the server. */
   async function open(personId: string): Promise<Result<Conversation>> {
     const result = await openDirect(personId);
     const conversation = result.data;
     if (conversation !== null) {
       rememberOpened(userId, conversation.id);
-      await inTurn(() => {
-        const all = state.all ?? [];
-        const isKnown = all.some(({ id }) => id === conversation.id);
-        change({ all: isKnown ? all : [conversation, ...all] });
-      });
+      change({ known: withThese([conversation]) });
+      void load();
     }
     return result;
   }
@@ -133,13 +146,13 @@ export function useInbox() {
 
 /** One conversation by its ID, also when it is further down than what the list has loaded. */
 export function useConversation(id: string) {
-  const { all, next, problem, loadMore } = useInbox();
-  const conversation = all?.find((each) => each.id === id);
+  const { all, known, next, problem, load, loadMore } = useInbox();
+  const conversation = known.get(id);
   const isSearching = conversation === undefined && (all === null || next !== null);
 
   useEffect(() => {
     if (isSearching && next !== null && problem === null) void loadMore();
   }, [isSearching, next, problem, loadMore]);
 
-  return { conversation, isSearching };
+  return { conversation, isSearching, problem, load };
 }

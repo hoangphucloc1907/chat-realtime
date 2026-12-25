@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
+import type { Problem } from '../../api/problem';
 import { findPerson } from '../../api/conversations';
 import type { Schema } from '../../api/generated/contract';
 import { useInbox } from '../../data/inbox';
@@ -19,19 +20,24 @@ export function FindPerson({ isFirst = false }: { isFirst?: boolean }) {
   const t = useTranslations('find');
   const current = useSession();
   const search = useRequest();
-  const [isEmpty, setEmpty] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const [mistake, setMistake] = useState<Problem | null>(null);
   const [person, setPerson] = useState<Schema<'UserPublic'> | null>(null);
   const textOf = useProblemText();
   const me = current.status === 'signedIn' ? current.user : null;
-  const problem = isEmpty ? { code: 'person.required' } : search.problem;
+  const problem = mistake ?? search.problem;
 
-  function submit(form: HTMLFormElement) {
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus();
+  }, [problem]);
+
+  function submit(target: HTMLFormElement) {
     if (search.busy) return;
-    const entered = new FormData(form).get('username');
+    const entered = new FormData(target).get('username');
     // People write names with the @ that other applications show.
     const username = (typeof entered === 'string' ? entered : '').trim().replace(/^@\s*/, '');
     setPerson(null);
-    setEmpty(username === '');
+    setMistake(username === '' ? { code: 'person.required' } : null);
     if (username === '') return;
     void search.run(
       async () => {
@@ -50,6 +56,7 @@ export function FindPerson({ isFirst = false }: { isFirst?: boolean }) {
       <ScreenTitle>{isFirst ? t('firstTitle') : t('title')}</ScreenTitle>
       <p className={styles.body}>{t('body')}</p>
       <form
+        ref={form}
         className={styles.form}
         noValidate
         onSubmit={(event) => {

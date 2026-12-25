@@ -16,16 +16,7 @@ export function ConversationList() {
   const { all, listed, next, problem, loadedAt, load, loadMore } = useInbox();
 
   if (all === null) {
-    return problem === null ? (
-      <Loading />
-    ) : (
-      <div className={styles.message}>
-        <p role="alert">{t('loadFailed')}</p>
-        <Button type="button" variant="secondary" onClick={() => void load()}>
-          {t('retry')}
-        </Button>
-      </div>
-    );
+    return problem === null ? <Loading /> : <LoadFailed retry={load} />;
   }
 
   return (
@@ -79,6 +70,19 @@ function Row({ conversation, now }: { conversation: Conversation; now: number })
         </span>
       </NavLink>
     </li>
+  );
+}
+
+/** Also in the place of a conversation: on a phone the list is not on screen then. */
+export function LoadFailed({ retry }: { retry: () => Promise<void> }) {
+  const t = useTranslations('chat');
+  return (
+    <div className={styles.message}>
+      <p role="alert">{t('loadFailed')}</p>
+      <Button type="button" variant="secondary" onClick={() => void retry()}>
+        {t('retry')}
+      </Button>
+    </div>
   );
 }
 

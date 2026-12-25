@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { useConversation, useInbox } from '../../data/inbox';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
+import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
 import { FindPerson } from './FindPerson';
 import { useConversationName } from './names';
@@ -41,7 +42,7 @@ export function NewPane() {
 export function ConversationPane() {
   const { conversationId = '' } = useParams();
   const t = useTranslations('chat');
-  const { conversation, isSearching } = useConversation(conversationId);
+  const { conversation, isSearching, problem, load } = useConversation(conversationId);
   const nameOf = useConversationName();
 
   if (conversation === undefined) {
@@ -50,7 +51,11 @@ export function ConversationPane() {
         <div className={styles.bar}>
           <Back />
         </div>
-        {!isSearching && (
+        {isSearching ? (
+          <div className={styles.searching}>
+            {problem === null ? <p role="status">{t('loading')}</p> : <LoadFailed retry={load} />}
+          </div>
+        ) : (
           <div className={styles.notice}>
             <ScreenTitle>{t('notHereTitle')}</ScreenTitle>
             <p>{t('notHere')}</p>

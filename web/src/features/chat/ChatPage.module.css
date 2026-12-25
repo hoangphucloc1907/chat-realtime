@@ -28,6 +28,8 @@
 @media (width >= 760px) {
   .page {
     display: grid;
+    /* The row is as high as the page, so that the list scrolls and not the page. */
+    grid-template-rows: minmax(0, 1fr);
     grid-template-columns: 328px minmax(0, 1fr);
   }
 
@@ -73,6 +75,15 @@
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Only for screen readers: the sketch of the phone has no title above the list. */
+.heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .list {

@@ -11,6 +11,8 @@ import { DisplayOptions } from '../../shared/ui/DisplayOptions';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { Logo } from '../../shared/ui/Logo';
 import { Notice } from '../../shared/ui/Notice';
+import { ScreenTitle } from '../../shared/ui/ScreenTitle';
+import { useIsWide } from '../../shared/ui/useIsWide';
 import styles from './ChatPage.module.css';
 import { ConversationList } from './ConversationList';
 
@@ -25,11 +27,18 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const t = useTranslations('chat');
   const inbox = useLiveInbox(me.id);
   const { pathname } = useLocation();
+  const isList = pathname === '/';
+  const isWide = useIsWide();
 
   return (
     <InboxContext value={inbox}>
-      <div className={styles.page} data-shows={pathname === '/' ? 'list' : 'pane'}>
+      <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
         <div className={styles.side}>
+          {isList && !isWide && (
+            <div className={styles.heading}>
+              <ScreenTitle>{t('title')}</ScreenTitle>
+            </div>
+          )}
           <header className={styles.header}>
             <Logo />
             <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
@@ -47,9 +56,7 @@ function Chat({ me }: { me: Schema<'Me'> }) {
         </div>
         <main className={styles.pane}>
           {/* Another address gets another chance after a failure. */}
-          <ErrorBoundary key={pathname}>
-            <Outlet />
-          </ErrorBoundary>
+          <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
         </main>
       </div>
     </InboxContext>

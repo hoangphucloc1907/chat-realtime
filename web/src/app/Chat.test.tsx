@@ -292,10 +292,14 @@ describe('first use: find somebody and open the 1-1 (FR-020, FR-021)', () => {
   const friend = direct(2, 'Minh Thư');
 
   test('finds the person, opens the conversation and keeps it in the list', async () => {
+    let isOpen = false;
     const { sent, user } = await open('/', {
-      [INBOX]: () => page([]),
+      [INBOX]: () => page(isOpen ? [friend] : []),
       [LOOKUP]: () => Response.json(friend.peer),
-      [DIRECT]: () => Response.json(friend, { status: 201 }),
+      [DIRECT]: () => {
+        isOpen = true;
+        return Response.json(friend, { status: 201 });
+      },
     });
     await heading('Write to somebody first');
     screen.getByText('ngocanh');
@@ -341,7 +345,10 @@ describe('first use: find somebody and open the 1-1 (FR-020, FR-021)', () => {
     await user.click(button('Find'));
     await screen.findByText(new RegExp(text));
     expect(screen.queryByRole('button', { name: 'Send a message' })).toBeNull();
-    expect(screen.getByLabelText<HTMLInputElement>('Username').value).toBe('minhthu');
+    const input = screen.getByLabelText<HTMLInputElement>('Username');
+    expect(input.value).toBe('minhthu');
+    // A screen reader reads the error with the input.
+    expect(document.activeElement).toBe(input);
   });
 
   test('an empty name is not sent', async () => {
@@ -351,9 +358,71 @@ describe('first use: find somebody and open the 1-1 (FR-020, FR-021)', () => {
     screen.getByText('Enter a username.');
     expect(sent.map(({ route }) => route)).not.toContain(LOOKUP);
   });
+
+  test('an old 1-1 further down stays open when the list loads again', async () => {
+    const { user } = await open('/new', {
+      [INBOX]: () => page([direct(1, 'One', message('1'))], 'cursor-2'),
+      [LOOKUP]: () => Response.json(friend.peer),
+      [DIRECT]: () => Response.json(friend),
+    });
+    await user.type(await screen.findByLabelText('Username'), 'minhthu');
+    await user.click(button('Find'));
+    await user.click(await screen.findByRole('button', { name: 'Send a message' }));
+    const title = await heading('Minh Thư');
+    await pass(31_000);
+    expect(title.isConnected).toBe(true);
+    expect(rowTexts()).toEqual([expect.stringContaining('One')]);
+  });
+
+  test('opening one after the first load has failed loads the whole list', async () => {
+    let works = false;
+    const { user } = await open('/new', {
+      [INBOX]: () => {
+        if (!works) throw new TypeError('Failed to fetch');
+        return page([friend, direct(1, 'One', message('1'))]);
+      },
+      [LOOKUP]: () => Response.json(friend.peer),
+      [DIRECT]: () => Response.json(friend),
+    });
+    await screen.findByText(/could not be loaded/);
+    works = true;
+    await user.type(screen.getByLabelText('Username'), 'minhthu');
+    await user.click(button('Find'));
+    await user.click(await screen.findByRole('button', { name: 'Send a message' }));
+    await waitForRows(2);
+  });
+});
+
+describe('on a phone, where the list and the conversation are not side by side', () => {
+  test('the list has the heading, the title of the tab and the focus', async () => {
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      query.includes('width') ? matchMedia('not all') : matchMedia(query),
+    );
+    const { user } = await open(`/c/${id(1)}`, {
+      [INBOX]: () => page([direct(1, 'One', message('1'))]),
+    });
+    await heading('One');
+    await user.click(screen.getByRole('link', { name: 'Back to the list' }));
+    expect(document.activeElement).toBe(await heading('Conversations'));
+    expect(document.title).toBe('Conversations · chat-core');
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+  });
 });
 
 describe('the address of a conversation', () => {
+  test('says when it could not be loaded, and can be tried again', async () => {
+    let works = false;
+    const { user } = await open(`/c/${id(1)}`, {
+      [INBOX]: () => (works ? page([direct(1, 'One', message('1'))]) : problem(500, { code: 'x' })),
+    });
+    const pane = within(await screen.findByRole('main'));
+    await pane.findByText(/could not be loaded/);
+    works = true;
+    await user.click(pane.getByRole('button', { name: 'Try again' }));
+    await heading('One');
+  });
+
   test('one that is further down is looked for on the next pages', async () => {
     await open(`/c/${id(2)}`, {
       [INBOX]: ({ url }) =>

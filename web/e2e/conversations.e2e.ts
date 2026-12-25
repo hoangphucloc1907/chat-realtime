@@ -79,3 +79,26 @@ test('a token that the server no longer accepts is replaced without anybody noti
     .toEqual(['401 /v1/sync/inbox', '200 /v1/auth/refresh', '200 /v1/sync/inbox']);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
+
+test('a long list scrolls beside the page, not with it', async ({ page, request }) => {
+  await page.route(INBOX, (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 50 }, (_, index) => ({
+          id: `0193b0e4-7c1a-7d32-9f0e-${String(index).padStart(12, '0')}`,
+          kind: 'group',
+          title: `Group ${String(index)}`,
+          head: { last_seq: 1 },
+          last_activity_at: new Date().toISOString(),
+        })),
+      },
+    }),
+  );
+  await signIn(page, await register(request));
+  await expect(list(page).getByRole('link')).toHaveCount(50);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  const tooHigh = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  expect(tooHigh).toBe(0);
+  await list(page).getByRole('link', { name: 'Group 49' }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+});
