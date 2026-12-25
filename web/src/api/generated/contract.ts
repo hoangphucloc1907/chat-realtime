@@ -138,6 +138,64 @@ export interface paths {
       };
     };
   };
+  "/v1/auth/verify-email/check": {
+    /** Check the token of a verification link without using it up (FR-002) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "token": string;
+          };
+        };
+      };
+      "responses": {
+        /** The link can be used now */
+        200: {
+          "content": {
+            "application/json": {
+              "email": string;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
   "/v1/auth/login": {
     /** Sign in, creating a session for the device (FR-003) */
     "post": {

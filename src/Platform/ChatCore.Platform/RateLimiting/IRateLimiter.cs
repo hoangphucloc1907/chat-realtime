@@ -17,6 +17,7 @@ public enum RateLimitScope
     SignInPerAccountFromAnywhere,
     SignInPerAddress,
     RegisterPerAddress,
+    CheckVerificationLinkPerAddress,
     VerificationEmailPerUser,
     CompleteRegistrationPerUser,
     RegistrationNoticePerUser,

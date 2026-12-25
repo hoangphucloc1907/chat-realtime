@@ -252,10 +252,10 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     }
 
     /// <summary>All requests come from one address, so a test with a small limit starts with a full bucket.</summary>
-    public async Task ClearAddressLimitAsync()
+    public async Task ClearAddressLimitAsync(string limit = "register_per_address")
     {
         await using var valkey = await _valkey.ConnectAsync();
-        await valkey.GetDatabase().KeyDeleteAsync("rl:register_per_address:127.0.0.1");
+        await valkey.GetDatabase().KeyDeleteAsync($"rl:{limit}:127.0.0.1");
     }
 
     /// <summary>The events handled so far include every event in the outbox.</summary>
