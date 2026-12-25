@@ -59,10 +59,11 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # Both installs come first: without packages, dotnet format reports usings that are needed.
       - run: npm --prefix web ci
+      - run: dotnet restore ChatCore.slnx
       - name: Web format
         run: node scripts/ci-run.mjs npm --prefix web run format:check
-      - run: dotnet restore ChatCore.slnx
       - name: Backend format
         if: ${{ !cancelled() }}
         run: node scripts/ci-run.mjs dotnet format ChatCore.slnx --verify-no-changes --no-restore
