@@ -417,6 +417,7 @@ paths:
               schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Session' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: 'The session list is switched off (flag `accounts.sessions`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/me/sessions/{session_id}:
     delete:
@@ -430,6 +431,7 @@ paths:
         '204': { description: Revoked; the session's realtime connections are closed within ≤ 5 s }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/me/sessions/revoke-others:
     post:
@@ -441,6 +443,7 @@ paths:
         '204': { description: All other sessions revoked; their realtime connections are closed within ≤ 5 s }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: 'The session list is switched off (flag `accounts.sessions`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/me/data-exports:
     post:

@@ -76,6 +76,48 @@ public sealed class AT_FR008_RemoteSignOut(AccountSystem accounts, ITestOutputHe
     }
 
     [Fact]
+    public async Task Ending_it_again_repairs_a_list_that_has_missed_it()
+    {
+        var (here, elsewhere, _) = await SignInTwiceAsync();
+        using var first = await EndAsync(here, elsewhere.SessionId);
+        await EventSystem.EventuallyAsync(
+            async () => await accounts.QueryAsync<long>(
+                $"SELECT count(*) FROM platform.outbox_events e JOIN platform.processed_events p ON p.event_id = e.id WHERE e.aggregate_id = '{elsewhere.SessionId}' AND p.consumer = 'realtime-control'") == 1,
+            "the worker has written it, too");
+        await using var valkey = await accounts.Valkey.ConnectAsync();
+        var key = $"auth:revoked:{elsewhere.SessionId}";
+        Assert.True(await valkey.GetDatabase().KeyDeleteAsync(key));
+
+        using var again = await EndAsync(here, elsewhere.SessionId);
+
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        Assert.True(await valkey.GetDatabase().KeyExistsAsync(key));
+        Assert.Equal(HttpStatusCode.Unauthorized, await accounts.UseAsync(elsewhere.AccessToken));
+    }
+
+    [Fact]
+    public async Task A_session_that_asks_too_often_does_not_keep_the_owner_out()
+    {
+        var api = accounts.Start("api", ("RateLimits:ManageSessionsPerSession:Permits", "2"));
+        var (owner, thief, _) = await SignInTwiceAsync();
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var allowed = await accounts.SessionListAsync(HttpMethod.Get, thief.AccessToken, api: api);
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
+
+        using var list = await accounts.SessionListAsync(HttpMethod.Get, thief.AccessToken, api: api);
+        using var one = await accounts.SessionListAsync(HttpMethod.Delete, thief.AccessToken, $"/{owner.SessionId}", api);
+        using var others = await accounts.SessionListAsync(HttpMethod.Post, thief.AccessToken, "/revoke-others", api);
+        using var byOwner = await accounts.SessionListAsync(HttpMethod.Post, owner.AccessToken, "/revoke-others", api);
+
+        Assert.All([list, one, others], response => Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode));
+        Assert.Equal(HttpStatusCode.NoContent, byOwner.StatusCode);
+        await accounts.AssertEndedAsync(thief, "remote_logout");
+        Assert.Equal(HttpStatusCode.OK, await accounts.UseAsync(owner.AccessToken));
+    }
+
+    [Fact]
     public async Task The_current_session_can_be_ended_too_and_then_decides_nothing_any_more()
     {
         var (here, elsewhere, _) = await SignInTwiceAsync();

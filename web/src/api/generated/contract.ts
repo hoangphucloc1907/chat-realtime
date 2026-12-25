@@ -776,6 +776,12 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
       };
     };
   };
@@ -808,6 +814,12 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
       };
     };
   };
@@ -834,6 +846,12 @@ export interface paths {
         };
         /** The session list is switched off (flag `accounts.sessions`) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };

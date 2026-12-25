@@ -117,6 +117,7 @@ public static class IdentityModule
         services.AddSingleton<SignOutHandler>();
         services.AddSingleton<PublicKeysHandler>();
         services.AddSingleton<ISessionList>(provider => provider.GetRequiredService<PostgreSqlSessionStore>());
+        services.AddSingleton<SessionListAccess>();
         services.AddSingleton<ListSessionsHandler>();
         services.AddSingleton<RemoteSignOutHandler>();
     }
