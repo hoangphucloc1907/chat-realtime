@@ -56,8 +56,17 @@ Parts that an ADR has already decided to build in-house (dispatcher ADR-0002, pr
 | Service/tool run separately (container, CLI) | GPL/AGPL also allowed if the code is not modified and not distributed with the product (e.g. k6) |
 | Reading to learn from the design | Any licence. Do not copy code from GPL/AGPL projects or repos without a licence. When copying a snippet from MIT/Apache-2.0, keep the copyright notice (plus `NOTICE` for Apache-2.0 if present) and cite the source in a comment |
 
+**Exceptions accepted by the EM/PO on 2026-12-25** (`scripts/check-licences.mjs` allows exactly these; a new one needs the EM/PO):
+
+| Package | Licence | Condition |
+|---|---|---|
+| `CycleDetection` 2.0.0 (NuGet, through ArchUnitNET) | MIT in the NuGet metadata, no `LICENSE` file | Exactly this version, only in `tests/` |
+| `minimatch`, `@isaacs/nonrecursive-glob-match` (npm) | BlueOak-1.0.0 | Development dependency with exactly this licence, any version |
+| `caniuse-lite` (npm) | CC-BY-4.0 | The same |
+| `language-subtag-registry` (npm) | CC0-1.0, declared only in `package.json`; no `LICENSE` file | The same |
+
 **Recording:**
 - New infrastructure, a critical dependency or a decision that is hard to reverse → ADR (the template's 8-criteria table) with a "References" section.
 - All other cases → the "Research" section of the PR description: projects reviewed (links to a specific tag/commit), what was adopted, what was rejected, and why.
-- New dependencies still follow `.claude/rules/backend.md`: infrastructure needs a port, an adapter and contract tests; prefer Microsoft libraries (ADR-0003). CI checks licences from STORY-0004 onwards, and until then nothing blocks them; always read `LICENSE` yourself and record the result in the PR.
+- New dependencies still follow `.claude/rules/backend.md`: infrastructure needs a port, an adapter and contract tests; prefer Microsoft libraries (ADR-0003). CI (job `licences`) blocks licences outside the table, but it reads only what the package declares; always read `LICENSE` yourself and record the result in the PR.
 - State only projects, licences and numbers verified at the time of writing; if something could not be verified, write "not verified".
