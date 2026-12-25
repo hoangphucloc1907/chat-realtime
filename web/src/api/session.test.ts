@@ -213,7 +213,7 @@ test('a stored device that is not an ID is not sent', async () => {
   localStorage.setItem('chat-core.device', 'x');
   const sent = answerWith(signedIn());
   await openTab().signIn(credentials);
-  expect(sent.at(-1)?.body).toEqual({ ...credentials, device: { name: 'Browser' } });
+  expect(sent.at(-1)?.body).toEqual({ ...credentials, device: { name: deviceName() } });
 });
 
 test('the access token is stored nowhere and not told to other tabs', async () => {
