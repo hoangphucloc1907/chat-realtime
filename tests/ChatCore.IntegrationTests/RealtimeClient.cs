@@ -32,7 +32,9 @@ public sealed class RealtimeClient : IAsyncDisposable
     public async Task<Guid> SendAsync(string type, object data)
     {
         var id = Cluster.NewId();
-        await SendTextAsync(JsonSerializer.Serialize(new { v = 1, type, id, data }));
+        var text = JsonSerializer.Serialize(new { v = 1, type, id, data });
+        Contract.Current.CheckClientFrame(type, text);
+        await SendTextAsync(text);
         return id;
     }
 
@@ -96,7 +98,9 @@ public sealed class RealtimeClient : IAsyncDisposable
             length += result.Count;
             if (result.EndOfMessage)
             {
-                return Encoding.UTF8.GetString(buffer, 0, length);
+                var text = Encoding.UTF8.GetString(buffer, 0, length);
+                Contract.Current.CheckServerFrame(text);
+                return text;
             }
         }
     }

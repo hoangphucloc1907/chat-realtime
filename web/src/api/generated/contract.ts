@@ -1,0 +1,2567 @@
+// Generated from docs/03-design/contracts by scripts/generate-api-types.mjs. Do not edit.
+
+/** A type of the contract by its name, e.g. Schema<'Message'>. */
+export type Schema<Name extends keyof Schemas> = Schemas[Name];
+
+export interface paths {
+  "/v1/auth/register": {
+    /** Register with email (FR-001) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "email": string;
+            "password": string;
+            "display_name": string;
+            "locale": Schemas["Locale"];
+          };
+        };
+      };
+      "responses": {
+        /** Always returns 202 even if the email already exists (prevents account enumeration). The body is empty in every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account. */
+        202: {
+          "content"?: never;
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Registration is switched off (flag `accounts.registration`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/verify-email": {
+    /** Verify email with the token from the link (FR-002) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "token": string;
+          };
+        };
+      };
+      "responses": {
+        /** Verified */
+        204: {
+          "content"?: never;
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/verify-email/resend": {
+    /** Resend the verification email (≤ 5 times/hour) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Queued for sending; nothing is sent when the email is already verified */
+        202: {
+          "content"?: never;
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/login": {
+    /** Sign in, creating a session for the device (FR-003) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "email": string;
+            "password": string;
+            "device": {
+              /** Send the previous device_id of the browser if available */
+              "id"?: Schemas["Uuid"];
+              "name": string;
+            };
+          };
+        };
+      };
+      "responses": {
+        /** Success. Refresh token in the cookie `HttpOnly; Secure; SameSite=Strict; Path=/v1/auth` */
+        200: {
+          "content": {
+            "application/json": Schemas["TokenResponse"];
+          };
+        };
+        /** MFA step required (administrator accounts, BR-027) */
+        202: {
+          "content": {
+            "application/json": {
+              "mfa_token": string;
+            };
+          };
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/login/mfa": {
+    /** Complete sign-in with a TOTP code */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "mfa_token": string;
+            "code": string;
+          };
+        };
+      };
+      "responses": {
+        /** Success */
+        200: {
+          "content": {
+            "application/json": Schemas["TokenResponse"];
+          };
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/refresh": {
+    /** Rotate the refresh token, issue a new access token (ADR-0013) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** New token; new refresh cookie */
+        200: {
+          "content": {
+            "application/json": Schemas["TokenResponse"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/logout": {
+    /** Sign out of the current session (FR-004) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Session revoked, cookie deleted */
+        204: {
+          "content"?: never;
+        };
+      };
+    };
+  };
+  "/v1/auth/password/forgot": {
+    /** Request a password reset (FR-005) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "email": string;
+          };
+        };
+      };
+      "responses": {
+        /** Always returns 202 */
+        202: {
+          "content"?: never;
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/password/reset": {
+    /** Reset the password with a token (FR-005); revokes all sessions */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "token": string;
+            "new_password": string;
+          };
+        };
+      };
+      "responses": {
+        /** Reset */
+        204: {
+          "content"?: never;
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/auth/password/change": {
+    /** Change password (FR-009) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "current_password": string;
+            "new_password": string;
+            "revoke_other_sessions"?: boolean;
+          };
+        };
+      };
+      "responses": {
+        /** Changed */
+        204: {
+          "content"?: never;
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** My profile */
+        200: {
+          "content": {
+            "application/json": Schemas["Me"];
+          };
+        };
+      };
+    };
+    /** Update profile and settings (FR-006, FR-063, FR-082, FR-110) */
+    "patch": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/merge-patch+json": {
+            "display_name"?: string;
+            "avatar_attachment_id"?: Schemas["Uuid"] | null;
+            "locale"?: Schemas["Locale"];
+            "presence_hidden"?: boolean;
+            "push_preview_enabled"?: boolean;
+          };
+        };
+      };
+      "responses": {
+        /** Updated */
+        200: {
+          "content": {
+            "application/json": Schemas["Me"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/username": {
+    /** Set or change username (BR-001) */
+    "put": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "username": string;
+          };
+        };
+      };
+      "responses": {
+        /** Set */
+        200: {
+          "content": {
+            "application/json": Schemas["Me"];
+          };
+        };
+        /** State conflict (e.g. username already taken) */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/sessions": {
+    /** List sessions (FR-007) */
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Active sessions */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Session"][];
+            };
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/sessions/{session_id}": {
+    /** Remote sign-out (FR-008) */
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "session_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Revoked; the session's realtime connections are closed within ≤ 5 s */
+        204: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/sessions/revoke-others": {
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** All other sessions revoked */
+        204: {
+          "content"?: never;
+        };
+      };
+    };
+  };
+  "/v1/me/data-exports": {
+    /** Request a data export (FR-010, BR-022) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Queued */
+        202: {
+          "content": {
+            "application/json": Schemas["PrivacyRequest"];
+          };
+        };
+        /** State conflict (e.g. username already taken) */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/data-exports/{request_id}": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "request_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Status; includes `download_url` (valid for 7 days) when done */
+        200: {
+          "content": {
+            "application/json": Schemas["PrivacyRequest"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/deletion": {
+    /** Request account deletion, 30-day grace period (FR-011, BR-021) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "password": string;
+          };
+        };
+      };
+      "responses": {
+        /** Now in pending_deletion; all sessions revoked */
+        202: {
+          "content": {
+            "application/json": Schemas["PrivacyRequest"];
+          };
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** Cancel the deletion request during the grace period */
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Cancelled */
+        204: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/mfa/totp": {
+    /** Start TOTP enrolment (mandatory for administrators, BR-027) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Secret and otpauth URI to scan */
+        200: {
+          "content": {
+            "application/json": {
+              "otpauth_uri": string;
+            };
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/mfa/totp/confirm": {
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "code": string;
+          };
+        };
+      };
+      "responses": {
+        /** TOTP enabled */
+        204: {
+          "content"?: never;
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/blocks": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** People I have blocked */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["UserPublic"][];
+            };
+          };
+        };
+      };
+    };
+  };
+  "/v1/me/blocks/{user_id}": {
+    /** Block a user (FR-090); idempotent */
+    "put": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Blocked */
+        204: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Unblocked */
+        204: {
+          "content"?: never;
+        };
+      };
+    };
+  };
+  "/v1/users/lookup": {
+    /** Find a user by exact username (FR-020); 30 times/minute */
+    "get": {
+      "parameters": {
+        "query": {
+          "username": string;
+        };
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Found */
+        200: {
+          "content": {
+            "application/json": Schemas["UserPublic"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/realtime/tickets": {
+    /** Get a single-use ticket, valid for 30 s, to open the WebSocket (ADR-0013) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Ticket */
+        201: {
+          "content": {
+            "application/json": {
+              "ticket": string;
+              /** Full WebSocket URL, e.g. wss://host/rt/v1 */
+              "url": string;
+              "expires_at": Schemas["Timestamp"];
+            };
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/sync/inbox": {
+    /** Conversation list by latest activity, with conversation heads (FR-027, FR-072, ADR-0009) */
+    "get": {
+      "parameters": {
+        "query"?: {
+          "cursor"?: Schemas["Cursor"];
+          "limit"?: number;
+          "filter"?: "main" | "archived" | "requests";
+        };
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** One page; pinned conversations come first on the first page */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["ConversationSummary"][];
+              "next_cursor"?: Schemas["Cursor"] | null;
+              "server_time"?: Schemas["Timestamp"];
+              /** Same as hello_ok.data_epoch; clients without a WebSocket use this value (RB-07) */
+              "data_epoch"?: number;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/direct": {
+    /** Open or create a 1-1 conversation (FR-021, INV-14) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "user_id": Schemas["Uuid"];
+          };
+        };
+      };
+      "responses": {
+        /** Already exists */
+        200: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** Created */
+        201: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/groups": {
+    /** Create a group (FR-022) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "title": string;
+            "member_ids": Schemas["Uuid"][];
+          };
+        };
+      };
+      "responses": {
+        /** Created */
+        201: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Conversation */
+        200: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** Update the group name or image (FR-026); owner/admin */
+    "patch": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/merge-patch+json": {
+            "title"?: string;
+            "avatar_attachment_id"?: Schemas["Uuid"] | null;
+          };
+        };
+      };
+      "responses": {
+        /** Updated */
+        200: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/me": {
+    /** Mute, pin, archive (FR-028–030) */
+    "patch": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/merge-patch+json": {
+            "muted_until"?: Schemas["Timestamp"] | "infinity" | null;
+            "pinned"?: boolean;
+            "archived"?: boolean;
+          };
+        };
+      };
+      "responses": {
+        /** Updated; my other devices receive conversation.updated */
+        200: {
+          "content": {
+            "application/json": Schemas["ConversationSummary"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/request": {
+    /** Accept or decline a message request (FR-031) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "action": "accept" | "decline";
+          };
+        };
+      };
+      "responses": {
+        /** Processed */
+        204: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/read": {
+    /** Report delivered/read over REST when there is no WebSocket (ADR-0010) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "delivered_seq"?: Schemas["Seq"];
+            "read_seq"?: Schemas["Seq"];
+          };
+        };
+      };
+      "responses": {
+        /** Accepted; applied asynchronously and only increases */
+        202: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/members": {
+    "get": {
+      "parameters": {
+        "query"?: {
+          "cursor"?: Schemas["Cursor"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Current members of the conversation */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Member"][];
+              "next_cursor"?: Schemas["Cursor"] | null;
+            };
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** Add members (FR-023); owner/admin */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "user_ids": Schemas["Uuid"][];
+          };
+        };
+      };
+      "responses": {
+        /** Result per person */
+        200: {
+          "content": {
+            "application/json": {
+              "added": Schemas["Uuid"][];
+              "rejected": ({
+                "user_id"?: Schemas["Uuid"];
+                "reason"?: "cannot_add" | "already_member";
+              })[];
+            };
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/members/{user_id}": {
+    /** Change role (FR-025); owner only; role=owner means transferring ownership */
+    "patch": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "role": Schemas["Role"];
+          };
+        };
+      };
+      "responses": {
+        /** Changed */
+        200: {
+          "content": {
+            "application/json": Schemas["Member"];
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** Remove a member, or leave the group if user_id is me (FR-024) */
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Removed/left */
+        204: {
+          "content"?: never;
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/messages": {
+    /** Send a message (FR-040, 043, 044, 045); the response is the ACK after durable storage (ADR-0008) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": Schemas["MessageDraft"];
+        };
+      };
+      "responses": {
+        /** Duplicate client_msg_id; returns the message stored the first time */
+        200: {
+          "content": {
+            "application/json": Schemas["Message"];
+          };
+        };
+        /** Stored; has a seq */
+        201: {
+          "content": {
+            "application/json": Schemas["Message"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** History by seq (FR-042, FR-072); exactly one of after_seq, before_seq, around_seq */
+    "get": {
+      "parameters": {
+        "query"?: {
+          "after_seq"?: Schemas["Seq"];
+          "before_seq"?: Schemas["Seq"];
+          "around_seq"?: Schemas["Seq"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Messages in ascending seq order, only within the read window (BR-008) */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Message"][];
+              "has_more_before": boolean;
+              "has_more_after": boolean;
+              /** Absent for a former member, who does not see how the conversation goes on (BR-008) */
+              "head"?: Schemas["Head"];
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/changes": {
+    /** Messages edited, recalled or with changed reactions after a mod_seq (ADR-0009) */
+    "get": {
+      "parameters": {
+        "query": {
+          "after_mod_seq": Schemas["Seq"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Current state of the changed messages, ordered by mod_seq */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Message"][];
+              "has_more": boolean;
+            };
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/messages/{message_id}": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Tin */
+        200: {
+          "content": {
+            "application/json": Schemas["Message"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    /** Edit a text message within 15 minutes (FR-047, BR-010) */
+    "patch": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "content": Schemas["TextBlock"][];
+          };
+        };
+      };
+      "responses": {
+        /** Edited; new mod_seq */
+        200: {
+          "content": {
+            "application/json": Schemas["Message"];
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/messages/{message_id}/recall": {
+    /** Recall a message (FR-048, BR-011); idempotent */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** The message as a tombstone */
+        200: {
+          "content": {
+            "application/json": Schemas["Message"];
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}": {
+    /** Add a reaction (FR-046); idempotent */
+    "put": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+          /** Percent-encoded emoji */
+          "emoji": string;
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Added */
+        204: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+          /** Percent-encoded emoji */
+          "emoji": string;
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Removed */
+        204: {
+          "content"?: never;
+        };
+      };
+    };
+  };
+  "/v1/conversations/{conversation_id}/messages/{message_id}/receipts": {
+    /** Who has received and who has read (FR-061); groups > 50 people get counts only */
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Receipt */
+        200: {
+          "content": {
+            "application/json": {
+              "delivered_count": number;
+              "read_count": number;
+              "delivered_user_ids"?: Schemas["Uuid"][];
+              "read_user_ids"?: Schemas["Uuid"][];
+            };
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/attachments": {
+    /** Request an upload; returns a presigned POST (ADR-0012) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "name": string;
+            "size_bytes": number;
+            "mime": string;
+            "purpose": "message" | "avatar" | "group_avatar";
+          };
+        };
+      };
+      "responses": {
+        /** Pending record and upload form */
+        201: {
+          "content": {
+            "application/json": {
+              "attachment": Schemas["AttachmentInfo"];
+              "upload": {
+                "url": string;
+                "fields": Record<string, string>;
+                "expires_at": Schemas["Timestamp"];
+              };
+            };
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/attachments/{attachment_id}/complete": {
+    /** Report upload completion; the server checks size and magic bytes */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "attachment_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** uploaded */
+        200: {
+          "content": {
+            "application/json": Schemas["AttachmentInfo"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/attachments/{attachment_id}": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "attachment_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Attachment information */
+        200: {
+          "content": {
+            "application/json": Schemas["AttachmentInfo"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/attachments/{attachment_id}/download": {
+    /** Redirect to a presigned GET valid for 5 minutes on the file domain (FR-044) */
+    "get": {
+      "parameters": {
+        "query"?: {
+          "variant"?: "original" | "thumbnail";
+        };
+        "header"?: never;
+        "path": {
+          "attachment_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Redirect */
+        302: {
+          "content"?: never;
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/push/vapid-public-key": {
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** VAPID public key (base64url) */
+        200: {
+          "content": {
+            "application/json": {
+              "public_key": string;
+            };
+          };
+        };
+      };
+    };
+  };
+  "/v1/push/subscriptions": {
+    /** Store the Web Push subscription for the current device (FR-080); the endpoint must belong to an allowed host (INV-40) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "endpoint": string;
+            "keys": {
+              "p256dh": string;
+              "auth": string;
+            };
+          };
+        };
+      };
+      "responses": {
+        /** Stored */
+        201: {
+          "content": {
+            "application/json": {
+              "id": Schemas["Uuid"];
+            };
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/push/subscriptions/{subscription_id}": {
+    "delete": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "subscription_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Deleted */
+        204: {
+          "content"?: never;
+        };
+      };
+    };
+  };
+  "/v1/reports": {
+    /** Report a message or user (FR-091, BR-023) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: {
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          "Idempotency-Key"?: string;
+        };
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "target_user_id": Schemas["Uuid"];
+            "conversation_id"?: Schemas["Uuid"];
+            "message_id"?: Schemas["Uuid"];
+            "reason": "spam" | "harassment" | "illegal" | "other";
+            "note"?: string;
+          };
+        };
+      };
+      "responses": {
+        /** Recorded */
+        201: {
+          "content": {
+            "application/json": {
+              "id": Schemas["Uuid"];
+            };
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/reports": {
+    /** Report queue (FR-093); requires an amr claim containing otp */
+    "get": {
+      "parameters": {
+        "query"?: {
+          "status"?: "open" | "actioned" | "dismissed";
+          "cursor"?: Schemas["Cursor"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Reports */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Report"][];
+              "next_cursor"?: Schemas["Cursor"] | null;
+            };
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/reports/{report_id}/resolve": {
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "report_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "status": "actioned" | "dismissed";
+            "action": "none" | "message_removed" | "user_locked";
+            "note"?: string;
+          };
+        };
+      };
+      "responses": {
+        /** Resolved */
+        200: {
+          "content": {
+            "application/json": Schemas["Report"];
+          };
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/users/{user_id}/lock": {
+    /** Suspend an account (FR-094, BR-024) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "reason": string;
+            "report_id"?: Schemas["Uuid"];
+          };
+        };
+      };
+      "responses": {
+        /** Suspended; all sessions revoked within ≤ 5 s */
+        204: {
+          "content"?: never;
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/users/{user_id}/unlock": {
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "user_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Suspension lifted */
+        204: {
+          "content"?: never;
+        };
+        /** A member, but without a sufficient role for the operation */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/search/messages": {
+    /** Search messages with/without diacritics (FR-100, Could); behind feature flag search.messages */
+    "get": {
+      "parameters": {
+        "query": {
+          "q": string;
+          "conversation_id"?: Schemas["Uuid"];
+          "cursor"?: Schemas["Cursor"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Results within the searcher's read window */
+        200: {
+          "content": {
+            "application/json": {
+              "items": Schemas["Message"][];
+              "next_cursor"?: Schemas["Cursor"] | null;
+            };
+          };
+        };
+      };
+    };
+  };
+}
+
+export interface Schemas {
+  /** RFC 9457 Problem Details */
+  "Problem": {
+    "type": string;
+    "title": string;
+    "status": number;
+    "detail"?: string;
+    "instance"?: string;
+    /** Stable code for the client to translate (i18n) */
+    "code"?: string;
+    "trace_id"?: string;
+    /** Per-field errors (validation) */
+    "errors"?: {
+      "pointer"?: string;
+      "code"?: string;
+      "detail"?: string;
+    }[];
+    "retry_after_seconds"?: number;
+  };
+  "TokenResponse": {
+    "access_token": string;
+    "token_type": "Bearer";
+    "expires_in": number;
+    "session_id"?: Schemas["Uuid"];
+    "device_id"?: Schemas["Uuid"];
+    "user": Schemas["Me"];
+    /** true if the account is in pending_deletion; the client asks whether to cancel (FR-011) */
+    "deletion_pending"?: boolean;
+  };
+  "Me": {
+    "id": Schemas["Uuid"];
+    "status": "unverified" | "active" | "locked" | "pending_deletion" | "deleted";
+    "email"?: string;
+    "email_verified"?: boolean;
+    "username"?: string | null;
+    "display_name": string;
+    "avatar_attachment_id"?: Schemas["Uuid"] | null;
+    "locale": Schemas["Locale"];
+    "presence_hidden": boolean;
+    "push_preview_enabled": boolean;
+    "platform_role"?: "none" | "admin";
+    "mfa_enabled"?: boolean;
+  };
+  "Session": {
+    "id": Schemas["Uuid"];
+    "device_name": string;
+    "user_agent"?: string;
+    /** Country/city derived from the IP */
+    "approx_location"?: string | null;
+    "created_at": Schemas["Timestamp"];
+    "last_seen_at": Schemas["Timestamp"];
+    "current": boolean;
+  };
+  "PrivacyRequest": {
+    "id": Schemas["Uuid"];
+    "kind": "export" | "erase";
+    "status": "queued" | "running" | "completed" | "cancelled" | "failed";
+    "requested_at": Schemas["Timestamp"];
+    "due_at": Schemas["Timestamp"];
+    "completed_at"?: Schemas["Timestamp"] | null;
+    "download_url"?: string | null;
+  };
+  "Report": {
+    "id": Schemas["Uuid"];
+    "reason": "spam" | "harassment" | "illegal" | "other";
+    "note"?: string | null;
+    "status": "open" | "actioned" | "dismissed";
+    "action"?: "none" | "message_removed" | "user_locked" | null;
+    "target_user": Schemas["UserPublic"];
+    /** Reported message and ≤ 20 preceding messages (BR-023) */
+    "snapshot"?: Schemas["Message"][];
+    "created_at": Schemas["Timestamp"];
+    "handled_at"?: Schemas["Timestamp"] | null;
+  };
+  /** UUID (RFC 9562). Server-generated IDs are UUIDv7. */
+  "Uuid": string;
+  /** RFC 3339 timestamp, UTC, with the Z suffix. */
+  "Timestamp": string;
+  /** Contiguous sequence number within a conversation (ADR-0007). 0 means no messages yet. */
+  "Seq": number;
+  /** Principal type. Clients MUST tolerate unknown values (ADR-0016). */
+  "PrincipalKind": "user" | "bot" | "agent";
+  "Locale": "vi" | "en";
+  /** Opaque pagination cursor, base64url-encoded. Clients must not parse its content. */
+  "Cursor": string;
+  "UserPublic": {
+    "id": Schemas["Uuid"];
+    "kind": Schemas["PrincipalKind"];
+    "username"?: string | null;
+    "display_name": string;
+    "avatar_attachment_id"?: Schemas["Uuid"] | null;
+    /** true when the account has been deleted; display_name is "Deleted user". */
+    "deleted"?: boolean;
+  };
+  "ConversationKind": "direct" | "group";
+  "Role": "owner" | "admin" | "member";
+  "RequestState": "none" | "pending" | "accepted" | "declined";
+  /** Conversation head used for sync (ADR-0009). For a former member (me.left_at_seq is set) last_seq stops at the read window, and last_mod_seq and membership_version are 0: not told, do not compare (OQ-029) */
+  "Head": {
+    "last_seq": Schemas["Seq"];
+    "last_mod_seq": Schemas["Seq"];
+    "membership_version": number;
+  };
+  "MyMembership": {
+    "role": Schemas["Role"];
+    "member_type": Schemas["PrincipalKind"];
+    "joined_at_seq": Schemas["Seq"];
+    "left_at_seq"?: Schemas["Seq"] | null;
+    "last_read_seq": Schemas["Seq"];
+    "last_delivered_seq": Schemas["Seq"];
+    /** last_seq − last_read_seq, limited to the read window (BR-013) */
+    "unread_count": number;
+    "muted_until"?: Schemas["Timestamp"] | "infinity" | null;
+    "pinned_at"?: Schemas["Timestamp"] | null;
+    "archived_at"?: Schemas["Timestamp"] | null;
+    "request_state": Schemas["RequestState"];
+  };
+  "ConversationSummary": {
+    "id": Schemas["Uuid"];
+    "kind": Schemas["ConversationKind"];
+    "title"?: string | null;
+    "avatar_attachment_id"?: Schemas["Uuid"] | null;
+    /** The other person in a direct conversation */
+    "peer"?: Schemas["UserPublic"] | null;
+    "status": "active" | "archived";
+    "head": Schemas["Head"];
+    "last_activity_at": Schemas["Timestamp"];
+    "member_count": number;
+    "last_message"?: Schemas["Message"] | null;
+    "me": Schemas["MyMembership"];
+  };
+  "Member": {
+    "user": Schemas["UserPublic"];
+    "member_type": Schemas["PrincipalKind"];
+    "role": Schemas["Role"];
+    "joined_at": Schemas["Timestamp"];
+    "left_at"?: Schemas["Timestamp"] | null;
+  };
+  /** Receipt pointers of one member (ADR-0010) */
+  "ReceiptState": {
+    "user_id": Schemas["Uuid"];
+    "last_delivered_seq": Schemas["Seq"];
+    "last_read_seq": Schemas["Seq"];
+  };
+  /** Message type in the type registry. Clients MUST display the fallback for unknown types (FR-049). The agent.* and bot.* prefixes are reserved for Phase 2. */
+  "MessageType": string;
+  "MessageStatus": "pending" | "streaming" | "completed" | "cancelled" | "failed";
+  "TextBlock": {
+    "type": "text";
+    "text": string;
+    "mentions"?: {
+      "user_id": Schemas["Uuid"];
+      "start": number;
+      "length": number;
+    }[];
+  };
+  "AttachmentBlock": {
+    "type": "attachment";
+    "attachment_id": Schemas["Uuid"];
+  };
+  /** Structured data of a system message; the client builds the displayed sentence in its own language. */
+  "SystemBlock": {
+    "type": "system";
+    "event": string;
+    "actor_id"?: Schemas["Uuid"] | null;
+    "target_ids"?: Schemas["Uuid"][];
+    "data"?: object;
+  };
+  /** Block with an unknown type. The client skips it and uses the message's fallback. */
+  "UnknownBlock": {
+    "type": string;
+  };
+  "ContentBlock": Schemas["TextBlock"] | Schemas["AttachmentBlock"] | Schemas["SystemBlock"] | Schemas["UnknownBlock"];
+  "AttachmentInfo": {
+    "id": Schemas["Uuid"];
+    "status": "pending" | "uploaded" | "processing" | "ready" | "rejected" | "deleted";
+    "name"?: string;
+    "mime"?: string;
+    "size_bytes"?: number;
+    "width"?: number | null;
+    "height"?: number | null;
+    "scan_status"?: "not_scanned" | "clean" | "infected";
+    "has_thumbnail"?: boolean;
+  };
+  "ReactionSummary": {
+    "emoji": string;
+    "count": number;
+    /** The current viewer has reacted with this emoji */
+    "me": boolean;
+  };
+  "Message": {
+    "id": Schemas["Uuid"];
+    "conversation_id": Schemas["Uuid"];
+    "seq": Schemas["Seq"];
+    "mod_seq": Schemas["Seq"];
+    "sender_id": Schemas["Uuid"];
+    "sender_type"?: Schemas["PrincipalKind"];
+    /** Returned only to the sender; null for others and for system messages */
+    "client_msg_id"?: Schemas["Uuid"] | null;
+    "type": Schemas["MessageType"];
+    /** null when the message has been recalled */
+    "content"?: Schemas["ContentBlock"][] | null;
+    "fallback"?: string | null;
+    "metadata"?: object;
+    "status": Schemas["MessageStatus"];
+    "reply_to"?: {
+      "seq": Schemas["Seq"];
+      "id"?: Schemas["Uuid"];
+      /** null if the replied-to message has been recalled or is outside the read window */
+      "preview"?: string | null;
+    } | null;
+    "attachments"?: Schemas["AttachmentInfo"][];
+    "reactions"?: Schemas["ReactionSummary"][];
+    "created_at": Schemas["Timestamp"];
+    "edited_at"?: Schemas["Timestamp"] | null;
+    "deleted_at"?: Schemas["Timestamp"] | null;
+    "deleted_by_role"?: "sender" | "admin" | null;
+  };
+  /** Send message request body. The server validates content against the schema of the type in the registry. */
+  "MessageDraft": {
+    "client_msg_id": Schemas["Uuid"];
+    /** Phase 1: users can create only these 3 types */
+    "type": "text" | "media" | "file";
+    "content": (Schemas["TextBlock"] | Schemas["AttachmentBlock"])[];
+    "reply_to_seq"?: Schemas["Seq"];
+    "metadata"?: object;
+  };
+  "Envelope": {
+    /** Major version of the envelope */
+    "v": 1;
+    "type": string;
+    /** Frame ID generated by the sender */
+    "id": Schemas["Uuid"];
+    /** Required for server frames */
+    "ts"?: Schemas["Timestamp"];
+    /** ID of the client frame this frame responds to (hello_ok, pong, error); null when it responds to none */
+    "ref"?: Schemas["Uuid"] | null;
+    "traceparent"?: string;
+    "data"?: object;
+  };
+  /** Capabilities known in Phase 1; stream.v1 is reserved for Phase 2. Receivers ignore unknown capabilities. */
+  "Capability": string;
+  "HelloData": {
+    "client": {
+      "name": string;
+      "version": string;
+    };
+    "capabilities": Schemas["Capability"][];
+  };
+  "PingData": Record<string, never>;
+  "ActivityData": {
+    "state": "visible" | "hidden";
+  };
+  "AckDeliveredData": {
+    "items": {
+      "conversation_id": Schemas["Uuid"];
+      "seq": Schemas["Seq"];
+    }[];
+  };
+  "MarkReadData": {
+    "conversation_id": Schemas["Uuid"];
+    "seq": Schemas["Seq"];
+  };
+  "TypingClientData": {
+    "conversation_id": Schemas["Uuid"];
+    "state": "start" | "stop";
+  };
+  "PresenceSubscribeData": {
+    "user_ids": Schemas["Uuid"][];
+  };
+  "HelloOkData": {
+    /** Incremented every time data is restored from a backup (RB-07). If it differs from the client's stored value → the client clears its local store and resyncs from scratch. */
+    "data_epoch": number;
+    "connection_id": Schemas["Uuid"];
+    "session_id": Schemas["Uuid"];
+    "server_time": Schemas["Timestamp"];
+    "capabilities": Schemas["Capability"][];
+    "heartbeat_interval_ms": number;
+    "idle_timeout_ms": number;
+    "max_client_frame_bytes": number;
+    "min_client_version"?: string;
+  };
+  "PongData": {
+    "server_time": Schemas["Timestamp"];
+  };
+  "MessageNewData": {
+    "message": Schemas["Message"];
+  };
+  "MessageUpdatedData": {
+    "conversation_id": Schemas["Uuid"];
+    "seq": Schemas["Seq"];
+    "mod_seq": Schemas["Seq"];
+    "change": "edited" | "recalled" | "reactions" | "status" | "attachments";
+    "message": Schemas["Message"];
+  };
+  "ConversationUpdatedData": {
+    "conversation": Schemas["ConversationSummary"];
+  };
+  "MembershipChangedData": {
+    "conversation_id": Schemas["Uuid"];
+    "change": "added" | "removed" | "role_changed" | "request_accepted";
+    "conversation"?: Schemas["ConversationSummary"];
+  };
+  "ReadMarkerData": {
+    "conversation_id": Schemas["Uuid"];
+    "last_read_seq": Schemas["Seq"];
+    "last_delivered_seq": Schemas["Seq"];
+  };
+  /** Other members' pointers. Groups > 50 people: only receipt.summary is sent. */
+  "ReceiptData": {
+    "conversation_id": Schemas["Uuid"];
+    "receipt": Schemas["ReceiptState"];
+  };
+  "ReceiptSummaryData": {
+    "conversation_id": Schemas["Uuid"];
+    "items": {
+      "seq": Schemas["Seq"];
+      "delivered_count": number;
+      "read_count": number;
+    }[];
+  };
+  "TypingServerData": {
+    "conversation_id": Schemas["Uuid"];
+    "user_id": Schemas["Uuid"];
+    "state": "start" | "stop";
+  };
+  "PresenceData": {
+    "user_id": Schemas["Uuid"];
+    "status": "online" | "offline" | "hidden";
+    "last_seen_at"?: Schemas["Timestamp"] | null;
+  };
+  "ResyncRequiredData": {
+    "scope": "all" | "conversation";
+    "conversation_id"?: Schemas["Uuid"];
+    "reason": "stream_trimmed" | "broker_reconnected" | "server_request";
+  };
+  "ReconnectData": {
+    "after_ms": number;
+    "reason": "draining" | "rebalancing";
+  };
+  "NoticeData": {
+    "code": string;
+    "message": string;
+    "sunset_at"?: Schemas["Timestamp"];
+  };
+  "ErrorData": {
+    "code": "invalid_frame" | "forbidden" | "rate_limited" | "payload_too_large" | "capability_not_negotiated" | "hello_required" | "internal";
+    "message"?: string;
+    "retryable": boolean;
+    "retry_after_ms"?: number;
+  };
+  "HelloFrame": Schemas["Envelope"] & {
+    "type"?: "hello";
+    "data": Schemas["HelloData"];
+  };
+  "HelloOkFrame": Schemas["Envelope"] & {
+    "type"?: "hello_ok";
+    "data": Schemas["HelloOkData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "PingFrame": Schemas["Envelope"] & {
+    "type"?: "ping";
+    "data"?: Schemas["PingData"];
+  };
+  "PongFrame": Schemas["Envelope"] & {
+    "type"?: "pong";
+    "ref": Schemas["Uuid"];
+    "data": Schemas["PongData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ActivityFrame": Schemas["Envelope"] & {
+    "type"?: "activity";
+    "data": Schemas["ActivityData"];
+  };
+  "AckDeliveredFrame": Schemas["Envelope"] & {
+    "type"?: "ack_delivered";
+    "data": Schemas["AckDeliveredData"];
+  };
+  "MarkReadFrame": Schemas["Envelope"] & {
+    "type"?: "mark_read";
+    "data": Schemas["MarkReadData"];
+  };
+  "TypingClientFrame": Schemas["Envelope"] & {
+    "type"?: "typing";
+    "data": Schemas["TypingClientData"];
+  };
+  "PresenceSubscribeFrame": Schemas["Envelope"] & {
+    "type"?: "presence_subscribe";
+    "data": Schemas["PresenceSubscribeData"];
+  };
+  "MessageNewFrame": Schemas["Envelope"] & {
+    "type"?: "message.new";
+    "data": Schemas["MessageNewData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "MessageUpdatedFrame": Schemas["Envelope"] & {
+    "type"?: "message.updated";
+    "data": Schemas["MessageUpdatedData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ConversationUpdatedFrame": Schemas["Envelope"] & {
+    "type"?: "conversation.updated";
+    "data": Schemas["ConversationUpdatedData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "MembershipChangedFrame": Schemas["Envelope"] & {
+    "type"?: "membership.changed";
+    "data": Schemas["MembershipChangedData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ReadMarkerFrame": Schemas["Envelope"] & {
+    "type"?: "read_marker";
+    "data": Schemas["ReadMarkerData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ReceiptFrame": Schemas["Envelope"] & {
+    "type"?: "receipt";
+    "data": Schemas["ReceiptData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ReceiptSummaryFrame": Schemas["Envelope"] & {
+    "type"?: "receipt.summary";
+    "data": Schemas["ReceiptSummaryData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "TypingServerFrame": Schemas["Envelope"] & {
+    "type"?: "typing";
+    "data": Schemas["TypingServerData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "PresenceFrame": Schemas["Envelope"] & {
+    "type"?: "presence";
+    "data": Schemas["PresenceData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ResyncRequiredFrame": Schemas["Envelope"] & {
+    "type"?: "resync_required";
+    "data": Schemas["ResyncRequiredData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ReconnectFrame": Schemas["Envelope"] & {
+    "type"?: "reconnect";
+    "data": Schemas["ReconnectData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "NoticeFrame": Schemas["Envelope"] & {
+    "type"?: "notice";
+    "data": Schemas["NoticeData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ErrorFrame": Schemas["Envelope"] & {
+    "type"?: "error";
+    "data": Schemas["ErrorData"];
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
+  "ClientFrame": Schemas["HelloFrame"] | Schemas["PingFrame"] | Schemas["ActivityFrame"] | Schemas["AckDeliveredFrame"] | Schemas["MarkReadFrame"] | Schemas["TypingClientFrame"] | Schemas["PresenceSubscribeFrame"];
+  "ServerFrame": Schemas["HelloOkFrame"] | Schemas["PongFrame"] | Schemas["MessageNewFrame"] | Schemas["MessageUpdatedFrame"] | Schemas["ConversationUpdatedFrame"] | Schemas["MembershipChangedFrame"] | Schemas["ReadMarkerFrame"] | Schemas["ReceiptFrame"] | Schemas["ReceiptSummaryFrame"] | Schemas["TypingServerFrame"] | Schemas["PresenceFrame"] | Schemas["ResyncRequiredFrame"] | Schemas["ReconnectFrame"] | Schemas["NoticeFrame"] | Schemas["ErrorFrame"];
+}

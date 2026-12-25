@@ -1,0 +1,9 @@
+response-optional-property-removed err
+optional-response-header-removed err
+response-media-type-name-specialized err
+request-property-default-value-changed err
+request-parameter-default-value-changed err
+response-property-enum-value-added info
+response-mediatype-enum-value-added info
+response-property-any-of-added info
+request-body-wrapped-in-one-of-original-preserved info

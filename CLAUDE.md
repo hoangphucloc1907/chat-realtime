@@ -14,6 +14,7 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Backend tests (`ChatCore.IntegrationTests` needs Docker) | all: `dotnet test --solution ChatCore.slnx` · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
 | Web | `npm --prefix web run build` (typecheck, lint, build) · `npm --prefix web run format:check` |
 | Migrations | `node scripts/check-migrations.mjs` · its tests: `node --test "scripts/tests/*.test.mjs"` |
+| Contracts | `npm --prefix web run lint:contracts` · `node scripts/check-contract-changes.mjs` (no breaking change since `dev`) · after changing a contract: `node scripts/generate-api-types.mjs` |
 | Documentation | `node scripts/check-docs.mjs` (links, IDs, contracts, backlog.csv) |
 | Only in CI, not in the hook | `node scripts/check-licences.mjs` · `node scripts/check-bundle.mjs` · `node scripts/check-rule-samples.mjs` (a new lint or analyzer rule gets a sample) |
 | Web, new checkout | `npm --prefix web ci` |

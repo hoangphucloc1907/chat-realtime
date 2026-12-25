@@ -67,6 +67,8 @@ paths:
             every case, so `Idempotency-Key` changes nothing here: a repeated request creates no second account.
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { description: 'Registration is switched off (flag `accounts.registration`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/PasswordRejected' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -86,6 +88,8 @@ paths:
         '204': { description: Verified }
         '400': { $ref: '#/components/responses/ValidationError' }
         '410': { $ref: '#/components/responses/TokenExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
 
   /v1/auth/verify-email/resend:
     post:
@@ -433,6 +437,7 @@ paths:
                   server_time: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
                   data_epoch: { type: integer, minimum: 1, description: 'Same as hello_ok.data_epoch; clients without a WebSocket use this value (RB-07)' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- conversations
@@ -636,8 +641,10 @@ paths:
         '201': { description: Stored; has a seq, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
         '200': { description: Duplicate client_msg_id; returns the message stored the first time, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
@@ -666,6 +673,7 @@ paths:
                     $ref: './schemas/conversation.schema.json#/$defs/Head'
                     description: Absent for a former member, who does not see how the conversation goes on (BR-008)
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/conversations/{conversation_id}/changes:
@@ -1163,7 +1171,7 @@ components:
       description: Size limit exceeded (BR-009, BR-012)
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     UnsupportedMediaType:
-      description: File type not allowed or does not match the content
+      description: The body is not JSON, or a file has a type that is not allowed or does not match its content
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
     BusinessRuleViolation:
       description: Business rule violation (code tells which BR)
