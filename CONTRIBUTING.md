@@ -18,7 +18,7 @@ Thank you for your interest. The project is currently developed by one engineer;
 ## Working with Claude Code
 
 - **Assigning a story:** type `/story STORY-0009`. The [story](.claude/skills/story/SKILL.md) skill passes on the goal and acceptance criteria and lets Claude choose the approach within the ADRs.
-- **Automatic checks:** a Stop hook ([check-changed.mjs](.claude/hooks/check-changed.mjs)) builds, lints and checks the documentation for the parts that changed before Claude finishes a turn; `/hooks` shows it.
+- **Automatic checks:** a Stop hook ([check-changed.mjs](.claude/hooks/check-changed.mjs)) builds, lints and checks the documentation for the parts that changed before Claude finishes a turn; `/hooks` shows it. It skips what has passed with the same files, and a clean checkout of `dev`, which CI has checked. With `--report` it can be run by hand and prints the numbers.
 - **Parallel sessions:** give each its own worktree with `claude -w <name>`.
 - **UI stories:** put the sketch or screenshot in the prompt instead of describing it in words.
 - **Effort** (set with `/effort`; starting points, adjust to actual results):
