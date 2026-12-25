@@ -1,4 +1,5 @@
 using System.Net;
+using ChatCore.IntegrationTests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -35,6 +36,14 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             File.WriteAllText(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
         }
 
+        if (role is "api")
+        {
+            WriteSecret("jwt_signing_keys", TestKey.SetOf(new TestKey("test-1")));
+            _settings["Auth:Issuer"] = "chat-core-test";
+            _settings["Auth:Audience"] = "chat-core-test";
+            _settings["Public:AppUrl"] = "http://localhost";
+        }
+
         if (role is "worker")
         {
             _settings["Email:SmtpHost"] = Unreachable;
@@ -47,6 +56,8 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             _settings[key] = value;
         }
     }
+
+    public void WriteSecret(string name, string value) => File.WriteAllText(Path.Combine(_secrets, name), value);
 
     public void DeleteSecret(string name) => File.Delete(Path.Combine(_secrets, name));
 

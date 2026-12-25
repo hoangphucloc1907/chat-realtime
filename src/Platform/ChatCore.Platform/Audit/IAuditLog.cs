@@ -14,6 +14,8 @@ public enum ActorType
 /// <summary>Where a request came from.</summary>
 public sealed record RequestOrigin(IPAddress? Address, string? UserAgent)
 {
+    private const int MaxUserAgentLength = 256;
+
     /// <summary>For actions of the system itself.</summary>
     public static RequestOrigin None { get; } = new(null, null);
 
@@ -22,6 +24,19 @@ public sealed record RequestOrigin(IPAddress? Address, string? UserAgent)
     {
         ArgumentNullException.ThrowIfNull(context);
         return new RequestOrigin(context.Connection.RemoteIpAddress, context.Request.Headers.UserAgent.ToString());
+    }
+
+    /// <summary>
+    /// The form for the database. Kestrel listens on IPv6 and shows an IPv4 client as ::ffff:203.0.113.7. The client
+    /// chooses the user agent, so it is short and has no control characters.
+    /// </summary>
+    public RequestOrigin ForStorage()
+    {
+        var text = string.Concat((UserAgent ?? "").Where(character => character is >= ' ' and <= '~'));
+        return new RequestOrigin(
+            Address is { IsIPv4MappedToIPv6: true } ? Address.MapToIPv4() : Address,
+            string.IsNullOrEmpty(UserAgent) ? null
+                : text.Length > MaxUserAgentLength ? text[..MaxUserAgentLength] : text);
     }
 }
 

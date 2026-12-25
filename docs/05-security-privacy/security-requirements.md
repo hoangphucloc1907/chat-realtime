@@ -27,14 +27,14 @@ related:
 | `SEC-002` | Validation and Business Logic | Validate all input against JSON Schema at the boundary; limit body size (REST 64 KiB unless declared otherwise), frames 4 KiB; business rules (`BR-xxx`) are checked on the server | AT | TH-15 |
 | `SEC-003` | Validation and Business Logic | Prevent abuse of business flows: rate limits per `BR-025`, report limits, conversation creation limits | AT | TH-07, TH-09 |
 | `SEC-010` | Web Frontend Security | Strict CSP (threat model TH-05), `frame-ancestors 'none'`, no inline scripts; React does not use `dangerouslySetInnerHTML` (blocked by ESLint); Trusted Types where possible | CFG, DAST | TH-05 |
-| `SEC-011` | Web Frontend Security | Refresh cookie `HttpOnly; Secure; SameSite=Strict`; check `Origin` at `/v1/auth/refresh` and in the WebSocket handshake | AT | TH-13 |
+| `SEC-011` | Web Frontend Security | Refresh cookie `HttpOnly; Secure; SameSite=Strict`; check `Origin` at `/v1/auth/refresh`, `/v1/auth/logout` and in the WebSocket handshake | AT | TH-13 |
 | `SEC-020` | API and Web Service | Object-level authorization for every endpoint and frame; `404` when there is no right to see, `403` when visible but the role is missing (api-guidelines §3); negative authorization tests | AT | TH-01, TH-02 |
 | `SEC-021` | API and Web Service | Do not return other people's sensitive fields (`client_msg_id`, email, `last_seen` when hidden) | AT | TH-01 |
 | `SEC-030` | File Handling | Allowlist by magic bytes; size limits enforced in storage (POST policy); separate file domain; `Content-Disposition`; pixel limits; random object keys | AT, CR | TH-06 |
 | `SEC-040` | Authentication | Argon2id; passwords of 12–128 characters, breached password check, no composition rules; rate limit + backoff; generic error messages; TOTP for administrators | AT | TH-10, TH-11 |
 | `SEC-041` | Authentication | Verification/reset tokens: random ≥ 128 bits, stored hashed, single use, expiring; a password reset revokes all sessions | AT | TH-03 |
 | `SEC-050` | Session Management | Per-device sessions, 30-day sliding and 90-day absolute expiry; revocation ≤ 5 s on REST and WebSocket; signing out deletes local data | AT | TH-03 |
-| `SEC-051` | Session Management | Refresh tokens rotate on every use; reuse detected → session revoked + audit | AT | TH-03 |
+| `SEC-051` | Session Management | Refresh tokens rotate on use; reuse of any earlier one detected → session revoked + audit; grace of 10 s (ADR-0030) | AT | TH-03 |
 | `SEC-060` | Authorization | Group permission matrix (`BR-006`) checked on the server; administrator rights separated (`platform_role`), re-authentication for write operations | AT | TH-12, TH-22 |
 | `SEC-070` | Self-contained Tokens | Asymmetrically signed JWTs (EdDSA/ES256), checking a fixed `alg`, `exp`, `iss`, `aud`, `kid`; 30 s clock tolerance; revocation list by `sid` | AT | TH-03, TH-04 |
 | `SEC-080` | Cryptography | Use only standard .NET libraries; TOTP secrets encrypted at rest (AES-GCM, key from a secret); no home-grown algorithms | CR | — |

@@ -29,9 +29,10 @@ public static class IdentityModule
             case AppRole.Api:
                 services.AddAccounts();
                 services.AddRegistration();
-                services.AddAuthentication(DevTokenAuthenticationHandler.SchemeName)
-                    .AddScheme<AuthenticationSchemeOptions, DevTokenAuthenticationHandler>(
-                        DevTokenAuthenticationHandler.SchemeName, configureOptions: null);
+                services.AddSessions();
+                services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
+                    .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(
+                        BearerAuthenticationHandler.SchemeName, configureOptions: null);
                 services.AddAuthorization();
                 break;
             case AppRole.Gateway:
@@ -78,15 +79,38 @@ public static class IdentityModule
             .RemoveAllLoggers();
         services.AddSingleton<IBreachedPasswordCheck, PwnedPasswordsCheck>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddOptions<PasswordWorkOptions>()
+            .BindConfiguration(PasswordWorkOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<PasswordWorkOptions>>().Value);
+        services.AddSingleton<PasswordWork>();
         services.AddSingleton<RegisterHandler>();
         services.AddSingleton<VerifyEmailHandler>();
     }
 
-    private static void AddMailer(this IServiceCollection services)
+    private static void AddSessions(this IServiceCollection services)
     {
-        services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
-        services.AddSingleton(provider => provider.GetRequiredService<IOptions<EmailOptions>>().Value);
+        services.AddOptions<AccessTokenOptions>()
+            .BindConfiguration(AccessTokenOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AccessTokenOptions>, SigningKeysValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<AccessTokenOptions>>().Value);
+        services.AddPublicOptions();
+        services.AddSingleton(provider => SigningKeys.Read(provider.GetRequiredService<ISecretSource>()));
+        services.AddSingleton<JwtAccessTokens>();
+        services.AddSingleton<IAccessTokenIssuer>(provider => provider.GetRequiredService<JwtAccessTokens>());
+        services.AddSingleton<ISessionStore, PostgreSqlSessionStore>();
+        services.AddSingleton<IRevokedSessions, ValkeyRevokedSessions>();
+        services.AddSingleton<SignInHandler>();
+        services.AddSingleton<RefreshHandler>();
+        services.AddSingleton<SignOutHandler>();
+        services.AddSingleton<PublicKeysHandler>();
+    }
+
+    private static void AddPublicOptions(this IServiceCollection services)
+    {
         services.AddOptions<PublicOptions>()
             .BindConfiguration(PublicOptions.Section)
             .Validate(
@@ -96,6 +120,14 @@ public static class IdentityModule
                 "Public__AppUrl must be the http or https URL of the web client.")
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<PublicOptions>>().Value);
+    }
+
+    private static void AddMailer(this IServiceCollection services)
+    {
+        services.AddOptions<EmailOptions>().BindConfiguration(EmailOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<EmailOptions>>().Value);
+        services.AddPublicOptions();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         services.AddSingleton<AccountEmails>();
         services.AddSingleton<IdentityMailer>();
@@ -112,6 +144,7 @@ public static class IdentityModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapAccounts();
+        endpoints.MapSessions();
         return endpoints;
     }
 }

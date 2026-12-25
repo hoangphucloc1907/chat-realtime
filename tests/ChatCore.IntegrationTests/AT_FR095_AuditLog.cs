@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using ChatCore.Identity.Application;
+using ChatCore.Identity.Domain;
 using ChatCore.Platform.Audit;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;

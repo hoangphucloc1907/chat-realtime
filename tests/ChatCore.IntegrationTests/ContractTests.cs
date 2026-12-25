@@ -86,6 +86,7 @@ public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture pos
     [Theory]
     [InlineData("/v1/auth/register")]
     [InlineData("/v1/auth/verify-email")]
+    [InlineData("/v1/auth/login")]
     [InlineData(Messages)]
     public async Task Body_that_cannot_be_read_is_refused_as_the_contract_says(string path)
     {
