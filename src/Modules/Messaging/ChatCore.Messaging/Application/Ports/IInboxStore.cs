@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ChatCore.Messaging.Domain;
 
 namespace ChatCore.Messaging.Application.Ports;
@@ -50,15 +49,4 @@ internal interface IInboxStore
         InboxPosition? after,
         int limit,
         CancellationToken cancellationToken);
-}
-
-/// <summary>
-/// Finished pages for two seconds, against many reconnecting clients at once (ADR-0009 §7). Never fails: without the
-/// cache every page is read from the store.
-/// </summary>
-internal interface IInboxCache
-{
-    Task<JsonElement?> FindAsync(Guid userId, string page, CancellationToken cancellationToken);
-
-    void Store(Guid userId, string page, JsonElement content);
 }

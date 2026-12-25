@@ -55,6 +55,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Branch names are now `<type>/<story number>-<slug>`. The PostgreSQL licence is on the allowed list (`LICENSE` of Npgsql and Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4 read).
 - Decisions after the review of STORY-0205 (EM/PO, 2026-12-25): `OQ-029` closed (`BR-008`, `FR-024`: what former members see); new acceptance criteria for STORY-0010 (Traefik without the Docker socket, `scripts/demo` always loads `deploy/demo.env`), STORY-0102 (sign-in limits and audit entries), STORY-0203, STORY-0701 (separate object storage keys) and STORY-1201 (trace sampling; 100% until then); stories above about 800 lines of code are split first; Claude Code may not read `.secrets/`.
 - ADR-0026 `accepted`: no inbox cache; `OQ-028` closed. ADR-0027 `accepted`: keep `appendfsync everysec`, and the relay replays the last 10 seconds when it takes over; `OQ-027` closed. The code is unchanged until the new stories STORY-0408 (0.5 days, before STORY-0404) and STORY-0314 (1 day, before M2) are done.
+- STORY-0408: `GET /v1/sync/inbox` always reads PostgreSQL; the 2 s cache and its key `inbox:cache:*` are gone (ADR-0026). The limit per user stays.
 - STORY-0010 grows to 2 days and STORY-0203 to 3; the blue-green test moves from STORY-0010 to STORY-0406. Phase 1 total 144.5 → 147 ideal days; roadmap and `RISK-019` recalculated.
 
 ### Fixed

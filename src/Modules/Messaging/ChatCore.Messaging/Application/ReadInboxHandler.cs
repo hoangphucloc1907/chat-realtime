@@ -1,9 +1,7 @@
 using System.Buffers.Binary;
-using System.Text.Json;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Identity;
-using ChatCore.Platform.Json;
 using ChatCore.Platform.Paging;
 using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Results;
@@ -41,7 +39,7 @@ internal sealed record ConversationSummaryView(
 
 /// <param name="Items">The conversations.</param>
 /// <param name="NextCursor">Null on the last page.</param>
-/// <param name="ServerTime">When the page was read, which is up to two seconds ago for a cached one.</param>
+/// <param name="ServerTime">The page contains everything that was committed before this moment (ADR-0026).</param>
 /// <param name="DataEpoch">For clients without a WebSocket.</param>
 internal sealed record InboxPage(
     IReadOnlyList<ConversationSummaryView> Items, string? NextCursor, DateTime ServerTime, int DataEpoch);
@@ -49,7 +47,6 @@ internal sealed record InboxPage(
 /// <summary>The conversation list, and step 1 of a sync: which conversations have changed (FR-027, ADR-0009 §1).</summary>
 internal sealed class ReadInboxHandler(
     IInboxStore store,
-    IInboxCache cache,
     IRateLimiter limiter,
     CursorProtector cursors,
     DataEpochSource epochs,
@@ -59,7 +56,7 @@ internal sealed class ReadInboxHandler(
     private const int MaxLimit = 100;
     private const int PositionLength = 1 + sizeof(long) + 16;
 
-    public async Task<Result<JsonElement>> HandleAsync(ReadInboxQuery query, CancellationToken cancellationToken)
+    public async Task<Result<InboxPage>> HandleAsync(ReadInboxQuery query, CancellationToken cancellationToken)
     {
         var decision = await limiter.AcquireAsync(
             [RateLimitKey.For(RateLimitScope.SyncPerUser, query.Reader.UserId)], cancellationToken);
@@ -91,28 +88,17 @@ internal sealed class ReadInboxHandler(
             after = ReadPosition(bytes);
         }
 
-        // Only values that were checked, so a client cannot fill the cache with keys of its own.
         var limit = query.Limit ?? DefaultLimit;
-        var name = $"{query.Reader.WorkspaceId}:{filter}:{limit}:{query.Cursor}";
-        if (await cache.FindAsync(user, name, cancellationToken) is { } cached)
-        {
-            return cached;
-        }
-
         // Before the query: the page contains everything that was committed until then.
         var now = time.GetUtcNow();
         var entries = await store.ReadAsync(
             query.Reader.WorkspaceId, user, filter, after, limit + 1, cancellationToken);
         var items = entries.Take(limit).ToArray();
-        var page = JsonSerializer.SerializeToElement(
-            new InboxPage(
-                [.. items.Select(entry => ToView(user, entry))],
-                entries.Count > limit ? cursors.Protect(context, WritePosition(items[^1].Position)) : null,
-                now.UtcDateTime,
-                await epochs.GetAsync(cancellationToken)),
-            WireJson.Options);
-        cache.Store(user, name, page);
-        return page;
+        return new InboxPage(
+            [.. items.Select(entry => ToView(user, entry))],
+            entries.Count > limit ? cursors.Protect(context, WritePosition(items[^1].Position)) : null,
+            now.UtcDateTime,
+            await epochs.GetAsync(cancellationToken));
     }
 
     private static InboxFilter? ParseFilter(string? filter) => filter switch
