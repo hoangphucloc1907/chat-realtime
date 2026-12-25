@@ -54,6 +54,7 @@ const allowed = {
   'nested caniuse-lite in development': {
     npm: { 'a/node_modules/caniuse-lite': { license: 'CC-BY-4.0', dev } },
   },
+  'OFL font at run time': { npm: { '@fontsource/some-font': { license: 'OFL-1.1' } } },
   'NuGet MIT': { nuget: [{ name: 'A.B', metadata: mit }] },
   'CycleDetection 2.0.0 in tests': {
     nuget: [{ name: 'CycleDetection', version: '2.0.0', metadata: mit, project: 'tests/T' }],
@@ -90,6 +91,14 @@ const blocked = {
   'excepted licence on another package': [
     { npm: { a: { license: 'BlueOak-1.0.0', dev } } },
     'a@1.0.0',
+  ],
+  'OFL on a package that is not a font': [
+    { npm: { 'fontsource-tools': { license: 'OFL-1.1' } } },
+    'fontsource-tools@1.0.0',
+  ],
+  'font with another licence': [
+    { npm: { '@fontsource/some-font': { license: 'CC-BY-NC-4.0' } } },
+    'CC-BY-NC-4.0',
   ],
   'NuGet GPL': [
     { nuget: [{ name: 'A', metadata: '<license type="expression">GPL-2.0-only</license>' }] },

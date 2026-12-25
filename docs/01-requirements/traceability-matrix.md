@@ -135,7 +135,7 @@ Checked by script (automatic comparison) and manual cross-reading. IDs `CK-xx`.
 | Must FR traceability | Diagram, story | See section 3 |
 | QS | Every `QS` ↔ `performance-and-chaos-plan.md` | 22/22 (including `QS-008b`) |
 | Referenced IDs | `STORY-xxxx`, `RB-xx` mentioned ↔ exist | 0 mismatches |
-| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (85 stories) |
+| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (86 stories) |
 | Internal links | Every relative link in `docs/` and the repo's root files | 0 broken |
 | Mandatory sections | Front matter, "Purpose & audience", "Recommendations & future extensions", "Open questions" | Present in every file |
 
