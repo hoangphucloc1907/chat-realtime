@@ -49,7 +49,7 @@ flowchart LR
 
 **What runs today** ([ci.yml](../../.github/workflows/ci.yml), STORY-0004; PRs into `dev` and `main`, pushes to `dev`): the jobs `backend`, `format`, `web`, `migrations-docs`, `licences`, `rule-samples`, `secrets` (gitleaks over the whole history), `workflow-lint` and `codeql` run in parallel. `ci-ok` is green only when all of them succeeded, and is the one check to require in the branch protection. Not there yet: contract tests, lint and diff (STORY-0006), web unit tests (no tests exist), object storage in the integration tests (STORY-0701). `codeql` only uploads its results: alerts block a merge only through a code scanning rule in the GitHub settings. Dependabot alerts are switched on in the settings as well; there is no `dependabot.yml`, so pinned actions and tools are updated by hand.
 
-Target duration of the PR stage ≤ 15 minutes (`NFR-044`). Third-party actions are pinned by SHA; minimal `permissions` for `GITHUB_TOKEN`.
+Target duration of the PR stage ≤ 15 minutes (`NFR-044`); measured on 2026-12-25: 171 seconds ([run](https://github.com/hoangphucloc1907/chat-realtime/actions/runs/51718484137)), the longest job is `codeql`. Third-party actions are pinned by SHA; minimal `permissions` for `GITHUB_TOKEN`.
 
 ## 3. Versioning and release
 
