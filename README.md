@@ -73,8 +73,11 @@ cd web
 npm ci
 npm run dev        # http://localhost:5173
 npm run build      # typecheck + lint + production build
+npm test           # Vitest
 npm run format:check
 ```
+
+The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client.
 
 ### Repo layout
 

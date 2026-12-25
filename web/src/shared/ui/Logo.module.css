@@ -1,0 +1,28 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-brand);
+  font-weight: var(--weight-medium);
+}
+
+.mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: var(--accent);
+}
+
+.dot {
+  fill: var(--on-accent);
+}
+
+@media (forced-colors: active) {
+  .mark {
+    fill: CanvasText;
+  }
+
+  .dot {
+    fill: Canvas;
+  }
+}

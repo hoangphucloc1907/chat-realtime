@@ -229,6 +229,7 @@ Reviewers (self-review after a break and AI review, per the DoD) go through the 
 | Raw HTML insertion (`CG-41`), no React imports in `sync/` (`CG-43`), no direct network calls in components (`CG-44`) | ESLint `no-restricted-syntax`, `no-restricted-imports`, `no-restricted-globals` | STORY-0001 |
 | Import direction, no cross-feature imports (`CG-42`); pure `sync/core/` (`CG-43`); only `data/` and `sync/` use Dexie (`CG-44`) | In-house rule `chatcore/import-boundaries` ([import-boundaries.js](../../web/eslint/import-boundaries.js), relative imports only), `no-restricted-imports`, `no-restricted-globals`, `no-restricted-properties` | STORY-0001 |
 | Lint suppressions must state the rule and reason (`CG-14`, web side) | `@eslint-community/eslint-plugin-eslint-comments`; `reportUnusedDisableDirectives` | STORY-0001 |
+| No literal colour outside `tokens.css` ([design.md](./ui/design.md) §2) | [literal-colours.test.ts](../../web/test/literal-colours.test.ts) with Vitest, for CSS and TSX; it contains the samples that must be reported | STORY-0304 |
 | JS bundle budget (`CG-60`) | [check-bundle.mjs](../../scripts/check-bundle.mjs) on the production build | STORY-0004 |
 | Automatic memoisation (`CG-62`) | React Compiler through `@rolldown/plugin-babel` + `babel-plugin-react-compiler` (the plugin's Rust version is still experimental); compiler rules in `eslint-plugin-react-hooks` | STORY-0001 |
 | Migration rules (data-model §7) | [check-migrations.mjs](../../scripts/check-migrations.mjs) with Squawk; [its tests](../../scripts/tests/check-migrations.test.mjs) contain a violation of every rule | STORY-0007, STORY-0004 |
@@ -249,6 +250,9 @@ The exact version numbers are in `web/package.json`; this table records only the
 | TypeScript 6.0 | `typescript-eslint` 8.77 requires `typescript` < 6.1 | `typescript-eslint` supports 7.x |
 | ESLint 10 | ESLint 9 is out of support | A new major version is released |
 | `eslint-plugin-jsx-a11y-x` | Replaces `eslint-plugin-jsx-a11y` (no ESLint 10 support yet) | The original supports ESLint 10 |
+| `react-router` 8, only `BrowserRouter` and its components | Chosen on 2026-12-25 over TanStack Router (28 KB instead of 15 KB compressed; depends on `isbot`, Unlicense) and wouter (Unlicense) | Data loading in routes is needed |
+| `use-intl` 4 | Chosen on 2026-12-25 over `react-intl` (15 KB instead of 12 KB compressed, keys not nested) and `i18next` (24 KB). Texts are in ICU syntax, so `react-intl` can replace it | Maintenance stops, or the languages must load separately |
+| happy-dom 21 | Test only. Lacks `navigator.userActivation`, set in `web/src/test/setup.ts` | A browser behaviour under test is missing: Vitest browser mode |
 | `eslint-plugin-react` not used | No ESLint 10 support yet | A new version supports it |
 
 ## Recommendations & future extensions
