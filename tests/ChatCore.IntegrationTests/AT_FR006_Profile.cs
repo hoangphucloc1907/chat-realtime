@@ -214,6 +214,23 @@ public sealed class AT_FR006_Profile(AccountSystem accounts)
         Assert.Equal(HttpStatusCode.NotFound, named.StatusCode);
     }
 
+    [Fact]
+    public async Task Changing_the_profile_again_and_again_is_limited()
+    {
+        // Every change is an event, in the same outbox as the messages.
+        var api = accounts.Start(
+            "api", ("RateLimits:UpdateProfilePerUser:Permits", "1"), ("RateLimits:UpdateProfilePerUser:Seconds", "86400"));
+        var user = await accounts.SignInNewAsync();
+
+        using var first = await SendAsync(HttpMethod.Patch, Me, user, """{"presence_hidden":true}""", api);
+        using var second = await SendAsync(HttpMethod.Patch, Me, user, """{"presence_hidden":false}""", api);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.NotNull(second.Headers.RetryAfter);
+        Assert.Single(await EventsAsync(user));
+    }
+
     // ---------------------------------------------------------------- BR-001
 
     [Fact]

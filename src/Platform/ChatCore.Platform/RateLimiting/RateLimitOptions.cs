@@ -49,6 +49,9 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: as for the username in a registration.</summary>
     public RateLimit ChangeUsernamePerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
 
+    /// <summary>Assumption: enough to try out every setting, too slow to fill the outbox with events.</summary>
+    public RateLimit UpdateProfilePerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -64,6 +67,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.CompleteRegistrationPerUser => CompleteRegistrationPerUser,
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
+        RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

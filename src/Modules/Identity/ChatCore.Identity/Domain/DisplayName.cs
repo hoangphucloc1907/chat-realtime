@@ -30,8 +30,11 @@ internal static class DisplayName
     private const int EmojiStyle = 0xFE0F;
     private const int Keycap = 0x20E3;
 
-    /// <summary>"Imaged as a fixed-width blank in many fonts" (NamesList.txt), but a symbol for every property.</summary>
-    private const int BrailleBlank = 0x2800;
+    /// <summary>
+    /// Letters and symbols for every property, but blank according to NamesList.txt: Braille pattern blank, Egyptian
+    /// hieroglyph full and half blank, musical symbol null notehead.
+    /// </summary>
+    private static readonly FrozenSet<int> _blank = new[] { 0x2800, 0x13441, 0x13442, 0x1D159 }.ToFrozenSet();
 
     /// <summary>
     /// Default_Ignorable_Code_Point without the format characters, which .NET knows; it does not know this property.
@@ -100,8 +103,12 @@ internal static class DisplayName
     private static bool IsInvisible(Rune character) =>
         Rune.GetUnicodeCategory(character) is UnicodeCategory.Control or UnicodeCategory.Format
             or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
-        || character.Value == BrailleBlank
+        || _blank.Contains(character.Value) || IsNoncharacter(character)
         || _ignorable.Any(range => character.Value >= range.First && character.Value <= range.Last);
+
+    /// <summary>The 66 code points that Unicode never assigns.</summary>
+    private static bool IsNoncharacter(Rune character) =>
+        character.Value is >= 0xFDD0 and <= 0xFDEF || (character.Value & 0xFFFE) == 0xFFFE;
 
     private static bool IsVisible(Rune character) =>
         Rune.IsLetterOrDigit(character) || Rune.IsPunctuation(character) || Rune.IsSymbol(character)
@@ -116,8 +123,11 @@ internal static class DisplayName
 
     private static bool HasEffect(Rune[] characters, int index) => characters[index].Value switch
     {
-        ZeroWidthJoiner => IsVirama(At(characters, index - 1)) || IsBetweenEmoji(characters, index),
-        ZeroWidthNonJoiner => IsVirama(At(characters, index - 1)) || IsBetweenArabicLetters(characters, index),
+        // Also at the end: older Malayalam texts write final consonants like this.
+        ZeroWidthJoiner => IsVirama(At(characters, index - 1)) || IsAfterRa(characters, index)
+            || IsBetweenEmoji(characters, index),
+        ZeroWidthNonJoiner => IsVirama(At(characters, index - 1)) && Rune.IsLetter(At(characters, index + 1))
+            || IsBetweenArabicLetters(characters, index),
         TextStyle or EmojiStyle => IsStyled(At(characters, index - 1), At(characters, index + 1)),
         _ => false,
     };
@@ -132,6 +142,14 @@ internal static class DisplayName
     /// </summary>
     private static bool IsVirama(Rune character) =>
         character.Value is >= 0x0900 and <= 0x0D7F && (character.Value & 0x7F) == 0x4D || character.Value == 0x0DCA;
+
+    /// <summary>
+    /// In Bengali and Kannada, ra + joiner + virama + consonant keeps the form of ra (Unicode Standard, chapter 12). RFC 5892
+    /// does not know this.
+    /// </summary>
+    private static bool IsAfterRa(Rune[] characters, int joiner) =>
+        (At(characters, joiner - 1).Value, At(characters, joiner + 1).Value) is (0x09B0, 0x09CD) or (0x0CB0, 0x0CCD)
+        && Rune.IsLetter(At(characters, joiner + 2));
 
     /// <summary>A sequence such as woman + joiner + laptop; the first may have a skin tone and a selector (UTS #51).</summary>
     private static bool IsBetweenEmoji(Rune[] characters, int joiner)

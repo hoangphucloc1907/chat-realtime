@@ -499,6 +499,12 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
       };
     };
   };

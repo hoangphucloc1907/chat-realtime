@@ -31,7 +31,8 @@ internal sealed class ReadProfileHandler(IProfileStore profiles)
 }
 
 /// <summary>Changes the caller's own profile and settings (FR-006); all fields or none.</summary>
-internal sealed class UpdateProfileHandler(IFeatureFlags flags, IProfileStore profiles, IdentityMetrics metrics)
+internal sealed class UpdateProfileHandler(
+    IFeatureFlags flags, IRateLimiter limiter, IProfileStore profiles, IdentityMetrics metrics)
 {
     /// <summary>Also for the username. The profile can be read without it.</summary>
     public const string Flag = "accounts.profile";
@@ -48,6 +49,15 @@ internal sealed class UpdateProfileHandler(IFeatureFlags flags, IProfileStore pr
         {
             metrics.CountProfileUpdate("invalid");
             return change.Failure;
+        }
+
+        // Every change is an event, and the outbox is shared with the messages.
+        var decision = await limiter.AcquireAsync(
+            [RateLimitKey.For(RateLimitScope.UpdateProfilePerUser, command.UserId)], cancellationToken);
+        if (!decision.IsAllowed)
+        {
+            metrics.CountProfileUpdate("rate_limited");
+            return Failure.RateLimited(decision.RetryAfter);
         }
 
         if (await profiles.UpdateAsync(command.UserId, change.Value, cancellationToken) is not { } account)
