@@ -137,8 +137,16 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             content = new[] { new { type = "text", text } },
         });
 
-    public Task<HttpResponseMessage> SendBodyAsync(User? sender, Guid conversation, object body) =>
-        SendContentAsync(sender, conversation, JsonContent.Create(body));
+    public async Task<HttpResponseMessage> SendBodyAsync(User? sender, Guid conversation, object body)
+    {
+        var response = await SendContentAsync(sender, conversation, JsonContent.Create(body));
+        if (response.IsSuccessStatusCode)
+        {
+            Contract.Current.CheckRequest("MessageDraft", body);
+        }
+
+        return response;
+    }
 
     public static HttpContent TextBody(string text, Guid? clientMsgId = null) => JsonContent.Create(new
     {
@@ -196,7 +204,7 @@ public sealed class RoleHost : WebApplicationFactory<Program>
         _configure = configure;
         UseKestrel(0);
         StartServer();
-        _client = new Lazy<HttpClient>(CreateClient);
+        _client = new Lazy<HttpClient>(() => CreateDefaultClient(new ContractHandler()));
     }
 
     public HttpClient Client => _client.Value;

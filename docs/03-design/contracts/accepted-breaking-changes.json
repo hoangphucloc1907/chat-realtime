@@ -1,0 +1,134 @@
+[
+  {
+    "change": "POST /rt/v1/conversationUpdated: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/error: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/helloOk: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/membershipChanged: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/messageNew: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/messageUpdated: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/notice: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/pong: added '#/components/schemas/Uuid, subschema #2' to the 'ref' response property 'oneOf' list for the response status '200' [response-property-one-of-added]",
+    "story": "STORY-0006",
+    "reason": "ref of a pong is still always a UUID; oasdiff does not see that the schema of the frame excludes the null which the envelope now allows (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/presence: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/readMarker: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/receipt: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/receiptSummary: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/reconnect: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/resyncRequired: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/typingServer: the response property 'ref' became nullable for the status '200' [response-property-became-nullable]",
+    "story": "STORY-0006",
+    "reason": "The gateway has always sent null in a frame that answers no other (realtime-protocol §3, api-guidelines §8); no client is released (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: added the new required request property 'payload' [new-required-request-property]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the optional property 'control' from the response with the '200' status [response-optional-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the required property 'frame' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the required property 'kind' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the request property 'control' [request-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the request property 'frame' [request-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt:gw:gateway_id/delivery: removed the request property 'kind' [request-property-removed]",
+    "story": "STORY-0006",
+    "reason": "api and gateway have always exchanged targets, payload, traceparent and received_at (data-model §4); nothing ever wrote or read the described form (OQ-033)",
+    "approved": "EM/PO, 2026-12-25"
+  }
+]

@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { summarize } from './summarize-failure.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const stateFile = path.join(root, '.claude/.cache/check-changed.json');
@@ -15,6 +16,7 @@ const parts = {
       'tests',
       'migrations',
       'deploy/postgres',
+      'docs/03-design/contracts',
       'ChatCore.slnx',
       'Directory.Build.props',
       'Directory.Packages.props',
@@ -33,8 +35,32 @@ const parts = {
     commands: ['npm --prefix web run build', 'npm --prefix web run format:check'],
   },
   migrations: {
-    paths: ['migrations', 'scripts/check-migrations.mjs', 'scripts/tests', 'web/package-lock.json'],
+    paths: [
+      'migrations',
+      'scripts/*.mjs',
+      'scripts/contract-severity.txt',
+      'scripts/tests',
+      '.claude/hooks/summarize-failure.mjs',
+      'docs/03-design/contracts',
+      'redocly.yaml',
+      'web/package-lock.json',
+    ],
     commands: ['node --test "scripts/tests/*.test.mjs"'],
+  },
+  contracts: {
+    paths: [
+      'docs/03-design/contracts',
+      'redocly.yaml',
+      'scripts/contracts.mjs',
+      'scripts/generate-api-types.mjs',
+      'web/src/api/generated',
+      'web/package-lock.json',
+    ],
+    commands: [
+      'npm --prefix web run lint:contracts',
+      'node scripts/check-contract-changes.mjs',
+      'node scripts/generate-api-types.mjs --check',
+    ],
   },
   docs: {
     paths: ['*.md', 'docs', 'scripts/check-docs.mjs'],
@@ -76,7 +102,7 @@ function run(command) {
 async function check(commands) {
   for (const command of commands) {
     const { code, output } = await run(command);
-    if (code !== 0) return `$ ${command} (exit ${code})\n${output.trim().slice(-4000)}`;
+    if (code !== 0) return `$ ${command} (exit ${code})\n${summarize(output)}`;
   }
   return null;
 }

@@ -5,11 +5,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="LateApexEarlySpeed.Json.Schema" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3.mtp-v2" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +25,7 @@
 
   <ItemGroup>
     <None Include="..\..\migrations\*.sql" LinkBase="migrations" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\03-design\contracts\**" LinkBase="contracts" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\deploy\postgres\roles.sql" LinkBase="postgres" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -108,8 +108,8 @@ sequenceDiagram
     par after_persist
         API->>R: HGET conv:members:{c} (used if the version matches, otherwise read PG)
         API->>R: Look up the members' rt:route; gateway alive?
-        API->>R: XADD rt:gw:gateway-2 {targets:[B.dev], frame: message.new}
-        API->>R: XADD rt:gw:gateway-1 {targets:[A's other devices], frame: message.new}
+        API->>R: XADD rt:gw:gateway-2 {targets:[B.dev], payload: message.new}
+        API->>R: XADD rt:gw:gateway-1 {targets:[A's other devices], payload: message.new}
         API->>R: SET fanout:done:{c}:{seq} EX 60
     end
     G2->>R: XREAD BLOCK rt:gw:gateway-2
@@ -228,7 +228,7 @@ sequenceDiagram
     WK->>WK: Merge by (c, user), keep the max
     WK->>PG: UPDATE conversation_members SET last_read_seq = GREATEST(…, 57), last_delivered_seq = GREATEST(…) WHERE the window is valid
     WK->>R: Look up rt:route:{user} → D2 on gateway-2
-    WK->>R: XADD rt:gw:gateway-2 {targets:[D2], frame: read_marker {c, 57}}
+    WK->>R: XADD rt:gw:gateway-2 {targets:[D2], payload: read_marker {c, 57}}
     G2->>D2: read_marker
     D2->>D2: unread = last_seq − 57 (≤ 2 s, QS-019)
     Note over D1,D2: Messages sent from D1 reach D2 through message.new (F02, "my other devices")
@@ -248,12 +248,12 @@ sequenceDiagram
     Note over B,WK: mark_read travels to the worker as in F06
     WK->>PG: Update B's pointer (only increases)
     alt 1-1 or group ≤ 50 people
-        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, frame: receipt {B, delivered, read}}
+        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, payload: receipt {B, delivered, read}}
         R-->>A: receipt
         A->>A: Messages with seq ≤ everyone else's read → "read"
     else Group > 50 people
         WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
-        WK->>R: XADD {targets: the sender's devices, frame: receipt.summary}
+        WK->>R: XADD {targets: the sender's devices, payload: receipt.summary}
     end
     Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
 ```

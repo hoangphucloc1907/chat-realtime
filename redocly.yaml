@@ -1,0 +1,25 @@
+# Lint of the contracts (api-guidelines §1): npm --prefix web run lint:contracts
+telemetry: off
+apis:
+  rest:
+    root: docs/03-design/contracts/openapi.yaml
+  realtime:
+    root: docs/03-design/contracts/asyncapi.yaml
+    rules:
+      # The ticket in the address authenticates the WebSocket (ADR-0013), and the streams are internal.
+      security-defined: off
+extends:
+  - recommended-strict # Every rule that is on is an error.
+rules:
+  # The local environment is a real server of this API.
+  no-server-example.com: off
+  # Downloads answer with a redirect.
+  operation-2xx-response: off
+  # 401 is not listed for every operation yet; the contract tests require it for the endpoints that exist.
+  operation-4xx-response: off
+  # JSON Schema 2020-12 and OpenAPI 3.1 allow a description beside $ref.
+  spec-ref-siblings: off
+  # Texts that no tool uses.
+  operation-summary: off
+  tag-description: off
+  info-license-strict: off
