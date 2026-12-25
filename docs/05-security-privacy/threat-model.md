@@ -105,7 +105,7 @@ flowchart LR
 | ID | Component | STRIDE | Threat | Measures | Residual risk |
 |---|---|---|---|---|---|
 | `TH-10` | Identity | S | Password guessing (brute force, credential stuffing) | Rate limits by account and IP, backoff; Argon2id; breached password check; existence of an email is not revealed | Medium |
-| `TH-11` | Identity | I | Account enumeration through registration/forgotten password/username lookup | Uniform `202` response; exact username lookup rate-limited to 30/minute (`RV-018`) | Low |
+| `TH-11` | Identity | I | Account enumeration through registration/forgotten password/username lookup | Uniform `202` response; registration does the same work whether the email exists or not, and the worker sends what follows from the difference (F14); exact username lookup rate-limited to 30/minute (`RV-018`) | Low |
 | `TH-12` | Identity | E | Privilege escalation to administrator | `platform_role` is set only through a migration/operational CLI; admin endpoints require `amr` with `otp` + re-authentication within 10 minutes for write operations (`RV-019`); audit | Low |
 | `TH-13` | Gateway | S | Cross-site WebSocket hijacking | A ticket can be obtained only with an access token (not a cookie); `Origin` check | Low |
 | `TH-14` | Gateway | D | Opening thousands of connections, deliberately slow clients | Connection limits per user (10, `ASSUMPTION`) and per gateway; bounded send queue, close with `4008`; 10 s `hello` timeout | Low |

@@ -27,6 +27,9 @@ public sealed class ConfigurationTests
     [InlineData("worker", "Database:ConnectionString", "Database__ConnectionString")]
     [InlineData("gateway", "Redis:Configuration", "Redis__Configuration")]
     [InlineData("api", "Redis:Configuration", "Redis__Configuration")]
+    [InlineData("worker", "Email:SmtpHost", "Email__SmtpHost")]
+    [InlineData("worker", "Email:From", "Email__From")]
+    [InlineData("worker", "Public:AppUrl", "Public__AppUrl")]
     public void Missing_setting_stops_startup_and_is_named(string role, string key, string expected)
     {
         using var host = new TestHost(role, overrides: (key, null));

@@ -442,21 +442,32 @@ sequenceDiagram
     participant M as Email (Mailpit in the demo)
 
     C->>API: POST /v1/auth/register {email, password, display_name, locale}
-    API->>API: BR-002: length, breached password list (k-anonymity)
-    alt Email already exists
-        API->>WK: (asynchronous) "someone tried to register with your email" message
-    else New
-        API->>PG: INSERT users (unverified), credentials; outbox user.registered
+    API->>API: Rate limit per address; BR-002: length, breached password list (k-anonymity); Argon2id
+    API->>PG: INSERT users (unverified) ON CONFLICT (email) DO NOTHING
+    alt New
+        API->>PG: INSERT credentials; outbox user.registered
+    else Email already exists
+        API->>PG: SELECT the account; outbox user.registration_repeated
     end
     API-->>C: 202 (identical in every case)
-    WK->>PG: Create verification_token (stored hashed, 24 hours)
-    WK->>M: Email with the link (the token is only in the email, not in the event)
+    alt user.registered
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (the token is only in the email, not in the event)
+    else user.registration_repeated
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
     C->>API: POST /v1/auth/verify-email {token}
-    API->>PG: Check hash, expiry, unused → users.active; outbox user.email_verified
+    API->>PG: Check hash, expiry, unused → users.active; all tokens of the user used; outbox user.email_verified
     API-->>C: 204
     C->>API: PUT /v1/me/username {username} (BR-001) → 200
     C->>API: POST /v1/attachments {purpose: avatar} → upload the image as in F09 → PATCH /v1/me {avatar_attachment_id}
 ```
+
+**The time of the answer does not show whether the email exists** (TH-11): the breached password check and the hash always happen, before the database is asked; both cases then run the same number of statements and one commit; everything else is work of the worker.
+
+**The breached password service does not answer:** registration fails with `503` and `Retry-After` (fail closed, coding-guidelines §6). **The link** has the token in the fragment (`{Public__AppUrl}/verify-email#token=…`), which browsers do not send to a server; the page behind it (STORY-0304) posts it. **Emails do not contain the display name**, because whoever registers chooses it and could send any text to somebody else. `Idempotency-Key` has no effect on registration: the answer has no content, and a retry creates no second account, but its owner receives the "someone tried" message.
+
+**Sending again** (`POST /v1/auth/verify-email/resend`, signed in) writes `user.verification_requested`; the worker sends a new link, and all links work until one is used.
 
 ## F15. Forgotten password, change password
 
