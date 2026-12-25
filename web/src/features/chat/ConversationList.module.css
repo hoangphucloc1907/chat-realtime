@@ -43,6 +43,7 @@ a.row:focus-visible {
 .name,
 .preview {
   overflow: hidden;
+  text-align: left; /* Beside the picture, also when the text itself runs from right to left. */
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -122,7 +123,12 @@ a.row:focus-visible {
   height: 12px;
 }
 
+/* Every border is visible here, and only the open conversation should have one. */
 @media (forced-colors: active) {
+  .row {
+    border-color: Canvas;
+  }
+
   a.row[aria-current] {
     border-color: CanvasText;
   }

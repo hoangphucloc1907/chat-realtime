@@ -55,7 +55,11 @@
 }
 
 .notice {
+  display: grid;
+  gap: var(--space-3);
+  align-content: safe center;
   max-width: 34rem;
+  min-height: 60%;
   margin: 0 auto;
   padding: var(--space-8) var(--space-4);
   color: var(--mute);
