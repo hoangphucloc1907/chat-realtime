@@ -82,6 +82,17 @@
         "resolved": "10.0.16",
         "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
       },
+      "chatcore.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Analytics.Contracts": "[1.0.0, )",
+          "ChatCore.Messaging.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )"
+        }
+      },
+      "chatcore.analytics.contracts": {
+        "type": "Project"
+      },
       "chatcore.identity": {
         "type": "Project",
         "dependencies": {

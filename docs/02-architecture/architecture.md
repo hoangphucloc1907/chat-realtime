@@ -189,6 +189,7 @@ The detailed rationale is in [ADR-0002](../04-decisions/ADR-0002-modular-monolit
 | Media | Upload requests, real type checks, image processing, download permissions | `media`: attachments | `IAttachmentQuery` | `attachment.uploaded`, `attachment.ready` | api, worker |
 | Notification | Push subscriptions, deciding whether to push, grouping, sending | `notification`: push_subscriptions, notification_state | — | — | api, worker |
 | Trust & Safety | Blocking, reports, account suspension, admin tools | `trust`: blocks, reports | `IBlockQuery` | `user.blocked`, `report.created`, `user.locked` | api, worker |
+| Analytics | Product metrics (`KPI-01`) from domain events | `analytics`: conversation_senders | — | — | worker |
 | Search (Could) | Message search index and queries | `search`: message_index | `ISearchQuery` | — | api, worker |
 | Platform | Outbox, event bus, hook pipeline, audit log, feature flags, rate limiting, idempotency | `platform`: outbox_events, processed_events, audit_logs, idempotency_keys | `IOutboxWriter`, `IAuditLog`, `IFeatureFlags`, `IRateLimiter` | — | all roles |
 

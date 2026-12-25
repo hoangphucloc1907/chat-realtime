@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Analytics module: the product metrics KPI-xx, calculated from domain events only. Layers are separated by the namespaces Domain,
+       Application, Application.Ports, Infrastructure, Endpoints (CG-11, CG-13). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+    <ProjectReference Include="..\..\Messaging\ChatCore.Messaging.Contracts\ChatCore.Messaging.Contracts.csproj" />
+    <ProjectReference Include="..\ChatCore.Analytics.Contracts\ChatCore.Analytics.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@
        APP_ROLE selects the role; ChatCore.Platform adds configuration, health checks, errors and telemetry. -->
   <ItemGroup>
     <ProjectReference Include="..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+    <ProjectReference Include="..\Modules\Analytics\ChatCore.Analytics\ChatCore.Analytics.csproj" />
     <ProjectReference Include="..\Modules\Identity\ChatCore.Identity\ChatCore.Identity.csproj" />
     <ProjectReference Include="..\Modules\Messaging\ChatCore.Messaging\ChatCore.Messaging.csproj" />
     <ProjectReference Include="..\Modules\Realtime\ChatCore.Realtime\ChatCore.Realtime.csproj" />
