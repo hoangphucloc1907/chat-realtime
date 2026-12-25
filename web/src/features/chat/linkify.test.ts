@@ -19,6 +19,11 @@ test.each([
   ['https://vi.example/wiki/Huế_(thành_phố)', ['https://vi.example/wiki/Huế_(thành_phố)']],
   ['“https://example.com”', ['https://example.com']],
   ['Đi chưa? https://example.com/x?', ['https://example.com/x']],
+  [
+    'https://youtu.example/abcdefghij_ https://example.com/~',
+    ['https://youtu.example/abcdefghij_', 'https://example.com/~'],
+  ],
+  ['*https://example.com*', ['https://example.com']],
   ['https://example.com\nhttps://example.org', ['https://example.com', 'https://example.org']],
   ['http://localhost:18080/x http://[::1]/', ['http://localhost:18080/x', 'http://[::1]/']],
 ])('%j has the links %j', (text, links) => {
@@ -37,10 +42,17 @@ test.each([
   // The part before the @ looks like the target.
   'https://bank.example@evil.example/login',
   'https://bank.example:x@evil.example',
+  // Letters and signs that look like others.
+  'https://bank.example\u2044login.evil.example/',
+  'https://bank.example\u2215login.evil.example/',
+  'https://раypal.example',
+  'https://bank.example。evil.example',
+  'https://example.com:99999/',
   // Characters that turn the direction of the text around, or that nobody sees.
   'https://example.com/\u202Egnp.exe',
   'https://example.com\u2066/x',
   'https://exam\u200Bple.com',
+  'https://bank.example\uFEFF.evil.example/login',
   'https://example.com/\u0000x',
 ])('%j has no link', (text) => {
   expect(linkify(text)).toEqual([{ text }]);

@@ -11,12 +11,16 @@ export interface TextPart {
 const ADDRESS =
   /\bhttps?:\/\/(?:(?!,https?:\/\/)[^\s<>"“”‘’«»`{}|\\^\p{C}\p{Z}\p{Default_Ignorable_Code_Point}])+/giu;
 /** At the end of an address: part of the sentence, not of the address. */
-const TRAILING = '.,!?:;\'"*_~…';
+const TRAILING = '.,!?:;\'"…';
+/** Also, when the same one stands before the address, as in *https://example.com*. */
+const EMPHASIS = '*~';
 /** Invisible characters that change what a reader sees. Directly after an address they make all of it suspicious. */
-const DISGUISE = /^(?!\s)[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
+const DISGUISE = /^(?![\t\n\r])[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
 
 /** Without the punctuation that follows, and without closing brackets that were opened before the address. */
-function trimEnd(text: string): string {
+function trimEnd(text: string, before: string): string {
+  const isExtra = (last: string) =>
+    TRAILING.includes(last) || (last === before && EMPHASIS.includes(last));
   const extra = { ')': 0, ']': 0 };
   for (const character of text) {
     if (character === ')') extra[')']++;
@@ -28,23 +32,25 @@ function trimEnd(text: string): string {
   for (; end > 0; end--) {
     const last = text.charAt(end - 1);
     if ((last === ')' || last === ']') && extra[last] > 0) extra[last]--;
-    else if (!TRAILING.includes(last)) break;
+    else if (!isExtra(last)) break;
   }
   return text.slice(0, end);
 }
 
-/** After the browser has read it: letters in Punycode, or an address in brackets. */
-const HOST = /^(?:[a-z\d](?:[a-z\d.-]*[a-z\d])?\.?|\[[\da-f:.]+\])$/;
+/**
+ * The host as it is written, up to the path. Only plain letters: "раypal.example" with Cyrillic letters and
+ * "bank.example⁄login.evil.example" with a character that looks like a slash would show another host than they open. Nor
+ * is there room for a user name: https://bank.example@evil.example opens evil.example.
+ */
+const HOST = /^https?:\/\/(?:[a-z\d](?:[a-z\d.-]*[a-z\d])?\.?|\[[\da-f:.]+\])(?::\d+)?(?=[/?#]|$)/i;
 
 /** Null when it is no address that may be opened. */
 function toHref(text: string): string | null {
+  if (!HOST.test(text)) return null;
   try {
-    const { protocol, hostname, username, password, href } = new URL(text);
-    const isWeb = protocol === 'http:' || protocol === 'https:';
-    // https://bank.example@evil.example opens evil.example.
-    return isWeb && HOST.test(hostname) && username === '' && password === '' ? href : null;
+    return new URL(text).href;
   } catch {
-    return null;
+    return null; // Such as a port that does not exist.
   }
 }
 
@@ -54,7 +60,7 @@ export function linkify(text: string): TextPart[] {
   let end = 0;
   for (const { 0: found, index } of text.matchAll(ADDRESS)) {
     const isDisguised = DISGUISE.test(text.slice(index + found.length));
-    const address = trimEnd(found);
+    const address = trimEnd(found, text.charAt(index - 1));
     const href = isDisguised ? null : toHref(address);
     if (href === null) continue;
     if (index > end) parts.push({ text: text.slice(end, index) });

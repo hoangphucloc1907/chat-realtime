@@ -9,7 +9,7 @@ import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { useToday } from '../../shared/useToday';
 import { linkify } from './linkify';
 import styles from './MessageList.module.css';
-import { useMessageText } from './messageText';
+import { fallbackOf, useMessageText } from './messageText';
 import { useMyId, useSenderName } from './names';
 import { Picture } from './Picture';
 import { toRows, type MessageRow } from './rows';
@@ -97,11 +97,14 @@ export function MessageList({
             {(row, props) => (
               // One message that cannot be drawn must not take the others away (CG-49).
               <ErrorBoundary
-                key={row.key}
+                // Another version of the message gets another chance.
+                key={`${row.key} ${String(row.message?.mod_seq ?? 0)}`}
                 fallback={
                   <div {...props}>
                     <p className={styles.event} dir="auto">
-                      {row.message?.fallback ?? row.outgoing?.text ?? tChat('unsupported')}
+                      {row.message === undefined
+                        ? row.outgoing.text
+                        : (fallbackOf(row.message) ?? tChat('unsupported'))}
                     </p>
                   </div>
                 }

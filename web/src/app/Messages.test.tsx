@@ -276,6 +276,21 @@ describe('safe rendering (FR-040, FR-049, TH-05)', () => {
     expect(log().querySelector('a')).toBeNull();
   });
 
+  test('a message whose fallback is broken, too, says so, and new ones still arrive', async () => {
+    const { store } = await openWith(
+      { type: 'poll', content: [{ type: 'poll' }], fallback: { evil: 1 } as unknown as string },
+      { created_at: 'nonsense', fallback: '' },
+      { created_at: 'nonsense', fallback: { evil: 1 } as unknown as string },
+      text('After'),
+    );
+    const cannot = 'This message cannot be shown in this version. Reload the page to update it.';
+    await waitForBubbles([cannot, cannot, cannot, 'After']);
+    expect(screen.queryByText('This page ran into a problem')).toBeNull();
+    store.add('Later');
+    await pass(15_000);
+    await waitForBubbles([cannot, cannot, cannot, 'After', 'Later']);
+  });
+
   test('a message that is not as in the contract shows its fallback or says so, and the others stay', async () => {
     const broken = (more: object) => more as Partial<Message>;
     await openWith(
@@ -286,6 +301,7 @@ describe('safe rendering (FR-040, FR-049, TH-05)', () => {
       broken({
         type: 'system.x',
         content: [{ type: 'system', event: 'member_added', target_ids: 7 }],
+        fallback: 'Somebody came',
       }),
       // Nothing that is drawn can use it; the boundary of the row does.
       broken({ created_at: 'nonsense', ...text('No time'), fallback: 'No time' }),
@@ -300,6 +316,7 @@ describe('safe rendering (FR-040, FR-049, TH-05)', () => {
       'This message cannot be shown in this version. Reload the page to update it.',
       'No list',
     ]);
+    expect(bubbles()[4]).toBe('Somebody came');
     expect(bubbles()[5]).toBe('No time');
     expect(bubbles()[6]).toBe('After');
   });

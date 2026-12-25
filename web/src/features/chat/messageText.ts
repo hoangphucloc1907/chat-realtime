@@ -25,6 +25,12 @@ const roleTexts: Record<string, EventText> = {
   admin: { text: 'madeAdmin', toMe: 'madeYouAdmin' },
   member: { text: 'madeMember', toMe: 'madeYouMember' },
 };
+/** The plain text that every message brings (ADR-0015); null when it is missing or not as in the contract. */
+export function fallbackOf({ fallback }: Message): string | null {
+  const given: unknown = fallback;
+  return typeof given === 'string' && given !== '' ? given : null;
+}
+
 /** So many people are named, the others are counted. */
 const MOST_NAMES = 3;
 
@@ -61,8 +67,7 @@ export function useMessageText(conversation: Conversation) {
 
   return (message: Message): MessageText => {
     if (message.deleted_at) return { kind: 'recalled', text: t('recalled') };
-    const { fallback: given = '' } = message;
-    const fallback = given === null || given === '' ? t('unsupported') : given;
+    const fallback = fallbackOf(message) ?? t('unsupported');
     const block = message.content?.[0];
     if (block?.type === 'system') {
       const { event, actor_id, target_ids, data } = block as Schema<'SystemBlock'>;
@@ -71,7 +76,9 @@ export function useMessageText(conversation: Conversation) {
         event === 'role_changed'
           ? find(roleTexts, (data as { role?: unknown } | undefined)?.role)
           : find(eventTexts, event);
-      if (known === undefined) return { kind: 'event', text: fallback };
+      // Those with a text about the user are about people, so they need somebody to name.
+      if (known === undefined || (known.toMe !== undefined && targets.length === 0))
+        return { kind: 'event', text: fallback };
       const key = (targets.includes(myId) ? known.toMe : undefined) ?? known.text;
       const text = tSystem(key, { who: senderName(actor_id), whom: names(targets) });
       return { kind: 'event', text };
