@@ -70,11 +70,13 @@ internal sealed class PostgreSqlMessageStore(
 
     // mod_seq > 0 is the condition of the partial index messages_mod_idx.
     private const string ReadChanges = """
-        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
-               deleted_at
-          FROM messaging.messages
-         WHERE conversation_id = @conversation AND mod_seq > 0 AND mod_seq > @after AND seq > @joined AND seq <= @last
-         ORDER BY mod_seq
+        SELECT c.id, c.seq, c.mod_seq, c.sender_id, c.client_msg_id, c.type, c.content, c.fallback, c.metadata,
+               c.created_at, c.edited_at, c.deleted_at
+          FROM messaging.conversation_members m
+          JOIN messaging.messages c ON c.conversation_id = m.conversation_id
+         WHERE m.conversation_id = @conversation AND m.user_id = @reader AND c.mod_seq > 0 AND c.mod_seq > @after
+           AND c.seq > m.joined_at_seq AND (m.left_at_seq IS NULL OR c.seq <= m.left_at_seq)
+         ORDER BY c.mod_seq
          LIMIT @limit
         """;
 
@@ -193,13 +195,12 @@ internal sealed class PostgreSqlMessageStore(
     }
 
     public async Task<IReadOnlyList<Message>> ReadChangesAsync(
-        Guid conversationId, ReadWindow window, long afterModSeq, int limit, CancellationToken cancellationToken)
+        Guid conversationId, Guid readerId, long afterModSeq, int limit, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(ReadChanges);
         command.Parameters.AddWithValue("conversation", conversationId);
         command.Parameters.AddWithValue("after", afterModSeq);
-        command.Parameters.AddWithValue("joined", window.JoinedAtSeq);
-        command.Parameters.AddWithValue("last", window.LastSeq);
+        command.Parameters.AddWithValue("reader", readerId);
         command.Parameters.AddWithValue("limit", limit);
         return await ReadMessagesAsync(command, conversationId, cancellationToken);
     }

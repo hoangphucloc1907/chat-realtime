@@ -47,9 +47,10 @@ internal interface IMessageStore
         Guid conversationId, long firstSeq, long lastSeq, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The current state of the messages in <paramref name="window"/> that were changed after
-    /// <paramref name="afterModSeq"/>, in the order of mod_seq (ADR-0007 §5). Does not check who may read them.
+    /// The current state of the messages in the read window of <paramref name="readerId"/> that were changed after
+    /// <paramref name="afterModSeq"/>, in the order of mod_seq (ADR-0007 §5). Window and changes are of the same moment, or
+    /// a change to a message that was just sent could be left out for ever.
     /// </summary>
     Task<IReadOnlyList<Message>> ReadChangesAsync(
-        Guid conversationId, ReadWindow window, long afterModSeq, int limit, CancellationToken cancellationToken);
+        Guid conversationId, Guid readerId, long afterModSeq, int limit, CancellationToken cancellationToken);
 }

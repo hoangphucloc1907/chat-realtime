@@ -1,5 +1,6 @@
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Platform.Identity;
+using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Results;
 
 namespace ChatCore.Messaging.Application;
@@ -13,7 +14,7 @@ internal sealed record ChangesPage(IReadOnlyList<MessageView> Items, bool HasMor
 /// What has changed in messages that a client has already: edits, recalls, reactions (ADR-0009 §3). A message that changes
 /// again moves to the end, so reading on after the last mod_seq never misses the newest state.
 /// </summary>
-internal sealed class ListChangesHandler(IMessageStore store)
+internal sealed class ListChangesHandler(IMessageStore store, IRateLimiter limiter)
 {
     private const int DefaultLimit = 50;
     private const int MaxLimit = 100;
@@ -21,21 +22,27 @@ internal sealed class ListChangesHandler(IMessageStore store)
 
     public async Task<Result<ChangesPage>> HandleAsync(ListChangesQuery query, CancellationToken cancellationToken)
     {
+        var decision = await limiter.AcquireAsync(
+            [RateLimitKey.For(RateLimitScope.SyncPerUser, query.Reader.UserId)], cancellationToken);
+        if (!decision.IsAllowed)
+        {
+            return Failure.RateLimited(decision.RetryAfter);
+        }
+
         if (Validate(query) is { } invalid)
         {
             return invalid;
         }
 
-        var membership = await store.FindMembershipAsync(
-            query.ConversationId, query.Reader.WorkspaceId, query.Reader.UserId, cancellationToken);
-        if (membership is null)
+        if (await store.FindMembershipAsync(
+            query.ConversationId, query.Reader.WorkspaceId, query.Reader.UserId, cancellationToken) is null)
         {
             return Failure.NotFound;
         }
 
         var limit = query.Limit ?? DefaultLimit;
         var messages = await store.ReadChangesAsync(
-            query.ConversationId, membership.Window, query.AfterModSeq!.Value, limit + 1, cancellationToken);
+            query.ConversationId, query.Reader.UserId, query.AfterModSeq!.Value, limit + 1, cancellationToken);
         return new ChangesPage(
             [.. messages.Take(limit).Select(message => MessageView.For(query.Reader.UserId, message))],
             HasMore: messages.Count > limit);

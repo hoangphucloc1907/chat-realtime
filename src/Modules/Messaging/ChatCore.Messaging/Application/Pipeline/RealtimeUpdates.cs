@@ -1,3 +1,4 @@
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Domain;
 
@@ -8,7 +9,7 @@ namespace ChatCore.Messaging.Application.Pipeline;
 /// like every frame: <c>GET …/changes</c> and the inbox return the same.
 /// </summary>
 internal sealed class RealtimeUpdates(
-    IRecipients recipients, IInboxStore inbox, IRealtimeFanout realtime, TimeProvider time)
+    IRecipients recipients, IInboxStore inbox, IUserDirectory directory, IRealtimeFanout realtime, TimeProvider time)
 {
     /// <summary>
     /// Sends <c>message.updated</c> with the current state of the message to everybody whose read window contains it, also
@@ -46,15 +47,19 @@ internal sealed class RealtimeUpdates(
     /// Somebody without access gets nothing.
     /// </summary>
     public async Task ConversationUpdatedAsync(
+        Guid workspaceId,
         Guid conversationId,
         IReadOnlyList<Guid> people,
         DateTimeOffset receivedAt,
         CancellationToken cancellationToken)
     {
         var entries = await inbox.FindAsync(conversationId, people, cancellationToken);
+        // The other person of a 1-1.
+        var peers = await directory.FindAsync(
+            workspaceId, [.. entries.Values.Select(entry => entry.PeerId).OfType<Guid>().Distinct()], cancellationToken);
         await realtime.PublishAsync(
             [.. entries.Select(entry => new Delivery([entry.Key], ExceptDeviceId: null, RealtimeFrame.Create(
-                time, "conversation.updated", new { Conversation = ReadInboxHandler.ToView(entry.Key, entry.Value) })))],
+                time, "conversation.updated", new { Conversation = ReadInboxHandler.ToView(entry.Key, entry.Value, peers) })))],
             receivedAt,
             cancellationToken);
     }

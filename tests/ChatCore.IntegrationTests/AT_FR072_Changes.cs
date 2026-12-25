@@ -77,6 +77,62 @@ public sealed class AT_FR072_Changes(Cluster cluster) : IClassFixture<Cluster>
     }
 
     [Fact]
+    public async Task Reading_on_misses_nothing_while_messages_are_sent_and_changed()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await CreateAsync(alice, messages: 1, bob);
+        var changing = ChangeAsync();
+
+        var (after, newest) = (0L, new Dictionary<long, long>());
+        while (true)
+        {
+            var isLast = changing.IsCompleted;
+            foreach (var (seq, modSeq) in await PlacesAsync(bob, group, after))
+            {
+                (newest[seq], after) = (modSeq, modSeq);
+            }
+
+            if (isLast)
+            {
+                break;
+            }
+        }
+
+        await changing;
+        Assert.Equal(80, newest[2]);
+        for (var number = 0; number < 40; number++)
+        {
+            Assert.Equal((2 * number) + 1, newest.GetValueOrDefault(number + 3));
+        }
+
+        async Task ChangeAsync()
+        {
+            for (var number = 0; number < 40; number++)
+            {
+                await SentAsync(alice, group);
+                var seq = number + 3;
+                // The new message and at once an old one, so that a reader could see only the second change.
+                await cluster.ExecuteAsync(
+                    Change(group, seq, modSeq: (2 * number) + 1) + Change(group, seq: 2, modSeq: (2 * number) + 2));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BR025_counts_towards_the_limit_for_syncing()
+    {
+        var alice = User.Create();
+        var group = await CreateAsync(alice, messages: 0, User.Create());
+        var api = cluster.Start("api", ("RateLimits:SyncPerUser:Permits", "2"));
+
+        foreach (var expected in (HttpStatusCode[])[HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests])
+        {
+            using var response = await cluster.GetAsync(alice, $"/v1/conversations/{group}/changes?after_mod_seq=0", api);
+            Assert.Equal(expected, response.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task SEC021_only_the_author_sees_the_client_msg_id()
     {
         var (alice, bob) = (User.Create(), User.Create());

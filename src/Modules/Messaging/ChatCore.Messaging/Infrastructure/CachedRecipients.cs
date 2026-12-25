@@ -28,31 +28,54 @@ internal sealed class CachedRecipients(
     public async Task<IReadOnlyList<Guid>> FindAsync(
         Guid conversationId, long seq, long? membershipVersion, CancellationToken cancellationToken)
     {
-        var database = valkey.GetDatabase();
         RedisKey key = $"conv:members:{conversationId}";
-        if (membershipVersion is { } version)
+        if (membershipVersion is { } version
+            && await ReadCacheAsync(key, version, cancellationToken) is { } cached)
         {
-            var entry = await database.HashGetAsync(key, _fields).WaitAsync(cancellationToken);
-            if (entry[0] == version)
-            {
-                metrics.CountMemberList("cache");
-                return JsonSerializer.Deserialize<Guid[]>((string)entry[1]!)!;
-            }
+            metrics.CountMemberList("cache");
+            return cached;
         }
 
         metrics.CountMemberList("database");
         var (current, members, recipients) = await ReadAsync(conversationId, seq, cancellationToken);
         if (members.Count > 0)
         {
-            // A slower reader may put an older list over a newer one. The next message then reads it again.
-            var write = database.CreateTransaction();
-            _ = write.HashSetAsync(
-                key, [new("version", current), new("members", JsonSerializer.Serialize(members))]);
-            _ = write.KeyExpireAsync(key, _lifetime);
-            await write.ExecuteAsync().WaitAsync(cancellationToken);
+            await WriteCacheAsync(key, current, members, cancellationToken);
         }
 
         return recipients;
+    }
+
+    /// <summary>Null when there is no list of this version, or none that can be read.</summary>
+    private async Task<IReadOnlyList<Guid>?> ReadCacheAsync(
+        RedisKey key, long version, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var entry = await valkey.GetDatabase().HashGetAsync(key, _fields).WaitAsync(cancellationToken);
+            return entry[0] == version ? JsonSerializer.Deserialize<Guid[]>((string?)entry[1] ?? "null") : null;
+        }
+        catch (Exception exception) when (exception is RedisException or TimeoutException or JsonException)
+        {
+            return null; // The cache only saves a query; the message is delivered without it.
+        }
+    }
+
+    private async Task WriteCacheAsync(
+        RedisKey key, long version, List<Guid> members, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // A slower reader may put an older list over a newer one. The next message then reads it again.
+            var write = valkey.GetDatabase().CreateTransaction();
+            _ = write.HashSetAsync(key, [new("version", version), new("members", JsonSerializer.Serialize(members))]);
+            _ = write.KeyExpireAsync(key, _lifetime);
+            await write.ExecuteAsync().WaitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is RedisException or TimeoutException)
+        {
+            // See above.
+        }
     }
 
     private async Task<(long Version, List<Guid> Members, List<Guid> Recipients)> ReadAsync(

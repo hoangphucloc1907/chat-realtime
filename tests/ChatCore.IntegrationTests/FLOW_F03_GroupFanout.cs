@@ -228,7 +228,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
 
         // As STORY-0206 and STORY-0207 will do it after their commit.
         await cluster.Api.Services.GetRequiredService<RealtimeUpdates>().ConversationUpdatedAsync(
-            group, [bob.Id, outsider.Id], TimeProvider.System.GetUtcNow(), TestContext.Current.CancellationToken);
+            Cluster.WorkspaceId, group, [bob.Id, outsider.Id], TimeProvider.System.GetUtcNow(), TestContext.Current.CancellationToken);
 
         foreach (var client in (RealtimeClient[])[phone, laptop])
         {
@@ -241,6 +241,43 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
 
         Assert.Empty(await ofAlice.DrainAsync());
         Assert.Empty(await ofOutsider.DrainAsync());
+    }
+
+    [Fact]
+    public async Task Change_of_a_direct_conversation_names_the_other_person()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        using var opened = await cluster.CallAsync(
+            HttpMethod.Post, "/v1/conversations/direct", alice, new { user_id = bob.Id });
+        var conversation = (await FLOW_F02_SendAcrossGateways.ReadAsync(opened)).GetProperty("id").GetGuid();
+        await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+
+        await cluster.Api.Services.GetRequiredService<RealtimeUpdates>().ConversationUpdatedAsync(
+            Cluster.WorkspaceId, conversation, [bob.Id], TimeProvider.System.GetUtcNow(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            (await cluster.InboxItemAsync(bob, conversation)).GetRawText(),
+            (await ofBob.ReceiveAsync()).GetProperty("data").GetProperty("conversation").GetRawText());
+    }
+
+    [Fact]
+    public async Task Cache_that_does_not_work_stops_no_delivery()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+        await SentAsync(alice, group);
+        await WriteCacheAsync(group, await VersionAsync(group), alice, bob);
+        await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+
+        await Valkey.HashSetAsync(Key(group), "members", "nonsense");
+        await SentAsync(alice, group);
+        Assert.Equal(3, SeqOf(await ofBob.ReceiveAsync()));
+
+        // Valkey refuses to read and to write the entry.
+        await Valkey.KeyDeleteAsync(Key(group));
+        await Valkey.StringSetAsync(Key(group), "of another type");
+        await SentAsync(alice, group);
+        Assert.Equal(4, SeqOf(await ofBob.ReceiveAsync()));
     }
 
     private static string Key(Guid group) => $"conv:members:{group}";
