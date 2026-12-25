@@ -24,6 +24,9 @@ public enum RateLimitScope
     ChangeUsernamePerUser,
     UpdateProfilePerUser,
     RealtimeTicketPerSession,
+    LookupUserPerUser,
+    CreateDirectPerUser,
+    CheckPeoplePerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

@@ -41,7 +41,7 @@
         "kind": { "$ref": "#/$defs/ConversationKind" },
         "title": { "type": ["string", "null"], "maxLength": 100, "description": "For a former member (me.left_at_seq is set) the name at the removal (BR-008)" },
         "avatar_attachment_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }], "description": "For a former member the picture at the removal, null if there was none (BR-008)" },
-        "peer": { "oneOf": [{ "$ref": "common.schema.json#/$defs/UserPublic" }, { "type": "null" }], "description": "The other person in a direct conversation" },
+        "peer": { "oneOf": [{ "$ref": "common.schema.json#/$defs/UserPublic" }, { "type": "null" }], "description": "The other person; always there in a direct conversation, null in a group. A suspended account, or one that is being deleted, looks like any other: only `deleted` is told" },
         "status": { "type": "string", "enum": ["active", "archived"] },
         "head": { "$ref": "#/$defs/Head" },
         "last_activity_at": { "$ref": "common.schema.json#/$defs/Timestamp" },

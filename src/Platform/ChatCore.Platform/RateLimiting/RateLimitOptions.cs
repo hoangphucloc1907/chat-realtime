@@ -58,6 +58,16 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: a client that reconnects with backoff needs about 8 in the first minute.</summary>
     public RateLimit RealtimeTicketPerSession { get; set; } = new() { Permits = 20, Seconds = 60 };
 
+    public RateLimit LookupUserPerUser { get; set; } = new() { Permits = 30, Seconds = 60 };
+
+    /// <summary>Only new conversations, not opening one that exists.</summary>
+    public RateLimit CreateDirectPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>
+    /// Assumption: requests for a new conversation, also refused ones, because the answer tells whether an account is active.
+    /// </summary>
+    public RateLimit CheckPeoplePerUser { get; set; } = new() { Permits = 60, Seconds = 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -76,6 +86,9 @@ internal sealed class RateLimitOptions
         RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
         RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
         RateLimitScope.RealtimeTicketPerSession => RealtimeTicketPerSession,
+        RateLimitScope.LookupUserPerUser => LookupUserPerUser,
+        RateLimitScope.CreateDirectPerUser => CreateDirectPerUser,
+        RateLimitScope.CheckPeoplePerUser => CheckPeoplePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

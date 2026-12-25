@@ -148,7 +148,7 @@ Targets are in `NFR-001`…`NFR-007`; how to measure them is in [performance-and
 
 | ID | Rule |
 |---|---|
-| `CG-50` | No N+1: one page of data is one query (`FM-08`). Cursor-based pagination, at most 100 items (api-guidelines §5). |
+| `CG-50` | No N+1: one page of data is one query in each module that has a part of it (`FM-08`). Cursor-based pagination, at most 100 items (api-guidelines §5). |
 | `CG-51` | New hot path queries have `EXPLAIN (ANALYZE, BUFFERS)` output on sufficiently large data pasted in the PR, and use an index (e.g. `(conversation_id, seq)`), not a sequential scan. |
 | `CG-52` | EF Core for read-only access: `AsNoTracking`, project directly to a DTO with `Select`; do not load whole entities and filter in memory; no chained `Include`. |
 | `CG-53` | Short transactions: no network calls (Valkey, HTTP, email) inside a DB transaction. The `after_persist` hook and fan-out run after the commit. Monitor `chat_seq_lock_wait_seconds`. |

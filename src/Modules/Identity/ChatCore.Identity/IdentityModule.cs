@@ -32,6 +32,7 @@ public static class IdentityModule
                 services.AddSessions();
                 services.AddProfile();
                 services.AddRealtimeTickets();
+                services.AddDirectory();
                 services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(
                         BearerAuthenticationHandler.SchemeName, configureOptions: null);
@@ -134,6 +135,14 @@ public static class IdentityModule
         services.AddSingleton<IssueRealtimeTicketHandler>();
     }
 
+    private static void AddDirectory(this IServiceCollection services)
+    {
+        services.AddSingleton<PostgreSqlUserDirectory>();
+        services.AddSingleton<IUserDirectory>(provider => provider.GetRequiredService<PostgreSqlUserDirectory>());
+        services.AddSingleton<IUsernameLookup>(provider => provider.GetRequiredService<PostgreSqlUserDirectory>());
+        services.AddSingleton<LookupUserHandler>();
+    }
+
     private static void AddPublicOptions(this IServiceCollection services)
     {
         services.AddOptions<PublicOptions>()
@@ -172,6 +181,7 @@ public static class IdentityModule
         endpoints.MapSessions();
         endpoints.MapProfile();
         endpoints.MapRealtimeTickets();
+        endpoints.MapUsers();
         return endpoints;
     }
 }

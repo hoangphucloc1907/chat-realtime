@@ -473,10 +473,14 @@ paths:
       tags: [users]
       operationId: lookupUser
       summary: Find a user by exact username (FR-020); 30 times/minute
+      description: |
+        The whole username, upper or lower case. Everything else gets the same `404`: an unknown or partial username, one that somebody has given up (BR-001), and an account that is unverified, suspended, being deleted or deleted.
       parameters:
         - { name: username, in: query, required: true, schema: { type: string, maxLength: 32 } }
       responses:
         '200': { description: Found, content: { application/json: { schema: { $ref: './schemas/common.schema.json#/$defs/UserPublic' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -540,13 +544,21 @@ paths:
       tags: [conversations]
       operationId: openDirectConversation
       summary: Open or create a 1-1 conversation (FR-021, INV-14)
+      description: |
+        Repeating the request is safe without an `Idempotency-Key`: there is one conversation per pair of people, whoever opens it, also when both do so at the same time. A new conversation has no messages and `last_seq` 0.
+        `404`: the person does not exist or their account is not active; a conversation that exists already can still be opened. `422` `conversation.with_yourself` (BR-004). Only new conversations count towards the limit of 30 per hour (BR-025).
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [user_id], properties: { user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } }
       responses:
         '200': { description: Already exists, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
         '201': { description: Created, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/conversations/groups:
@@ -557,6 +569,7 @@ paths:
       description: |
         The caller becomes the owner; an ID of the caller in `member_ids` is ignored. The space around `title` is removed; control characters are refused.
         The group starts with the system message `system.group_created` (`seq` 1).
+        `422` with `errors[0]` `cannot_add` and a pointer such as `/member_ids/2`: this person does not exist or their account is not active, and no group was created. Only the first such person is named.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -687,7 +700,7 @@ paths:
       description: |
         Everyone who is not a current member is added in one step, with one system message `system.member_added`; they read from that message on (BR-008). Somebody who was a member before gets a new read window that replaces the old one, the role `member`, and keeps their own settings.
         Current members are listed in `rejected` with `already_member`; if nobody is left to add, nothing happens. `422` `group.too_many_members`: nobody was added, because the group would have more than 500 members (BR-005). `422` `conversation.not_a_group`: a 1-1 conversation has no members to add.
-        Whether the people exist is not checked yet (STORY-0201); `cannot_add` is used from then on.
+        Somebody who does not exist or whose account is not active is listed in `rejected` with `cannot_add`, without the reason; the others are added. A current member is `already_member`, whatever the state of their account.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
