@@ -12,6 +12,9 @@ internal sealed class ClientConnection : IDisposable
 {
     // How long the client has to answer the close frame before the connection is cut.
     private static readonly TimeSpan _closeTimeout = TimeSpan.FromSeconds(5);
+
+    // The connection has to be gone within 5 seconds after the session ended, even if the client does not cooperate (QS-014).
+    private static readonly TimeSpan _closeTimeoutOfEndedSession = TimeSpan.FromSeconds(2);
     private readonly WebSocket _socket;
     private readonly Channel<ReadOnlyMemory<byte>> _queue;
     private readonly CancellationTokenSource _abort;
@@ -59,7 +62,10 @@ internal sealed class ClientConnection : IDisposable
         return false;
     }
 
-    /// <summary>Starts closing; the first reason wins. Frames that are already queued are still sent.</summary>
+    /// <summary>
+    /// Starts closing; the first reason wins. Frames that are already queued are still sent, unless the client is too slow
+    /// or its session has ended.
+    /// </summary>
     public void Close(CloseCode code)
     {
         lock (_closing)
@@ -75,7 +81,7 @@ internal sealed class ClientConnection : IDisposable
             // connection that has just ended would stop the whole gateway.
             if (!_isDisposed)
             {
-                _abort.CancelAfter(_closeTimeout);
+                _abort.CancelAfter(code is CloseCode.SessionEnded ? _closeTimeoutOfEndedSession : _closeTimeout);
             }
         }
     }
@@ -87,9 +93,9 @@ internal sealed class ClientConnection : IDisposable
         {
             await foreach (var frame in _queue.Reader.ReadAllAsync(_abort.Token))
             {
-                if (_closeCode is CloseCode.SlowConsumer)
+                if (_closeCode is CloseCode.SlowConsumer or CloseCode.SessionEnded)
                 {
-                    break; // It cannot keep up; it will catch up over REST.
+                    break; // It cannot keep up and will catch up over REST, or it may not see anything any more.
                 }
 
                 await _socket.SendAsync(frame, WebSocketMessageType.Text, endOfMessage: true, _abort.Token);

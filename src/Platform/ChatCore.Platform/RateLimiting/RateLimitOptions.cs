@@ -55,6 +55,19 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: enough to try out every setting, too slow to fill the outbox with events.</summary>
     public RateLimit UpdateProfilePerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
 
+    /// <summary>Assumption: a client that reconnects with backoff needs about 8 in the first minute.</summary>
+    public RateLimit RealtimeTicketPerSession { get; set; } = new() { Permits = 20, Seconds = 60 };
+
+    public RateLimit LookupUserPerUser { get; set; } = new() { Permits = 30, Seconds = 60 };
+
+    /// <summary>Only new conversations, not opening one that exists.</summary>
+    public RateLimit CreateDirectPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>
+    /// Assumption: requests for a new conversation, also refused ones, because the answer tells whether an account is active.
+    /// </summary>
+    public RateLimit CheckPeoplePerUser { get; set; } = new() { Permits = 60, Seconds = 60 };
+
     /// <summary>Assumption: as for the registration.</summary>
     public RateLimit ForgotPasswordPerAddress { get; set; } = new() { Permits = 20, Seconds = 60 * 60 };
 
@@ -87,6 +100,10 @@ internal sealed class RateLimitOptions
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
         RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
+        RateLimitScope.RealtimeTicketPerSession => RealtimeTicketPerSession,
+        RateLimitScope.LookupUserPerUser => LookupUserPerUser,
+        RateLimitScope.CreateDirectPerUser => CreateDirectPerUser,
+        RateLimitScope.CheckPeoplePerUser => CheckPeoplePerUser,
         RateLimitScope.ForgotPasswordPerAddress => ForgotPasswordPerAddress,
         RateLimitScope.PasswordResetEmailPerUser => PasswordResetEmailPerUser,
         RateLimitScope.ResetPasswordPerUser => ResetPasswordPerUser,

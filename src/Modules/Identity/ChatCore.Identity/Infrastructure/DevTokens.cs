@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using ChatCore.Identity.Contracts;
 using ChatCore.Identity.Domain;
 using ChatCore.Platform.Identity;
 using Microsoft.Extensions.Hosting;
@@ -8,9 +7,10 @@ using Microsoft.Extensions.Options;
 namespace ChatCore.Identity.Infrastructure;
 
 /// <summary>
-/// Sign-in without an account, for tests and development, next to the real one (<see cref="BearerAuthenticationHandler"/>);
-/// as the WebSocket ticket it is the only way until STORY-0106. The token <c>dev.{user_id}.{device_id}</c> is accepted as
-/// it is, without any proof, so the process refuses to start with it outside the Development environment.
+/// Sign-in without an account, for tests and development, next to the real one (<see cref="BearerAuthenticationHandler"/>),
+/// and a WebSocket without a ticket, next to the real ones (<see cref="ValkeyRealtimeTickets"/>). The token
+/// <c>dev.{user_id}.{device_id}</c> is accepted as it is, without any proof, so the process refuses to start with it
+/// outside the Development environment.
 /// </summary>
 internal sealed class DevTokenOptions
 {
@@ -44,13 +44,7 @@ internal static class DevToken
         caller = null;
         return false;
     }
-}
 
-/// <summary>Accepts the development token as the ticket, for the gateway role.</summary>
-internal sealed class DevRealtimeTickets(IOptions<DevTokenOptions> options) : IRealtimeTickets
-{
-    public ValueTask<ConnectionIdentity?> ConsumeAsync(string ticket, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(options.Value.DevTokens && DevToken.TryParse(ticket, out var caller)
-            ? new ConnectionIdentity(caller.UserId, caller.SessionId, caller.DeviceId, caller.WorkspaceId)
-            : null);
+    /// <summary>Real sessions and devices get different IDs.</summary>
+    public static bool IsFrom(Caller caller) => caller.SessionId == caller.DeviceId;
 }

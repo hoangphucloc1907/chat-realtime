@@ -36,6 +36,7 @@ internal sealed partial class ValkeyGatewayInbox(
         });
         // The ID of the gateway is new, so its stream starts empty: from the beginning means nothing is missed.
         var lastId = "0-0";
+        var isInterrupted = false;
         while (!cancellationToken.IsCancellationRequested)
         {
             RedisResult reply;
@@ -43,15 +44,24 @@ internal sealed partial class ValkeyGatewayInbox(
             {
                 reply = await connection.GetDatabase()
                     .ExecuteAsync(
-                        "XREAD", "COUNT", BatchSize, "BLOCK", BlockMilliseconds,
+                        "XREAD", "COUNT", BatchSize,
+                        // After an interruption the first answer tells that Valkey is back, so it must not wait.
+                        "BLOCK", isInterrupted ? 1 : BlockMilliseconds,
                         "STREAMS", GatewayKeys.Stream(gateway.Id), lastId)
                     .WaitAsync(cancellationToken);
             }
             catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
                 LogFailed(logger, exception);
+                isInterrupted = true;
                 await Task.Delay(_retry, time, cancellationToken);
                 continue;
+            }
+
+            if (isInterrupted)
+            {
+                isInterrupted = false;
+                yield return new InterruptedEntry();
             }
 
             foreach (var (id, entry) in Parse(reply))
@@ -89,6 +99,16 @@ internal sealed partial class ValkeyGatewayInbox(
     // An entry of an unknown form comes from a newer version and is skipped (ADR-0016).
     private static InboxEntry? ToEntry(Dictionary<string, RedisValue> fields)
     {
+        var traceParent = fields.TryGetValue(GatewayKeys.TraceParentField, out var trace) ? trace.ToString() : null;
+        if (fields.TryGetValue(GatewayKeys.ControlField, out var control))
+        {
+            return control == GatewayKeys.CloseSession
+                && fields.TryGetValue(GatewayKeys.SessionField, out var field)
+                && Guid.TryParse(field.ToString(), out var session)
+                    ? new CloseSessionEntry(session, traceParent)
+                    : null;
+        }
+
         if (!fields.TryGetValue(GatewayKeys.TargetsField, out var targets)
             || !fields.TryGetValue(GatewayKeys.PayloadField, out var payload))
         {
@@ -104,10 +124,10 @@ internal sealed partial class ValkeyGatewayInbox(
             }
         }
 
-        return new InboxEntry(
+        return new DeliveryEntry(
             devices,
             (ReadOnlyMemory<byte>)payload,
-            fields.TryGetValue(GatewayKeys.TraceParentField, out var trace) ? trace.ToString() : null,
+            traceParent,
             fields.TryGetValue(GatewayKeys.ReceivedAtField, out var received)
                 && long.TryParse(received.ToString(), CultureInfo.InvariantCulture, out var milliseconds)
                 ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)

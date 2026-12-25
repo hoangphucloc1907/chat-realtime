@@ -1,4 +1,6 @@
+using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Configuration;
+using ChatCore.Platform.Events;
 using ChatCore.Platform.Identity;
 using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
@@ -23,6 +25,9 @@ public static class RealtimeModule
             services.AddOptions<GatewayOptions>()
                 .BindConfiguration(GatewayOptions.Section)
                 .ValidateDataAnnotations()
+                .Validate(
+                    options => options.HasValidOrigins,
+                    "Gateway__AllowedOrigins must list the origins of the web client, such as https://chat.example, without a path.")
                 .ValidateOnStart();
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<GatewayOptions>>().Value);
             services.AddSingleton(provider =>
@@ -34,6 +39,19 @@ public static class RealtimeModule
             services.AddSingleton<IGatewayInbox, ValkeyGatewayInbox>();
             services.AddHostedService<GatewayPresence>();
             services.AddHostedService<InboxDispatcher>();
+            services.AddSingleton<SessionGuard>();
+            services.AddHostedService(provider => provider.GetRequiredService<SessionGuard>());
+        }
+
+        if (configuration.GetAppRole() is AppRole.Worker)
+        {
+            // No feature flag: the end of a session must always reach its connections.
+            services.AddSingleton<IGatewayControl, ValkeyGatewayControl>();
+            services.AddSingleton<RealtimeControl>();
+            services.AddEventConsumer(
+                RealtimeControl.Name,
+                provider => provider.GetRequiredService<RealtimeControl>(),
+                events => events.On<SessionRevokedV1>(SessionRevokedV1.EventType));
         }
 
         return services;

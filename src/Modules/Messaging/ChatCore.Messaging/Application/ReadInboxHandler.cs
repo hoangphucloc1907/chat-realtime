@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json.Serialization;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Identity;
@@ -30,7 +31,7 @@ internal sealed record ConversationSummaryView(
     string Kind,
     string? Title,
     Guid? AvatarAttachmentId,
-    object? Peer,
+    UserPublic? Peer,
     string Status,
     HeadView Head,
     DateTime LastActivityAt,
@@ -48,6 +49,7 @@ internal sealed record InboxPage(
 /// <summary>The conversation list, and step 1 of a sync: which conversations have changed (FR-027, ADR-0009 §1).</summary>
 internal sealed class ReadInboxHandler(
     IInboxStore store,
+    IUserDirectory directory,
     IRateLimiter limiter,
     CursorProtector cursors,
     DataEpochSource epochs,
@@ -95,8 +97,11 @@ internal sealed class ReadInboxHandler(
         var entries = await store.ReadAsync(
             query.Reader.WorkspaceId, user, filter, after, limit + 1, cancellationToken);
         var items = entries.Take(limit).ToArray();
+        // One query for the people of the whole page (FM-08).
+        var people = await directory.FindAsync(
+            query.Reader.WorkspaceId, [.. items.Select(entry => entry.PeerId).OfType<Guid>()], cancellationToken);
         return new InboxPage(
-            [.. items.Select(entry => ToView(user, entry))],
+            [.. items.Select(entry => ToView(user, entry, people))],
             entries.Count > limit ? cursors.Protect(context, WritePosition(items[^1].Position)) : null,
             now.UtcDateTime,
             await epochs.GetAsync(cancellationToken));
@@ -110,7 +115,11 @@ internal sealed class ReadInboxHandler(
         _ => null,
     };
 
-    internal static ConversationSummaryView ToView(Guid reader, InboxEntry entry)
+    /// <param name="reader">Who sees it.</param>
+    /// <param name="entry">The conversation.</param>
+    /// <param name="people">With the other person of a 1-1 conversation; not needed for a group.</param>
+    internal static ConversationSummaryView ToView(
+        Guid reader, InboxEntry entry, IReadOnlyDictionary<Guid, DirectoryEntry>? people = null)
     {
         var window = new Domain.ReadWindow(entry.JoinedAtSeq, Math.Min(entry.LeftAtSeq ?? long.MaxValue, entry.LastSeq));
         var isMember = entry.LeftAtSeq is null;
@@ -119,7 +128,7 @@ internal sealed class ReadInboxHandler(
             entry.Kind,
             entry.Title,
             entry.AvatarAttachmentId,
-            Peer: null, // Names and pictures come with the accounts (STORY-0101).
+            FindPeer(entry, people),
             entry.Status,
             // A former member does not learn how the conversation goes on (BR-008). Zero means "not told" (OQ-029).
             new HeadView(window.LastSeq, isMember ? entry.LastModSeq : 0, isMember ? entry.MembershipVersion : 0),
@@ -141,6 +150,11 @@ internal sealed class ReadInboxHandler(
                 entry.ArchivedAt,
                 entry.RequestState));
     }
+
+    /// <summary>Somebody without an account any more looks like a deleted account, so a 1-1 always has a peer.</summary>
+    private static UserPublic? FindPeer(InboxEntry entry, IReadOnlyDictionary<Guid, DirectoryEntry>? people) =>
+        entry.PeerId is not { } peer ? null
+        : people?.GetValueOrDefault(peer)?.User ?? UserPublic.DeletedUser(peer);
 
     private static byte[] WritePosition(InboxPosition position)
     {

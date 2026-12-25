@@ -11,6 +11,7 @@ internal sealed partial class ConnectionHandler(
     IRealtimeTickets tickets,
     IConnectionRegistry registry,
     LocalConnections connections,
+    SessionGuard sessions,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
@@ -22,19 +23,26 @@ internal sealed partial class ConnectionHandler(
     {
         // The handshake is complete even when the ticket is wrong: a browser can read a close code, but not the HTTP
         // status of a failed upgrade.
-        var identity = await tickets.ConsumeAsync(ticket, cancellationToken);
+        var (identity, refusal) = await UseTicketAsync(ticket, cancellationToken);
         using var connection = new ClientConnection(
             socket,
-            identity ?? new ConnectionIdentity(Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty),
+            identity ?? new ConnectionIdentity(
+                Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, DateTimeOffset.MaxValue),
             UuidV7.Create(time),
             options.SendQueueFrames,
             time);
         connections.Track(connection);
         var writing = connection.WriteAsync();
-        if (identity is null)
+        refusal ??= await FindRefusalAsync(connection, cancellationToken);
+        if (refusal is { } code)
         {
-            metrics.CountConnect("invalid_ticket");
-            connection.Close(CloseCode.InvalidTicket);
+            metrics.CountConnect(code switch
+            {
+                CloseCode.InvalidTicket => "invalid_ticket",
+                CloseCode.SessionEnded => "session_ended",
+                _ => "unavailable",
+            });
+            connection.Close(code);
         }
 
         try
@@ -59,6 +67,45 @@ internal sealed partial class ConnectionHandler(
         }
 
         metrics.CountClose(connection.ClosedWith ?? CloseCode.Normal);
+    }
+
+    private async Task<(ConnectionIdentity? Identity, CloseCode? Refusal)> UseTicketAsync(
+        string ticket, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var identity = await tickets.ConsumeAsync(ticket, cancellationToken);
+            return (identity, identity is null ? CloseCode.InvalidTicket : null);
+        }
+#pragma warning disable CA1031 // The boundary of a connection (CG-27).
+        catch (Exception exception) when (exception is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            // Not 4001, after which the client would try again at once: Valkey is away.
+            LogNotAdmitted(logger, exception);
+            return (null, CloseCode.InternalError);
+        }
+    }
+
+    /// <summary>
+    /// After the connection is tracked and before the first frame is read. Without an answer the connection is refused,
+    /// because nobody would close it when its session has ended.
+    /// </summary>
+    private async Task<CloseCode?> FindRefusalAsync(ClientConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await sessions.AdmitAsync(connection.Identity.SessionId, cancellationToken)
+                ? null
+                : CloseCode.SessionEnded;
+        }
+#pragma warning disable CA1031 // The boundary of a connection (CG-27).
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogNotAdmitted(logger, exception);
+            return CloseCode.InternalError;
+        }
     }
 
     private async Task ReadFramesAsync(ClientConnection connection)
@@ -161,6 +208,9 @@ internal sealed partial class ConnectionHandler(
             LogRouteFailed(logger, connection.Id, exception);
         }
     }
+
+    [LoggerMessage(LogLevel.Warning, "A connection was refused, because its ticket or session could not be checked")]
+    private static partial void LogNotAdmitted(ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "Connection {ConnectionId} failed")]
     private static partial void LogFailed(ILogger logger, Guid connectionId, Exception exception);

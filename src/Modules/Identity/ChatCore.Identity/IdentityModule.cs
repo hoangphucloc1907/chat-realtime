@@ -32,17 +32,21 @@ public static class IdentityModule
                 services.AddSessions();
                 services.AddPasswords();
                 services.AddProfile();
+                services.AddRealtimeTickets();
+                services.AddDirectory();
                 services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(
                         BearerAuthenticationHandler.SchemeName, configureOptions: null);
                 services.AddAuthorization();
                 break;
             case AppRole.Gateway:
-                services.AddSingleton<IRealtimeTickets, DevRealtimeTickets>();
+                services.AddSingleton<IRealtimeTickets, ValkeyRealtimeTickets>();
+                services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
                 break;
             case AppRole.Worker:
                 services.AddAccounts();
                 services.AddMailer();
+                services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
                 break;
             default:
                 break;
@@ -130,6 +134,26 @@ public static class IdentityModule
         services.AddSingleton<ChangeUsernameHandler>();
     }
 
+    private static void AddRealtimeTickets(this IServiceCollection services)
+    {
+        services.AddOptions<RealtimeOptions>()
+            .BindConfiguration(RealtimeOptions.Section)
+            .Validate(options => options.IsValid, "Public__RealtimeUrl must be the ws or wss URL of the gateways.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<RealtimeOptions>>().Value);
+        services.AddSingleton<ISessionExpiry, PostgreSqlSessionExpiry>();
+        services.AddSingleton<IRealtimeTicketStore, ValkeyRealtimeTickets>();
+        services.AddSingleton<IssueRealtimeTicketHandler>();
+    }
+
+    private static void AddDirectory(this IServiceCollection services)
+    {
+        services.AddSingleton<PostgreSqlUserDirectory>();
+        services.AddSingleton<IUserDirectory>(provider => provider.GetRequiredService<PostgreSqlUserDirectory>());
+        services.AddSingleton<IUsernameLookup>(provider => provider.GetRequiredService<PostgreSqlUserDirectory>());
+        services.AddSingleton<LookupUserHandler>();
+    }
+
     private static void AddPublicOptions(this IServiceCollection services)
     {
         services.AddOptions<PublicOptions>()
@@ -170,6 +194,8 @@ public static class IdentityModule
         endpoints.MapSessions();
         endpoints.MapPasswords();
         endpoints.MapProfile();
+        endpoints.MapRealtimeTickets();
+        endpoints.MapUsers();
         return endpoints;
     }
 }

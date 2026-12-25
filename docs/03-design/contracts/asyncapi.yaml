@@ -42,7 +42,8 @@ channels:
     title: Realtime connection of one device
     description: |
       Opened with `wss://{host}/rt/v1?ticket={ticket}` and `Sec-WebSocket-Protocol: chatcore.v1`.
-      The ticket comes from `POST /v1/realtime/tickets` (valid for 30 s, single use).
+      The ticket comes from `POST /v1/realtime/tickets` (valid for 30 s, single use). The handshake is refused with
+      `403` when `Origin` is missing or not on the allowlist of the gateway; the ticket stays valid then.
     bindings:
       ws:
         method: GET
@@ -55,6 +56,7 @@ channels:
           type: object
           properties:
             Sec-WebSocket-Protocol: { type: string, const: chatcore.v1 }
+            Origin: { type: string, description: 'Must be on the allowlist of the gateway' }
     messages:
       hello: { $ref: '#/components/messages/hello' }
       ping: { $ref: '#/components/messages/ping' }
@@ -88,6 +90,7 @@ channels:
       gateway_id: { description: 'Gateway instance ID, changes on every start' }
     messages:
       delivery: { $ref: '#/components/messages/gatewayDelivery' }
+      control: { $ref: '#/components/messages/gatewayControl' }
 
   receiptCommands:
     address: 'cmd:receipts'
@@ -154,7 +157,9 @@ operations:
   consumeGatewayInbox:
     action: receive
     channel: { $ref: '#/channels/gatewayInbox' }
-    messages: [{ $ref: '#/channels/gatewayInbox/messages/delivery' }]
+    messages:
+      - { $ref: '#/channels/gatewayInbox/messages/delivery' }
+      - { $ref: '#/channels/gatewayInbox/messages/control' }
   publishReceiptCommands:
     action: send
     channel: { $ref: '#/channels/receiptCommands' }
@@ -241,6 +246,10 @@ components:
       name: gateway_delivery
       summary: Entry in the rt:gw:{gateway_id} stream
       payload: { $ref: '#/components/schemas/GatewayDelivery' }
+    gatewayControl:
+      name: gateway_control
+      summary: Entry in the rt:gw:{gateway_id} stream that tells the gateway to do something (flow F16)
+      payload: { $ref: '#/components/schemas/GatewayControl' }
     receiptCommand:
       name: receipt_command
       payload: { $ref: '#/components/schemas/ReceiptCommand' }
@@ -375,6 +384,21 @@ components:
           type: string
           pattern: '^[0-9]+$'
           description: When the API received the request, in Unix milliseconds (chat_delivery_latency_seconds)
+    GatewayControl:
+      type: object
+      description: |
+        Fields of the Redis Stream entry (string values). Written by the consumer `realtime-control`. A gateway skips a
+        `control` that it does not know.
+      required: [control, session_id]
+      properties:
+        control:
+          type: string
+          description: 'close_session: close every connection of the session with 4003'
+          enum: [close_session]
+        session_id: { type: string, format: uuid }
+        traceparent:
+          type: string
+          description: W3C Trace Context of the event; empty when there is none
     ReceiptCommand:
       type: object
       required: [user_id, conversation_id]

@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+    <ProjectReference Include="..\..\Identity\ChatCore.Identity.Contracts\ChatCore.Identity.Contracts.csproj" />
     <ProjectReference Include="..\ChatCore.Messaging.Contracts\ChatCore.Messaging.Contracts.csproj" />
   </ItemGroup>
 

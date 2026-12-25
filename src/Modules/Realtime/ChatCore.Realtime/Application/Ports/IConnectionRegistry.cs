@@ -14,6 +14,13 @@ internal interface IConnectionRegistry
     /// <summary>Removes the entry, unless the device has a newer connection.</summary>
     Task RemoveAsync(Guid userId, Guid deviceId, Guid connectionId);
 
+    /// <summary>
+    /// Notes that this gateway has a connection of the session, so that the end of the session reaches it (flow F16); to be
+    /// repeated. Apart from the route, which names only the newest connection of a device: an older one may still be open
+    /// on another gateway. There is no removal: the entry expires, and an unnecessary one costs a single lookup.
+    /// </summary>
+    Task RegisterSessionAsync(Guid sessionId);
+
     /// <summary>Tells the other roles that this gateway is alive; to be repeated (ADR-0005 §8).</summary>
     Task AnnounceAsync();
 

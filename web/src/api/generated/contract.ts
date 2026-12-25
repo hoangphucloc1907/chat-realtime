@@ -1054,6 +1054,18 @@ export interface paths {
             "application/json": Schemas["UserPublic"];
           };
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
           "content": {
@@ -1091,8 +1103,26 @@ export interface paths {
             };
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Rate limit exceeded (BR-025) */
         429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -1177,8 +1207,38 @@ export interface paths {
             "application/json": Schemas["ConversationSummary"];
           };
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2602,7 +2662,7 @@ export interface Schemas {
     "title"?: string | null;
     /** For a former member the picture at the removal, null if there was none (BR-008) */
     "avatar_attachment_id"?: Schemas["Uuid"] | null;
-    /** The other person in a direct conversation */
+    /** The other person; always there in a direct conversation, null in a group. A suspended account, or one that is being deleted, looks like any other: only `deleted` is told */
     "peer"?: Schemas["UserPublic"] | null;
     "status": "active" | "archived";
     "head": Schemas["Head"];

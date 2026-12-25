@@ -58,6 +58,7 @@ To run one role outside the containers, for example with a debugger, start the e
 
 ```bash
 export APP_ROLE=gateway Secrets__Path="$PWD/.secrets" Redis__Configuration=localhost:16379 Otel__Endpoint=http://localhost:14317
+export Gateway__AllowedOrigins=http://localhost:18080
 dotnet run --project src/ChatCore.Host --urls http://localhost:5080
 curl http://localhost:5080/health/ready
 ```
@@ -77,7 +78,7 @@ npm test           # Vitest
 npm run format:check
 ```
 
-The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client, and so that the API lets it refresh the session.
+The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client, and so that the API lets it refresh the session and the gateway lets it open the WebSocket.
 
 Browser tests, against the same environment started with another address:
 

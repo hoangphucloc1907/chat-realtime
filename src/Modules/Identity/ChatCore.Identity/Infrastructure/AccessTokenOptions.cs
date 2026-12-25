@@ -13,7 +13,9 @@ internal sealed class AccessTokenOptions
     [Required(ErrorMessage = "Auth__Audience is required.")]
     public string Audience { get; set; } = "";
 
-    [Range(1, 15, ErrorMessage = "Auth__AccessTokenMinutes must be between 1 and 15.")]
+    public const int MaxMinutes = 15;
+
+    [Range(1, MaxMinutes, ErrorMessage = "Auth__AccessTokenMinutes must be between 1 and 15.")]
     public int AccessTokenMinutes { get; set; } = 5;
 
     public TimeSpan Lifetime => TimeSpan.FromMinutes(AccessTokenMinutes);

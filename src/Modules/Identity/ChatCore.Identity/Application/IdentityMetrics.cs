@@ -13,6 +13,7 @@ internal sealed class IdentityMetrics
     private readonly Counter<long> _passwords;
     private readonly Counter<long> _profileUpdates;
     private readonly Counter<long> _usernameChanges;
+    private readonly Counter<long> _realtimeTickets;
     private readonly Counter<long> _unknownFields;
 
     public IdentityMetrics(IMeterFactory meters)
@@ -26,6 +27,7 @@ internal sealed class IdentityMetrics
         _passwords = meter.CreateCounter<long>("chat_auth_password_total");
         _profileUpdates = meter.CreateCounter<long>("chat_account_profile_total");
         _usernameChanges = meter.CreateCounter<long>("chat_account_username_total");
+        _realtimeTickets = meter.CreateCounter<long>("chat_realtime_tickets_total");
         _unknownFields = meter.CreateCounter<long>("chat_api_unknown_fields_total");
     }
 
@@ -51,6 +53,9 @@ internal sealed class IdentityMetrics
 
     public void CountUsernameChange(string result) =>
         _usernameChanges.Add(1, new KeyValuePair<string, object?>("result", result));
+
+    public void CountRealtimeTicket(string result) =>
+        _realtimeTickets.Add(1, new KeyValuePair<string, object?>("result", result));
 
     public void CountUnknownFields(string route, int count)
     {

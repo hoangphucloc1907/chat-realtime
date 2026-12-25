@@ -22,12 +22,22 @@ public static class GatewayKeys
     /// <summary>When the API received the request, in Unix milliseconds, for chat_delivery_latency_seconds.</summary>
     public const string ReceivedAtField = "received_at";
 
+    /// <summary>In an entry that is no frame but tells the gateway to do something, such as <see cref="CloseSession"/>.</summary>
+    public const string ControlField = "control";
+
+    public const string CloseSession = "close_session";
+
+    public const string SessionField = "session_id";
+
     public static string Stream(Guid gatewayId) => $"rt:gw:{gatewayId}";
 
     public static string Alive(Guid gatewayId) => $"rt:gw:{gatewayId}:alive";
 
     /// <summary>Exists for a minute after a message was handed to the gateways.</summary>
     public static string FanoutDone(Guid conversationId, long seq) => $"fanout:done:{conversationId}:{seq}";
+
+    /// <summary>Set of the gateways that have, or had a moment ago, a connection of the session.</summary>
+    public static string SessionGateways(Guid sessionId) => $"rt:session:{sessionId}";
 
     /// <summary>Hash of device ID → <see cref="Route"/>.</summary>
     public static string Routes(Guid userId) => $"rt:route:{userId}";
