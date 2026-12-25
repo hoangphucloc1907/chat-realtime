@@ -64,8 +64,11 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: attempts with a valid link, each of which may cost a password hash.</summary>
     public RateLimit ResetPasswordPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
 
-    /// <summary>Assumption. Wrong current passwords only: against guessing from a stolen session.</summary>
-    public RateLimit ChangePasswordPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
+    /// <summary>Assumption. All attempts to change the password: each costs hashes, and a change an event and an e-mail.</summary>
+    public RateLimit ChangePasswordPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>Assumption. Those with a wrong current password: against guessing from a stolen session.</summary>
+    public RateLimit WrongPasswordPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
 
     public RateLimit For(RateLimitScope scope) => scope switch
     {
@@ -88,6 +91,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.PasswordResetEmailPerUser => PasswordResetEmailPerUser,
         RateLimitScope.ResetPasswordPerUser => ResetPasswordPerUser,
         RateLimitScope.ChangePasswordPerUser => ChangePasswordPerUser,
+        RateLimitScope.WrongPasswordPerUser => WrongPasswordPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

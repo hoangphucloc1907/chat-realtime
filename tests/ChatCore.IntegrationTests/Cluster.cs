@@ -87,6 +87,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("RateLimits:SendPerConversation:Permits", "1000000"),
             ("RateLimits:RegisterPerAddress:Permits", "1000000"),
             ("RateLimits:SignInPerAddress:Permits", "1000000"),
+            ("RateLimits:ForgotPasswordPerAddress:Permits", "1000000"),
             // Nothing listens there; the tests that send e-mails or register name their own servers.
             ("Email:SmtpHost", "127.0.0.1"),
             ("Email:SmtpPort", "1"),

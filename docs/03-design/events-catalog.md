@@ -58,7 +58,7 @@ related:
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
 | `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody entered the email of an existing account to register (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (not verified yet: sends another link, `FR-002`; verified: tells the owner) |
 | `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | Not written any more since STORY-0109 (`EVT-034` took its place). Before: an unverified user asked for another verification email | `UserVerificationRequestedV1` | Identity (sends it, for events that are still in the stream) |
-| `EVT-036` | `chatcore.identity.user.password_reset_requested.v1` | Identity | Somebody entered an email to reset a forgotten password (`FR-005`). Written for every request: `user_id` is `null`, and the subject a new ID, when no account has the email (TH-11) | `UserPasswordResetRequestedV1` | Identity (active account: sends the link) |
+| `EVT-036` | `chatcore.identity.user.password_reset_requested.v1` | Identity | Somebody entered an email to reset a forgotten password (`FR-005`). Written for every request: `user_id` is `null`, and the subject a new ID, when no account has the email (TH-11) | `UserPasswordResetRequestedV1` | Identity (active account whose password has not changed since: sends the link) |
 | `EVT-037` | `chatcore.identity.user.password_changed.v1` | Identity | The password was reset or changed (`FR-005`, `FR-009`) | `UserPasswordChangedV1` | Identity (tells the owner) |
 
 Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.

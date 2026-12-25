@@ -3,7 +3,13 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ChatCore.Identity.Application;
+using ChatCore.Identity.Application.Ports;
+using ChatCore.Identity.Contracts;
+using ChatCore.Platform.Events;
+using ChatCore.Platform.RateLimiting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
 
@@ -122,12 +128,47 @@ public sealed class AT_FR005_ResetPassword(AccountSystem accounts)
         var email = await accounts.RegisterVerifiedAsync();
         var first = await accounts.RequestResetAsync(email);
         var second = await accounts.RequestResetAsync(email);
+        await accounts.AllEventsHandledAsync();
 
         using var old = await accounts.ResetAsync(first, NewPassword);
         using var current = await accounts.ResetAsync(second, NewPassword);
 
         Assert.Equal(HttpStatusCode.Gone, old.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, current.StatusCode);
+    }
+
+    [Fact]
+    public async Task Given_the_email_with_a_newer_link_cannot_be_sent_the_earlier_link_still_works()
+    {
+        var email = await accounts.RegisterVerifiedAsync();
+        var token = await accounts.RequestResetAsync(email);
+        await accounts.AllEventsHandledAsync();
+
+        var user = await accounts.UserIdAsync(email);
+        await Assert.ThrowsAsync<IOException>(() => MailerWith(new BrokenSender()).HandleAsync(
+            Requested(user, TimeProvider.System.GetUtcNow().UtcDateTime.AddMinutes(1)),
+            TestContext.Current.CancellationToken));
+        using var response = await accounts.ResetAsync(token, NewPassword);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Given_a_request_from_before_the_last_change_of_the_password_sends_no_link()
+    {
+        // The worker was behind. The change was meant to make every earlier link useless.
+        var email = await accounts.RegisterVerifiedAsync();
+        var sender = new RecordingSender();
+        var user = await accounts.UserIdAsync(email);
+        var changed = await accounts.QueryAsync<DateTime>(
+            $"SELECT password_changed_at FROM identity.credentials WHERE user_id = '{user}'");
+
+        await MailerWith(sender).HandleAsync(
+            Requested(user, changed.AddSeconds(-1)), TestContext.Current.CancellationToken);
+        Assert.Equal(0, sender.Count);
+        await MailerWith(sender).HandleAsync(
+            Requested(user, changed.AddSeconds(1)), TestContext.Current.CancellationToken);
+        Assert.Equal(1, sender.Count);
     }
 
     [Fact]
@@ -357,6 +398,48 @@ public sealed class AT_FR005_ResetPassword(AccountSystem accounts)
                 || (SELECT string_agg(a::text, ' ') FROM platform.audit_logs a)
             """);
         Assert.All(forbidden, secret => Assert.DoesNotContain(secret, stored!, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private IdentityMailer MailerWith(IEmailSender sender)
+    {
+        var services = accounts.Api.Services;
+        return new IdentityMailer(
+            services.GetRequiredService<IAccountStore>(),
+            sender,
+            new AccountEmails(services.GetRequiredService<PublicOptions>()),
+            services.GetRequiredService<IRateLimiter>(),
+            services.GetRequiredService<IdentityMetrics>(),
+            TimeProvider.System);
+    }
+
+    private static CloudEvent<UserPasswordResetRequestedV1> Requested(Guid user, DateTime time) => new()
+    {
+        SpecVersion = "1.0",
+        Id = Cluster.NewId(),
+        Source = "/chat-core/identity",
+        Type = UserPasswordResetRequestedV1.EventType,
+        Subject = user,
+        Time = time,
+        DataContentType = "application/json",
+        DataSchema = "",
+        Data = new UserPasswordResetRequestedV1(user),
+    };
+
+    private sealed class BrokenSender : IEmailSender
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken) =>
+            throw new IOException("The mail server does not answer.");
+    }
+
+    private sealed class RecordingSender : IEmailSender
+    {
+        public int Count { get; private set; }
+
+        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
+        {
+            Count++;
+            return Task.CompletedTask;
+        }
     }
 
     private Task SetStatusAsync(string email, string status) => accounts.System.ExecuteAsync(

@@ -187,9 +187,11 @@ internal sealed class ChangePasswordHandler(
                 "/current_password", "too_long", $"At most {PasswordPolicy.MaxLength} characters are allowed."));
         }
 
-        // Taken before the check, so that many guesses at once do not get around the limit. Only wrong ones are kept.
+        // Both are taken before the check, so that many guesses at once do not get around the limit. The one for wrong
+        // passwords is given back when the password is right.
         var attempts = RateLimitKey.For(RateLimitScope.ChangePasswordPerUser, command.UserId);
-        var decision = await limiter.AcquireAsync([attempts], cancellationToken);
+        var guesses = RateLimitKey.For(RateLimitScope.WrongPasswordPerUser, command.UserId);
+        var decision = await limiter.AcquireAsync([attempts, guesses], cancellationToken);
         if (!decision.IsAllowed)
         {
             return Fail("rate_limited", Failure.RateLimited(decision.RetryAfter));
@@ -202,18 +204,24 @@ internal sealed class ChangePasswordHandler(
             return Fail("wrong_password", WrongPassword());
         }
 
-        await limiter.ReturnAsync(attempts, CancellationToken.None);
+        await limiter.ReturnAsync(guesses, CancellationToken.None);
         if (isRight is null)
         {
+            await limiter.ReturnAsync(attempts, CancellationToken.None);
             return Fail("unavailable", new Failure(
                 FailureKind.Unavailable, "auth.busy", "Too many people are signing in at the moment."));
         }
 
         var hash = await newPasswords.HashAsync(next.Value!, cancellationToken);
+        if (hash.Failure is { Kind: FailureKind.Unavailable } unavailable)
+        {
+            await limiter.ReturnAsync(attempts, CancellationToken.None);
+            return Fail("unavailable", unavailable);
+        }
+
         if (!hash.IsSuccess)
         {
-            return Fail(
-                hash.Failure.Kind is FailureKind.Unavailable ? "unavailable" : "password_rejected", hash.Failure);
+            return Fail("password_rejected", hash.Failure);
         }
 
         var ended = await store.ChangeAsync(

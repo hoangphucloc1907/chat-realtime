@@ -69,21 +69,27 @@ internal sealed class IdentityMailer(
             return;
         }
 
-        await SendLimitedAsync(
+        var tokenId = UuidV7.Create(time);
+        var isSent = await SendLimitedAsync(
             RateLimitKey.For(RateLimitScope.PasswordResetEmailPerUser, userId),
             "password_reset",
             async () =>
             {
                 var token = OneTimeToken.Create();
-                // False if the account was suspended since the query above.
-                return await accounts.ReplacePasswordResetTokenAsync(
+                return await accounts.AddPasswordResetTokenAsync(
                     new NewVerificationToken(
-                        UuidV7.Create(time), userId, OneTimeToken.Hash(token), time.GetUtcNow() + _resetTokenLifetime),
+                        tokenId, userId, OneTimeToken.Hash(token), time.GetUtcNow() + _resetTokenLifetime),
+                    received.Time,
                     cancellationToken)
                     ? emails.PasswordReset(recipient, token)
                     : null;
             },
             cancellationToken);
+        if (isSent)
+        {
+            // Not before: while the mail server is down, the link that the owner already has must go on working.
+            await accounts.UseUpEarlierResetTokensAsync(tokenId, cancellationToken);
+        }
     }
 
     /// <summary>Without a limit: only somebody with the password or a link from this mailbox can cause it.</summary>
@@ -104,7 +110,7 @@ internal sealed class IdentityMailer(
         }
     }
 
-    private Task SendVerificationAsync(Guid userId, EmailRecipient recipient, CancellationToken cancellationToken) =>
+    private Task<bool> SendVerificationAsync(Guid userId, EmailRecipient recipient, CancellationToken cancellationToken) =>
         SendLimitedAsync(
             RateLimitKey.For(RateLimitScope.VerificationEmailPerUser, userId),
             "verification",
@@ -122,22 +128,22 @@ internal sealed class IdentityMailer(
 
     /// <summary>
     /// Anybody can cause these e-mails to anybody, so the mailbox is protected here and not by an answer of the api, which
-    /// would show that the account exists. Beyond the limit nothing is sent, nor when compose returns null.
+    /// would show that the account exists. Beyond the limit nothing is sent, nor when compose returns null. True if it was.
     /// </summary>
-    private async Task SendLimitedAsync(
+    private async Task<bool> SendLimitedAsync(
         RateLimitKey key, string kind, Func<Task<EmailMessage?>> compose, CancellationToken cancellationToken)
     {
         var decision = await limiter.AcquireAsync([key], cancellationToken);
         if (!decision.IsAllowed)
         {
-            return;
+            return false;
         }
 
         try
         {
             if (await compose() is not { } message)
             {
-                return;
+                return false;
             }
 
             await sender.SendAsync(message, cancellationToken);
@@ -149,5 +155,6 @@ internal sealed class IdentityMailer(
         }
 
         metrics.CountEmail(kind);
+        return true;
     }
 }

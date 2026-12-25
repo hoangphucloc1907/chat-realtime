@@ -447,7 +447,7 @@ public sealed class LogRecorder : ILoggerProvider
                 }
 
                 // Npgsql has another kind of span, for a new connection of the pool.
-                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null)
+                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null && !IsOfConsumer(activity))
                 {
                     Statements.Enqueue(activity.TraceId.ToHexString());
                 }
@@ -462,8 +462,21 @@ public sealed class LogRecorder : ILoggerProvider
 
     public IReadOnlyCollection<string> Entries => _entries;
 
-    /// <summary>The trace ID of every SQL statement.</summary>
+    /// <summary>The trace ID of every SQL statement of a request, without those of the worker, which continues its trace.</summary>
     public ConcurrentQueue<string> Statements { get; } = new();
+
+    private static bool IsOfConsumer(Activity activity)
+    {
+        for (var parent = activity.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent.Kind is ActivityKind.Consumer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _entries);
 

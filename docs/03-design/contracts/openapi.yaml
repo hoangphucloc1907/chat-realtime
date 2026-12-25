@@ -317,7 +317,7 @@ paths:
       summary: Change password (FR-009)
       description: >-
         The current session always goes on. Links for a password reset that were sent before stop working. The owner is told
-        by email. Only wrong current passwords count towards the limit.
+        by email. There is a limit for all attempts and a lower one for wrong current passwords.
       requestBody:
         required: true
         content:

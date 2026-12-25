@@ -54,8 +54,12 @@ internal interface IAccountStore
     Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Stores the token for a password reset instead of all earlier ones; false, and nothing has changed, when the account
-    /// is not active.
+    /// Stores the token for a password reset. False, and nothing is stored, when the account is not active or got another
+    /// password after the request.
     /// </summary>
-    Task<bool> ReplacePasswordResetTokenAsync(NewVerificationToken token, CancellationToken cancellationToken);
+    Task<bool> AddPasswordResetTokenAsync(
+        NewVerificationToken token, DateTimeOffset requestedAt, CancellationToken cancellationToken);
+
+    /// <summary>Uses up the tokens for a reset that the account got before this one.</summary>
+    Task UseUpEarlierResetTokensAsync(Guid tokenId, CancellationToken cancellationToken);
 }

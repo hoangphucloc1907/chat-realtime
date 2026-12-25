@@ -55,10 +55,10 @@ public sealed class AT_FR009_ChangePassword(AccountSystem accounts)
     }
 
     [Fact]
-    public async Task Given_wrong_passwords_changes_nothing_and_limits_the_attempts_but_not_the_changes()
+    public async Task Given_wrong_passwords_changes_nothing_and_limits_them_apart_from_the_changes()
     {
         var api = accounts.Start(
-            "api", ("RateLimits:ChangePasswordPerUser:Permits", "2"), ("RateLimits:ChangePasswordPerUser:Seconds", "86400"));
+            "api", ("RateLimits:WrongPasswordPerUser:Permits", "2"), ("RateLimits:WrongPasswordPerUser:Seconds", "86400"));
         var session = await accounts.SignInNewAsync();
         var current = AccountSystem.Password;
         for (var round = 0; round < 3; round++)
@@ -84,6 +84,23 @@ public sealed class AT_FR009_ChangePassword(AccountSystem accounts)
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.NotNull(limited.Headers.RetryAfter);
         Assert.Equal(HttpStatusCode.OK, await accounts.UseAsync(session.AccessToken));
+    }
+
+    [Fact]
+    public async Task Given_too_many_changes_with_the_right_password_returns_429()
+    {
+        // Each costs two password hashes, an event and an e-mail.
+        var api = accounts.Start(
+            "api", ("RateLimits:ChangePasswordPerUser:Permits", "2"), ("RateLimits:ChangePasswordPerUser:Seconds", "86400"));
+        var session = await accounts.SignInNewAsync();
+        using var first = await accounts.ChangeAsync(session, AccountSystem.Password, NewPassword, api: api);
+        using var second = await accounts.ChangeAsync(session, NewPassword, AccountSystem.Password, api: api);
+
+        using var third = await accounts.ChangeAsync(session, AccountSystem.Password, NewPassword, api: api);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
     }
 
     [Fact]

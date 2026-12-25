@@ -124,11 +124,12 @@ internal sealed class PostgreSqlAccountStore(
             return RegistrationCompletion.UsernameTaken;
         }
 
+        // With the clock of the database, as every later change; it is compared with the time of events.
         // Replaces the password of an account that was registered before STORY-0109: whoever registered chose that one.
         await database.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO identity.credentials (user_id, password_hash, password_changed_at)
-            VALUES ({account.Id}, {profile.PasswordHash}, {now})
+            VALUES ({account.Id}, {profile.PasswordHash}, clock_timestamp())
             ON CONFLICT (user_id) DO UPDATE
                SET password_hash = excluded.password_hash, password_changed_at = excluded.password_changed_at
             """,
@@ -168,7 +169,15 @@ internal sealed class PostgreSqlAccountStore(
     public async Task AddVerificationTokenAsync(NewVerificationToken token, CancellationToken cancellationToken)
     {
         await using var database = await contexts.CreateDbContextAsync(cancellationToken);
-        database.VerificationTokens.Add(RowOf(token, VerificationTokenRow.VerifyEmail, time.GetUtcNow()));
+        database.VerificationTokens.Add(new VerificationTokenRow
+        {
+            Id = token.Id,
+            UserId = token.UserId,
+            Purpose = VerificationTokenRow.VerifyEmail,
+            TokenHash = token.Hash,
+            ExpiresAt = token.ExpiresAt,
+            CreatedAt = time.GetUtcNow(),
+        });
         await database.SaveChangesAsync(cancellationToken);
     }
 
@@ -188,39 +197,39 @@ internal sealed class PostgreSqlAccountStore(
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<bool> ReplacePasswordResetTokenAsync(NewVerificationToken token, CancellationToken cancellationToken)
+    public async Task<bool> AddPasswordResetTokenAsync(
+        NewVerificationToken token, DateTimeOffset requestedAt, CancellationToken cancellationToken)
     {
         await using var database = await contexts.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        // Two e-mails at the same time must not leave two valid links, and a reset must not run in between.
+        // Whoever sets a password holds this lock, so the statement after it sees the new password or comes before it.
         await database.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM identity.users WHERE id = {token.UserId} FOR NO KEY UPDATE", cancellationToken);
-        if (!await database.Users.AnyAsync(
-            user => user.Id == token.UserId && user.Status == UserStatus.Active, cancellationToken))
-        {
-            return false;
-        }
-
-        var now = time.GetUtcNow();
-        await database.VerificationTokens
-            .Where(earlier => earlier.UserId == token.UserId && earlier.Purpose == VerificationTokenRow.ResetPassword
-                && earlier.UsedAt == null)
-            .ExecuteUpdateAsync(row => row.SetProperty(earlier => earlier.UsedAt, now), cancellationToken);
-        database.VerificationTokens.Add(RowOf(token, VerificationTokenRow.ResetPassword, now));
-        await database.SaveChangesAsync(cancellationToken);
+        var added = await database.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO identity.verification_tokens (id, user_id, purpose, token_hash, expires_at, created_at)
+            SELECT {token.Id}, u.id, 'password_reset', {token.Hash}, {token.ExpiresAt}, clock_timestamp()
+              FROM identity.users u JOIN identity.credentials c ON c.user_id = u.id
+             WHERE u.id = {token.UserId} AND u.status = 'active' AND c.password_changed_at <= {requestedAt}
+            """,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return added == 1;
     }
 
-    private static VerificationTokenRow RowOf(NewVerificationToken token, string purpose, DateTimeOffset now) => new()
+    /// <summary>Of several at the same time the newest stays, whichever is the last to call this.</summary>
+    public async Task UseUpEarlierResetTokensAsync(Guid tokenId, CancellationToken cancellationToken)
     {
-        Id = token.Id,
-        UserId = token.UserId,
-        Purpose = purpose,
-        TokenHash = token.Hash,
-        ExpiresAt = token.ExpiresAt,
-        CreatedAt = now,
-    };
+        await using var database = await contexts.CreateDbContextAsync(cancellationToken);
+        await database.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE identity.verification_tokens earlier SET used_at = clock_timestamp()
+              FROM identity.verification_tokens t
+             WHERE t.id = {tokenId} AND earlier.user_id = t.user_id AND earlier.purpose = 'password_reset'
+               AND earlier.used_at IS NULL AND (earlier.created_at, earlier.id) < (t.created_at, t.id)
+            """,
+            cancellationToken);
+    }
 
     private Task AddEventAsync(
         EventType type,
