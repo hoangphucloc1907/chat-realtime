@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { summarize } from './summarize-failure.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const stateFile = path.join(root, '.claude/.cache/check-changed.json');
@@ -39,6 +40,7 @@ const parts = {
       'scripts/*.mjs',
       'scripts/contract-severity.txt',
       'scripts/tests',
+      '.claude/hooks/summarize-failure.mjs',
       'docs/03-design/contracts',
       'redocly.yaml',
       'web/package-lock.json',
@@ -100,7 +102,7 @@ function run(command) {
 async function check(commands) {
   for (const command of commands) {
     const { code, output } = await run(command);
-    if (code !== 0) return `$ ${command} (exit ${code})\n${output.trim().slice(-4000)}`;
+    if (code !== 0) return `$ ${command} (exit ${code})\n${summarize(output)}`;
   }
   return null;
 }
