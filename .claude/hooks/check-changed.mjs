@@ -38,7 +38,7 @@ const parts = {
     ],
   },
   web: {
-    paths: ['web', 'docs/03-design/ui/design.md'],
+    paths: ['web', 'docs/03-design/ui/design.md', 'tests/StateConvergence'],
     commands: [
       'npm --prefix web run build',
       'npm --prefix web test',
