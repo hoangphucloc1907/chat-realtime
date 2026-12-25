@@ -65,7 +65,7 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 |---|---|
 | **Purpose** | Add message types (polls, action cards, agent messages) without modifying the pipeline |
 | **Interface** | See below |
-| **Examples in the core** | `text`, `media`, `file`, `system.member_added`, `system.member_removed`, `system.role_changed`, `system.conversation_renamed` are all registered through the registry: the core uses its own extension point |
+| **Examples in the core** | `text`, `media`, `file`, `system.group_created`, `system.member_added`, `system.member_removed`, `system.role_changed`, `system.conversation_renamed` are all registered through the registry: the core uses its own extension point |
 | **Limits** | `content` ≤ 16 KiB; `fallback` ≤ 1,000 characters; handlers do no network I/O |
 | **Security** | The handler declares who may create the message type (`user`, `system`, `bot`, `agent`); the pipeline checks this before calling the handler. No type may contain HTML |
 

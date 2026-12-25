@@ -10,7 +10,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path"?: never;
@@ -550,7 +550,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path"?: never;
@@ -932,7 +932,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path"?: never;
@@ -959,6 +959,30 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** A request with the same Idempotency-Key is being processed (`request_in_progress`); try again */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Business rule violation (code tells which BR) */
         422: {
           "content": {
@@ -967,6 +991,12 @@ export interface paths {
         };
         /** Rate limit exceeded (BR-025) */
         429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -1184,7 +1214,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path": {
@@ -1683,7 +1713,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path"?: never;
@@ -1913,7 +1943,7 @@ export interface paths {
       "parameters": {
         "query"?: never;
         "header"?: {
-          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). */
+          /** UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6). Only visible ASCII characters without spaces; where the key is used, another one returns 400 `idempotency_key_invalid`. */
           "Idempotency-Key"?: string;
         };
         "path"?: never;
@@ -2282,7 +2312,7 @@ export interface Schemas {
     "type": "attachment";
     "attachment_id": Schemas["Uuid"];
   };
-  /** Structured data of a system message; the client builds the displayed sentence in its own language. */
+  /** Structured data of a system message; the client builds the displayed sentence in its own language. system.group_created: event group_created, actor_id is the creator, data.title is the name of the group. */
   "SystemBlock": {
     "type": "system";
     "event": string;

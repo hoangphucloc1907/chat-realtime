@@ -595,9 +595,12 @@ sequenceDiagram
     O->>API: POST /v1/conversations/direct {user_id}
     API->>PG: INSERT … direct_key = "{min}:{max}" ON CONFLICT → return the existing conversation (INV-14)
     API-->>O: 201 or 200
-    O->>API: POST /v1/conversations/groups {title, member_ids}
-    API->>PG: Transaction: conversations; system.group_created message (seq 1); members (joined_at_seq = 0, owner = O); membership_version = 1; outbox
+    O->>API: POST /v1/conversations/groups {title, member_ids} + Idempotency-Key
+    API->>PG: Known Idempotency-Key → first answer (201), nothing else happens
+    API->>API: Limit 10/hour (BR-025); before_persist hooks for the system message
+    API->>PG: Transaction: idempotency key (known → first answer, being processed → 409); conversations; system.group_created message (seq 1); members (joined_at_seq = 0, owner = O); membership_version = 1; outbox; answer under the key
     API-->>O: 201
+    API->>R: Fan-out message.new (system, seq 1) to everyone
     O->>API: POST /v1/conversations/{c}/members {user_ids:[N]}
     API->>PG: Lock the row; check role, ≤ 500, blocks; system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added
     API->>R: Fan-out message.new (system) to everyone; membership.changed {added} to N
@@ -607,6 +610,8 @@ sequenceDiagram
     API->>PG: tin system.member_removed (seq r); left_at_seq = r; membership_version + 1; outbox member.removed
     API->>R: membership.changed {removed} to N (N can still read up to seq r)
 ```
+
+**Do the people exist?** Creating a group (STORY-0202) does not check yet whether `member_ids` are accounts. STORY-0201 connects this check for 1-1 conversations and groups through `IUserDirectory` of Identity; it needs complete accounts (STORY-0109), because an unverified account cannot be in a conversation (`BR-003`).
 
 ## F19. Blocking, reports, rate limits, audit
 

@@ -109,7 +109,7 @@ internal sealed class ReadInboxHandler(
         _ => null,
     };
 
-    private static ConversationSummaryView ToView(Guid reader, InboxEntry entry)
+    internal static ConversationSummaryView ToView(Guid reader, InboxEntry entry)
     {
         var window = new Domain.ReadWindow(entry.JoinedAtSeq, Math.Min(entry.LeftAtSeq ?? long.MaxValue, entry.LastSeq));
         var isMember = entry.LeftAtSeq is null;

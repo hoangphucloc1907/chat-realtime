@@ -5,6 +5,7 @@ using ChatCore.Platform.Errors;
 using ChatCore.Platform.Events;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Health;
+using ChatCore.Platform.Idempotency;
 using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Paging;
@@ -75,6 +76,7 @@ public static class PlatformRegistration
 
         if (role is AppRole.Api)
         {
+            services.AddSingleton<IIdempotencyKeys, PostgreSqlIdempotencyKeys>();
             services.AddOptions<CursorOptions>().ValidateOnStart();
             services.AddSingleton<IValidateOptions<CursorOptions>, CursorOptionsValidator>();
             services.AddSingleton<CursorProtector>();
