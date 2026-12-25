@@ -4,7 +4,10 @@ import { Button } from './Button';
 import styles from './ErrorBoundary.module.css';
 
 /** Shows a way out instead of an empty area when rendering inside it fails (CG-49). React has no hook for this. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ErrorBoundary extends Component<
+  { children: ReactNode; /** Instead of the way out. */ fallback?: ReactNode },
+  { failed: boolean }
+> {
   override state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -12,7 +15,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   }
 
   override render() {
-    return this.state.failed ? <Crash /> : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    return this.props.fallback ?? <Crash />;
   }
 }
 

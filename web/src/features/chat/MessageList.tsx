@@ -4,8 +4,10 @@ import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
 import { isUncertain, type Outgoing, type Thread, type ThreadState } from '../../data/thread';
 import { Button } from '../../shared/ui/Button';
+import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { useToday } from '../../shared/useToday';
+import { linkify } from './linkify';
 import styles from './MessageList.module.css';
 import { useMessageText } from './messageText';
 import { useMyId, useSenderName } from './names';
@@ -33,6 +35,7 @@ export function MessageList({
   messages: NonNullable<ThreadState['messages']>;
 } & Pick<ThreadState, 'outgoing' | 'hasOlder' | 'older' | 'written'>) {
   const t = useTranslations('messages');
+  const tChat = useTranslations('chat');
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [isAtEnd, setAtEnd] = useState(true);
@@ -92,14 +95,25 @@ export function MessageList({
             }}
           >
             {(row, props) => (
-              <Row
+              // One message that cannot be drawn must not take the others away (CG-49).
+              <ErrorBoundary
                 key={row.key}
-                row={row}
-                props={props}
-                conversation={conversation}
-                thread={thread}
-                isLastWritten={row.key === lastWritten}
-              />
+                fallback={
+                  <div {...props}>
+                    <p className={styles.event} dir="auto">
+                      {row.message?.fallback ?? row.outgoing?.text ?? tChat('unsupported')}
+                    </p>
+                  </div>
+                }
+              >
+                <Row
+                  row={row}
+                  props={props}
+                  conversation={conversation}
+                  thread={thread}
+                  isLastWritten={row.key === lastWritten}
+                />
+              </ErrorBoundary>
             )}
           </VirtualRows>
         </div>
@@ -138,8 +152,10 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
   const textOf = useMessageText(conversation);
 
   const { message, outgoing, day, at, isFirst, isLast } = row;
-  const { kind, text } =
-    message === undefined ? { kind: 'text' as const, text: outgoing.text } : textOf(message);
+  const { kind, text, hasLinks } =
+    message === undefined
+      ? { kind: 'text' as const, text: outgoing.text, hasLinks: true }
+      : textOf(message);
   const dayLine = day !== null && (
     <p className={styles.day}>{dayLabel(day, today, locale, t('today'), t('yesterday'))}</p>
   );
@@ -184,7 +200,7 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
             data-last={isLast || undefined}
             dir="auto"
           >
-            {text}
+            {hasLinks ? <TextWithLinks text={text} /> : text}
           </p>
         </div>
         {outgoing?.state === 'failed' ? (
@@ -196,6 +212,31 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Text nodes and links, never HTML (SEC-010). A link opens a page that can neither reach this one nor see where the reader
+ * came from. Its direction is its own, so that characters before it cannot make another address of it.
+ */
+function TextWithLinks({ text }: { text: string }) {
+  return linkify(text).map(({ text: part, href }, index) =>
+    href === undefined ? (
+      part
+    ) : (
+      <a
+        key={index}
+        href={href}
+        // The address as the browser understands it, with foreign letters in Punycode.
+        title={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        referrerPolicy="no-referrer"
+        dir="ltr"
+      >
+        {part}
+      </a>
+    ),
   );
 }
 

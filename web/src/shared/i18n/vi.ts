@@ -40,6 +40,7 @@ export const vi = {
     deletedUser: 'Tài khoản đã xóa',
     preview: '{who}: {text}',
     recalled: 'Tin nhắn đã được thu hồi',
+    unsupported: 'Phiên bản này chưa hiện được tin nhắn này. Tải lại trang để cập nhật.',
     memberCount: '{count} thành viên',
     notHereTitle: 'Không có cuộc trò chuyện này',
     notHere: 'Có thể đường dẫn chưa đúng, hoặc bạn đang dùng tài khoản khác.',

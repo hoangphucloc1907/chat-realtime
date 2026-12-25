@@ -266,3 +266,46 @@ test('on a phone the list is where it was after a conversation was open', async 
   await expect(row).toBeInViewport();
   await expect.poll(async () => (await row.boundingBox())?.y).toBe(before);
 });
+
+test('a link opens without access to this page and without a referrer, and a long one wraps', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  const long = `https://example.test/${'x'.repeat(900)}`;
+  await say(`Dài: ${long}`);
+  // Everything after the first character is meant to run from right to left.
+  await say('\u202Exem https://example.test/abc?d=1 nhé');
+  await say('javascript:alert(1) <img src=x onerror=alert(1)>');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openAs(page, anh);
+  const link = log(page).getByRole('link', { name: 'https://example.test/abc?d=1' });
+  await expect(link).toBeVisible();
+  await expect(log(page).getByRole('link')).toHaveCount(2);
+  const overflow = await log(page).evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBe(0);
+
+  // The letters of the address are where they belong: "h" is on the left of "1".
+  const [first, last] = await link.evaluate((element) => {
+    const at = (index: number) => {
+      const range = document.createRange();
+      const text = element.firstChild as Text;
+      range.setStart(text, index);
+      range.setEnd(text, index + 1);
+      return range.getBoundingClientRect().left;
+    };
+    return [at(0), at('https://example.test/abc?d='.length)];
+  });
+  expect(first).toBeLessThan(last ?? 0);
+
+  await page.context().route('https://example.test/**', async (route) => {
+    const referrer = await route.request().headerValue('referer');
+    await route.fulfill({ contentType: 'text/html', body: `<p>${referrer ?? 'no referrer'}</p>` });
+  });
+  const [opened] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+  await expect(opened.getByText('no referrer')).toBeVisible();
+  expect(await opened.evaluate(() => window.opener === null && document.referrer === '')).toBe(
+    true,
+  );
+  await expect(composer(page)).toBeVisible(); // This page has stayed.
+});
