@@ -77,4 +77,5 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Fonts under OFL-1.1 are allowed (`OQ-032`); `scripts/check-licences.mjs` accepts them only for Fontsource packages.
 
 ### Fixed
+- Every error that a module reports has the `type` of its group (`/problems/conflict`, `/problems/business-rule`, …) and a `title` in the language of the caller (api-guidelines §3, §4). Before, both were the texts of the framework, such as `https://tools.ietf.org/html/rfc9110#section-15.5.10` and "Conflict", for every status. `code` is unchanged.
 - STORY-0003: the `demo` profile without `--env-file deploy/demo.env` no longer starts with development values (sign-in without proof, relaxed limits): the profile exists only when the file is loaded. The outbox replay command in RB-06 names the file.

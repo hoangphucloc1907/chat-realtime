@@ -21,12 +21,11 @@ internal sealed class ProblemWriter : IProblemDetailsWriter
         var status = problem.Status ?? http.Response.StatusCode;
         var kind = ProblemCatalog.For(status);
 
-        // The framework fills Type and Title with its own texts, so they count only when a module also set a code.
-        var isSpecific = problem.Extensions.ContainsKey("code");
+        // Always from the catalogue: before it gets here, the framework has filled both with its own texts, also for the
+        // failures of modules, which are told apart by their code.
         problem.Status = status;
-        problem.Type = isSpecific ? problem.Type ?? kind.Type : kind.Type;
-        problem.Title = isSpecific && problem.Title is not null ? problem.Title
-            : PrefersVietnamese(http.Request) ? kind.VietnameseTitle : kind.EnglishTitle;
+        problem.Type = kind.Type;
+        problem.Title = PrefersVietnamese(http.Request) ? kind.VietnameseTitle : kind.EnglishTitle;
         problem.Instance ??= http.Request.Path;
         problem.Extensions.TryAdd("code", kind.Code);
         if (problem is HttpValidationProblemDetails validation)
