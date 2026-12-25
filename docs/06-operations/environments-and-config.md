@@ -132,7 +132,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 
 | Flag | `demo` default | Effect |
 |---|---|---|
-| `accounts.registration` | on (`appsettings.json`) | FR-001; off: `POST /v1/auth/register` answers `404`. Switch off when junk accounts appear (TH-07) |
+| `accounts.registration` | on (`appsettings.json`) | FR-001; off: `POST /v1/auth/register` answers `404`, so nobody can ask for another verification link either; links already sent keep working. Switch off when junk accounts appear (TH-07) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
 | `conversations.message_requests` | off until M3 | FR-031 |
 | `presence.typing` | on | FR-064 |

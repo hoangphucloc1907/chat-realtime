@@ -548,6 +548,8 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 
 **Open contract step (STORY-0109):** since `0005_password_after_verification.sql` nothing stores a password for an unverified account. Rows written by the registration before it are replaced when the link is used. One release later, a migration deletes the rest: `DELETE FROM identity.credentials` for users with the status `unverified`.
 
+**Deploying STORY-0109:** update the worker first, then all instances of the api together, not side by side (blue-green). A previous api would ignore the password that the owner of the mailbox submits and activate an account registered before with the password stored then; a previous worker answers a request for another link with the old notice. After a rollback, accounts registered by the new release cannot be completed (`users_named_ck` refuses them, the answer is `500`) until it is back. No environment ran the previous release when this was written.
+
 ## Recommendations & future extensions
 
 1. Integration tests for the hot path statements with 50 concurrent transactions into one conversation, checking `INV-10` (no gaps) and `INV-19` (no duplicates).

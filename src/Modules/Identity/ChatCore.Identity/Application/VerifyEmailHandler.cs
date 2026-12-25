@@ -32,18 +32,18 @@ internal sealed class VerifyEmailHandler(
             return Fail("invalid", invalid);
         }
 
-        if (PasswordPolicy.Normalize(command.Password!) is not { } password)
-        {
-            return Fail("invalid", Failure.Invalid(
-                "/password", "invalid_format", "The password contains something that is not a character."));
-        }
-
         // Before anything that is expensive or tells something, such as whether a username is taken: without a link nobody
         // gets further than this.
         var token = OneTimeToken.Hash(command.Token!);
         if (await accounts.FindUnverifiedAsync(token, cancellationToken) is not { } userId)
         {
             return Fail("invalid_link", InvalidLink());
+        }
+
+        if (PasswordPolicy.Normalize(command.Password!) is not { } password)
+        {
+            return Fail("invalid", Failure.Invalid(
+                "/password", "invalid_format", "The password contains something that is not a character."));
         }
 
         var attempts = RateLimitKey.For(RateLimitScope.CompleteRegistrationPerUser, userId);
