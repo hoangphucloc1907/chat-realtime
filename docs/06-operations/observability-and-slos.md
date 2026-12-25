@@ -73,9 +73,9 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 
 ## 5. Structured logs
 
-- JSON to stdout; the Collector pushes to Loki.
+- JSON to stdout, and the same records over OTLP to the Collector, which stores them in Loki. OTLP records carry no `request_id`; use `trace_id`.
 - Mandatory fields: `timestamp`, `level`, `message`, `service.name` (role), `service.version`, `trace_id`, `span_id`, `request_id`; when available: `user_id`, `session_id`, `conversation_id`, `gateway_id`, `connection_id`, `event_id`.
-- **Forbidden** (`NFR-030`): message content, `fallback`, original file names, emails, passwords, tokens, tickets, cookies, presigned keys. Enforced in two layers: (1) the logger accepts only log objects with allowed fields; (2) the Collector removes attributes matching the forbidden list.
+- **Forbidden** (`NFR-030`): message content, `fallback`, original file names, emails, passwords, tokens, tickets, cookies, presigned keys. Enforced in two layers: (1) `ChatCore.Platform` drops every structured value whose name is not on its allowlist (`LogFields`), on stdout and over OTLP, and leaves it as a placeholder in the message text of our own logs; (2) the Collector removes attributes matching the forbidden list.
 - Levels: `Information` for important business events, `Warning` for self-recovering errors, `Error` for errors that need a person's attention; no per-frame logging.
 - **Correlation ID:** the W3C `trace_id` is the only correlation ID; error responses contain `trace_id` (Problem Details).
 

@@ -1,0 +1,87 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ChatCore.Host.Tests;
+
+/// <summary>Starts the real host with explicit settings. No setting points at a running service.</summary>
+internal sealed class TestHost : WebApplicationFactory<Program>
+{
+    // Nothing listens on port 1, so connections fail immediately.
+    private const string Unreachable = "127.0.0.1";
+    private readonly Dictionary<string, string?> _settings;
+    private readonly string _secrets = Directory.CreateTempSubdirectory("chatcore-secrets-").FullName;
+    private readonly string _environment;
+
+    public TestHost(string? role, string environment = "Demo", params (string Key, string? Value)[] overrides)
+    {
+        _environment = environment;
+        _settings = new()
+        {
+            ["APP_ROLE"] = role,
+            ["Secrets:Path"] = _secrets,
+            ["Redis:Configuration"] = $"{Unreachable}:1,connectTimeout=200",
+        };
+        File.WriteAllText(Path.Combine(_secrets, "redis_password"), "test-only\n");
+        if (role is "api" or "worker")
+        {
+            _settings["Database:ConnectionString"] = $"Host={Unreachable};Port=1;Username=app_rw;Database=chatcore;Timeout=1";
+            File.WriteAllText(Path.Combine(_secrets, "db_app_password"), "test-only");
+        }
+
+        foreach (var (key, value) in overrides)
+        {
+            _settings[key] = value;
+        }
+    }
+
+    public void DeleteSecret(string name) => File.Delete(Path.Combine(_secrets, name));
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(_environment);
+        foreach (var (key, value) in _settings.Where(setting => setting.Value is not null))
+        {
+            builder.UseSetting(key, value);
+        }
+
+        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, FailingEndpoints>());
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing && Directory.Exists(_secrets))
+        {
+            Directory.Delete(_secrets, recursive: true);
+        }
+    }
+
+    /// <summary>Adds endpoints that fail in the ways the platform has to translate.</summary>
+    private sealed class FailingEndpoints : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            next(app);
+            app.Use(async (HttpContext context, RequestDelegate nextRequest) =>
+            {
+                switch (context.Request.Path.Value)
+                {
+                    case "/test/throw":
+                        throw new InvalidOperationException("internal detail: table messaging.messages");
+                    case "/test/bad-request":
+                        throw new BadHttpRequestException("internal detail", StatusCodes.Status413PayloadTooLarge);
+                    case "/test/validation":
+                        await TypedResults.ValidationProblem(
+                            new Dictionary<string, string[]> { ["/content/0/text"] = ["too long"] }).ExecuteAsync(context);
+                        break;
+                    default:
+                        await nextRequest(context);
+                        break;
+                }
+            });
+        };
+    }
+}

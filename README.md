@@ -51,10 +51,17 @@ The application is at `http://localhost:18080`, Mailpit at `http://localhost:802
 ```bash
 dotnet build ChatCore.slnx
 dotnet test --solution ChatCore.slnx
-dotnet run --project src/ChatCore.Host --urls http://localhost:5080
 ```
 
-The host starts and listens on `http://localhost:5080`. There are no endpoints yet, so every path returns `404`; health checks and role selection (`APP_ROLE`) arrive in STORY-0008.
+To run one role outside the containers, for example with a debugger, start the environment above and then (PowerShell: `$env:NAME = "value"`):
+
+```bash
+export APP_ROLE=gateway Secrets__Path="$PWD/.secrets" Redis__Configuration=localhost:16379 Otel__Endpoint=http://localhost:14317
+dotnet run --project src/ChatCore.Host --urls http://localhost:5080
+curl http://localhost:5080/health/ready
+```
+
+A missing setting stops the process with a message that names it; the settings are listed in [environments-and-config.md](docs/06-operations/environments-and-config.md) §3.
 
 The build treats every warning as an error: .NET analyzers, code style ([.editorconfig](.editorconfig)) and banned APIs ([BannedSymbols.txt](BannedSymbols.txt)), as described in [coding-guidelines.md](docs/03-design/coding-guidelines.md) §8.
 
@@ -73,6 +80,7 @@ npm run format:check
 | Path | Contents |
 |---|---|
 | `src/ChatCore.Host/` | Single entry point for the `api`, `gateway` and `worker` roles |
+| `src/Platform/ChatCore.Platform/` | Configuration, secrets, feature flags, health, errors, telemetry for every role |
 | `src/Modules/<Module>/` | Each module has `ChatCore.<Module>.Contracts` (public API) and `ChatCore.<Module>` (ADR-0002) |
 | `tests/ChatCore.ArchitectureTests/` | Module boundary rules (ADR-0002, coding-guidelines §2.2), checked against every module |
 | `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, application image |

@@ -3,6 +3,9 @@
     <Project Path="src/ChatCore.Host/ChatCore.Host.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Platform/">
+    <Project Path="src/Platform/ChatCore.Platform/ChatCore.Platform.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/ChatCore.Identity.Contracts/ChatCore.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/ChatCore.Identity/ChatCore.Identity.csproj" />
@@ -33,5 +36,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ChatCore.ArchitectureTests/ChatCore.ArchitectureTests.csproj" />
+    <Project Path="tests/ChatCore.Host.Tests/ChatCore.Host.Tests.csproj" />
   </Folder>
 </Solution>

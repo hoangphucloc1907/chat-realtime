@@ -48,9 +48,9 @@ related:
 | Path | Contents |
 |---|---|
 | `src/ChatCore.Host/` | The single entry point; selects the role `api`, `gateway`, `worker` by configuration (ADR-0002) |
-| `src/Platform/` | Outbox, event bus, hook pipeline, audit, feature flags, rate limits, Problem Details, telemetry. Created in STORY-0008 when it has its first contents |
+| `src/Platform/` | Outbox, event bus, hook pipeline, audit, feature flags, rate limits, Problem Details, telemetry. One project, `ChatCore.Platform`, which references no module |
 | `src/Modules/<Module>/` | Two projects per module: `ChatCore.<Module>.Contracts` and `ChatCore.<Module>` |
-| `tests/` | `ChatCore.<Module>.Tests` (unit), `ChatCore.IntegrationTests`, `ChatCore.ArchitectureTests`, contract tests |
+| `tests/` | `ChatCore.<Module>.Tests` (unit), `ChatCore.Host.Tests` (behaviour shared by all roles), `ChatCore.IntegrationTests`, `ChatCore.ArchitectureTests`, contract tests |
 | `web/` | React + TypeScript + Vite web client |
 | `scripts/` | `demo up/down` and operational scripts |
 | `compose.yaml`, `Dockerfile`, `deploy/` | Local and demo environment, the application image, and the configuration of the services |

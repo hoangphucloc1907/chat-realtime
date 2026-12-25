@@ -16,12 +16,21 @@ x-app: &app
   image: ${CHATCORE_IMAGE:-chat-core:local}
   build: .
   healthcheck:
-    # The image has no curl; the role answers HTTP from STORY-0008 on, until then an open port is the signal.
-    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+    # The image has no curl, so bash speaks HTTP. Traefik routes only to containers that are healthy, that is, ready.
+    test:
+      - CMD
+      - bash
+      - -c
+      - >-
+        exec 3<>/dev/tcp/127.0.0.1/8080
+        && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3
+        && head -1 <&3 | grep -q ' 200 '
+    # Three failures, so routing stops about 15 seconds after the role is no longer ready.
     interval: 5s
-    timeout: 3s
-    retries: 12
-    start_period: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 60s
+    start_interval: 2s
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -29,12 +38,23 @@ x-app: &app
 
 x-app-environment: &app-environment
   ASPNETCORE_ENVIRONMENT: ${CHATCORE_ENVIRONMENT:-Development}
+  Redis__Configuration: valkey:6379
+  Otel__Endpoint: http://lgtm:4317
+
+# Only the api and worker roles know the database.
+x-database-environment: &database-environment
+  # The superuser is replaced by app_rw in STORY-0007.
+  Database__ConnectionString: Host=postgres;Database=chatcore;Username=postgres
 
 x-api: &api
   <<: *app
   environment:
-    <<: *app-environment
+    <<: [*app-environment, *database-environment]
     APP_ROLE: api
+  secrets: &database-role-secrets
+    - redis_password
+    - source: postgres_password
+      target: db_app_password
   depends_on:
     postgres: { condition: service_healthy }
     valkey: { condition: service_healthy }
@@ -54,6 +74,7 @@ x-gateway: &gateway
   environment:
     <<: *app-environment
     APP_ROLE: gateway
+  secrets: [redis_password]
   depends_on:
     valkey: { condition: service_healthy }
   labels:
@@ -109,8 +130,9 @@ services:
     <<: *app
     profiles: [local, demo]
     environment:
-      <<: *app-environment
+      <<: [*app-environment, *database-environment]
       APP_ROLE: worker
+    secrets: *database-role-secrets
     depends_on:
       postgres: { condition: service_healthy }
       valkey: { condition: service_healthy }
