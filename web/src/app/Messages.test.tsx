@@ -171,6 +171,18 @@ describe('reading (FR-042)', () => {
     expect(announced?.textContent).toBe('Minh Thư: New');
   });
 
+  test('the first message of an empty conversation comes into a region that is there already', async () => {
+    const { store } = await openFriend();
+    await screen.findByText(/No messages yet/);
+    const region = document.querySelector('[aria-live="polite"]:not(button *)');
+    expect(region?.textContent).toBe('');
+    store.add('First');
+    await pass(15_000);
+    await waitForBubbles(['First']);
+    expect(region?.isConnected).toBe(true);
+    expect(region?.textContent).toBe('Minh Thư: First');
+  });
+
   test('after a long pause all pages in between are read, without a gap', async () => {
     const { store, sent } = await openFriend(['1']);
     await waitForBubbles(['1']);
@@ -360,7 +372,7 @@ describe('writing (FR-040)', () => {
   test.each([
     [problem(404, { code: 'not_found' }), 'You can no longer write in this conversation.'],
     [problem(429, { code: 'rate_limited', retry_after_seconds: 5 }), 'Wait 5 seconds'],
-    [problem(503, { code: 'unavailable' }), 'Something went wrong'],
+    [problem(415, { code: 'unsupported_media_type' }), 'Something went wrong'],
   ])('a refused message stays, says why and can be deleted', async (answer, reason) => {
     const { user } = await openFriend(['Hi'], {
       [`POST /v1/conversations/${friend.id}/messages`]: () => answer,
@@ -370,6 +382,94 @@ describe('writing (FR-040)', () => {
     await screen.findByText(new RegExp(reason));
     await user.click(button('Delete'));
     expect(bubbles()).toEqual(['Hi']);
+  });
+
+  test.each([
+    ['an error of the server', () => problem(503, { code: 'unavailable' })],
+    ['a page of something in between', () => Response.json({})],
+    ['an answer without content', () => Response.json(null)],
+  ])('after %s nobody knows whether it was stored: no "Sent", no "Delete"', async (_, answer) => {
+    let isBroken = true;
+    const store = createStore(friend, ['Hi']);
+    const { user } = await open(`/c/${friend.id}`, {
+      [INBOX]: () => page([friend]),
+      ...store.routes,
+      [store.SEND]: (request, body) => (isBroken ? answer() : store.post(request, body)),
+    });
+    await waitForBubbles(['Hi']);
+    await user.type(input(), 'Maybe{Enter}');
+    await screen.findByText(/Not sent\. Something/);
+    expect(screen.queryByText('Sent')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    isBroken = false;
+    await user.click(button('Try again'));
+    await screen.findByText('Sent');
+  });
+
+  test('messages behind one that got no answer wait for it, so the order stays (FR-050)', async () => {
+    let isOffline = true;
+    const store = createStore(friend, ['Hi']);
+    const { user, sent } = await open(`/c/${friend.id}`, {
+      [INBOX]: () => page([friend]),
+      ...store.routes,
+      [store.SEND]: (request, body) => {
+        if (isOffline) throw new TypeError('Failed to fetch');
+        return store.post(request, body);
+      },
+    });
+    await waitForBubbles(['Hi']);
+    await user.type(input(), 'Do not{Enter}open the door{Enter}');
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+    });
+    expect(store.stored).toHaveLength(1);
+    isOffline = false;
+    // Writing goes on: the new message takes the waiting ones along.
+    await user.type(input(), 'please{Enter}');
+    await waitFor(() => {
+      expect(store.stored.map(({ fallback }) => fallback)).toEqual([
+        'Hi',
+        'Do not',
+        'open the door',
+        'please',
+      ]);
+    });
+    await waitForBubbles(['Hi', 'Do not', 'open the door', 'please']);
+    const ids = sent
+      .filter(({ route }) => route === store.SEND)
+      .map(({ body }) => (body as Schema<'MessageDraft'>).client_msg_id);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  test('a message that was stored above the loaded page is not shown at the end', async () => {
+    let works = false;
+    const store = createStore(friend, ['Hi']);
+    const { user } = await open(`/c/${friend.id}`, {
+      [INBOX]: () => page([friend]),
+      [store.READ]: (request) => (works ? store.get(request) : problem(500, { code: 'x' })),
+      [store.SEND]: (request, body) => {
+        const answer = store.post(request, body);
+        if (!works) throw new TypeError('Failed to fetch');
+        return answer;
+      },
+    });
+    await screen.findByText('The messages could not be loaded.');
+    await user.type(input(), 'Stored long ago{Enter}');
+    await screen.findByText('Not sent.', { selector: 'span' });
+    // What is missing is still said, next to the message.
+    screen.getByText('The messages could not be loaded.');
+    for (let number = 1; number <= 60; number++) store.add(String(number));
+    works = true;
+    const [, load] = screen.getAllByRole('button', { name: 'Try again' });
+    if (load === undefined) throw new Error('No second button');
+    await user.click(load);
+    await waitFor(() => {
+      expect(bubbles().at(-2)).toBe('60');
+    });
+    await user.click(button('Try again'));
+    await waitFor(() => {
+      expect(bubbles().at(-1)).toBe('60');
+    });
   });
 
   test('a text over the limit is not sent and stays in the composer; an emoji is one character', async () => {
@@ -509,6 +609,26 @@ describe('names in groups (FR-025, OQ-035)', () => {
     await within(log()).findByText('Mai');
     within(log()).getByText('Quốc Huy'); // A name that is known stays.
     expect(asked()).toBe(4);
+  });
+
+  test('somebody who has just come is never called a former member', async () => {
+    const store = createStore(team, ['Hi']);
+    const slow = pending();
+    let isSlow = false;
+    await open(`/c/${team.id}`, {
+      [INBOX]: () => page([team]),
+      ...store.routes,
+      [MEMBERS]: () => (isSlow ? slow.response : Response.json({ items: [member(501, 'Thư')] })),
+    });
+    await screen.findByText('Thư');
+    isSlow = true;
+    store.membershipVersion = 2;
+    store.add('From Mai', { sender_id: id(603) });
+    await pass(15_000);
+    await waitForBubbles(['Hi', 'From Mai']);
+    expect(document.body.textContent).not.toContain('Former member');
+    await slow.answer(Response.json({ items: [member(501, 'Thư'), member(603, 'Mai')] }));
+    within(log()).getByText('Mai');
   });
 
   test('system messages name the people', async () => {

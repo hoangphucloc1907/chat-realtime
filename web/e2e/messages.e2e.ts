@@ -190,3 +190,79 @@ test('Enter that ends a composition does not send, the next one does', async ({
   await expect(bubble(page, 'tới')).toHaveCount(1);
   await expect(composer(page)).toHaveValue('');
 });
+
+test('a confirmed message does not take somebody who reads further up to the end', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  for (let number = 1; number <= 40; number++) await say(`Tin ${String(number)}`);
+  await openAs(page, anh);
+  await expect(bubble(page, 'Tin 40')).toBeInViewport();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let count = 0;
+  await page.route(/\/messages$/, async (route) => {
+    count++;
+    if (count === 1) {
+      await route.fulfill({ status: 404, json: { code: 'not_found' } });
+      return;
+    }
+    await gate;
+    await route.continue();
+  });
+  for (const text of ['Hỏng', 'Đang gửi']) {
+    await composer(page).fill(text);
+    await composer(page).press('Enter');
+  }
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await log(page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  const before = await placeOf(page, 'Tin 1');
+  release();
+  await expect(page.getByRole('navigation').getByText('Đang gửi')).toBeVisible();
+  expect(await placeOf(page, 'Tin 1')).toBe(before);
+});
+
+test('on a phone the list is where it was after a conversation was open', async ({
+  page,
+  request,
+}) => {
+  const id = (index: number) => `0193b0e4-7c1a-7d32-9f0e-${String(index).padStart(12, '0')}`;
+  await page.route('**/v1/sync/inbox*', (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 100 }, (_, index) => ({
+          id: id(index),
+          kind: 'group',
+          title: `Group ${String(index)}`,
+          head: { last_seq: 1, last_mod_seq: 0, membership_version: 1 },
+          me: { joined_at_seq: 0 },
+          last_activity_at: new Date().toISOString(),
+        })),
+      },
+    }),
+  );
+  await page.route('**/v1/conversations/**', (route) =>
+    route.fulfill({ json: { items: [], has_more_before: false, has_more_after: false } }),
+  );
+  await page.setViewportSize({ width: 390, height: 700 });
+  await signIn(page, await register(request));
+  const list = page.getByRole('navigation', { name: 'Conversations' });
+  const row = list.getByRole('link', { name: 'Group 54' });
+  await expect(async () => {
+    await list.evaluate((element) => {
+      element.scrollTop = 50 * 67;
+    });
+    await expect(row).toBeInViewport({ timeout: 500 });
+  }).toPass();
+  await page.waitForTimeout(300);
+  const before = (await row.boundingBox())?.y;
+  await row.click();
+  await expect(composer(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.getByRole('link', { name: 'Back to the list' }).click();
+  await expect(row).toBeInViewport();
+  await expect.poll(async () => (await row.boundingBox())?.y).toBe(before);
+});

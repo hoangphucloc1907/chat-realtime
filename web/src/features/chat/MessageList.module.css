@@ -159,15 +159,6 @@
   white-space: nowrap;
 }
 
-/* Only for screen readers. */
-.arrivals {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 @media (width >= 760px) {
   .bubble {
     max-width: 72%;

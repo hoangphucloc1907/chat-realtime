@@ -53,5 +53,11 @@ export function useThread(conversation: Conversation) {
   const version = Math.max(conversation.head.membership_version, state.membershipVersion);
   useGroupNames(threads.people, conversation, version);
 
-  return { ...state, thread };
+  const { head } = conversation;
+  return {
+    ...state,
+    thread,
+    /** With that version, so that somebody who has just come is not taken for somebody who has left. */
+    conversation: { ...conversation, head: { ...head, membership_version: version } },
+  };
 }

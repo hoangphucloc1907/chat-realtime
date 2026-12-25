@@ -10,14 +10,20 @@ const timeout = () => AbortSignal.timeout(10_000);
 const NEWEST = Number.MAX_SAFE_INTEGER;
 
 /** Sends a message; repeating it with the same `client_msg_id` returns the stored one (ADR-0008). */
-export const sendMessage = (conversationId: string, draft: Schema<'MessageDraft'>) =>
-  resultOf<Message>(
+export async function sendMessage(conversationId: string, draft: Schema<'MessageDraft'>) {
+  const result = await resultOf<Message | null>(
     authorized.POST('/v1/conversations/{conversation_id}/messages', {
       params: { path: { conversation_id: conversationId } },
       body: draft,
       signal: timeout(),
     }),
   );
+  if (result.problem !== null) return result;
+  // Only an answer with a seq says that the message is stored. Something in between may answer 200, too.
+  return typeof result.data?.seq === 'number'
+    ? { data: result.data, problem: null }
+    : { data: null, problem: { code: 'unknown' } };
+}
 
 async function readPage(
   conversationId: string,

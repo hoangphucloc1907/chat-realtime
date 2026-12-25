@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
-import type { Outgoing, Thread, ThreadState } from '../../data/thread';
+import { isUncertain, type Outgoing, type Thread, type ThreadState } from '../../data/thread';
 import { Button } from '../../shared/ui/Button';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { useToday } from '../../shared/useToday';
@@ -26,14 +26,12 @@ export function MessageList({
   outgoing,
   hasOlder,
   older,
-  openedAt,
+  written,
 }: {
   conversation: Conversation;
   thread: Thread;
   messages: NonNullable<ThreadState['messages']>;
-  /** The last seq when the conversation was opened; null until its messages are here. */
-  openedAt: number | null;
-} & Pick<ThreadState, 'outgoing' | 'hasOlder' | 'older'>) {
+} & Pick<ThreadState, 'outgoing' | 'hasOlder' | 'older' | 'written'>) {
   const t = useTranslations('messages');
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -45,25 +43,15 @@ export function MessageList({
   const [jumps, setJumps] = useState(0);
 
   const rows = toRows(messages, outgoing, myId, hasOlder);
-  const isFromOther = (seq: number) => (message: { seq: number; sender_id: string }) =>
-    message.seq > seq && message.sender_id !== myId;
-  const newCount = messages.filter(isFromOther(seen)).length;
+  const newCount = messages.filter(
+    ({ seq, sender_id: sender }) => seq > seen && sender !== myId,
+  ).length;
   const lastWritten = rows.findLast(
     ({ message }) =>
       message === undefined || (message.sender_id === myId && !message.type.startsWith('system.')),
   )?.key;
-  // Sending leads to the end; an answer of the server does not change this value.
-  const written = outgoing.at(-1)?.clientMsgId;
-  const [target, setTarget] = useState(written);
-  if (written !== undefined && written !== target) setTarget(written);
-
   return (
     <div className={styles.frame}>
-      <Arrivals
-        conversation={conversation}
-        messages={openedAt === null ? [] : messages.filter(isFromOther(openedAt))}
-        hasFailed={outgoing.some(({ state }) => state === 'failed')}
-      />
       <div
         ref={setScroller}
         className={styles.scroller}
@@ -97,7 +85,7 @@ export function MessageList({
             estimate={64}
             paddingStart={TOP}
             fromEnd
-            goToEnd={`${target ?? ''} ${String(jumps)}`}
+            goToEnd={`${String(written)} ${String(jumps)}`}
             onMove={({ firstRow, isAtEnd: isThere }) => {
               setAtEnd(isThere);
               if (firstRow < AHEAD && hasOlder && older === 'idle') void thread.loadOlder();
@@ -235,47 +223,18 @@ function Failed({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
       >
         {t('again')}
       </button>{' '}
-      <button
-        type="button"
-        className={styles.link}
-        onClick={() => {
-          thread.discard(clientMsgId);
-        }}
-      >
-        {t('discard')}
-      </button>
+      {/* Not while the others may have it already. */}
+      {problem !== null && !isUncertain(problem) && (
+        <button
+          type="button"
+          className={styles.link}
+          onClick={() => {
+            thread.discard(clientMsgId);
+          }}
+        >
+          {t('discard')}
+        </button>
+      )}
     </p>
-  );
-}
-
-/**
- * Tells a screen reader what others write while the conversation is open, but not history that is loaded, and that a
- * message could not be sent.
- */
-function Arrivals({
-  conversation,
-  messages,
-  hasFailed,
-}: {
-  conversation: Conversation;
-  messages: NonNullable<ThreadState['messages']>;
-  hasFailed: boolean;
-}) {
-  const t = useTranslations('chat');
-  const tMessages = useTranslations('messages');
-  const senderName = useSenderName(conversation);
-  const textOf = useMessageText(conversation);
-  return (
-    <div className={styles.arrivals} aria-live="polite">
-      {messages.slice(-5).map((message) => {
-        const { kind, text } = textOf(message);
-        return (
-          <p key={message.id}>
-            {kind === 'text' ? t('preview', { who: senderName(message.sender_id), text }) : text}
-          </p>
-        );
-      })}
-      {hasFailed && <p>{tMessages('failed')}</p>}
-    </div>
   );
 }

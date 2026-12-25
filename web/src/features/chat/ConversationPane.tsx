@@ -7,6 +7,7 @@ import { Button } from '../../shared/ui/Button';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
+import { Arrivals } from './Arrivals';
 import { Composer } from './Composer';
 import { FindPerson } from './FindPerson';
 import { MessageList } from './MessageList';
@@ -66,11 +67,12 @@ export function ConversationPane() {
   return <OpenConversation key={conversation.id} conversation={conversation} />;
 }
 
-function OpenConversation({ conversation }: { conversation: Conversation }) {
+function OpenConversation({ conversation: listed }: { conversation: Conversation }) {
   const t = useTranslations('chat');
   const tMessages = useTranslations('messages');
+  const { conversation, thread, messages, outgoing, written, hasOlder, older, problem } =
+    useThread(listed);
   const name = useConversationName()(conversation);
-  const { thread, messages, outgoing, hasOlder, older, problem } = useThread(conversation);
   const { kind, peer, member_count: count, me } = conversation;
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   if (openedAt === null && messages !== null) setOpenedAt(messages.at(-1)?.seq ?? 0);
@@ -112,13 +114,28 @@ function OpenConversation({ conversation }: { conversation: Conversation }) {
           outgoing={outgoing}
           hasOlder={hasOlder}
           older={older}
-          openedAt={openedAt}
+          written={written}
         />
       )}
       <div>
-        <p className={styles.status} role="status">
+        <Arrivals
+          conversation={conversation}
+          messages={messages ?? []}
+          after={openedAt}
+          hasFailed={outgoing.some(({ state }) => state === 'failed')}
+        />
+        <div className={styles.status} role="status">
           {messages !== null && problem !== null && tMessages('updateFailed')}
-        </p>
+          {/* The new message is on screen, the ones before it are not. */}
+          {messages === null && outgoing.length > 0 && problem !== null && (
+            <>
+              {tMessages('loadFailed')}{' '}
+              <Button type="button" variant="secondary" onClick={() => void thread.load()}>
+                {tMessages('retry')}
+              </Button>
+            </>
+          )}
+        </div>
         {me.left_at_seq == null ? (
           <Composer
             thread={thread}
