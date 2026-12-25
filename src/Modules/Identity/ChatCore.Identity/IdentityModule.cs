@@ -30,6 +30,7 @@ public static class IdentityModule
                 services.AddAccounts();
                 services.AddRegistration();
                 services.AddSessions();
+                services.AddProfile();
                 services.AddAuthentication(BearerAuthenticationHandler.SchemeName)
                     .AddScheme<AuthenticationSchemeOptions, BearerAuthenticationHandler>(
                         BearerAuthenticationHandler.SchemeName, configureOptions: null);
@@ -110,6 +111,14 @@ public static class IdentityModule
         services.AddSingleton<PublicKeysHandler>();
     }
 
+    private static void AddProfile(this IServiceCollection services)
+    {
+        services.AddSingleton<IProfileStore, PostgreSqlProfileStore>();
+        services.AddSingleton<ReadProfileHandler>();
+        services.AddSingleton<UpdateProfileHandler>();
+        services.AddSingleton<ChangeUsernameHandler>();
+    }
+
     private static void AddPublicOptions(this IServiceCollection services)
     {
         services.AddOptions<PublicOptions>()
@@ -146,6 +155,7 @@ public static class IdentityModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapAccounts();
         endpoints.MapSessions();
+        endpoints.MapProfile();
         return endpoints;
     }
 }

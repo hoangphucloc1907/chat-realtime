@@ -35,7 +35,7 @@ related:
 
 | Module | Exported content |
 |---|---|
-| Identity | Profile, email, settings, list of sessions/devices (no hashes or tokens) |
+| Identity | Profile, email, settings, usernames still held after a change, list of sessions/devices (no hashes or tokens) |
 | Messaging | List of conversations I take part in (title, join/leave times); **messages I sent** (content, time, conversation); my reactions |
 | Media | Files I uploaded that still exist |
 | Notification | List of push subscriptions (device, time) |
@@ -60,7 +60,7 @@ related:
 | 4 | Trust & Safety | Delete blocks by/of this person; reports submitted by this person: `reporter_id = NULL` |
 | 5 | Presence, Search | Delete `last_seen`; the search index is kept (the messages remain) but no longer has the sender's name |
 | 6 | Analytics | Delete the rows of `conversation_senders` with this sender (past values of `KPI-01` can become smaller) |
-| 7 | Identity | Delete email, credentials, sessions, devices, tokens; `display_name = "Deleted user"`, `username = NULL`, `status = deleted` |
+| 7 | Identity | Delete email, credentials, sessions, devices, tokens, held usernames; `display_name = "Deleted user"`, `username = NULL`, `status = deleted` |
 
 4. Write `erasure_log (user_id, erased_at)`; `privacy_requests completed`; event `user.deleted`.
 5. Verification: an e2e test creates a user with every kind of data → deletes them → queries every schema by `user_id` and finds only the permitted (anonymised) rows.

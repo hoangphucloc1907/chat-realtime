@@ -528,7 +528,43 @@ sequenceDiagram
 
 **The first username** does not set `username_changed_at`: it is not a change, so a typing error can be corrected once without waiting for 30 days (`BR-001`).
 
-**Accounts from before STORY-0109:** a verified one keeps its password and has no username yet (`PUT /v1/me/username`). For an unverified one, the link replaces the stored password and display name. The username is changed with `PUT /v1/me/username`, the picture with `POST /v1/attachments {purpose: avatar}` as in F09 and `PATCH /v1/me {avatar_attachment_id}`.
+**Accounts from before STORY-0109:** a verified one keeps its password and has no username yet (`PUT /v1/me/username`). For an unverified one, the link replaces the stored password and display name.
+
+**Changing the profile (STORY-0105):** `PATCH /v1/me` locks the row of the user, changes the fields that were sent, all or none, and writes `user.profile_updated` (`EVT-003`) with the names of the changed fields in the same transaction; no event when nothing changed, or only the language or the push preview. A user has 60 changes per hour (`UpdateProfilePerUser`, `ASSUMPTION`). `presence_hidden` and `push_preview_enabled` are only stored until the stories for presence (`FR-063`) and push (`FR-082`) apply them. The picture comes with STORY-0702: `POST /v1/attachments {purpose: avatar}` as in F09, then `PATCH /v1/me {avatar_attachment_id}`; until then only `null` is accepted. The flag `accounts.profile` switches both changes off.
+
+**Changing the username (`BR-001`):**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+
+    C->>API: PUT /v1/me/username {username}
+    API->>API: Form; 30 attempts per hour and user
+    API->>PG: Lock the row of the user, then read it
+    Note over API,PG: Same username → 200, nothing changes. Last change < 30 days ago → 422 with retry_after_seconds
+    API->>PG: UPDATE users: the unique index decides, and waits for a transaction that has the username
+    API->>PG: Remove a hold that has expired or is the user's own; any other hold → 409
+    API->>PG: Hold the old username for 30 days; outbox user.profile_updated
+    API-->>C: 200 with the profile; or 409 (taken or held, not distinguished)
+```
+
+- **The hold is looked up after the username is written, never before.** Somebody may be giving the username up at this moment. The unique index then waits for the end of that transaction, so the statement after it sees the new hold; a look before the write would miss it. Completing a registration does the same.
+- **Two people who swap usernames at the same moment** can block each other; PostgreSQL ends one of the transactions, and both receive `409`, because both usernames were in use.
+- **The previous owner may take the username back during the hold:** `BR-001` holds it against others, and nobody can be impersonated by the person it belonged to. It is still a change, so the limit of one per 30 days applies as well. As both periods begin with the same change, the owner has in practice no head start when the hold ends. An exception to the limit would allow switching between two usernames at will.
+- **`409` does not say whether a username is taken or held,** so nobody learns that somebody has just given it up.
+
+**Display names** follow one rule, here and in `POST /v1/auth/verify-email` ([DisplayName.cs](../../src/Modules/Identity/ChatCore.Identity/Domain/DisplayName.cs)): stored in NFC, with single spaces and none around the name (RFC 8266 §2.1); 1 to 64 code points, at least one of them visible; no control characters, no character with the Unicode property `Bidi_Control` or `Default_Ignorable_Code_Point`, no noncharacter, and none of the four symbols that Unicode describes as blank (U+2800, U+13441, U+13442, U+1D159). Exceptions, only where the character changes what is displayed: joiners and selectors in emoji (UTS #51), the flags of England, Scotland and Wales, joiners after a virama in the scripts of India and Sinhala, the joiner after ra in Bengali and Kannada, and the non-joiner between Arabic letters, which Persian needs (after RFC 5892 appendix A).
+
+| Way to define the rule | Invisible characters | Joined emoji, Persian | Verdict |
+|---|---|---|---|
+| General categories only (`Cc`, `Cf`, …), built into .NET | Lets 4,036 of 4,186 through, such as U+3164, with which a name looks empty | Refuses all 1,614 joined emoji | No |
+| PRECIS `FreeformClass` (RFC 8264, the base of the nicknames of RFC 8266) | Refuses them | Refuses joined emoji: the joiner is allowed only after a virama | No |
+| **Unicode properties with exceptions by context** | Refuses all 4,186 | Allows every sequence of Unicode 17 | **Chosen** |
+
+Counted on 2026-12-25 with the files `DerivedCoreProperties.txt`, `PropList.txt`, `emoji-sequences.txt` and `emoji-zwj-sequences.txt` of Unicode 17.0 (4,186 is the sum of both properties, some characters have both). The tables are not copied into the repo, because their licence (Unicode-3.0) is not among the allowed ones: .NET knows the format characters, [DisplayName.cs](../../src/Modules/Identity/ChatCore.Identity/Domain/DisplayName.cs) lists the 10 other ranges, and [display-name.test.mjs](../../scripts/tests/display-name.test.mjs) compares them with the Unicode data in Node.js. Known limits: between Arabic letters that do not connect anyway the non-joiner stays invisible, because .NET does not know which letters connect; the same is true for a joiner between two symbols that form no emoji (`©` and `®`) and for one after a virama at the end, which older Malayalam texts need; variants of Chinese characters and of Mongolian letters that need a selector are refused; letters that look alike (`а` and `a`) are not compared, because display names are not unique.
 
 ## F15. Forgotten password, change password
 

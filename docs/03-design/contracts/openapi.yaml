@@ -92,12 +92,12 @@ paths:
               properties:
                 token: { type: string, maxLength: 128 }
                 password: { type: string, minLength: 12, maxLength: 128 }
-                display_name: { type: string, minLength: 1, maxLength: 64 }
+                display_name: { type: string, minLength: 1, maxLength: 64, description: 'The same rule as in `PATCH /v1/me`' }
                 username: { type: string, pattern: '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$', description: 'BR-001' }
       responses:
         '204': { description: The account is active; sign in with the new password }
         '400': { $ref: '#/components/responses/ValidationError' }
-        '409': { description: 'The username is taken (`code` is `username.taken`); only somebody with a valid token learns this', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: 'The username is taken, or held for its previous owner (`code` is `username.taken`); only somebody with a valid token learns this', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '410': { $ref: '#/components/responses/TokenExpired' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
@@ -300,12 +300,17 @@ paths:
     get:
       tags: [me]
       operationId: getMe
+      summary: My profile and settings (FR-006)
       responses:
         '200': { description: My profile, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     patch:
       tags: [me]
       operationId: updateMe
       summary: Update profile and settings (FR-006, FR-063, FR-082, FR-110)
+      description: >-
+        Changes the fields that are sent, all or none. The settings are stored; hiding the status and the push preview take
+        effect with the features they belong to. The username has its own operation.
       requestBody:
         required: true
         content:
@@ -313,27 +318,41 @@ paths:
             schema:
               type: object
               properties:
-                display_name: { type: string, minLength: 1, maxLength: 64 }
-                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }] }
+                display_name: { type: string, minLength: 1, maxLength: 64, description: 'Stored in NFC, with single spaces and none around it. Invisible characters and those that control the text direction are refused with the code `invalid_format`; joined emoji are allowed, and joiners where a script needs them. The length counts code points of the stored form' }
+                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }], description: '`null` removes the picture. Any other value is refused with the code `unsupported` until pictures can be uploaded (STORY-0702)' }
                 locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
                 presence_hidden: { type: boolean }
                 push_preview_enabled: { type: boolean }
       responses:
-        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+        '200': { description: The profile as it is now, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'Changing the profile is switched off (flag `accounts.profile`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/me/username:
     put:
       tags: [me]
       operationId: setUsername
       summary: Set or change username (BR-001)
+      description: >-
+        One change per 30 days; the first username, and sending the current one again, do not count. Nobody else can use the
+        old username for 30 days.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [username], properties: { username: { type: string, pattern: '^[a-z0-9_][a-z0-9_.]{1,30}[a-z0-9_]$' } } } } }
       responses:
         '200': { description: Set, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'Changing the profile is switched off (flag `accounts.profile`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: 'Somebody else has the username, or it is held for its previous owner (not distinguished); `code` is `username.taken`', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { description: 'The last change is less than 30 days ago; `code` is `username.changed_recently`, and `retry_after_seconds` says how long to wait', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/me/sessions:
     get:
