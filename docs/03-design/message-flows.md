@@ -574,21 +574,52 @@ sequenceDiagram
     participant C as Client
     participant API as api
     participant PG as PostgreSQL
+    participant R as Redis/Valkey
+    participant WK as worker (identity-mailer)
     participant M as EmailSender
 
     C->>API: POST /v1/auth/password/forgot {email}
-    API->>PG: Find an active user; create a password_reset token (hashed, 1 hour)
-    API->>M: Send the email directly (timeout 5 s; the token does not go through the event bus)
+    API->>API: Rate limit per address
+    API->>PG: SELECT the id of the account with this email
+    API->>PG: Outbox: user.password_reset_requested (user_id null without an account)
     API-->>C: 202 (always identical)
-    C->>API: POST /v1/auth/password/reset {token, new_password}
-    API->>PG: Check the token; update password_hash; revoke ALL sessions; audit; outbox session.revoked ×N
-    API-->>C: 204
+    opt The account is active, at most 5 per hour and account
+        WK->>PG: Lock the account; use up its earlier reset tokens; create one (stored hashed, 1 hour)
+        WK->>M: Email with the link, in the language of the account (timeout 5 s)
+    end
+    C->>API: POST /v1/auth/password/reset {token, new_password, device?}
+    API->>PG: Token unused and valid, account active? Otherwise 410, before anything else is done
+    API->>API: Rate limit per account; BR-002: length, breached password list; Argon2id
+    API->>PG: One transaction: lock the account, check the token again; password_hash; all reset tokens used; device; revoke ALL sessions; audit; outbox session.revoked ×N, user.password_changed
+    API->>R: Revoked sessions into auth:revoked
+    API-->>C: 204, or 200 {device_id} for a request with a device; after 400, 422, 429 and 503 the token stays valid
+    WK->>M: Password change notification email
     Note over C,API: Change password while signed in (FR-009)
-    C->>API: POST /v1/auth/password/change {current, new, revoke_other_sessions: true}
-    API->>PG: Check current; update; revoke other sessions; audit
-    API->>M: Password change notification email
-    API-->>C: 204
+    C->>API: POST /v1/auth/password/change {current_password, new_password, revoke_other_sessions: true}
+    API->>API: Rate limit per account (only wrong passwords count); Argon2id of the current one; BR-002; Argon2id of the new one
+    API->>PG: One transaction: lock the account, check that hash and session are still the same; password_hash; all reset tokens used; revoke the other sessions if asked; audit; outbox as above
+    API->>R: Revoked sessions into auth:revoked
+    API-->>C: 204; or 401 (current password wrong)
+    WK->>M: Password change notification email
 ```
+
+**The answer to `forgot` shows nothing about the account** (TH-11): every address runs one query and one insert into the outbox, and whether an email follows is decided by the worker. So the event is written also when there is no account, with `user_id` `null`. An unverified, suspended or closing account gets nothing. Measured on the local Compose environment on 2026-12-25 with 600 requests of each kind in random order: median 6.88 ms (active), 6.92 (suspended), 7.06 (unverified) and 7.09 (unknown), with half of the requests of one kind spread over about 2 ms. (Changed in STORY-0104: the api no longer sends the email itself, because waiting for the mail server only for existing accounts would show the difference. The token is created by the worker, so it is still in no event.)
+
+**The newest link replaces the earlier ones,** and a reset or a change uses up all of them. Beyond the limit of 5 emails per hour and account (`PasswordResetEmailPerUser`, `ASSUMPTION`) nothing is sent and the last link stays valid, so somebody who keeps asking for an account that is not theirs cannot keep its owner without a link.
+
+**Whoever sets a password locks the row of `identity.users` first** (data-model §2.1). Then the token, or the hash that the current password matched, is checked again, so of several requests at the same time only one succeeds:
+
+| At the same time as a reset | First the reset | First the other |
+|---|---|---|
+| Sign-in with the old password | `401`: the hash is another one | Succeeds, and the reset ends its session |
+| Refresh | `401`: the session has ended | Succeeds, and the reset ends the session with its new token |
+| Change of the password | `401`: the hash is another one, and the session has ended | Succeeds; the link gets `410`, and the owner asks for another one |
+
+**The device that did the reset** counts as known to the account when the request names it (`device`, as for signing in), so the owner gets in there even while strangers use up the limit for unknown devices (F01, TH-10). The client stores the `device_id` of the answer and signs in with it.
+
+**Limits:** `forgot` 20 per hour and address (`ForgotPasswordPerAddress`); `reset` 30 attempts per hour and account with a valid link (`ResetPasswordPerUser`); `change` 10 wrong current passwords per hour and account (`ChangePasswordPerUser`), against guessing from a stolen session. All three are an `ASSUMPTION`. Whoever uses up the last one keeps the owner from changing the password, but not from resetting it, which also ends the stolen session.
+
+**The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page behind it comes with part 2 of STORY-0104.
 
 ## F16. Session list, sign-out, remote sign-out
 
