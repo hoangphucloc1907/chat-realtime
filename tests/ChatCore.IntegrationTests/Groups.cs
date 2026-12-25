@@ -110,6 +110,17 @@ internal static class Groups
             page.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetGuid() == conversation);
     }
 
+    /// <summary>As STORY-0206 will do it.</summary>
+    public static Task RenameAsync(this TestSystem system, Guid group, string title, Guid? picture) =>
+        system.ExecuteAsync($"""
+            UPDATE messaging.conversations
+               SET title = '{title}', avatar_attachment_id = {(picture is null ? "NULL" : $"'{picture}'")} WHERE id = '{group}'
+            """);
+
+    public static (string? Name, Guid? Picture) NameAndPicture(JsonElement conversation) => (
+        conversation.GetProperty("title").GetString(),
+        conversation.GetProperty("avatar_attachment_id").Deserialize<Guid?>());
+
     /// <summary>The code of a problem.</summary>
     public static async Task<string> CodeAsync(this HttpResponseMessage response) =>
         (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("code").GetString()!;

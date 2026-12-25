@@ -212,6 +212,8 @@ CREATE TABLE messaging.conversation_members (
   request_state       text NOT NULL DEFAULT 'none' CHECK (request_state IN ('none','pending','accepted','declined')),
   joined_at           timestamptz NOT NULL DEFAULT now(),
   left_at             timestamptz,
+  left_title          text,                       -- name and picture of the group when the person left (BR-008);
+  left_avatar_attachment_id uuid,                 -- only meaningful while left_at_seq is set
   PRIMARY KEY (conversation_id, user_id),
   CHECK (left_at_seq IS NULL OR left_at_seq > joined_at_seq),
   CHECK (last_read_seq <= last_delivered_seq)
@@ -287,7 +289,7 @@ INSERT INTO platform.outbox_events (...) VALUES (...);   -- message.created
 COMMIT;
 ```
 
-**Changing the members (F18)** takes the same lock: `SELECT … FROM messaging.conversations … FOR NO KEY UPDATE`, then a second statement reads the members, so it sees what the previous holder of the lock has committed. The same `UPDATE` as above allocates the `seq` of the system message and also changes `membership_version` and `member_count`. Somebody who is added gets `joined_at_seq = seq − 1` and the same value for both read pointers; somebody who goes gets `left_at_seq = seq`. A person has one row per conversation: being added again opens a new window in it, resets `role` to `member` and keeps `muted_until`, `pinned_at` and `archived_at`.
+**Changing the members (F18)** takes the same lock: `SELECT … FROM messaging.conversations … FOR NO KEY UPDATE`, then a second statement reads the members, so it sees what the previous holder of the lock has committed. The same `UPDATE` as above allocates the `seq` of the system message and also changes `membership_version` and `member_count`. Somebody who is added gets `joined_at_seq = seq − 1` and the same value for both read pointers; somebody who goes gets `left_at_seq = seq` and, in `left_title` and `left_avatar_attachment_id`, a copy of the name and picture at that moment, which the inbox and `membership.changed` show them from then on (`BR-008`). A person has one row per conversation: being added again opens a new window in it, clears that copy, resets `role` to `member` and keeps `muted_until`, `pinned_at` and `archived_at`.
 
 A duplicate resend is detected with `ON CONFLICT DO NOTHING` followed by `ROLLBACK`, so the `last_seq` counter rolls back: no gaps (`INV-10`). Duplicates can be checked beforehand with a `SELECT` on the unique index to avoid locking the conversation row for resends (an optional optimisation).
 
@@ -582,6 +584,8 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 **Files and tools:** `migrations/NNNN_name.sql`, one sequence for all modules, applied by `src/ChatCore.Migrator` (DbUp) as `app_migrator` and recorded in `platform.schema_migrations`. Each script runs in its own transaction; one that cannot, because of `CREATE INDEX CONCURRENTLY`, is named `NNNN_name.notx.sql` and must be safe to repeat. A script that has been applied is not edited: the tool would not run it again. `node scripts/check-migrations.mjs` checks names, numbers and rules 1–5 (with Squawk); rule 6 is for reviewers. An intended exception, such as dropping a column in the contract phase, has the comment `-- squawk-ignore <rule>` and the reason above the statement.
 
 **Open contract step (STORY-0109):** since `0005_password_after_verification.sql` nothing stores a password for an unverified account. Rows written by the registration before it are replaced when the link is used. One release later, a migration deletes the rest: `DELETE FROM identity.credentials` for users with the status `unverified`.
+
+**Open contract step (STORY-0203):** since `0009_former_members.sql` a removal records the name and picture of the group, and `0010_former_members_backfill.notx.sql` has filled them for people who left before. An api of the previous release that still runs during the deployment records nothing; for such a row (`left_at_seq` set, `left_title` empty, although every group has a name) the inbox shows the current name and picture. That is correct as long as nothing can change them. STORY-0206 therefore repeats the backfill in its migration and removes this case from `PostgreSqlInboxStore`, before it makes the first change possible.
 
 **Deploying STORY-0109:** update the worker first, then all instances of the api together, not side by side (blue-green). A previous api would ignore the password that the owner of the mailbox submits and activate an account registered before with the password stored then; a previous worker answers a request for another link with the old notice. After a rollback, accounts registered by the new release cannot be completed (`users_named_ck` refuses them, the answer is `500`) until it is back. No environment ran the previous release when this was written.
 

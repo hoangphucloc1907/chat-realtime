@@ -43,7 +43,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Refresh tokens: hashes, and the current one encrypted with a key that only the token before it yields (ADR-0030) | `identity.sessions` | Restricted | Keeping the user signed in | As the session | Row deleted |
 | Emails sent (address, link with token) | Mailpit, temporary file in the container | Confidential | Demo without real emails | Until the container restarts | Restart |
 | Verification/reset tokens (hashed) | `identity.verification_tokens` | Restricted | Verification | Expiry + 1 day | Retention job |
-| Conversations, members, read pointers | `messaging` | Confidential | Core service | While the conversation has members; archived groups without members: 90 days | Hard delete |
+| Conversations, members (for former members also the group name and picture at their removal), read pointers | `messaging` | Confidential | Core service | While the conversation has members; archived groups without members: 90 days | Hard delete |
 | Message content | `messaging.messages` | Confidential | Core service | Indefinite; recall → content deleted; account deletion → sender anonymised (`OQ-017`) | Overwrite/anonymise |
 | Files, images, thumbnails | Object storage `uploads/`, `media/` | Confidential | Service | Same as the containing message; unattached: 24 hours | Object deleted |
 | Last seen | `presence.last_seen` | Internal | `FR-062` | Until account deletion | Row deleted |

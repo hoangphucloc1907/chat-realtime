@@ -56,16 +56,19 @@ internal sealed class PostgreSqlMembershipStore(
         SELECT @conversation, person, @workspace, @seq - 1, @seq - 1, @seq - 1 FROM unnest(@people) AS person
         ON CONFLICT (conversation_id, user_id) DO UPDATE
            SET role = 'member', joined_at_seq = excluded.joined_at_seq, joined_at = now(),
-               left_at_seq = NULL, left_at = NULL,
+               left_at_seq = NULL, left_at = NULL, left_title = NULL, left_avatar_attachment_id = NULL,
                last_delivered_seq = GREATEST(m.last_delivered_seq, excluded.last_delivered_seq),
                last_read_seq = GREATEST(m.last_read_seq, excluded.last_read_seq)
          WHERE m.left_at_seq IS NOT NULL
         """;
 
-    // The system message is the last one they can read.
+    // The system message is the last one they can read, and the name and picture stay as they are now (BR-008). The row of
+    // the conversation is locked, so nobody is changing them at the same moment.
     private const string CloseWindow = """
-        UPDATE messaging.conversation_members SET left_at_seq = @seq, left_at = now()
-         WHERE conversation_id = @conversation AND user_id = @person AND left_at_seq IS NULL
+        UPDATE messaging.conversation_members m
+           SET left_at_seq = @seq, left_at = now(), left_title = c.title, left_avatar_attachment_id = c.avatar_attachment_id
+          FROM messaging.conversations c
+         WHERE c.id = @conversation AND m.conversation_id = c.id AND m.user_id = @person AND m.left_at_seq IS NULL
         """;
 
     // Like the sender of any other message (BR-013).

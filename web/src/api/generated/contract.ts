@@ -2359,14 +2359,17 @@ export interface Schemas {
   "ConversationSummary": {
     "id": Schemas["Uuid"];
     "kind": Schemas["ConversationKind"];
+    /** For a former member (me.left_at_seq is set) the name at the removal (BR-008) */
     "title"?: string | null;
+    /** For a former member the picture at the removal, null if there was none (BR-008) */
     "avatar_attachment_id"?: Schemas["Uuid"] | null;
     /** The other person in a direct conversation */
     "peer"?: Schemas["UserPublic"] | null;
     "status": "active" | "archived";
     "head": Schemas["Head"];
     "last_activity_at": Schemas["Timestamp"];
-    "member_count": number;
+    /** The current members. Always there for a current member, absent for a former one (BR-008) */
+    "member_count"?: number;
     "last_message"?: Schemas["Message"] | null;
     "me": Schemas["MyMembership"];
   };

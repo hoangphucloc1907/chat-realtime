@@ -132,6 +132,8 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
      - same `joined_at_seq`: with a `left_at_seq`, store it, because a membership ends once. Without one, store it only if the local state has none either and `head.last_seq` of the frame is not smaller than the local one.
      - smaller `joined_at_seq`: ignore.
 
+     "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
+
      A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
 4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope.
 

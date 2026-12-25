@@ -12,7 +12,10 @@ internal enum InboxFilter
 /// <summary>Where a page ends; the next one begins after it.</summary>
 internal readonly record struct InboxPosition(bool IsPinned, DateTimeOffset Activity, Guid ConversationId);
 
-/// <summary>A conversation as one member sees it.</summary>
+/// <summary>
+/// A conversation as one member sees it. For a former member, name and picture are those of the removal; the other values
+/// of the conversation are the current ones, which only <see cref="ReadInboxHandler"/> may turn into an answer.
+/// </summary>
 internal sealed record InboxEntry(
     Guid Id,
     string Kind,
