@@ -727,6 +727,11 @@ paths:
     get:
       tags: [members]
       operationId: listMembers
+      summary: Current members with their names (FR-024, FR-025); current members only
+      description: |
+        For groups and 1-1 conversations, ordered by user ID, so that somebody who is a member the whole time is on exactly one page, whoever comes and goes between two pages. Outsiders and former members get `404` (BR-008).
+        `user` is the public data as it is now; somebody without an account any more is "Deleted user". People who have left are not in the list, although their messages keep their `sender_id` (OQ-035).
+        Fetch the list again when `head.membership_version` of the conversation has changed.
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -741,7 +746,10 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: './schemas/conversation.schema.json#/$defs/Member' } }
                   next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [members]
       operationId: addMembers

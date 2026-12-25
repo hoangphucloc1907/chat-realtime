@@ -9,6 +9,7 @@ using ChatCore.Platform.Idempotency;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
@@ -22,6 +23,22 @@ internal sealed class PostgreSqlMembershipStore(
 {
     private static readonly EventType _memberAdded = EventType.Parse(MemberAddedV1.EventType);
     private static readonly EventType _memberRemoved = EventType.Parse(MemberRemovedV1.EventType);
+
+    // One statement, so the right to read and the members are from the same moment. No row: no access; a row without a
+    // member: nobody is left after the cursor.
+    private const string List = """
+        SELECT page.user_id, page.member_type, page.role, page.joined_at
+          FROM messaging.conversations c
+          JOIN messaging.conversation_members reader
+            ON reader.conversation_id = c.id AND reader.user_id = @reader AND reader.left_at_seq IS NULL
+          LEFT JOIN LATERAL (
+            SELECT * FROM messaging.conversation_members m
+             WHERE m.conversation_id = c.id AND m.left_at_seq IS NULL AND (@after IS NULL OR m.user_id > @after)
+             ORDER BY m.user_id
+             LIMIT @limit) page ON true
+         WHERE c.id = @conversation AND c.workspace_id = @workspace AND c.status = 'active'
+         ORDER BY page.user_id
+        """;
 
     private const string ReadConversation = """
         SELECT kind, member_count FROM messaging.conversations
@@ -77,6 +94,34 @@ internal sealed class PostgreSqlMembershipStore(
            SET last_read_seq = @seq, last_delivered_seq = GREATEST(last_delivered_seq, @seq)
          WHERE conversation_id = @conversation AND user_id = @actor
         """;
+
+    public async Task<IReadOnlyList<Member>?> ListAsync(
+        Guid conversationId,
+        Guid workspaceId,
+        Guid readerId,
+        Guid? after,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(List);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("reader", readerId);
+        command.Parameters.AddWithValue("after", NpgsqlDbType.Uuid, (object?)after ?? DBNull.Value);
+        command.Parameters.AddWithValue("limit", limit);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        List<Member>? members = null;
+        while (await rows.ReadAsync(cancellationToken))
+        {
+            members ??= [];
+            if (!await rows.IsDBNullAsync(0, cancellationToken))
+            {
+                members.Add(new Member(rows.GetGuid(0), rows.GetString(1), rows.GetString(2), rows.GetDateTime(3)));
+            }
+        }
+
+        return members;
+    }
 
     public async Task<Roster?> ReadAsync(
         Guid conversationId, Guid workspaceId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)

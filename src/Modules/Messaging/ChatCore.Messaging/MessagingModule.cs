@@ -32,6 +32,7 @@ public static class MessagingModule
             services.AddSingleton<OpenDirectHandler>();
             services.AddSingleton<CreateGroupHandler>();
             services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();
+            services.AddSingleton<ListMembersHandler>();
             services.AddSingleton<AddMembersHandler>();
             services.AddSingleton<RemoveMemberHandler>();
             services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();

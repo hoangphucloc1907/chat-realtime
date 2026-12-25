@@ -756,6 +756,8 @@ sequenceDiagram
 
 An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
 
+**Names of members.** Messages carry only `sender_id`. `GET …/members` gives the current members of a group or a 1-1 with their public data, for current members only; everybody else gets `404`. One statement checks the reader and reads the page, ordered by user ID; when it is over, one question to `IUserDirectory` brings the names of the whole page. Clients keep the list and read it again when `membership_version` in the head has changed. A member without a row in Identity is shown like a deleted account, as in `peer` below. Somebody who has left is not in the list, although their messages are still in the history, and a former member gets no list at all: a client that has no name for a `sender_id` shows "Former member" in the language of the reader until `OQ-035` is decided.
+
 **A new 1-1** has no system message (`last_seq` 0) and both people see it in their list at once. Two requests for one pair at the same time: the second `INSERT` waits for the first transaction and then finds its conversation. Only the request that creates the conversation uses up the limit.
 
 **Testing accounts:** the answers above tell whether an account is active, and refusals do not count towards `BR-025`. So every request for a new 1-1 or group also takes from a limit of its own, 60 per minute and user (`CheckPeoplePerUser`, `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total`); adding members already counts as sending.
@@ -799,3 +801,9 @@ sequenceDiagram
 
 1. Each diagram is an integration or e2e test scenario with the same flow ID (F01–F19), mapped in `traceability-matrix.md`.
 2. Phase 2: add flows for an agent receiving `message.created`, streaming `message.delta`, and action approval cards.
+
+## Open questions
+
+| ID | Question | Impact | Interim value | Decision maker |
+|---|---|---|---|---|
+| `OQ-035` | How does a client get the name of a sender who is not a current member any more, and how does a former member get any names? `GET …/members` lists current members for current members only. (a) History and `changes` get an additional field `users` with the public data of everybody who is named on the page (senders, `actor_id`, `target_ids`): one question to `IUserDirectory` per page, and only people whose messages the reader may read anyway. (b) `GET …/members` gets a parameter for former members: does not help former members, and shows who was in the group before the reader came. (c) An endpoint for names by ID: every ID could be asked, so it needs a check of shared conversations. Proposed: (a), an additive change of the contract | Without it a new device shows no names for people who have left, and none at all in a group the reader has left | The client uses a name it already knows, otherwise "Former member" | EM/PO |

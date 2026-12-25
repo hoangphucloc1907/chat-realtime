@@ -46,6 +46,38 @@ internal static class Groups
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
+    /// <summary>All members, from one page after the other.</summary>
+    public static async Task<JsonElement[]> MembersAsync(this TestSystem system, User reader, Guid conversation) =>
+        [.. (await system.MemberPagesAsync(reader, conversation, limit: 100)).SelectMany(page => page)];
+
+    public static async Task<IReadOnlyList<JsonElement[]>> MemberPagesAsync(
+        this TestSystem system, User reader, Guid conversation, int limit, Func<Task>? betweenPages = null)
+    {
+        var pages = new List<JsonElement[]>();
+        string? cursor = null;
+        do
+        {
+            if (pages.Count > 0 && betweenPages is not null)
+            {
+                await betweenPages();
+            }
+
+            using var response = await system.GetAsync(
+                reader,
+                $"/v1/conversations/{conversation}/members?limit={limit}" + (cursor is null ? "" : $"&cursor={cursor}"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var page = await FLOW_F02_SendAcrossGateways.ReadAsync(response);
+            pages.Add([.. page.GetProperty("items").EnumerateArray()]);
+            cursor = page.GetProperty("next_cursor").GetString();
+        }
+        while (cursor is not null && pages.Count < 50);
+
+        return pages;
+    }
+
+    public static (Guid Id, string Role) IdAndRole(JsonElement member) =>
+        (member.GetProperty("user").GetProperty("id").GetGuid(), member.GetProperty("role").GetString()!);
+
     public static async Task<HttpResponseMessage> CallAsync(
         this TestSystem system,
         HttpMethod method,

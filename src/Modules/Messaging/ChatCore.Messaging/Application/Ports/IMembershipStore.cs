@@ -6,6 +6,9 @@ using ChatCore.Platform.Results;
 
 namespace ChatCore.Messaging.Application.Ports;
 
+/// <summary>A current member. The name belongs to Identity.</summary>
+internal sealed record Member(Guid UserId, string MemberType, string Role, DateTime JoinedAt);
+
 /// <param name="ConversationId">The group.</param>
 /// <param name="WorkspaceId">The workspace of the actor.</param>
 /// <param name="ActorId">Who changes the members.</param>
@@ -25,6 +28,19 @@ internal sealed record AdditionOutcome(bool IsOutdated, StoredResponse? Response
 /// </summary>
 internal interface IMembershipStore
 {
+    /// <summary>
+    /// Up to <paramref name="limit"/> current members with an ID after <paramref name="after"/>, in the order of the IDs.
+    /// The ID never changes, unlike role and time of joining, so nobody who stays is skipped or repeated between two pages.
+    /// Null when the reader is not a current member of such a conversation in the workspace.
+    /// </summary>
+    Task<IReadOnlyList<Member>?> ListAsync(
+        Guid conversationId,
+        Guid workspaceId,
+        Guid readerId,
+        Guid? after,
+        int limit,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// The state at this moment, without a lock. Null when there is no such conversation in the workspace, or it is
     /// archived.

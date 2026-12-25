@@ -225,6 +225,7 @@ None.
 | `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | [design.md](./03-design/ui/design.md) | Before STORY-0304 | Closed (2026-12-25): yes, for fonts only |
 | `OQ-033` | Contract or code: which one changes where they differ? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0401 | Closed (2026-12-25): the code stays, the contract was corrected |
 | `OQ-034` | How does the web client learn that a verification link is used or expired when it is opened? | [design.md](./03-design/ui/design.md) | STORY-0304 part 2 | Closed (2026-12-25): an endpoint that only checks the token; built in STORY-0304 part 2 |
+| `OQ-035` | How does a client get the names of senders who have left, and a former member any names? | [message-flows.md](./03-design/message-flows.md) | End of M1 (STORY-0315 can work with the interim value) | **Open**; interim: a name the client knows, otherwise "Former member" |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

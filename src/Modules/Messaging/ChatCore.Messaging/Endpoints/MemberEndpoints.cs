@@ -26,8 +26,22 @@ internal static class MemberEndpoints
 
     public static void MapMembers(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet(Route, ListAsync);
         endpoints.MapPost(Route, AddAsync);
         endpoints.MapDelete(Route + "/{user_id:guid}", RemoveAsync);
+    }
+
+    private static async Task<IResult> ListAsync(
+        Guid conversation_id,
+        string? cursor,
+        int? limit,
+        ClaimsPrincipal user,
+        ListMembersHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(
+            new ListMembersQuery(Caller.From(user), conversation_id, cursor, limit), cancellationToken);
+        return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
     }
 
     private static async Task<IResult> AddAsync(
