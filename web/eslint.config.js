@@ -18,7 +18,8 @@ const dexieImports = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist', 'src/api/generated']),
+  // rule-samples/ is linted by scripts/check-rule-samples.mjs, from inside that folder.
+  globalIgnores(['dist', 'src/api/generated', 'rule-samples']),
   // CG-14: disabling lint must name the exact rule and the reason.
   comments.recommended,
   {
