@@ -23,6 +23,7 @@ related:
 - `type` = `chatcore.{context}.{entity}.{action}.v{n}`; `dataschema` = `https://schemas.chat-core.local/events.schema.json#/$defs/{Name}V{n}`.
 - Redis Streams: `events:identity`, `events:messaging`, `events:media`, `events:trust`.
 - **At-least-once**; consumers are idempotent by `id`. **No strict ordering is promised** between events (`RV-007`); consumers that need ordering use `seq`, `mod_seq`, `membership_version` in `data`.
+- **Copies are normal, not only after a failure:** every start or takeover of the relay publishes the events of the last 10 s before it again (ADR-0027). The framework skips what a consumer has completed; an event that is being handled at that moment can run twice, so the work of a consumer MUST be safe to repeat, and its story tests this.
 - Additive changes stay within the same `v{n}`; breaking changes are published in parallel as `v{n+1}` for at least one release.
 - Events are written in the **same transaction** as the change (outbox). High-frequency signals that are not important state (receipts, presence, typing) are **not** domain events.
 
@@ -55,6 +56,8 @@ related:
 | `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
 | `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
+| `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody tried to register with the email of an existing account (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (tells the owner) |
+| `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | An unverified user asked for another verification email (`FR-002`) | `UserVerificationRequestedV1` | Identity (sends it) |
 
 Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
 
@@ -69,7 +72,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
 | `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
-| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email |
+| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`, `EVT-035`), notice of a repeated registration (`EVT-034`, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
 | `analytics` | worker | all streams | `processed_events` | Aggregate tables for `KPI-xx` |
 
 ## 4. Privacy

@@ -289,7 +289,7 @@ components:
     PongFrame:
       allOf:
         - $ref: './schemas/ws-frames.schema.json#/$defs/Envelope'
-        - properties: { type: { const: pong }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PongData' } }
+        - properties: { type: { const: pong }, ref: { $ref: './schemas/common.schema.json#/$defs/Uuid' }, data: { $ref: './schemas/ws-frames.schema.json#/$defs/PongData' } }
           required: [data, ts, ref]
     MessageNewFrame:
       allOf:
@@ -359,21 +359,22 @@ components:
 
     GatewayDelivery:
       type: object
-      description: Fields of the Redis Stream entry (string values)
-      required: [kind, targets, frame]
+      description: Fields of the Redis Stream entry (string values). The gateway skips an entry without targets or payload.
+      required: [targets, payload]
       properties:
-        kind: { type: string, enum: [deliver, control] }
         targets:
           type: string
-          description: 'JSON array of target device_ids; for control it may be session_id or user_id'
-        frame:
+          description: Target device_ids, separated by commas
+        payload:
           type: string
           description: 'Serialised frame (Envelope) that the gateway writes straight to the socket'
-        control:
+        traceparent:
           type: string
-          enum: [close_session, close_user, drop_conversation_subscriptions]
-          description: Only when kind = control (session.revoked, user.locked, member.removed)
-        traceparent: { type: string }
+          description: W3C Trace Context of the request; empty when there is none
+        received_at:
+          type: string
+          pattern: '^[0-9]+$'
+          description: When the API received the request, in Unix milliseconds (chat_delivery_latency_seconds)
     ReceiptCommand:
       type: object
       required: [user_id, conversation_id]

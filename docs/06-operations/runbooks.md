@@ -137,7 +137,7 @@ Slow re-sign-in, slow sync; risk of cascading failures.
 
 1. Do **not** restart any more components (it would create a new storm).
 2. Let jitter do its work: it usually stabilises within 60 s (`QS-005`).
-3. If the API stays overloaded for > 3 minutes: temporarily lower the tickets/second limit in Traefik (`rateLimit` middleware) to spread the load; keep the inbox cache on (it exists until STORY-0408, ADR-0026).
+3. If the API stays overloaded for > 3 minutes: temporarily lower the tickets/second limit in Traefik (`rateLimit` middleware) to spread the load. The inbox is not cached (ADR-0026): when its query is what loads PostgreSQL, continue with RB-07; the limit per user is `RateLimits__SyncPerUser__Permits`.
 4. If caused by a deploy without draining: check `Gateway__DrainSeconds`, fix the deploy script.
 
 ### Verification
@@ -242,7 +242,7 @@ Realtime is lost; **sending and reading messages over REST still works** (`NFR-0
 2. Out of memory → check for overly long streams (`XLEN rt:gw:*`, `events:*`), delete streams of dead gateways (`DEL rt:gw:<old id>`), check that `MAXLEN` is applied.
 3. Valkey data lost (empty start, or Valkey killed abruptly so that the part of the AOF not yet flushed to disk is lost):
    - Registry, presence and caches rebuild themselves; gateway streams are lost → gateways send `resync_required`, clients catch up by `seq`. **Unpublished** outbox entries are still in PostgreSQL and the relay keeps publishing them.
-   - Events that were **published but not yet read by consumers** are gone from `events:*` (FM-23). Record when Valkey died (container log or `uptime_in_seconds`), then **replay the outbox** from that time minus 5 minutes until now (times in UTC): `docker compose --env-file deploy/demo.env --profile demo run --rm worker replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z`. It sets `published_at = NULL` for the events published in that interval, and the relay publishes them again. After a crash of the **host** (not only of Valkey), do this always, until STORY-0314 lets the relay do it by itself (ADR-0027); a lost volume needs the command also after that. Consumers are idempotent by `event.id`, so already processed events are skipped.
+   - Events that were **published but not yet read by consumers** are gone from `events:*` (FM-23). Record when Valkey died (container log or `uptime_in_seconds`), then **replay the outbox** from that time minus 5 minutes until now (times in UTC): `docker compose --env-file deploy/demo.env --profile demo run --rm worker replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z`. It sets `published_at = NULL` for the events published in that interval, and the relay publishes them again. After a crash of the **host** that runs Valkey and the worker, this is not needed: the relay publishes the last 10 s before the crash again when it starts (ADR-0027; `chat_outbox_replayed_total` rises). A **lost volume** always needs the command, and so does a crash of only the machine of Valkey, because the relay then keeps its lock. Consumers are idempotent by `event.id`, so already processed events are skipped.
    - Unprocessed `mark_read`/`ack_delivered` commands in `cmd:receipts` are lost: accepted, the pointers advance again on the next send.
 
 ### Verification

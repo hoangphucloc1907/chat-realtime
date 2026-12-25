@@ -11,7 +11,8 @@ namespace ChatCore.Platform.Outbox;
 /// Moves events from the outbox to the event bus (ADR-0014 §2). One relay is active at a time: the one that holds an
 /// advisory lock. All its database work uses the connection that holds the lock, so a relay that loses the lock also
 /// loses the ability to mark events. An event is marked only after the bus has confirmed it; whatever goes wrong before
-/// that leads to a second publication, never to a lost event.
+/// that leads to a second publication, never to a lost event. A relay that gets the lock first publishes the last seconds
+/// of the outbox again, because a crash of the host loses events that the bus had confirmed (ADR-0027).
 /// </summary>
 internal sealed partial class OutboxRelay(
     NpgsqlDataSource dataSource,
@@ -21,16 +22,22 @@ internal sealed partial class OutboxRelay(
     ILogger<OutboxRelay> logger) : BackgroundService
 {
     private const int BatchSize = 500;
+    private const string EventColumns =
+        "id, type, aggregate_id, occurred_at, workspace_id, traceparent, payload, stream";
 
     // Any constant works, as long as nothing else in this database uses it (the migrator uses 7265001).
     private const long LockId = 7_265_002;
+
+    // An assumption of ADR-0027: about five times the 2 s for which Valkey may postpone a write to disk.
+    private static readonly TimeSpan _replayInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _standbyInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _pollInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _measureInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _errorDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _maxErrorDelay = TimeSpan.FromMinutes(1);
     private DateTimeOffset _nextMeasurement;
-    private int _unconfirmedInARow;
+    private int _roundsWithCopiesInARow;
+    private bool _hasReplayed;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -53,10 +60,12 @@ internal sealed partial class OutboxRelay(
 #pragma warning restore CA1031
             {
                 LogFailed(logger, exception);
-                // Unconfirmed events are on the stream already, and every attempt adds them once more. Growing pauses
-                // keep the copies from filling the memory of Valkey while, for example, a replica is down.
-                _unconfirmedInARow = exception is EventNotConfirmedException ? _unconfirmedInARow + 1 : 0;
-                wait = _errorDelay * Math.Pow(2, Math.Min(Math.Max(_unconfirmedInARow - 1, 0), 10));
+                // Unconfirmed events are on the stream already, and every attempt adds them once more; so does the
+                // replay at the start of every attempt. Growing pauses keep the copies from filling the memory of Valkey
+                // while, for example, a replica is down.
+                _roundsWithCopiesInARow =
+                    exception is EventNotConfirmedException || _hasReplayed ? _roundsWithCopiesInARow + 1 : 0;
+                wait = _errorDelay * Math.Pow(2, Math.Min(Math.Max(_roundsWithCopiesInARow - 1, 0), 10));
                 wait = wait < _maxErrorDelay ? wait : _maxErrorDelay;
             }
 
@@ -67,6 +76,7 @@ internal sealed partial class OutboxRelay(
     /// <summary>Returns at once when another relay holds the lock.</summary>
     private async Task RelayWhileLockedAsync(CancellationToken cancellationToken)
     {
+        _hasReplayed = false;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using (var acquire = new NpgsqlCommand($"SELECT pg_try_advisory_lock({LockId})", connection))
         {
@@ -98,13 +108,15 @@ internal sealed partial class OutboxRelay(
             await listen.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        // First, because publishing throws while Valkey is away, and that is when the backlog matters.
+        await MeasureAsync(connection, cancellationToken);
+        await ReplayAsync(connection, cancellationToken);
         while (true)
         {
             isNotified = false;
-            // First, because publishing throws while Valkey is away, and that is when the backlog matters.
             await MeasureAsync(connection, cancellationToken);
             var published = await PublishBatchAsync(connection, cancellationToken);
-            _unconfirmedInARow = 0;
+            _roundsWithCopiesInARow = 0;
             if (published < BatchSize && !isNotified)
             {
                 // The interval covers events that were committed after their signal.
@@ -130,30 +142,63 @@ internal sealed partial class OutboxRelay(
         }
     }
 
+    /// <summary>
+    /// Publishes again what was published in the last seconds before the previous relay stopped (ADR-0027). Counted back
+    /// from the last publication and not from now, because the system may have been off for hours. The events stay marked
+    /// all the time, and get their new time together, after the last batch: a round that fails anywhere changes nothing,
+    /// so the next one finds the same interval. Marking batch by batch, or resetting them to NULL, would move it.
+    /// </summary>
+    private async Task ReplayAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        var ids = new List<Guid>();
+        await using (var select = new NpgsqlCommand(
+            """
+            SELECT id FROM platform.outbox_events
+             WHERE published_at >= (SELECT max(published_at) FROM platform.outbox_events) - @interval
+             ORDER BY id
+            """,
+            connection))
+        {
+            select.Parameters.AddWithValue("interval", _replayInterval);
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                ids.Add(reader.GetGuid(0));
+            }
+        }
+
+        foreach (var batch in ids.Chunk(BatchSize))
+        {
+            await using var select = new NpgsqlCommand(
+                $"SELECT {EventColumns} FROM platform.outbox_events WHERE id = ANY(@ids) ORDER BY id", connection);
+            select.Parameters.AddWithValue("ids", batch);
+            var (_, events) = await ReadEventsAsync(select, cancellationToken);
+            await bus.PublishAsync(events, cancellationToken);
+            _hasReplayed = true;
+            metrics.CountReplayed(events.Count);
+        }
+
+        if (ids.Count > 0)
+        {
+            await MarkPublishedAsync(connection, ids, cancellationToken);
+            LogReplayed(logger);
+        }
+    }
+
     private async Task<int> PublishBatchAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         // No position is remembered: a transaction that commits late, with an ID older than events that are already
         // published, is found by the next read (RV-007).
-        var ids = new List<Guid>();
-        var events = new List<SerializedEvent>();
-        await using (var select = new NpgsqlCommand(
+        await using var select = new NpgsqlCommand(
             $"""
-            SELECT id, type, aggregate_id, occurred_at, workspace_id, traceparent, payload, stream
+            SELECT {EventColumns}
               FROM platform.outbox_events
              WHERE published_at IS NULL
              ORDER BY id
              LIMIT {BatchSize}
             """,
-            connection))
-        await using (var reader = await select.ExecuteReaderAsync(cancellationToken))
-        {
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                ids.Add(reader.GetGuid(0));
-                events.Add(new SerializedEvent(reader.GetString(7), ToCloudEvent(reader)));
-            }
-        }
-
+            connection);
+        var (ids, events) = await ReadEventsAsync(select, cancellationToken);
         if (events.Count == 0)
         {
             return 0;
@@ -161,12 +206,41 @@ internal sealed partial class OutboxRelay(
 
         var started = time.GetTimestamp();
         await bus.PublishAsync(events, cancellationToken);
+        await MarkPublishedAsync(connection, ids, cancellationToken);
+        metrics.RecordBatch(events.Count, time.GetElapsedTime(started));
+        return events.Count;
+    }
+
+    private static async Task<(List<Guid> Ids, List<SerializedEvent> Events)> ReadEventsAsync(
+        NpgsqlCommand select, CancellationToken cancellationToken)
+    {
+        var ids = new List<Guid>();
+        var events = new List<SerializedEvent>();
+        await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetGuid(0));
+            events.Add(new SerializedEvent(reader.GetString(7), ToCloudEvent(reader)));
+        }
+
+        return (ids, events);
+    }
+
+    /// <summary>One statement, so either all of the events are marked or none.</summary>
+    private static async Task MarkPublishedAsync(
+        NpgsqlConnection connection, List<Guid> ids, CancellationToken cancellationToken)
+    {
         await using var update = new NpgsqlCommand(
             "UPDATE platform.outbox_events SET published_at = now() WHERE id = ANY(@ids)", connection);
         update.Parameters.AddWithValue("ids", ids);
+        if (ids.Count > BatchSize)
+        {
+            // The replay after a relay that was working off a backlog (RB-06). With the usual 30 s every attempt could
+            // fail at the same point, and nothing new would ever be published.
+            update.CommandTimeout = 300;
+        }
+
         await update.ExecuteNonQueryAsync(cancellationToken);
-        metrics.RecordBatch(events.Count, time.GetElapsedTime(started));
-        return events.Count;
     }
 
     private static byte[] ToCloudEvent(NpgsqlDataReader row)
@@ -213,6 +287,9 @@ internal sealed partial class OutboxRelay(
 
     [LoggerMessage(LogLevel.Information, "This process relays the outbox now")]
     private static partial void LogActive(ILogger logger);
+
+    [LoggerMessage(LogLevel.Information, "The last seconds of the outbox before the takeover were published again")]
+    private static partial void LogReplayed(ILogger logger);
 
     [LoggerMessage(LogLevel.Warning, "Relaying the outbox was interrupted; trying again")]
     private static partial void LogFailed(ILogger logger, Exception exception);

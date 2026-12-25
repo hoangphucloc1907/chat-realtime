@@ -31,7 +31,6 @@ public static class MessagingModule
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
             services.AddSingleton<CreateGroupHandler>();
             services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();
-            services.AddSingleton<IInboxCache, ValkeyInboxCache>();
         }
 
         return services;

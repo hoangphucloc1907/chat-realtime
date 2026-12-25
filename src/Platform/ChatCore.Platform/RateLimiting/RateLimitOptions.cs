@@ -9,7 +9,7 @@ internal sealed class RateLimit
     public int Seconds { get; set; }
 }
 
-/// <summary>RateLimits__{scope}__Permits and __Seconds; the defaults are the values of BR-025, and an assumption for sync.</summary>
+/// <summary>RateLimits__{scope}__Permits and __Seconds; the defaults are the values of BR-025 and FR-002, and assumptions where the comment says so.</summary>
 internal sealed class RateLimitOptions
 {
     public const string Section = "RateLimits";
@@ -20,12 +20,20 @@ internal sealed class RateLimitOptions
 
     public RateLimit CreateGroupPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
 
-    /// <summary>All devices of a user together; a full sync of 1,000 conversations takes 20 pages.</summary>
+    /// <summary>Assumption. All devices of a user together; a full sync of 1,000 conversations takes 20 pages.</summary>
     public RateLimit SyncPerUser { get; set; } = new() { Permits = 60, Seconds = 10 };
 
     public RateLimit SignInPerAccount { get; set; } = new() { Permits = 10, Seconds = 15 * 60 };
 
     public RateLimit SignInPerAddress { get; set; } = new() { Permits = 50, Seconds = 15 * 60 };
+
+    /// <summary>Assumption: enough for several people behind one address, too slow to create accounts in bulk.</summary>
+    public RateLimit RegisterPerAddress { get; set; } = new() { Permits = 20, Seconds = 60 * 60 };
+
+    public RateLimit ResendVerificationPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
+
+    /// <summary>Assumption. E-mails "someone tried to register", which anybody can cause; beyond it they are left out.</summary>
+    public RateLimit RegistrationNoticePerUser { get; set; } = new() { Permits = 3, Seconds = 60 * 60 };
 
     public RateLimit For(RateLimitScope scope) => scope switch
     {
@@ -35,6 +43,9 @@ internal sealed class RateLimitOptions
         RateLimitScope.SyncPerUser => SyncPerUser,
         RateLimitScope.SignInPerAccount => SignInPerAccount,
         RateLimitScope.SignInPerAddress => SignInPerAddress,
+        RateLimitScope.RegisterPerAddress => RegisterPerAddress,
+        RateLimitScope.ResendVerificationPerUser => ResendVerificationPerUser,
+        RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

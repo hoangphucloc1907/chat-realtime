@@ -74,7 +74,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 |---|---|---|---|---|
 | `APP_ROLE` | all | `api` / `gateway` / `worker` | same as left | ADR-0002; mandatory |
 | `ASPNETCORE_ENVIRONMENT` | all | `Development` | `Demo` | Detailed error pages only in `Development` |
-| `Public__AppUrl` | api | `http://localhost:18080` | `https://{demo-host}` | Links in emails, CORS |
+| `Public__AppUrl` | api, worker | `http://localhost:18080` | `https://{demo-host}` | Links in emails (worker, mandatory), CORS |
 | `Public__RealtimeUrl` | api | `ws://localhost:18080/rt/v1` | `wss://{demo-host}/rt/v1` | Returned with the ticket |
 | `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Separate file domain (ADR-0012) |
 | `Secrets__Path` | all | `/run/secrets` (default) | same as left | Folder with one file per secret |
@@ -93,8 +93,11 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Gateway__AllowedOrigins` | gateway | `http://localhost:18080` | `https://{demo-host}` | TH-13 |
 | `Push__AllowedHosts` | api, worker | default list | same as left | INV-40 |
 | `Push__VapidSubject` | worker | the project's `mailto:` | same as left | |
-| `Email__Provider` | api, worker | `smtp` (Mailpit) | `smtp` (Mailpit) | |
-| `RateLimits__{limit}__Permits`, `__Seconds` | api | sending: 10000 per 10 s | per `BR-025` (defaults) | Limits: `SendPerUser`, `SendPerConversation`, `CreateGroupPerUser` (10 per hour), `SyncPerUser` (ADR-0009 §7; 60 per 10 s is an `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total` in the load test of STORY-1202), `SignInPerAccount`, `SignInPerAddress` (the last two are used from STORY-0102). Token buckets: after a pause a client may send the whole limit at once, and then as fast as the bucket refills |
+| `Email__Provider` | worker | `smtp` (default) | same as left | Selects the adapter of the port `EmailSender`; only `smtp` exists |
+| `Email__SmtpHost`, `__SmtpPort`, `__From` | worker | `mailpit`, `1025`, `chat-core <no-reply@chat-core.local>` | same as left | Host and sender are mandatory; the default port is 587. The api sends no email |
+| `Email__SmtpSecurity` | worker | `None` | `None` | `StartTls` (default), `Tls` or `None`. `None` only for a server inside the Compose network: the emails contain links with tokens |
+| `BreachedPasswords__BaseUrl`, `__TimeoutMilliseconds` | api | `https://api.pwnedpasswords.com`, `3000` (defaults) | same as left | Range API of Pwned Passwords, without a key; receives five characters of the SHA-1 hash. Without an answer nobody can register (`503`), so the host needs internet access. The timeout is an `ASSUMPTION`, to be checked with the duration of the span `check breached password` |
+| `RateLimits__{limit}__Permits`, `__Seconds` | api, worker | sending: 10000 per 10 s | per `BR-025` (defaults) | Limits: `SendPerUser`, `SendPerConversation`, `CreateGroupPerUser` (10 per hour), `SyncPerUser` (ADR-0009 §7; 60 per 10 s is an `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total` in the load test of STORY-1202), `SignInPerAccount`, `SignInPerAddress` (these two are used from STORY-0102), `ResendVerificationPerUser` (`FR-002`: 5 per hour), `RegisterPerAddress` (20 per hour, `ASSUMPTION`; 10000 in `local`) and `RegistrationNoticePerUser` (3 per hour, `ASSUMPTION`, in the worker: emails "someone tried to register", which anybody can cause; beyond the limit they are left out). The two assumptions are to be checked with `chat_ratelimit_rejected_total` during the first demo with testers. Token buckets: after a pause a client may send the whole limit at once, and then as fast as the bucket refills |
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
 | `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything (100%) until STORY-1201 configures that |
 | `Messaging__HookTimeoutMilliseconds` | api | `1000` (default) | same as left | Limit for each `before_persist` hook; after it the send fails with a retryable `503` |
@@ -129,6 +132,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 
 | Flag | `demo` default | Effect |
 |---|---|---|
+| `accounts.registration` | on (`appsettings.json`) | FR-001; off: `POST /v1/auth/register` answers `404`. Switch off when junk accounts appear (TH-07) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
 | `conversations.message_requests` | off until M3 | FR-031 |
 | `presence.typing` | on | FR-064 |
@@ -146,4 +150,4 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-021` | Own domain or Quick Tunnel (defined in ADR-0023) | `Public__*Url` | Own domain if a stable link is wanted | EM/PO, before M3 |
-| `OQ-027` | `appendfsync everysec` (ADR-0023) or `always` for Valkey? With `everysec`, Valkey 9.1.5 answers `WAITAOF` before the data is on disk: 20 of 20 confirmations came after a single `fdatasync`, and a second one a second later covered the rest (measured with `strace`, STORY-0302; cause: `flushAppendOnlyFile` in [aof.c](https://github.com/valkey-io/valkey/blob/9.1.5/src/aof.c)). With `always`, all 20 had their own `fdatasync` | If the **host** crashes, events of about the last second can be marked as published and be lost. Killing only Valkey loses nothing (`CE-06`). `always` costs about 1.8 ms per write round trip on the development machine | **Closed on 2026-12-25** by [ADR-0027](../04-decisions/ADR-0027-automatic-outbox-replay.md): keep `everysec`, and the relay replays the last 10 s when it takes over. The code does this from STORY-0314 on; until then replay the outbox by hand after a host crash (RB-06) | EM/PO |
+| `OQ-027` | `appendfsync everysec` (ADR-0023) or `always` for Valkey? With `everysec`, Valkey 9.1.5 answers `WAITAOF` before the data is on disk: 20 of 20 confirmations came after a single `fdatasync`, and a second one a second later covered the rest (measured with `strace`, STORY-0302; cause: `flushAppendOnlyFile` in [aof.c](https://github.com/valkey-io/valkey/blob/9.1.5/src/aof.c)). With `always`, all 20 had their own `fdatasync` | If the **host** crashes, events of about the last second can be marked as published and be lost. Killing only Valkey loses nothing (`CE-06`). `always` costs about 1.8 ms per write round trip on the development machine | **Closed on 2026-12-25** by [ADR-0027](../04-decisions/ADR-0027-automatic-outbox-replay.md): keep `everysec`, and the relay replays the last 10 s when it takes over. Built in STORY-0314; a lost volume still needs the replay by hand (RB-06) | EM/PO |

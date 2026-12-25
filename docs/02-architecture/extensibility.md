@@ -42,8 +42,8 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 | `PushProvider` | Notification | Send notifications to devices | Web Push (VAPID) | FCM; APNs | — |
 | `EmailSender` | Identity | Send transactional email | SMTP (Mailpit locally) | An email provider's API | — |
 | `IdentityProvider` | Identity | Authenticate users | Local credentials | OIDC; enterprise SSO (SAML through a broker) | 0013 |
-| `PasswordHasher` | Identity | Hash passwords | Argon2id | — | 0013 |
-| `BreachedPasswordCheck` | Identity | Check for breached passwords | k-anonymity API | Local list | 0013 |
+| `PasswordHasher` | Identity | Hash passwords | Argon2id (NSec, libsodium) | — | 0013 |
+| `BreachedPasswordCheck` | Identity | Check for breached passwords | k-anonymity API (Pwned Passwords) | Local list | 0013 |
 | `SearchIndex` | Search | Index and query | PostgreSQL full-text (`unaccent`) | OpenSearch; Meilisearch; vector index (pgvector) | — |
 | `FeatureFlags` | Platform | Turn features on/off by audience | Internal configuration (Microsoft.FeatureManagement) | An OpenFeature-compatible provider | — |
 | `RateLimiter` | Platform | Distributed token bucket | Redis/Valkey + Lua | Rate limiting in a dedicated API gateway | — |
@@ -80,7 +80,7 @@ public interface IMessageTypeHandler
 }
 ```
 
-The interfaces of this section and section 2.2 are in `ChatCore.Messaging.Contracts`. A handler checks its content in code instead of evaluating the JSON Schema at run time: the maintained .NET library for JSON Schema 2020-12 (`JsonSchema.Net` 9) is distributed under its own EULA, which the licence table does not allow (`oss-research` skill). Contract tests compare code and schema (STORY-0006).
+The interfaces of this section and section 2.2 are in `ChatCore.Messaging.Contracts`. A handler checks its content in code instead of evaluating the JSON Schema at run time: the maintained .NET library for JSON Schema 2020-12 (`JsonSchema.Net` 9) is distributed under its own EULA, which the licence table does not allow (`oss-research` skill). The contract tests compare what the server returns with the schemas; as a test dependency they use `LateApexEarlySpeed.Json.Schema` (BSD-3-Clause).
 
 ### 2.2. Hook pipeline
 

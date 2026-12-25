@@ -66,6 +66,7 @@ public static class PlatformRegistration
             services.AddSingleton<OutboxSignal>();
             services.AddHostedService(provider => provider.GetRequiredService<OutboxSignal>());
             services.AddSingleton<IOutboxWriter, PostgreSqlOutboxWriter>();
+            services.AddRateLimiting();
         }
 
         if (role is AppRole.Worker)
@@ -75,7 +76,6 @@ public static class PlatformRegistration
 
         if (role is AppRole.Api)
         {
-            services.AddRateLimiting();
             services.AddSingleton<IIdempotencyKeys, PostgreSqlIdempotencyKeys>();
             services.AddOptions<CursorOptions>().ValidateOnStart();
             services.AddSingleton<IValidateOptions<CursorOptions>, CursorOptionsValidator>();

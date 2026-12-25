@@ -108,8 +108,8 @@ sequenceDiagram
     par after_persist
         API->>R: HGET conv:members:{c} (used if the version matches, otherwise read PG)
         API->>R: Look up the members' rt:route; gateway alive?
-        API->>R: XADD rt:gw:gateway-2 {targets:[B.dev], frame: message.new}
-        API->>R: XADD rt:gw:gateway-1 {targets:[A's other devices], frame: message.new}
+        API->>R: XADD rt:gw:gateway-2 {targets:[B.dev], payload: message.new}
+        API->>R: XADD rt:gw:gateway-1 {targets:[A's other devices], payload: message.new}
         API->>R: SET fanout:done:{c}:{seq} EX 60
     end
     G2->>R: XREAD BLOCK rt:gw:gateway-2
@@ -228,7 +228,7 @@ sequenceDiagram
     WK->>WK: Merge by (c, user), keep the max
     WK->>PG: UPDATE conversation_members SET last_read_seq = GREATEST(…, 57), last_delivered_seq = GREATEST(…) WHERE the window is valid
     WK->>R: Look up rt:route:{user} → D2 on gateway-2
-    WK->>R: XADD rt:gw:gateway-2 {targets:[D2], frame: read_marker {c, 57}}
+    WK->>R: XADD rt:gw:gateway-2 {targets:[D2], payload: read_marker {c, 57}}
     G2->>D2: read_marker
     D2->>D2: unread = last_seq − 57 (≤ 2 s, QS-019)
     Note over D1,D2: Messages sent from D1 reach D2 through message.new (F02, "my other devices")
@@ -248,12 +248,12 @@ sequenceDiagram
     Note over B,WK: mark_read travels to the worker as in F06
     WK->>PG: Update B's pointer (only increases)
     alt 1-1 or group ≤ 50 people
-        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, frame: receipt {B, delivered, read}}
+        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, payload: receipt {B, delivered, read}}
         R-->>A: receipt
         A->>A: Messages with seq ≤ everyone else's read → "read"
     else Group > 50 people
         WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
-        WK->>R: XADD {targets: the sender's devices, frame: receipt.summary}
+        WK->>R: XADD {targets: the sender's devices, payload: receipt.summary}
     end
     Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
 ```
@@ -432,6 +432,39 @@ sequenceDiagram
 
 ## F14. Registration, email verification, profile
 
+**Decided on 2026-12-25 (`OQ-030`), built in STORY-0109.** Registration takes only the email and the language. The owner of the mailbox sets password, display name and username after opening the link, so it does not matter who registered the address.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker (identity-mailer)
+    participant M as Email (Mailpit in the demo)
+
+    C->>API: POST /v1/auth/register {email, locale}
+    API->>PG: Create the account (unverified, no password), or find the existing one; one outbox event in every case
+    API-->>C: 202 (identical in every case, also when sending again)
+    alt New or still unverified
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (at most 5 per hour and address, then nothing)
+    else Verified
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
+    Note over C: The page behind the link asks for password, display name and username
+    C->>API: Complete the registration {token, password, display_name, username}
+    API->>API: BR-001, BR-002: length, breached password list; Argon2id
+    API->>PG: One transaction: token unused and valid → used; credentials, names, users.active; outbox user.email_verified
+    API-->>C: Done; or an error with the reason, and the token stays valid (password rejected, username taken)
+```
+
+Of several requests with one token at the same time only one succeeds. STORY-0109 decides the path and the exact answers of the last request in `openapi.yaml`.
+
+### As built until STORY-0109
+
+The code and `openapi.yaml` follow this earlier flow.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -442,21 +475,32 @@ sequenceDiagram
     participant M as Email (Mailpit in the demo)
 
     C->>API: POST /v1/auth/register {email, password, display_name, locale}
-    API->>API: BR-002: length, breached password list (k-anonymity)
-    alt Email already exists
-        API->>WK: (asynchronous) "someone tried to register with your email" message
-    else New
-        API->>PG: INSERT users (unverified), credentials; outbox user.registered
+    API->>API: Rate limit per address; BR-002: length, breached password list (k-anonymity); Argon2id
+    API->>PG: INSERT users (unverified) ON CONFLICT (email) DO NOTHING
+    alt New
+        API->>PG: INSERT credentials; outbox user.registered
+    else Email already exists
+        API->>PG: SELECT the account; outbox user.registration_repeated
     end
     API-->>C: 202 (identical in every case)
-    WK->>PG: Create verification_token (stored hashed, 24 hours)
-    WK->>M: Email with the link (the token is only in the email, not in the event)
+    alt user.registered
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (the token is only in the email, not in the event)
+    else user.registration_repeated
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
     C->>API: POST /v1/auth/verify-email {token}
-    API->>PG: Check hash, expiry, unused → users.active; outbox user.email_verified
+    API->>PG: Check hash, expiry, unused → users.active; all tokens of the user used; outbox user.email_verified
     API-->>C: 204
     C->>API: PUT /v1/me/username {username} (BR-001) → 200
     C->>API: POST /v1/attachments {purpose: avatar} → upload the image as in F09 → PATCH /v1/me {avatar_attachment_id}
 ```
+
+**The time of the answer does not show whether the email exists** (TH-11): the breached password check and the hash always happen, before the database is asked; both cases then run the same number of statements and one commit; everything else is work of the worker.
+
+**The breached password service does not answer:** registration fails with `503` and `Retry-After` (fail closed, coding-guidelines §6). **The link** has the token in the fragment (`{Public__AppUrl}/verify-email#token=…`), which browsers do not send to a server; the page behind it (STORY-0304) posts it. **Emails do not contain the display name**, because whoever registers chooses it and could send any text to somebody else. `Idempotency-Key` has no effect on registration: the answer has no content, and a retry creates no second account, but its owner receives the "someone tried" message.
+
+**Sending again** (`POST /v1/auth/verify-email/resend`, signed in) writes `user.verification_requested`; the worker sends a new link, and all links work until one is used.
 
 ## F15. Forgotten password, change password
 
