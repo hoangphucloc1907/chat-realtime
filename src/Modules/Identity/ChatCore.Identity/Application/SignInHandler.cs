@@ -27,7 +27,6 @@ internal sealed class SignInHandler(
     TimeProvider time)
 {
     public const string Flag = "accounts.sign_in";
-    private const int MaxDeviceNameLength = 100;
 
     public async Task<Result<SignedIn>> HandleAsync(SignInCommand command, CancellationToken cancellationToken)
     {
@@ -149,24 +148,7 @@ internal sealed class SignInHandler(
             return Failure.Required("/password");
         }
 
-        if (!command.HasDevice)
-        {
-            return Failure.Required("/device");
-        }
-
-        if (string.IsNullOrWhiteSpace(command.DeviceName))
-        {
-            return Failure.Required("/device/name");
-        }
-
-        if (command.DeviceName.EnumerateRunes().Count() > MaxDeviceNameLength)
-        {
-            return Failure.Invalid("/device/name", "too_long", $"At most {MaxDeviceNameLength} characters are allowed.");
-        }
-
-        return command.DeviceName.Any(char.IsControl)
-            ? Failure.Invalid("/device/name", "invalid_format", "Control characters are not allowed.")
-            : null;
+        return command.HasDevice ? DeviceName.Check(command.DeviceName) : Failure.Required("/device");
     }
 
     private async Task<Failure> FailAsync(Guid? user, SignInFailure reason, RequestOrigin origin)

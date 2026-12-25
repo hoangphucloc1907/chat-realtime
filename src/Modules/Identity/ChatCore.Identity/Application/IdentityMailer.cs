@@ -19,12 +19,16 @@ internal sealed class IdentityMailer(
     IRateLimiter limiter,
     IdentityMetrics metrics,
     TimeProvider time)
-    : IEventConsumer<UserRegisteredV1>, IEventConsumer<UserVerificationRequestedV1>, IEventConsumer<UserRegistrationRepeatedV1>
+    : IEventConsumer<UserRegisteredV1>, IEventConsumer<UserVerificationRequestedV1>, IEventConsumer<UserRegistrationRepeatedV1>,
+        IEventConsumer<UserPasswordResetRequestedV1>, IEventConsumer<UserPasswordChangedV1>
 {
     public const string Name = "identity-mailer";
 
     /// <summary>FR-002</summary>
     private static readonly TimeSpan _tokenLifetime = TimeSpan.FromHours(24);
+
+    /// <summary>FR-005</summary>
+    private static readonly TimeSpan _resetTokenLifetime = TimeSpan.FromHours(1);
 
     public Task HandleAsync(CloudEvent<UserRegisteredV1> received, CancellationToken cancellationToken) =>
         SendVerificationAsync(received.Data.UserId, cancellationToken);
@@ -51,8 +55,51 @@ internal sealed class IdentityMailer(
         await SendLimitedAsync(
             RateLimitKey.For(RateLimitScope.RegistrationNoticePerUser, received.Data.UserId),
             "registration_repeated",
-            () => Task.FromResult(AccountEmails.RegistrationRepeated(recipient)),
+            () => Task.FromResult<EmailMessage?>(AccountEmails.RegistrationRepeated(recipient)),
             cancellationToken);
+    }
+
+    public async Task HandleAsync(
+        CloudEvent<UserPasswordResetRequestedV1> received, CancellationToken cancellationToken)
+    {
+        // Without an account the api has written the event only to do the same work as always.
+        if (received.Data.UserId is not { } userId
+            || await accounts.FindRecipientAsync(userId, cancellationToken) is not { Status: UserStatus.Active } recipient)
+        {
+            return;
+        }
+
+        var tokenId = UuidV7.Create(time);
+        var isSent = await SendLimitedAsync(
+            RateLimitKey.For(RateLimitScope.PasswordResetEmailPerUser, userId),
+            "password_reset",
+            async () =>
+            {
+                var token = OneTimeToken.Create();
+                return await accounts.AddPasswordResetTokenAsync(
+                    new NewVerificationToken(
+                        tokenId, userId, OneTimeToken.Hash(token), time.GetUtcNow() + _resetTokenLifetime),
+                    received.Time,
+                    cancellationToken)
+                    ? emails.PasswordReset(recipient, token)
+                    : null;
+            },
+            cancellationToken);
+        if (isSent)
+        {
+            // Not before: while the mail server is down, the link that the owner already has must go on working.
+            await accounts.UseUpEarlierResetTokensAsync(tokenId, cancellationToken);
+        }
+    }
+
+    /// <summary>Without a limit: only somebody with the password or a link from this mailbox can cause it.</summary>
+    public async Task HandleAsync(CloudEvent<UserPasswordChangedV1> received, CancellationToken cancellationToken)
+    {
+        if (await accounts.FindRecipientAsync(received.Data.UserId, cancellationToken) is { } recipient)
+        {
+            await sender.SendAsync(AccountEmails.PasswordChanged(recipient), cancellationToken);
+            metrics.CountEmail("password_changed");
+        }
     }
 
     private async Task SendVerificationAsync(Guid userId, CancellationToken cancellationToken)
@@ -63,7 +110,7 @@ internal sealed class IdentityMailer(
         }
     }
 
-    private Task SendVerificationAsync(Guid userId, EmailRecipient recipient, CancellationToken cancellationToken) =>
+    private Task<bool> SendVerificationAsync(Guid userId, EmailRecipient recipient, CancellationToken cancellationToken) =>
         SendLimitedAsync(
             RateLimitKey.For(RateLimitScope.VerificationEmailPerUser, userId),
             "verification",
@@ -81,20 +128,25 @@ internal sealed class IdentityMailer(
 
     /// <summary>
     /// Anybody can cause these e-mails to anybody, so the mailbox is protected here and not by an answer of the api, which
-    /// would show that the account exists. Beyond the limit nothing is sent.
+    /// would show that the account exists. Beyond the limit nothing is sent, nor when compose returns null. True if it was.
     /// </summary>
-    private async Task SendLimitedAsync(
-        RateLimitKey key, string kind, Func<Task<EmailMessage>> compose, CancellationToken cancellationToken)
+    private async Task<bool> SendLimitedAsync(
+        RateLimitKey key, string kind, Func<Task<EmailMessage?>> compose, CancellationToken cancellationToken)
     {
         var decision = await limiter.AcquireAsync([key], cancellationToken);
         if (!decision.IsAllowed)
         {
-            return;
+            return false;
         }
 
         try
         {
-            await sender.SendAsync(await compose(), cancellationToken);
+            if (await compose() is not { } message)
+            {
+                return false;
+            }
+
+            await sender.SendAsync(message, cancellationToken);
         }
         catch
         {
@@ -103,5 +155,6 @@ internal sealed class IdentityMailer(
         }
 
         metrics.CountEmail(kind);
+        return true;
     }
 }

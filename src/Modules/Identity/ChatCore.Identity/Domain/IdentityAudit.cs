@@ -29,8 +29,8 @@ internal enum SessionRevocation
 }
 
 /// <summary>
-/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions; password
-/// change and session list come with later stories of EP-01.
+/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions; the
+/// session list comes with a later story of EP-01.
 /// </summary>
 internal static class IdentityAudit
 {
@@ -57,6 +57,14 @@ internal static class IdentityAudit
     /// <summary>By the signed-in user, who entered the current password.</summary>
     public static AuditEntry PasswordChanged(Guid workspace, Guid user, RequestOrigin origin) =>
         new(workspace, ActorType.User, user, "auth.password.changed", User, user, origin);
+
+    /// <summary>
+    /// Somebody in a session of the account entered a wrong current password. The account is the target, not the actor:
+    /// the session may be stolen. The input itself is never recorded.
+    /// </summary>
+    public static AuditEntry PasswordChangeFailed(Guid workspace, Guid user, Guid session, RequestOrigin origin) => new(
+        workspace, ActorType.User, ActorId: null, "auth.password.change_failed", User, user, origin,
+        new AuditDetails().AddId("session_id", session));
 
     /// <summary>With the link from an e-mail.</summary>
     public static AuditEntry PasswordReset(Guid workspace, Guid user, RequestOrigin origin) =>

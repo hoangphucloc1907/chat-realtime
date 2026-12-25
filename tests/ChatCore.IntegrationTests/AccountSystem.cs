@@ -139,6 +139,69 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
         return email;
     }
 
+    public Task<HttpResponseMessage> ForgotAsync(string email, RoleHost? api = null) =>
+        PostAsync("/v1/auth/password/forgot", new { email }, api: api);
+
+    /// <summary>Asks for a reset and returns the token of the e-mail. Other e-mails may arrive at the same time.</summary>
+    public async Task<string> RequestResetAsync(string email)
+    {
+        var before = await TokensAsync();
+        using var response = await ForgotAsync(email);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        string? token = null;
+        await EventSystem.EventuallyAsync(
+            async () => (token = (await TokensAsync()).Except(before).SingleOrDefault()) is not null, "the link has arrived");
+        return token!;
+
+        async Task<string[]> TokensAsync() =>
+        [
+            .. from mail in await ReadMailsAsync(email)
+               let link = Link().Match(mail.Text)
+               where link.Groups["page"].Value == "reset-password"
+               select link.Groups["token"].Value,
+        ];
+    }
+
+    public Task<HttpResponseMessage> ResetAsync(
+        string token, string password, object? device = null, RoleHost? api = null) => PostAsync(
+            "/v1/auth/password/reset",
+            device is null ? new { token, new_password = password } : new { token, new_password = password, device },
+            api: api);
+
+    public async Task<HttpResponseMessage> ChangeAsync(
+        TestSession session, string? current, string? next, bool? revokeOthers = null, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/auth/password/change");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        request.Content = JsonContent.Create(revokeOthers is null
+            ? new { current_password = current, new_password = next }
+            : (object)new { current_password = current, new_password = next, revoke_other_sessions = revokeOthers });
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Neither its access token nor its cookie is worth anything, and the others have been told.</summary>
+    public async Task AssertEndedAsync(TestSession session, string reason)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, await UseAsync(session.AccessToken));
+        using var refresh = await PostSessionAsync("refresh", session.Cookie);
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+        Assert.Equal(reason, await QueryAsync<string>(
+            $"SELECT revoke_reason FROM identity.sessions WHERE id = '{session.SessionId}'"));
+        Assert.Equal(1, await QueryAsync<long>(
+            $"SELECT count(*) FROM platform.outbox_events WHERE aggregate_id = '{session.SessionId}' AND type = 'chatcore.identity.session.revoked.v1'"));
+    }
+
+    /// <summary>Signs in with both.</summary>
+    public async Task AssertPasswordAsync(string email, string right, string wrong)
+    {
+        using var refused = await SignInAsync(email, wrong);
+        using var accepted = await SignInAsync(email, right);
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        // All tests come from one address, and the failures of all of them together must not use its limit up.
+        await ClearAddressLimitAsync("sign_in_per_address");
+    }
+
     public async Task<HttpResponseMessage> PostAsync(
         string path, object? body, Guid? user = null, RoleHost? api = null, string? traceParent = null)
     {
@@ -280,10 +343,12 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     }
 
     /// <summary>All requests come from one address, so a test with a small limit starts with a full bucket.</summary>
-    public async Task ClearAddressLimitAsync(string limit = "register_per_address")
+    public Task ClearAddressLimitAsync(string limit = "register_per_address") => ClearLimitAsync(limit, "127.0.0.1");
+
+    public async Task ClearLimitAsync(string limit, string id)
     {
         await using var valkey = await _valkey.ConnectAsync();
-        await valkey.GetDatabase().KeyDeleteAsync($"rl:{limit}:127.0.0.1");
+        await valkey.GetDatabase().KeyDeleteAsync($"rl:{limit}:{id}");
     }
 
     /// <summary>The events handled so far include every event in the outbox.</summary>
@@ -292,7 +357,9 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
             """
             SELECT count(*) FROM platform.outbox_events e
              WHERE type IN ('chatcore.identity.user.registered.v1', 'chatcore.identity.user.registration_repeated.v1',
-                            'chatcore.identity.user.verification_requested.v1')
+                            'chatcore.identity.user.verification_requested.v1',
+                            'chatcore.identity.user.password_reset_requested.v1',
+                            'chatcore.identity.user.password_changed.v1')
                AND NOT EXISTS (SELECT FROM platform.processed_events p
                                 WHERE p.event_id = e.id AND p.consumer = 'identity-mailer')
             """) == 0,
@@ -302,10 +369,11 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
     {
         var link = Link().Match(mail.Text);
         Assert.True(link.Success, mail.Text);
+        Assert.Equal("verify-email", link.Groups["page"].Value);
         return link.Groups["token"].Value;
     }
 
-    [GeneratedRegex(@"^http://app\.test:18080/verify-email#token=(?<token>[A-Za-z0-9_-]{43})\s*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^http://app\.test:18080/(?<page>verify-email|reset-password)#token=(?<token>[A-Za-z0-9_-]{43})\s*$", RegexOptions.Multiline)]
     private static partial Regex Link();
 }
 
@@ -407,7 +475,7 @@ public sealed class LogRecorder : ILoggerProvider
                 }
 
                 // Npgsql has another kind of span, for a new connection of the pool.
-                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null)
+                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null && !IsOfConsumer(activity))
                 {
                     Statements.Enqueue(activity.TraceId.ToHexString());
                 }
@@ -422,8 +490,21 @@ public sealed class LogRecorder : ILoggerProvider
 
     public IReadOnlyCollection<string> Entries => _entries;
 
-    /// <summary>The trace ID of every SQL statement.</summary>
+    /// <summary>The trace ID of every SQL statement of a request, without those of the worker, which continues its trace.</summary>
     public ConcurrentQueue<string> Statements { get; } = new();
+
+    private static bool IsOfConsumer(Activity activity)
+    {
+        for (var parent = activity.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent.Kind is ActivityKind.Consumer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _entries);
 

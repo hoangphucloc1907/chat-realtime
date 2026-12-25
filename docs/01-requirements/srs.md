@@ -262,7 +262,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - When suspending account B with a reason, Then B is signed out everywhere within ≤ 5 seconds, cannot sign in, and does not appear in search.
 
 **FR-095. Audit log** · M · JTBD-07, JTBD-08
-- Given a sensitive action (successful/failed sign-in, password change, session revocation, group role change, member removal, data export/deletion request, any administrative action), Then an audit record of who did what to which object, when, and from which IP/device is stored; the record contains no message content or passwords and cannot be modified through the application.
+- Given a sensitive action (successful/failed sign-in, password change, failed password change, session revocation, group role change, member removal, data export/deletion request, any administrative action), Then an audit record of who did what to which object, when, and from which IP/device is stored; the record contains no message content or passwords and cannot be modified through the application.
 
 ### 2.8. Search
 

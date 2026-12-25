@@ -68,6 +68,21 @@ internal sealed class RateLimitOptions
     /// </summary>
     public RateLimit CheckPeoplePerUser { get; set; } = new() { Permits = 60, Seconds = 60 };
 
+    /// <summary>Assumption: as for the registration.</summary>
+    public RateLimit ForgotPasswordPerAddress { get; set; } = new() { Permits = 20, Seconds = 60 * 60 };
+
+    /// <summary>Assumption: as for the verification e-mail. Anybody can cause them; beyond it they are left out.</summary>
+    public RateLimit PasswordResetEmailPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
+
+    /// <summary>Assumption: attempts with a valid link, each of which may cost a password hash.</summary>
+    public RateLimit ResetPasswordPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>Assumption. All attempts to change the password: each costs hashes, and a change an event and an e-mail.</summary>
+    public RateLimit ChangePasswordPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>Assumption. Those with a wrong current password: against guessing from a stolen session.</summary>
+    public RateLimit WrongPasswordPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -89,6 +104,11 @@ internal sealed class RateLimitOptions
         RateLimitScope.LookupUserPerUser => LookupUserPerUser,
         RateLimitScope.CreateDirectPerUser => CreateDirectPerUser,
         RateLimitScope.CheckPeoplePerUser => CheckPeoplePerUser,
+        RateLimitScope.ForgotPasswordPerAddress => ForgotPasswordPerAddress,
+        RateLimitScope.PasswordResetEmailPerUser => PasswordResetEmailPerUser,
+        RateLimitScope.ResetPasswordPerUser => ResetPasswordPerUser,
+        RateLimitScope.ChangePasswordPerUser => ChangePasswordPerUser,
+        RateLimitScope.WrongPasswordPerUser => WrongPasswordPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

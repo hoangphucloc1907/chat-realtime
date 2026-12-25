@@ -58,6 +58,8 @@ related:
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
 | `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody entered the email of an existing account to register (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (not verified yet: sends another link, `FR-002`; verified: tells the owner) |
 | `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | Not written any more since STORY-0109 (`EVT-034` took its place). Before: an unverified user asked for another verification email | `UserVerificationRequestedV1` | Identity (sends it, for events that are still in the stream) |
+| `EVT-036` | `chatcore.identity.user.password_reset_requested.v1` | Identity | Somebody entered an email to reset a forgotten password (`FR-005`). Written for every request: `user_id` is `null`, and the subject a new ID, when no account has the email (TH-11) | `UserPasswordResetRequestedV1` | Identity (active account whose password has not changed since: sends the link) |
+| `EVT-037` | `chatcore.identity.user.password_changed.v1` | Identity | The password was reset or changed (`FR-005`, `FR-009`) | `UserPasswordChangedV1` | Identity (tells the owner) |
 
 Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
 
@@ -72,7 +74,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
 | `realtime-control` | worker | `events:identity` | Writing the key and closing a connection are idempotent; everything goes by session ID | So far `EVT-004`: writes `auth:revoked` (also for the case that the api could not), then `XADD`s a `control` entry to every gateway in `rt:session:{session_id}` (F16). `EVT-005` follows with STORY-0905 |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
-| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`; `EVT-034` and `EVT-035` for an unverified account; at most 5 per hour and account), notice of a repeated registration (`EVT-034` for a verified account, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
+| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`; `EVT-034` and `EVT-035` for an unverified account; at most 5 per hour and account), notice of a repeated registration (`EVT-034` for a verified account, at most 3 per hour and account), link for a password reset (`EVT-036` for an active account, at most 5 per hour and account), notice of a new password (`EVT-037`). A crash between sending and recording sends the email twice, each with a token that works; of two links for a reset only the newer one does |
 | `analytics` | worker | `events:messaging`; others with their metrics | Upsert of the earliest and latest time per day, conversation and sender | So far `KPI-01` from `EVT-015`; keeps IDs and times, never content. Flag `analytics.consumer`, read at startup |
 
 ## 4. Privacy

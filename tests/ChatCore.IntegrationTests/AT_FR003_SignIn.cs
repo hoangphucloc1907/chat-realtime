@@ -464,7 +464,8 @@ public sealed class AT_FR003_SignIn(AccountSystem accounts)
         }
     }
 
-    private sealed class BlockingHasher(IPasswordHasher inner) : IPasswordHasher, IDisposable
+    /// <summary>Holds every check until it is released.</summary>
+    internal sealed class BlockingHasher(IPasswordHasher inner) : IPasswordHasher, IDisposable
     {
         private readonly ManualResetEventSlim _released = new();
 

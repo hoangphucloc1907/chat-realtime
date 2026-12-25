@@ -27,6 +27,11 @@ public enum RateLimitScope
     LookupUserPerUser,
     CreateDirectPerUser,
     CheckPeoplePerUser,
+    ForgotPasswordPerAddress,
+    PasswordResetEmailPerUser,
+    ResetPasswordPerUser,
+    ChangePasswordPerUser,
+    WrongPasswordPerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

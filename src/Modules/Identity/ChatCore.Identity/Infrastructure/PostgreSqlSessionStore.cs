@@ -14,11 +14,14 @@ namespace ChatCore.Identity.Infrastructure;
 /// Handwritten SQL, because the row locks and the clock decide here. Every time comes from the clock of the database: the
 /// clocks of several processes differ, and the grace of a replaced token is short.
 /// </summary>
-internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxWriter outbox, IAuditLog audit)
+internal sealed partial class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxWriter outbox, IAuditLog audit)
     : ISessionStore
 {
     private const string Active =
         "s.revoked_at IS NULL AND s.idle_expires_at > clock_timestamp() AND s.absolute_expires_at > clock_timestamp()";
+
+    private const string HasPassword =
+        "u.status = 'active' AND EXISTS (SELECT FROM identity.credentials c WHERE c.user_id = u.id AND c.password_hash = @hash)";
 
     private static readonly EventType _revoked = EventType.Parse(SessionRevokedV1.EventType);
 
@@ -45,13 +48,16 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
             : null;
     }
 
-    public async Task RecordFailureAsync(
-        Guid? user, SignInFailure failure, RequestOrigin origin, CancellationToken cancellationToken)
+    public Task RecordFailureAsync(
+        Guid? user, SignInFailure failure, RequestOrigin origin, CancellationToken cancellationToken) => WriteAuditAsync(
+            IdentityAudit.SignInFailed(DefaultWorkspace.Id, user, failure, origin), cancellationToken);
+
+    /// <summary>For something that failed, so there is no other change that the entry belongs to.</summary>
+    private async Task WriteAuditAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await audit.WriteAsync(
-            IdentityAudit.SignInFailed(DefaultWorkspace.Id, user, failure, origin), transaction, cancellationToken);
+        await audit.WriteAsync(entry, transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -62,12 +68,21 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         // The lock lets only one sign-in of an account at a time count its sessions. It also decides against somebody who
         // suspends the account or changes the password at this moment, as long as they lock the user first, too: either
         // they wait and find the new session, or the sign-in finds their change.
-        if (await LockAccountAsync(session, transaction, cancellationToken) is not { } account)
+        if (await LockAccountAsync(
+            session.UserId,
+            HasPassword,
+            [new NpgsqlParameter("hash", session.VerifiedHash)],
+            transaction,
+            cancellationToken) is not { } account)
         {
             return new SessionOutcome(null, []);
         }
 
-        var device = await SaveDeviceAsync(session, transaction, cancellationToken);
+        var device = await SaveDeviceAsync(
+            session.UserId,
+            new DeviceClaim(session.DeviceId, session.NewDeviceId, session.DeviceName),
+            transaction,
+            cancellationToken);
         var ended = await EndReplacedAsync(account, device, session.Origin, transaction, cancellationToken);
         await InsertAsync(session, device, transaction, cancellationToken);
         await audit.WriteAsync(
@@ -152,20 +167,31 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         }
     }
 
-    /// <summary>Two statements for the reason given at <see cref="LockSessionAsync"/>.</summary>
+    /// <summary>
+    /// Locks the account; null when it does not meet the condition then. Two statements for the reason given at
+    /// <see cref="LockSessionAsync"/>.
+    /// </summary>
+    /// <param name="user">The account.</param>
+    /// <param name="condition">A constant of this class, about u.</param>
+    /// <param name="values">The parameters in it.</param>
+    /// <param name="transaction">Holds the lock.</param>
+    /// <param name="cancellationToken">Only used before the commit.</param>
     private static async Task<OwnAccount?> LockAccountAsync(
-        NewSession session, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        Guid user,
+        string condition,
+        NpgsqlParameter[] values,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken)
     {
         await using var command = Command(
             $"""
             SELECT 1 FROM identity.users WHERE id = @user FOR NO KEY UPDATE;
             SELECT {OwnAccountRow.Columns} FROM identity.users u
-             WHERE u.id = @user AND u.status = 'active'
-               AND EXISTS (SELECT FROM identity.credentials c WHERE c.user_id = u.id AND c.password_hash = @hash)
+             WHERE u.id = @user AND {condition}
             """,
             transaction);
-        command.Parameters.AddWithValue("user", session.UserId);
-        command.Parameters.AddWithValue("hash", session.VerifiedHash);
+        command.Parameters.AddWithValue("user", user);
+        command.Parameters.AddRange(values);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.NextResultAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? OwnAccountRow.Read(reader) : null;
@@ -173,9 +199,9 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
 
     /// <summary>Returns the ID that counts. One of somebody else, or an invented one, is replaced and not reported.</summary>
     private static async Task<Guid> SaveDeviceAsync(
-        NewSession session, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        Guid user, DeviceClaim device, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
-        if (session.DeviceId is { } known)
+        if (device.Id is { } known)
         {
             await using var update = Command(
                 """
@@ -184,8 +210,8 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
                 """,
                 transaction);
             update.Parameters.AddWithValue("id", known);
-            update.Parameters.AddWithValue("user", session.UserId);
-            update.Parameters.AddWithValue("name", session.DeviceName);
+            update.Parameters.AddWithValue("user", user);
+            update.Parameters.AddWithValue("name", device.Name);
             if (await update.ExecuteNonQueryAsync(cancellationToken) == 1)
             {
                 return known;
@@ -194,11 +220,11 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
 
         await using var insert = Command(
             "INSERT INTO identity.devices (id, user_id, name) VALUES (@id, @user, @name)", transaction);
-        insert.Parameters.AddWithValue("id", session.NewDeviceId);
-        insert.Parameters.AddWithValue("user", session.UserId);
-        insert.Parameters.AddWithValue("name", session.DeviceName);
+        insert.Parameters.AddWithValue("id", device.NewId);
+        insert.Parameters.AddWithValue("user", user);
+        insert.Parameters.AddWithValue("name", device.Name);
         await insert.ExecuteNonQueryAsync(cancellationToken);
-        return session.NewDeviceId;
+        return device.NewId;
     }
 
     /// <summary>The session of this device, and the oldest ones as long as there would be too many (BR-026).</summary>

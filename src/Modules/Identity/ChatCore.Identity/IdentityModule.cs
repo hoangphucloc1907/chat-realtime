@@ -30,6 +30,7 @@ public static class IdentityModule
                 services.AddAccounts();
                 services.AddRegistration();
                 services.AddSessions();
+                services.AddPasswords();
                 services.AddProfile();
                 services.AddRealtimeTickets();
                 services.AddDirectory();
@@ -90,6 +91,7 @@ public static class IdentityModule
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<PasswordWorkOptions>>().Value);
         services.AddSingleton<PasswordWork>();
+        services.AddSingleton<NewPasswords>();
         services.AddSingleton<RegisterHandler>();
         services.AddSingleton<VerifyEmailHandler>();
         services.AddSingleton<CheckVerificationLinkHandler>();
@@ -107,12 +109,21 @@ public static class IdentityModule
         services.AddSingleton(provider => SigningKeys.Read(provider.GetRequiredService<ISecretSource>()));
         services.AddSingleton<JwtAccessTokens>();
         services.AddSingleton<IAccessTokenIssuer>(provider => provider.GetRequiredService<JwtAccessTokens>());
-        services.AddSingleton<ISessionStore, PostgreSqlSessionStore>();
+        services.AddSingleton<PostgreSqlSessionStore>();
+        services.AddSingleton<ISessionStore>(provider => provider.GetRequiredService<PostgreSqlSessionStore>());
         services.AddSingleton<IRevokedSessions, ValkeyRevokedSessions>();
         services.AddSingleton<SignInHandler>();
         services.AddSingleton<RefreshHandler>();
         services.AddSingleton<SignOutHandler>();
         services.AddSingleton<PublicKeysHandler>();
+    }
+
+    private static void AddPasswords(this IServiceCollection services)
+    {
+        services.AddSingleton<IPasswordStore>(provider => provider.GetRequiredService<PostgreSqlSessionStore>());
+        services.AddSingleton<ForgotPasswordHandler>();
+        services.AddSingleton<ResetPasswordHandler>();
+        services.AddSingleton<ChangePasswordHandler>();
     }
 
     private static void AddProfile(this IServiceCollection services)
@@ -171,7 +182,9 @@ public static class IdentityModule
             events => events
                 .On<UserRegisteredV1>(UserRegisteredV1.EventType)
                 .On<UserVerificationRequestedV1>(UserVerificationRequestedV1.EventType)
-                .On<UserRegistrationRepeatedV1>(UserRegistrationRepeatedV1.EventType));
+                .On<UserRegistrationRepeatedV1>(UserRegistrationRepeatedV1.EventType)
+                .On<UserPasswordResetRequestedV1>(UserPasswordResetRequestedV1.EventType)
+                .On<UserPasswordChangedV1>(UserPasswordChangedV1.EventType));
     }
 
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
@@ -179,6 +192,7 @@ public static class IdentityModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapAccounts();
         endpoints.MapSessions();
+        endpoints.MapPasswords();
         endpoints.MapProfile();
         endpoints.MapRealtimeTickets();
         endpoints.MapUsers();

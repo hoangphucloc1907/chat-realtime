@@ -124,6 +124,54 @@ public sealed class IT_QS014_SessionRevocation(AccountSystem accounts, ITestOutp
     }
 
     [Fact]
+    public async Task Password_reset_closes_the_connections_of_all_sessions_of_the_account_with_4003()
+    {
+        await using var gateway1 = accounts.Start("gateway");
+        await using var gateway2 = accounts.Start("gateway");
+        var email = await accounts.RegisterVerifiedAsync();
+        var phone = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        var laptop = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        var token = await accounts.RequestResetAsync(email);
+        await using var first = await accounts.ConnectAsync(gateway1, phone);
+        await using var second = await accounts.ConnectAsync(gateway2, laptop);
+        await using var somebodyElse = await accounts.ConnectAsync(gateway1, await accounts.SignInNewAsync());
+        var closed = Task.WhenAll(first.WaitForCloseAsync(), second.WaitForCloseAsync());
+        var watch = Stopwatch.StartNew();
+
+        using var response = await accounts.ResetAsync(token, "a new and better password");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([4003, 4003], await closed);
+        output.WriteLine($"Password reset to the last 4003: {watch.ElapsedMilliseconds} ms");
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, _limit);
+        Assert.Empty(await somebodyElse.DrainAsync());
+    }
+
+    [Fact]
+    public async Task Password_change_closes_the_connections_of_the_other_sessions_with_4003_and_leaves_the_current_one()
+    {
+        await using var gateway1 = accounts.Start("gateway");
+        await using var gateway2 = accounts.Start("gateway");
+        var email = await accounts.RegisterVerifiedAsync();
+        var here = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        var phone = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        var laptop = await TestSession.ReadAsync(await accounts.SignInAsync(email));
+        await using var current = await accounts.ConnectAsync(gateway1, here);
+        await using var first = await accounts.ConnectAsync(gateway1, phone);
+        await using var second = await accounts.ConnectAsync(gateway2, laptop);
+        var closed = Task.WhenAll(first.WaitForCloseAsync(), second.WaitForCloseAsync());
+        var watch = Stopwatch.StartNew();
+
+        using var response = await accounts.ChangeAsync(here, AccountSystem.Password, "a new and better password");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([4003, 4003], await closed);
+        output.WriteLine($"Password change to the last 4003: {watch.ElapsedMilliseconds} ms");
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, _limit);
+        Assert.Empty(await current.DrainAsync());
+    }
+
+    [Fact]
     public async Task Connections_of_one_session_on_several_gateways_all_close()
     {
         // The route of the device names only the newest one; the older one is noticed at its next ping.

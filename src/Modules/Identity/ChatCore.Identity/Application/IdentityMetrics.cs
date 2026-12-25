@@ -10,6 +10,7 @@ internal sealed class IdentityMetrics
     private readonly Counter<long> _emails;
     private readonly Counter<long> _signIns;
     private readonly Counter<long> _refreshReuses;
+    private readonly Counter<long> _passwords;
     private readonly Counter<long> _profileUpdates;
     private readonly Counter<long> _usernameChanges;
     private readonly Counter<long> _realtimeTickets;
@@ -23,6 +24,7 @@ internal sealed class IdentityMetrics
         _emails = meter.CreateCounter<long>("chat_emails_sent_total");
         _signIns = meter.CreateCounter<long>("chat_auth_login_total");
         _refreshReuses = meter.CreateCounter<long>("chat_auth_refresh_reuse_total");
+        _passwords = meter.CreateCounter<long>("chat_auth_password_total");
         _profileUpdates = meter.CreateCounter<long>("chat_account_profile_total");
         _usernameChanges = meter.CreateCounter<long>("chat_account_username_total");
         _realtimeTickets = meter.CreateCounter<long>("chat_realtime_tickets_total");
@@ -40,6 +42,11 @@ internal sealed class IdentityMetrics
     public void CountSignIn(string result) => _signIns.Add(1, new KeyValuePair<string, object?>("result", result));
 
     public void CountRefreshReuse() => _refreshReuses.Add(1);
+
+    /// <param name="action">forgot, reset or change.</param>
+    /// <param name="result">How it ended.</param>
+    public void CountPassword(string action, string result) => _passwords.Add(
+        1, new KeyValuePair<string, object?>("action", action), new KeyValuePair<string, object?>("result", result));
 
     public void CountProfileUpdate(string result) =>
         _profileUpdates.Add(1, new KeyValuePair<string, object?>("result", result));

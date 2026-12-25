@@ -46,4 +46,20 @@ internal interface IAccountStore
     Task<EmailRecipient?> FindRecipientAsync(Guid userId, CancellationToken cancellationToken);
 
     Task AddVerificationTokenAsync(NewVerificationToken token, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Announces that somebody has forgotten the password of the account with this address. Does the same work and
+    /// announces something also when there is no such account (TH-11).
+    /// </summary>
+    Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Stores the token for a password reset. False, and nothing is stored, when the account is not active or got another
+    /// password after the request.
+    /// </summary>
+    Task<bool> AddPasswordResetTokenAsync(
+        NewVerificationToken token, DateTimeOffset requestedAt, CancellationToken cancellationToken);
+
+    /// <summary>Uses up the tokens for a reset that the account got before this one.</summary>
+    Task UseUpEarlierResetTokensAsync(Guid tokenId, CancellationToken cancellationToken);
 }
