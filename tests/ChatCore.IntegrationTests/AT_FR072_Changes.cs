@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Domain;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
 
@@ -120,6 +123,29 @@ public sealed class AT_FR072_Changes(Cluster cluster) : IClassFixture<Cluster>
     }
 
     [Fact]
+    public async Task Message_that_is_sent_and_changed_while_the_changes_are_read_is_not_left_out()
+    {
+        // Between the check of the membership and the reading, a new message is sent and edited, and then an old one is
+        // edited. A window from before would hide the first change and show the second one, whose mod_seq is larger: the
+        // client would go on after it and never learn of the first.
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await CreateAsync(alice, messages: 1, bob);
+        var api = cluster.Start("api", services =>
+        {
+            var original = services.Single(service => service.ServiceType == typeof(IMessageStore));
+            services.AddSingleton<IMessageStore>(provider => new InterruptedStore(
+                (IMessageStore)ActivatorUtilities.CreateInstance(provider, original.ImplementationType!),
+                async () =>
+                {
+                    await SentAsync(alice, group); // 3
+                    await cluster.ExecuteAsync(Change(group, seq: 3, modSeq: 1) + Change(group, seq: 2, modSeq: 2));
+                }));
+        });
+
+        Assert.Equal([(3, 1), (2, 2)], await PlacesAsync(bob, group, after: 0, api));
+    }
+
+    [Fact]
     public async Task BR025_counts_towards_the_limit_for_syncing()
     {
         var alice = User.Create();
@@ -209,4 +235,37 @@ public sealed class AT_FR072_Changes(Cluster cluster) : IClassFixture<Cluster>
         User reader, Guid group, long after, RoleHost? api = null) =>
         [.. (await ReadAsync(reader, group, $"?after_mod_seq={after}", api)).GetProperty("items").EnumerateArray()
             .Select(item => (item.GetProperty("seq").GetInt64(), item.GetProperty("mod_seq").GetInt64()))];
+
+    /// <summary>Does something once after the first check of a membership.</summary>
+    private sealed class InterruptedStore(IMessageStore store, Func<Task> interruption) : IMessageStore
+    {
+        private Func<Task>? _interruption = interruption;
+
+        public async Task<Membership?> FindMembershipAsync(
+            Guid conversationId, Guid workspaceId, Guid userId, CancellationToken cancellationToken)
+        {
+            var membership = await store.FindMembershipAsync(conversationId, workspaceId, userId, cancellationToken);
+            if (Interlocked.Exchange(ref _interruption, null) is { } interrupt)
+            {
+                await interrupt();
+            }
+
+            return membership;
+        }
+
+        public Task<IReadOnlyList<Message>> ReadChangesAsync(
+            Guid conversationId, Guid readerId, long afterModSeq, int limit, CancellationToken cancellationToken) =>
+            store.ReadChangesAsync(conversationId, readerId, afterModSeq, limit, cancellationToken);
+
+        public Task<StoredMessage?> AppendAsync(NewMessage message, CancellationToken cancellationToken) =>
+            store.AppendAsync(message, cancellationToken);
+
+        public Task<Message?> FindAsync(
+            Guid conversationId, Guid workspaceId, Guid senderId, Guid clientMsgId, CancellationToken cancellationToken) =>
+            store.FindAsync(conversationId, workspaceId, senderId, clientMsgId, cancellationToken);
+
+        public Task<IReadOnlyList<Message>> ReadAsync(
+            Guid conversationId, long firstSeq, long lastSeq, CancellationToken cancellationToken) =>
+            store.ReadAsync(conversationId, firstSeq, lastSeq, cancellationToken);
+    }
 }

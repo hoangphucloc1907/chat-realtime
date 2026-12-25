@@ -26,6 +26,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob, carol);
         await SentAsync(alice, group);
+        await DeliveredAsync(group);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
         await using var ofCarol = await RealtimeClient.ConnectAsync(cluster.Gateway2, carol);
         // Not the truth, so that it shows where the list comes from.
@@ -46,6 +47,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob, carol);
         await SentAsync(alice, group);
+        await DeliveredAsync(group);
         await using var ofCarol = await RealtimeClient.ConnectAsync(cluster.Gateway1, carol);
         var version = await VersionAsync(group);
         await WriteCacheAsync(group, version + difference, alice, bob);
@@ -63,6 +65,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         var group = await cluster.CreateGroupAsync(alice, bob, carol);
         await SentAsync(alice, group);
         var before = await VersionAsync(group);
+        await DeliveredAsync(group);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
         await using var ofCarol = await RealtimeClient.ConnectAsync(cluster.Gateway1, carol);
         await cluster.RemovedAsync(alice, group, bob);
@@ -89,6 +92,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         {
             var (alice, bob, carol, dave) = (User.Create(), User.Create(), User.Create(), User.Create());
             var group = await cluster.CreateGroupAsync(alice, bob, carol);
+            await DeliveredAsync(group);
             await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
             await using var ofDave = await RealtimeClient.ConnectAsync(cluster.Gateway2, dave);
 
@@ -156,6 +160,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         var alice = User.Create();
         var members = Enumerable.Range(0, 8).Select(_ => User.Create()).ToArray();
         var group = await cluster.CreateGroupAsync(alice, members);
+        await DeliveredAsync(group);
         var clients = new List<RealtimeClient>();
         foreach (var (member, index) in members.Select((member, index) => (member, index)))
         {
@@ -188,6 +193,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         await SentAsync(alice, group); // 2
         await cluster.RemovedAsync(alice, group, bob);
         await cluster.AddedAsync(alice, group, dave);
+        await DeliveredAsync(group);
         await using var ofAlice = await RealtimeClient.ConnectAsync(cluster.Gateway1, alice);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
         await using var ofCarol = await RealtimeClient.ConnectAsync(cluster.Gateway2, carol);
@@ -221,6 +227,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
     {
         var (alice, bob, outsider) = (User.Create(), User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob);
+        await DeliveredAsync(group);
         await using var phone = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
         await using var laptop = await RealtimeClient.ConnectAsync(cluster.Gateway2, bob.OnAnotherDevice());
         await using var ofAlice = await RealtimeClient.ConnectAsync(cluster.Gateway1, alice);
@@ -250,6 +257,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         using var opened = await cluster.CallAsync(
             HttpMethod.Post, "/v1/conversations/direct", alice, new { user_id = bob.Id });
         var conversation = (await FLOW_F02_SendAcrossGateways.ReadAsync(opened)).GetProperty("id").GetGuid();
+        await DeliveredAsync(conversation);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
 
         await cluster.Api.Services.GetRequiredService<RealtimeUpdates>().ConversationUpdatedAsync(
@@ -267,6 +275,7 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         var group = await cluster.CreateGroupAsync(alice, bob);
         await SentAsync(alice, group);
         await WriteCacheAsync(group, await VersionAsync(group), alice, bob);
+        await DeliveredAsync(group);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
 
         await Valkey.HashSetAsync(Key(group), "members", "nonsense");
@@ -319,20 +328,22 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
     private Task<long> VersionAsync(Guid group) =>
         cluster.QueryAsync<long>($"SELECT membership_version FROM messaging.conversations WHERE id = '{group}'");
 
-    /// <summary>After the fan-out of the messages before, which would write it as well.</summary>
+    /// <summary>
+    /// Waits for the delivery of everything that was sent before: who connects now must not get it, and it writes the cache.
+    /// </summary>
+    private async Task DeliveredAsync(Guid group)
+    {
+        var last = await cluster.LastSeqAsync(group);
+        for (var attempt = 0; !await Valkey.KeyExistsAsync(GatewayKeys.FanoutDone(group, last)); attempt++)
+        {
+            Assert.True(attempt < 500, "The message was not delivered in 10 s.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
     private async Task WriteCacheAsync(Guid group, long version, params User[] members)
     {
-        for (var attempt = 0; !await Valkey.KeyExistsAsync(Key(group)) && attempt < 100; attempt++)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
-
-        var last = await cluster.LastSeqAsync(group);
-        for (var attempt = 0; !await Valkey.KeyExistsAsync(GatewayKeys.FanoutDone(group, last)) && attempt < 100; attempt++)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-        }
-
+        await DeliveredAsync(group);
         await Valkey.HashSetAsync(
             Key(group),
             [new("version", version), new("members", JsonSerializer.Serialize(members.Select(member => member.Id)))]);
