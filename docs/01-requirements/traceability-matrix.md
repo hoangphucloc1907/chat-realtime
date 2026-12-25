@@ -31,7 +31,7 @@ related:
 | FR-003 | Sign in | M | F01 | STORY-0102 | AT-FR003, E2E-UJ01 |
 | FR-004 | Sign out | M | F16 | STORY-0102 | AT-FR004 |
 | FR-005 | Forgotten password and reset | M | F15 | STORY-0104 | AT-FR005 |
-| FR-006 | Profile | M | F14 | STORY-0105, STORY-0109, STORY-0704 | AT-FR006, E2E-UJ01 |
+| FR-006 | Profile | M | F14 | STORY-0105, STORY-0109, STORY-0702, STORY-0704 | AT-FR006, E2E-UJ01 |
 | FR-007 | Session list | M | F16 | STORY-0103 | AT-FR007, E2E-UJ08 |
 | FR-008 | Remote sign-out | M | F16 | STORY-0103 | AT-FR008, E2E-UJ08 |
 | FR-009 | Change password | M | F15 | STORY-0104 | AT-FR009 |

@@ -1,4 +1,3 @@
-using System.Text;
 using ChatCore.Identity.Application.Ports;
 using ChatCore.Identity.Domain;
 using ChatCore.Platform.RateLimiting;
@@ -22,12 +21,12 @@ internal sealed class VerifyEmailHandler(
     IdentityMetrics metrics)
 {
     private const int MaxTokenLength = 128;
-    private const int MaxDisplayNameLength = 64;
 
     /// <summary>Null when the account is active now.</summary>
     public async Task<Failure?> HandleAsync(VerifyEmailCommand command, CancellationToken cancellationToken)
     {
-        if (Validate(command) is { } invalid)
+        var displayName = ProfileRules.ReadDisplayName(command.DisplayName);
+        if (Validate(command, displayName) is { } invalid)
         {
             return Fail("invalid", invalid);
         }
@@ -73,15 +72,14 @@ internal sealed class VerifyEmailHandler(
         }
 
         var completion = await accounts.CompleteRegistrationAsync(
-            token, new AccountProfile(hash, command.DisplayName!, command.Username!), cancellationToken);
+            token, new AccountProfile(hash, displayName.Value!, command.Username!), cancellationToken);
         switch (completion)
         {
             case RegistrationCompletion.Completed:
                 metrics.CountVerification("completed");
                 return null;
             case RegistrationCompletion.UsernameTaken:
-                return Fail("username_taken", new Failure(
-                    FailureKind.Conflict, "username.taken", "Somebody else has this username. Choose another one."));
+                return Fail("username_taken", ProfileRules.UsernameTaken);
             default:
                 return Fail("invalid_link", InvalidLink());
         }
@@ -96,7 +94,7 @@ internal sealed class VerifyEmailHandler(
     private static Failure InvalidLink() =>
         new(FailureKind.Gone, "email_verification.invalid_link", "The link has expired or was already used.");
 
-    private static Failure? Validate(VerifyEmailCommand command)
+    private static Failure? Validate(VerifyEmailCommand command, Result<string> displayName)
     {
         if (string.IsNullOrEmpty(command.Token))
         {
@@ -113,32 +111,7 @@ internal sealed class VerifyEmailHandler(
             return Failure.Required("/password");
         }
 
-        if (string.IsNullOrWhiteSpace(command.DisplayName))
-        {
-            return Failure.Required("/display_name");
-        }
-
-        if (command.DisplayName.EnumerateRunes().Count() > MaxDisplayNameLength)
-        {
-            return Failure.Invalid("/display_name", "too_long", $"At most {MaxDisplayNameLength} characters are allowed.");
-        }
-
-        if (command.DisplayName.EnumerateRunes().Any(Rune.IsControl))
-        {
-            return Failure.Invalid("/display_name", "invalid_format", "Control characters are not allowed.");
-        }
-
-        if (command.Username is null)
-        {
-            return Failure.Required("/username");
-        }
-
-        return Username.IsValid(command.Username)
-            ? null
-            : Failure.Invalid(
-                "/username",
-                "invalid_format",
-                "Use 3 to 32 characters: a to z, digits, _ and ., but no . at the beginning or the end.");
+        return displayName.Failure ?? ProfileRules.CheckUsername(command.Username);
     }
 
     private async Task<Failure?> CheckPasswordAsync(string password, CancellationToken cancellationToken)

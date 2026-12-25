@@ -61,11 +61,6 @@ internal sealed class RegisterHandler(
             return Failure.Invalid("/email", "invalid_format", "This is not an e-mail address.");
         }
 
-        return command.Locale switch
-        {
-            null => Failure.Required("/locale"),
-            "vi" or "en" => null,
-            _ => Failure.Invalid("/locale", "unsupported", "The languages are vi and en."),
-        };
+        return ProfileRules.CheckLocale(command.Locale);
     }
 }
