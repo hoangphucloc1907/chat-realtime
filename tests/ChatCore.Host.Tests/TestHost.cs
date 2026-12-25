@@ -35,6 +35,13 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             File.WriteAllText(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
         }
 
+        if (role is "worker")
+        {
+            _settings["Email:SmtpHost"] = Unreachable;
+            _settings["Email:From"] = "no-reply@chat-core.test";
+            _settings["Public:AppUrl"] = "http://localhost";
+        }
+
         foreach (var (key, value) in overrides)
         {
             _settings[key] = value;

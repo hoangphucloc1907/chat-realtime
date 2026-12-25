@@ -9,6 +9,8 @@ SELECT format('CREATE ROLE %I', name)
 
 ALTER ROLE app_migrator    LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD :'migrator_password';
 ALTER ROLE app_rw          LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB PASSWORD :'app_password';
+-- Only for the operators of extension types such as citext; tables are always named with their schema.
+ALTER ROLE app_rw SET search_path = extensions;
 -- Nothing signs in with these yet: the superuser enters them with SET ROLE. The retention jobs get a login and a
 -- secret of their own when they are built.
 ALTER ROLE app_maintenance NOLOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB;

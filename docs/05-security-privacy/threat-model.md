@@ -105,7 +105,7 @@ flowchart LR
 | ID | Component | STRIDE | Threat | Measures | Residual risk |
 |---|---|---|---|---|---|
 | `TH-10` | Identity | S | Password guessing (brute force, credential stuffing) | Rate limits by account and IP, backoff; Argon2id; breached password check; existence of an email is not revealed | Medium |
-| `TH-11` | Identity | I | Account enumeration through registration/forgotten password/username lookup | Uniform `202` response; exact username lookup rate-limited to 30/minute (`RV-018`) | Low |
+| `TH-11` | Identity | I | Account enumeration through registration/forgotten password/username lookup | Uniform `202` response; registration does the same work whether the email exists or not, and the worker sends what follows from the difference (F14); exact username lookup rate-limited to 30/minute (`RV-018`) | Low |
 | `TH-12` | Identity | E | Privilege escalation to administrator | `platform_role` is set only through a migration/operational CLI; admin endpoints require `amr` with `otp` + re-authentication within 10 minutes for write operations (`RV-019`); audit | Low |
 | `TH-13` | Gateway | S | Cross-site WebSocket hijacking | A ticket can be obtained only with an access token (not a cookie); `Origin` check | Low |
 | `TH-14` | Gateway | D | Opening thousands of connections, deliberately slow clients | Connection limits per user (10, `ASSUMPTION`) and per gateway; bounded send queue, close with `4008`; 10 s `hello` timeout | Low |
@@ -142,3 +142,4 @@ flowchart LR
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-015` | Enable real malware scanning before the beta? | TH-06 | No | EM/PO, at G3 |
+| `OQ-030` | Somebody registers first with an address that is not theirs, and its owner opens the verification link (account pre-hijacking): whose password counts? | TH-11, `FR-001`, `FR-002`, `FR-006`, `BR-003`, F14 | **Closed on 2026-12-25:** registration takes only the email and the language; password, display name and username are set after opening the link, so they belong to the owner of the mailbox. An unverified account has no password and cannot sign in (`INV-02`). Another email is sent by entering the address again, always with the same response. Built in STORY-0109; until then the code follows the earlier flow, in which the message about a repeated registration warns not to open the earlier link | EM/PO |

@@ -33,6 +33,9 @@ public sealed class DatabaseRoleTests(PostgreSqlFixture server)
     [InlineData("app_maintenance", "DELETE FROM platform.idempotency_keys", false)]
     [InlineData("app_readonly", "SELECT count(*) FROM platform.audit_logs", true)]
     [InlineData("app_readonly", InsertAudit, false)]
+    [InlineData("app_readonly", "SELECT count(*) FROM identity.users", true)]
+    [InlineData("app_readonly", "SELECT count(*) FROM identity.credentials", false)]
+    [InlineData("app_rw", "INSERT INTO identity.workspaces (id, slug, name) VALUES (gen_random_uuid(), 'x', 'x')", false)]
     [InlineData("app_readonly", "DELETE FROM platform.outbox_events", false)]
     public async Task Role_can_do_only_what_it_needs(string role, string sql, bool allowed)
     {
