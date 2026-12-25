@@ -2,6 +2,7 @@
   font-size: var(--text-title);
   font-weight: var(--weight-strong);
   line-height: 1.25;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 

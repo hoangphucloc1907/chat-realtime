@@ -36,7 +36,7 @@ Alongside the pyramid: **load tests** (k6), **chaos tests** (Toxiproxy, killing 
 | Layer | Scope | Tools | Run when | Target |
 |---|---|---|---|---|
 | Unit (backend) | Domain, application services with fake ports | xUnit, FsCheck | Every PR | Each `INV-xx` has at least one test; domain + application ≥ 80% of lines (`ASSUMPTION`) |
-| Unit (client) | Sync engine, send queue, applying events, reconnect | Vitest, fast-check | Every PR | Property test: applying events in random order, with duplicates and gaps → same final state as applying them sequentially |
+| Unit (client) | Sync engine, send queue, applying events, reconnect; screens with a replaced network (`web/src/**/*.test.tsx`) | Vitest, fast-check; Testing Library with happy-dom | Every PR | Property test: applying events in random order, with duplicates and gaps → same final state as applying them sequentially |
 | Architecture | Module boundaries, no infrastructure SDK references from the domain | xUnit, ArchUnitNET | Every PR | 0 violations (`NFR-040`) |
 | Integration / acceptance | Real endpoint + DB + Valkey; each FR has an `AT-FRxxx` suite implementing its Given/When/Then criteria | xUnit + `WebApplicationFactory` + Testcontainers | Every PR | 100% of Must FRs |
 | Contract | Responses and frames match the schemas; breaking-change diff | Schema checks inside the integration tests (`Contract.cs`, `LateApexEarlySpeed.Json.Schema`); oasdiff | Every PR | 0 deviations |

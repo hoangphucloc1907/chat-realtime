@@ -249,6 +249,9 @@ The exact version numbers are in `web/package.json`; this table records only the
 | TypeScript 6.0 | `typescript-eslint` 8.77 requires `typescript` < 6.1 | `typescript-eslint` supports 7.x |
 | ESLint 10 | ESLint 9 is out of support | A new major version is released |
 | `eslint-plugin-jsx-a11y-x` | Replaces `eslint-plugin-jsx-a11y` (no ESLint 10 support yet) | The original supports ESLint 10 |
+| `react-router` 8, only `BrowserRouter` and its components | Chosen on 2026-12-25 over TanStack Router (28 KB instead of 15 KB compressed; depends on `isbot`, Unlicense) and wouter (Unlicense) | Data loading in routes is needed |
+| `use-intl` 4 | Chosen on 2026-12-25 over `react-intl` (15 KB instead of 12 KB compressed, keys not nested) and `i18next` (24 KB). Texts are in ICU syntax, so `react-intl` can replace it | Maintenance stops, or the languages must load separately |
+| happy-dom 21 | Test only. Lacks `navigator.userActivation`, set in `web/src/test/setup.ts` | A browser behaviour under test is missing: Vitest browser mode |
 | `eslint-plugin-react` not used | No ESLint 10 support yet | A new version supports it |
 
 ## Recommendations & future extensions

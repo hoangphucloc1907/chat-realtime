@@ -83,6 +83,9 @@ jobs:
       - run: npm --prefix web ci
       - name: Typecheck, lint and build
         run: node scripts/ci-run.mjs npm --prefix web run build
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-run.mjs npm --prefix web test
       - name: Initial JS bundle
         run: node scripts/ci-run.mjs node scripts/check-bundle.mjs
       - name: Vulnerabilities, High and above

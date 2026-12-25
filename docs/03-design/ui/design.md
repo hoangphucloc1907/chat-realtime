@@ -24,7 +24,7 @@ The rules every screen of the web client follows, and the sketches they come fro
 
 ## 2. Shared values
 
-Defined once as CSS custom properties (STORY-0304). Components use the names, never a literal colour. The table and the CSS change in the same PR.
+Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/styles/tokens.css); a test compares its colours with this table. Components use the names, never a literal colour. The table and the CSS change in the same PR.
 
 | Name | Light | Dark | Use |
 |---|---|---|---|
@@ -117,3 +117,4 @@ The sketches also show parts of later stories: files (STORY-0704), reactions (ST
 |---|---|---|---|---|
 | `OQ-031` | What is the product called, and does the logo stay as sketched? | Header, account screens, emails, PWA manifest | "chat-core" and the sketched logo, each defined in one place | EM/PO; before the demo is public (STORY-0010) |
 | `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | Be Vietnam Pro; the licence check in CI | **Closed at the review of the design rules (2026-12-25):** yes, for fonts only. The alternatives were system fonts, which look different on every system, and other open fonts: Roboto, Inter, Open Sans and Noto Sans have the same licence (`LICENSE` of the Fontsource packages 5.3 read) | EM/PO |
+| `OQ-034` | How does the web client learn that a verification link is used or expired when it is opened? | `FR-002` shows the error when the link is opened. The API tells it only in the answer to `POST /v1/auth/verify-email` with password and names, so somebody with an old link fills in the form first | The error is shown after the form is sent, with the email field for a new link. Proposal: an endpoint that only checks a token, limited per address | EM/PO; STORY-0304 part 2 |
