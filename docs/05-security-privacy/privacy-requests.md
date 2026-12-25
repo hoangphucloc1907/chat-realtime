@@ -41,6 +41,7 @@ related:
 | Notification | List of push subscriptions (device, time) |
 | Trust & Safety | List of people I blocked; reports I submitted (without the snapshots of other people's messages) |
 | Presence | Last seen |
+| Analytics | Nothing of its own: the days on which I wrote in a conversation follow from the messages I sent, which are in the part of Messaging |
 
 3. Package `exports/{request_id}.zip` (JSON with a `README` explaining the fields), store it in a private bucket; email a download link (presigned, 7 days); audit `privacy.export.completed`.
 4. Messages sent by other people are **not** in the package (they are those people's data, `RV-004`); the data export screen explains this.
@@ -58,7 +59,8 @@ related:
 | 3 | Notification | Delete push subscriptions |
 | 4 | Trust & Safety | Delete blocks by/of this person; reports submitted by this person: `reporter_id = NULL` |
 | 5 | Presence, Search | Delete `last_seen`; the search index is kept (the messages remain) but no longer has the sender's name |
-| 6 | Identity | Delete email, credentials, sessions, devices, tokens; `display_name = "Deleted user"`, `username = NULL`, `status = deleted` |
+| 6 | Analytics | Delete the rows of `conversation_senders` with this sender (past values of `KPI-01` can become smaller) |
+| 7 | Identity | Delete email, credentials, sessions, devices, tokens; `display_name = "Deleted user"`, `username = NULL`, `status = deleted` |
 
 4. Write `erasure_log (user_id, erased_at)`; `privacy_requests completed`; event `user.deleted`.
 5. Verification: an e2e test creates a user with every kind of data → deletes them → queries every schema by `user_id` and finds only the permitted (anonymised) rows.

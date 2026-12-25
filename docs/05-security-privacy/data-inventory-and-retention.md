@@ -54,6 +54,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Audit log (IDs, actions, IPs) | `platform.audit_logs` | Confidential | Security, accountability | 1 year | Retention job |
 | Domain events (with message content) | Redis Streams `events:*`, `platform.outbox_events` | Confidential | Internal integration | 7 days | Stream expiry; outbox deletion |
 | Answers to requests with an `Idempotency-Key` (group name, IDs) | `platform.idempotency_keys` | Confidential | A repeated request creates nothing twice | 24 hours | Retention job (STORY-1003); until then an expired row is only ignored |
+| Who wrote in which conversation on which day (IDs, time of the first and last message, no content) | `analytics.conversation_senders` | Confidential | Product metric `KPI-01` | 35 days (`ASSUMPTION`: the 4 weeks of baseline data of success-metrics plus the 7-day window) | Retention job (STORY-1003), until then rows stay; account deletion (STORY-1002) |
 | Search index | `search.message_index` | Confidential | `FR-100` | Same as the message | Removed on recall/deletion |
 | Data export packages | Object storage `exports/` | Confidential | `FR-010` | 7 days | Lifecycle rule |
 | Application logs (IDs, no content) | Loki | Confidential | Operations | 14 days | Loki retention |

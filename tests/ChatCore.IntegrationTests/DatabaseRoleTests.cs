@@ -40,6 +40,9 @@ public sealed class DatabaseRoleTests(PostgreSqlFixture server)
     [InlineData("app_readonly", "UPDATE identity.sessions SET revoked_at = NULL", false)]
     [InlineData("app_rw", "INSERT INTO identity.workspaces (id, slug, name) VALUES (gen_random_uuid(), 'x', 'x')", false)]
     [InlineData("app_readonly", "DELETE FROM platform.outbox_events", false)]
+    [InlineData("app_readonly", "SELECT analytics.weekly_active_conversations()", true)]
+    [InlineData("app_rw", "SELECT analytics.weekly_active_conversations()", false)]
+    [InlineData("app_rw", "DELETE FROM analytics.conversation_senders", false)]
     public async Task Role_can_do_only_what_it_needs(string role, string sql, bool allowed)
     {
         var database = await MigratedDatabaseAsync();

@@ -20,7 +20,7 @@ related:
 | **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
 | **When to update** | Every migration that changes the schema must update this file in the same PR. |
 
-**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4), `messaging` without `reactions` (section 2.2), and `workspaces`, `users`, `credentials` and `verification_tokens` of `identity` (section 2.1).
+**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4), `messaging` without `reactions` (section 2.2), and `workspaces`, `users`, `credentials` and `verification_tokens` of `identity` (section 2.1), and `analytics` (section 2.6).
 
 ## 1. ERD
 
@@ -466,6 +466,30 @@ The roles come from [deploy/postgres/roles.sql](../../deploy/postgres/roles.sql)
 
 The `gateway` role has no database credentials (ADR-0004, 0021).
 
+### 2.6. `analytics`
+
+```sql
+CREATE SCHEMA analytics;
+
+CREATE TABLE analytics.conversation_senders (    -- one row per person, conversation and day (UTC) with a message
+  day              date NOT NULL,
+  conversation_id  uuid NOT NULL,
+  sender_id        uuid NOT NULL,                -- member_type = user only
+  workspace_id     uuid NOT NULL,
+  first_sent_at    timestamptz NOT NULL,
+  last_sent_at     timestamptz NOT NULL,
+  PRIMARY KEY (day, conversation_id, sender_id),
+  CHECK (first_sent_at <= last_sent_at),
+  CHECK (day = (first_sent_at AT TIME ZONE 'UTC')::date AND day = (last_sent_at AT TIME ZONE 'UTC')::date)
+);
+
+-- KPI-01 at any moment; callable by app_readonly:
+SELECT analytics.weekly_active_conversations();                          -- now
+SELECT analytics.weekly_active_conversations('2026-12-25T00:00:00Z');    -- at an earlier time
+```
+
+The consumer `analytics` fills the table from `message.created.v1`. It keeps the earliest and the latest time of a day, so copies of an event and any order give the same rows. The two times are enough for an exact 7-day window: its ends lie on different days, so on the first day only `last_sent_at` decides, on the last day only `first_sent_at`, and in between every row counts.
+
 ## 3. Mapping to the prompt's minimum table list
 
 | Prompt | Table | Notes |
@@ -529,6 +553,7 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 | `platform.idempotency_keys` | `expires_at` | Delete |
 | `platform.audit_logs` | 1 year | Deleted by `app_maintenance` |
 | `trust.reports` | 1 year after closing | Delete |
+| `analytics.conversation_senders` | `day` > 35 days | Delete |
 | Data export packages (`exports/`) | 7 days | Bucket lifecycle rule |
 
 **Outbox cleanup (STORY-1003):** every takeover of the relay renews `published_at` of the last 10 s (ADR-0027). While a system is started again and again without new events, `published_at` alone never expires the last ones, and a replay after the `processed_events` row is gone (30 days) would run their consumers again. The job therefore also needs a limit on `occurred_at` that is well below 30 days, and must not delete events before the relay of this start has replayed them.

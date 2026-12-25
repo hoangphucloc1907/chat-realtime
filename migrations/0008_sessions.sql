@@ -1,5 +1,5 @@
 -- STORY-0102, expand: devices and sessions (data-model §2.1, ADR-0013 §3 and §4, ADR-0030). Only new tables, so the previous
--- release does not notice them. 0007 belongs to STORY-0308.
+-- release does not notice them.
 SET lock_timeout = '2s';
 SET statement_timeout = '30s';
 
