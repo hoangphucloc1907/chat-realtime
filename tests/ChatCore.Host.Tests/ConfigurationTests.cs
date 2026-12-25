@@ -67,6 +67,7 @@ public sealed class ConfigurationTests
         { KeySet((new TestKey("a"), true), (new TestKey("b"), true)), "two keys have the operation sign" },
         { KeySet((new TestKey("a"), true), (new TestKey("a"), false)), "same kid" },
         { KeySet((new TestKey(""), true)), "needs a kid" },
+        { KeySet((new TestKey("a"), true)).Replace("\"d\":\"", "\"d\":\"!", StringComparison.Ordinal), "not encoded as base64url" },
         { JsonSerializer.Serialize(new { keys = new[] { new TestKey("a").ToJwk(signs: true, isPrivate: false) } }), "not a JWK Set" },
         { """{"keys":[{"kty":"oct","kid":"a","k":"c2VjcmV0","key_ops":["sign","verify"]}]}""", "the type EC" },
     };

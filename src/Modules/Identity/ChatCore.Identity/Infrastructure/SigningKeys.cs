@@ -29,7 +29,7 @@ internal sealed class SigningKeys
                 throw new FormatException($"every key needs a kid, the type EC and the curve {Curve}");
             }
 
-            var point = new ECPoint { X = Base64UrlEncoder.DecodeBytes(key.X), Y = Base64UrlEncoder.DecodeBytes(key.Y) };
+            var point = new ECPoint { X = Decode(key.X), Y = Decode(key.Y) };
             if (!_verifying.TryAdd(key.Kid, Import(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = point }, key.Kid)))
             {
                 throw new FormatException("two keys have the same kid");
@@ -51,7 +51,7 @@ internal sealed class SigningKeys
             {
                 Curve = ECCurve.NamedCurves.nistP256,
                 Q = point,
-                D = Base64UrlEncoder.DecodeBytes(key.D),
+                D = Decode(key.D),
             };
             Signing = new SigningCredentials(Import(parameters, key.Kid), Algorithm);
         }
@@ -85,6 +85,19 @@ internal sealed class SigningKeys
         catch (Exception exception) when (exception is ArgumentException or JsonException or CryptographicException)
         {
             throw new FormatException("it is not a JWK Set with private keys");
+        }
+    }
+
+    /// <summary>The exception of the library may quote the text.</summary>
+    private static byte[] Decode(string? text)
+    {
+        try
+        {
+            return Base64UrlEncoder.DecodeBytes(text);
+        }
+        catch (FormatException)
+        {
+            throw new FormatException("a key is not encoded as base64url");
         }
     }
 

@@ -170,7 +170,10 @@ public sealed class AT_FR003_SignIn(AccountSystem accounts)
 
         using var unknownDevice = await FromAsync("192.0.2.3", email, AccountSystem.Password, api);
         using var inventedDevice = await FromAsync("192.0.2.4", email, AccountSystem.Password, api, Cluster.NewId());
+        var stranger = await accounts.SignInNewAsync();
+        using var otherAccountsDevice = await FromAsync("192.0.2.6", email, AccountSystem.Password, api, stranger.DeviceId);
         using var knownDevice = await FromAsync("192.0.2.5", email, AccountSystem.Password, api, owner.DeviceId);
+        Assert.Equal(HttpStatusCode.TooManyRequests, otherAccountsDevice.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, unknownDevice.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, inventedDevice.StatusCode);
         Assert.Equal(HttpStatusCode.OK, knownDevice.StatusCode);
@@ -263,6 +266,40 @@ public sealed class AT_FR003_SignIn(AccountSystem accounts)
         Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
         Assert.NotNull(refused.Headers.RetryAfter);
         Assert.Equal(HttpStatusCode.OK, later.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("UPDATE identity.credentials SET password_hash = 'changed' WHERE user_id = '{0}'")]
+    [InlineData("UPDATE identity.users SET status = 'locked' WHERE id = '{0}'")]
+    public async Task Change_of_the_account_during_the_sign_in_counts(string change)
+    {
+        // Whoever changes the password or suspends the account locks the user first, and revokes the sessions. A sign-in
+        // that waits for this lock must not create another one afterwards.
+        var email = await accounts.RegisterVerifiedAsync();
+        var user = await accounts.UserIdAsync(email);
+        var token = TestContext.Current.CancellationToken;
+        await using var connection = new Npgsql.NpgsqlConnection(accounts.System.AdminConnectionString);
+        await connection.OpenAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await ExecuteAsync($"SELECT 1 FROM identity.users WHERE id = '{user}' FOR UPDATE");
+
+        var signIn = accounts.SignInAsync(email);
+        await EventSystem.EventuallyAsync(
+            async () => await accounts.QueryAsync<bool>(
+                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database())"),
+            "the sign-in waits for the lock");
+        await ExecuteAsync(change.Replace("{0}", $"{user}", StringComparison.Ordinal));
+        await transaction.CommitAsync(token);
+
+        using var response = await signIn;
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(0, await accounts.QueryAsync<long>($"SELECT count(*) FROM identity.sessions WHERE user_id = '{user}'"));
+
+        async Task ExecuteAsync(string sql)
+        {
+            await using var command = new Npgsql.NpgsqlCommand(sql, connection, transaction);
+            await command.ExecuteNonQueryAsync(token);
+        }
     }
 
     [Fact]

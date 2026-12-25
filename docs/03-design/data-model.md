@@ -133,6 +133,8 @@ CREATE TABLE identity.sessions (
   revoke_reason                text CHECK (revoke_reason IN ('logout','remote_logout','password_changed','reuse_detected','account_locked','account_deleted','limit_exceeded','expired')),   -- limit_exceeded: BR-026, also for a new sign-in on the same device
   CONSTRAINT sessions_sealed_ck CHECK ((previous_refresh_token_hash IS NULL) = (refresh_token_sealed IS NULL))
 );
+-- Whoever changes the password, suspends or deletes the account MUST lock the row of identity.users before reading
+-- or revoking sessions; signing in takes the same lock, so no session is created with what was valid before.
 CREATE UNIQUE INDEX sessions_refresh_family_uq ON identity.sessions (refresh_family_hash);
 CREATE INDEX sessions_user_active_idx ON identity.sessions (user_id) WHERE revoked_at IS NULL;
 

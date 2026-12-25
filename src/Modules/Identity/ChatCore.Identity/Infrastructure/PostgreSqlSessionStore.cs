@@ -69,8 +69,8 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         await using var connection = await database.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         // The lock lets only one sign-in of an account at a time count its sessions. It also decides against somebody who
-        // suspends the account or changes the password at this moment: either they wait and find the new session, or the
-        // sign-in finds their change.
+        // suspends the account or changes the password at this moment, as long as they lock the user first, too: either
+        // they wait and find the new session, or the sign-in finds their change.
         if (await LockAccountAsync(session, transaction, cancellationToken) is not { } account)
         {
             return new SessionOutcome(null, []);
@@ -157,20 +157,22 @@ internal sealed class PostgreSqlSessionStore(NpgsqlDataSource database, IOutboxW
         }
     }
 
+    /// <summary>Two statements for the reason given at <see cref="LockSessionAsync"/>.</summary>
     private static async Task<OwnAccount?> LockAccountAsync(
         NewSession session, NpgsqlTransaction transaction, CancellationToken cancellationToken)
     {
         await using var command = Command(
             $"""
+            SELECT 1 FROM identity.users WHERE id = @user FOR NO KEY UPDATE;
             SELECT {Profile} FROM identity.users u
              WHERE u.id = @user AND u.status = 'active'
                AND EXISTS (SELECT FROM identity.credentials c WHERE c.user_id = u.id AND c.password_hash = @hash)
-               FOR NO KEY UPDATE OF u
             """,
             transaction);
         command.Parameters.AddWithValue("user", session.UserId);
         command.Parameters.AddWithValue("hash", session.VerifiedHash);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.NextResultAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadProfile(reader) : null;
     }
 
