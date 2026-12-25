@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using ChatCore.Identity.Application;
 using ChatCore.Identity.Application.Ports;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -148,13 +149,15 @@ public sealed class AT_FR002_VerifyEmail(AccountSystem accounts)
         var api = accounts.Start("api", services => services.AddSingleton<IPasswordHasher>(hasher));
         var username = await RegisterUsernameAsync();
         var checks = accounts.Breaches.Requests.Count;
+        api.Services.GetRequiredService<PasswordWork>(); // Makes one hash of its own when it is created.
+        var hashes = hasher.Count;
 
         using var taken = await accounts.CompleteAsync("unknown", username: username, api: api);
         using var breached = await accounts.CompleteAsync("unknown", BreachService.BreachedPassword, api: api);
 
         Assert.Equal(HttpStatusCode.Gone, taken.StatusCode);
         Assert.Equal(HttpStatusCode.Gone, breached.StatusCode);
-        Assert.Equal(0, hasher.Count);
+        Assert.Equal(hashes, hasher.Count);
         Assert.Equal(checks, accounts.Breaches.Requests.Count);
     }
 

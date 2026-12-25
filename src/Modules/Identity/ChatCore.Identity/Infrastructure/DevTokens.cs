@@ -1,19 +1,16 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text.Encodings.Web;
 using ChatCore.Identity.Contracts;
 using ChatCore.Identity.Domain;
 using ChatCore.Platform.Identity;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace ChatCore.Identity.Infrastructure;
 
 /// <summary>
-/// Development sign-in until accounts exist (STORY-0102 and STORY-0106 replace it). The token
-/// <c>dev.{user_id}.{device_id}</c> is accepted as it is, without any proof, so the process refuses to start with it
-/// outside the Development environment.
+/// Sign-in without an account, for tests and development, next to the real one (<see cref="BearerAuthenticationHandler"/>);
+/// as the WebSocket ticket it is the only way until STORY-0106. The token <c>dev.{user_id}.{device_id}</c> is accepted as
+/// it is, without any proof, so the process refuses to start with it outside the Development environment.
 /// </summary>
 internal sealed class DevTokenOptions
 {
@@ -46,30 +43,6 @@ internal static class DevToken
 
         caller = null;
         return false;
-    }
-}
-
-/// <summary>The Bearer scheme of the api role. Without dev tokens nobody can sign in yet, so every request gets 401.</summary>
-internal sealed class DevTokenAuthenticationHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options,
-    ILoggerFactory logger,
-    UrlEncoder encoder,
-    IOptions<DevTokenOptions> devTokens) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
-{
-    public const string SchemeName = "Bearer";
-    private const string Prefix = SchemeName + " ";
-
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-    {
-        var header = Request.Headers.Authorization.ToString();
-        if (!devTokens.Value.DevTokens || !header.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return Task.FromResult(AuthenticateResult.NoResult());
-        }
-
-        return Task.FromResult(DevToken.TryParse(header[Prefix.Length..], out var caller)
-            ? AuthenticateResult.Success(new AuthenticationTicket(caller.ToPrincipal(SchemeName), SchemeName))
-            : AuthenticateResult.Fail("Invalid token"));
     }
 }
 

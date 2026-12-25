@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
+using ChatCore.IntegrationTests;
 using Microsoft.Extensions.Options;
 
 namespace ChatCore.Host.Tests;
@@ -30,6 +32,9 @@ public sealed class ConfigurationTests
     [InlineData("worker", "Email:SmtpHost", "Email__SmtpHost")]
     [InlineData("worker", "Email:From", "Email__From")]
     [InlineData("worker", "Public:AppUrl", "Public__AppUrl")]
+    [InlineData("api", "Public:AppUrl", "Public__AppUrl")]
+    [InlineData("api", "Auth:Issuer", "Auth__Issuer")]
+    [InlineData("api", "Auth:Audience", "Auth__Audience")]
     public void Missing_setting_stops_startup_and_is_named(string role, string key, string expected)
     {
         using var host = new TestHost(role, overrides: (key, null));
@@ -42,6 +47,7 @@ public sealed class ConfigurationTests
     [Theory]
     [InlineData("api", "db_app_password")]
     [InlineData("api", "cursor_hmac_key")]
+    [InlineData("api", "jwt_signing_keys")]
     [InlineData("gateway", "redis_password")]
     public void Missing_secret_stops_startup_and_is_named(string role, string secret)
     {
@@ -52,6 +58,36 @@ public sealed class ConfigurationTests
 
         Assert.Contains(secret, error.Message, StringComparison.Ordinal);
     }
+
+    public static TheoryData<string, string> UnusableKeys => new()
+    {
+        { "not json", "not a JWK Set" },
+        { "{}", "no key has the operation sign" },
+        { KeySet((new TestKey("a"), false)), "no key has the operation sign" },
+        { KeySet((new TestKey("a"), true), (new TestKey("b"), true)), "two keys have the operation sign" },
+        { KeySet((new TestKey("a"), true), (new TestKey("a"), false)), "same kid" },
+        { KeySet((new TestKey(""), true)), "needs a kid" },
+        { KeySet((new TestKey("a"), true)).Replace("\"d\":\"", "\"d\":\"!", StringComparison.Ordinal), "not encoded as base64url" },
+        { JsonSerializer.Serialize(new { keys = new[] { new TestKey("a").ToJwk(signs: true, isPrivate: false) } }), "not a JWK Set" },
+        { """{"keys":[{"kty":"oct","kid":"a","k":"c2VjcmV0","key_ops":["sign","verify"]}]}""", "the type EC" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnusableKeys))]
+    public void Unusable_signing_keys_stop_startup_and_are_not_shown(string content, string reason)
+    {
+        using var host = new TestHost("api");
+        host.WriteSecret("jwt_signing_keys", content);
+
+        var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+        Assert.Contains("jwt_signing_keys", error.Message, StringComparison.Ordinal);
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"d\"", error.Message, StringComparison.Ordinal);
+    }
+
+    private static string KeySet(params (TestKey Key, bool Signs)[] keys) =>
+        JsonSerializer.Serialize(new { keys = keys.Select(entry => entry.Key.ToJwk(entry.Signs)) });
 
     [Theory]
     [InlineData("1.5")]

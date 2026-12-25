@@ -96,7 +96,7 @@ stateDiagram-v2
 |---|---|
 | `INV-01` | Email and username are unique within a workspace (case-insensitive) when not null |
 | `INV-02` | Only an `active` User can create a new session (except the cancel-deletion flow of `pending_deletion`) |
-| `INV-03` | A refresh token can be used only once; reusing a rotated token revokes the session |
+| `INV-03` | A refresh token is replaced when it is used; the replaced one is accepted for 10 more seconds and gives the same new one; every other use of a replaced token revokes the session (ADR-0030) |
 | `INV-04` | Sessions of `locked`, `pending_deletion` and `deleted` Users are all revoked |
 | `INV-05` | A platform administrator (`platform_role = admin`) must have TOTP enabled to call the admin API |
 

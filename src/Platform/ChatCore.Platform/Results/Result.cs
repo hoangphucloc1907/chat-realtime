@@ -8,6 +8,9 @@ public enum FailureKind
     /// <summary>400: a field is missing or has a wrong value.</summary>
     Invalid,
 
+    /// <summary>401: the credentials prove nothing.</summary>
+    Unauthenticated,
+
     /// <summary>404: it does not exist, or the caller may not know that it exists (CG-28).</summary>
     NotFound,
 

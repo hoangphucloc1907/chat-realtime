@@ -12,6 +12,12 @@ public sealed record UserEmailVerifiedV1(Guid UserId)
     public const string EventType = "chatcore.identity.user.email_verified.v1";
 }
 
+/// <summary>EVT-004: a session ended before its time. The reason is one of <c>sessions.revoke_reason</c>.</summary>
+public sealed record SessionRevokedV1(Guid UserId, Guid SessionId, Guid DeviceId, string Reason)
+{
+    public const string EventType = "chatcore.identity.session.revoked.v1";
+}
+
 /// <summary>
 /// EVT-034: somebody entered the e-mail address of this account to register. If it is not verified yet, that is how another
 /// link is requested.

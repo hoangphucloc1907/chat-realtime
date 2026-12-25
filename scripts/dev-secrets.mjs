@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { addKey } from './jwt-keys.mjs';
 
 const folder = path.resolve(import.meta.dirname, '../.secrets');
 const password = () => randomBytes(24).toString('base64url');
@@ -14,6 +15,7 @@ const secrets = {
   db_migrator_password: password,
   redis_password: password,
   cursor_hmac_key: () => hex(32),
+  jwt_signing_keys: () => JSON.stringify(addKey({ keys: [] })),
   objectstore_rpc_secret: () => hex(32),
   objectstore_admin_token: password,
   // The format Garage requires for a key: "GK" + 12 bytes in hex, and a secret of 32 bytes in hex.
