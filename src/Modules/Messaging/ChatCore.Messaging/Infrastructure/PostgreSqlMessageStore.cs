@@ -1,14 +1,19 @@
 using System.Text.Json;
 using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Domain;
+using ChatCore.Platform.Events;
 using ChatCore.Platform.Json;
+using ChatCore.Platform.Outbox;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
-internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource) : IMessageStore
+internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutboxWriter outbox) : IMessageStore
 {
+    private static readonly EventType _messageCreated = EventType.Parse(MessageCreatedV1.EventType);
+
     // Locks the conversation row until the end of the transaction, so concurrent sends get their seq one after the
     // other. The EXISTS keeps people who are not members from taking that lock.
     private const string AllocateSeq = """
@@ -17,7 +22,7 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource) : IMes
          WHERE id = @conversation AND workspace_id = @workspace AND status = 'active'
            AND EXISTS (SELECT FROM messaging.conversation_members
                         WHERE conversation_id = c.id AND user_id = @sender AND left_at_seq IS NULL)
-        RETURNING last_seq
+        RETURNING last_seq, membership_version, kind
         """;
 
     // Checked again under the lock, because the EXISTS above may have read the state from before it waited.
@@ -57,7 +62,7 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource) : IMes
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
         {
-            if (await ExecuteAsync(connection, AllocateSeq, message, null, cancellationToken) is not long seq
+            if (await AllocateSeqAsync(connection, message, cancellationToken) is not var (seq, membershipVersion, kind)
                 || await ExecuteAsync(connection, CheckMembership, message, null, cancellationToken) is null)
             {
                 await transaction.RollbackAsync(cancellationToken);
@@ -69,10 +74,13 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource) : IMes
             if (await ExecuteAsync(connection, Insert, message, seq, cancellationToken) is DateTime createdAt)
             {
                 await ExecuteAsync(connection, MarkReadBySender, message, seq, cancellationToken);
+                var stored = ToMessage(message, message.Id, seq, message.Content, message.Fallback, createdAt);
+                await outbox.AddAsync(
+                    ToEvent(stored, message.WorkspaceId, kind, membershipVersion), transaction, cancellationToken);
                 // Not the token of the request: a client that disconnects during the commit would leave a message that is
                 // stored but never delivered (CG-31).
                 await transaction.CommitAsync(CancellationToken.None);
-                return new StoredMessage(ToMessage(message, message.Id, seq, message.Content, message.Fallback, createdAt), true);
+                return new StoredMessage(stored, Created: true);
             }
 
             // This client_msg_id is already stored. Rolling back gives the seq back, so there is no gap (INV-10).
@@ -118,6 +126,35 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource) : IMes
 
         return users;
     }
+
+    private static async Task<(long Seq, long MembershipVersion, string Kind)?> AllocateSeqAsync(
+        NpgsqlConnection connection, NewMessage message, CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand(connection, AllocateSeq, message, null);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2))
+            : null;
+    }
+
+    private static OutboxEvent ToEvent(Message message, Guid workspaceId, string kind, long membershipVersion) => new(
+        _messageCreated,
+        message.ConversationId,
+        workspaceId,
+        new MessageCreatedV1(
+            message.ConversationId,
+            kind,
+            message.Seq,
+            message.Id,
+            message.SenderId,
+            SenderType: "user",
+            message.Type,
+            JsonSerializer.SerializeToElement(message.Content, WireJson.Options),
+            message.Fallback,
+            AttachmentIds: [],
+            ReplyToSeq: null,
+            membershipVersion,
+            message.CreatedAt.UtcDateTime));
 
     private static async Task<object?> ExecuteAsync(
         NpgsqlConnection connection, string sql, NewMessage message, long? seq, CancellationToken cancellationToken)

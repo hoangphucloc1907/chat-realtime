@@ -21,7 +21,7 @@ related:
 |---|---|
 | **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
 | **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
-| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; the CI part waits for STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). Next: STORY-0302 |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats it on a new machine from STORY-0004). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; the CI part waits for STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). STORY-0302 done (2026-12-25; outbox relay, consumer framework, `CE-06`). Next: STORY-0301 |
 
 | Gate | Name | Status | Date |
 |---|---|---|---|
@@ -200,6 +200,7 @@ None.
 | `OQ-023` | Specific obligations under the guiding documents of Law 91/2025 | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |
 | `OQ-024` | Public demo schedule | [launch-checklist.md](./06-operations/launch-checklist.md) | Before G4 | **Open** |
 | `OQ-025` | Actual time available per week (full-time/part-time) | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): part-time |
+| `OQ-027` | Valkey `appendfsync`: `WAITAOF` confirms too early with `everysec` | [environments-and-config.md](./06-operations/environments-and-config.md) | Before M2 | **Open**; interim: `everysec` and an outbox replay after a host crash |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

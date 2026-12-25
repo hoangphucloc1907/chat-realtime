@@ -116,7 +116,7 @@ public interface IBeforeDeliverHook
 | | |
 |---|---|
 | **Purpose** | React to state changes without modifying the module that publishes the event |
-| **Interface** | `IEventConsumer<TEvent>` with `HandleAsync(CloudEvent<TEvent> e, CancellationToken ct)`; registers its own consumer group |
+| **Interface** | `IEventConsumer<TEvent>` with `HandleAsync(CloudEvent<TEvent> e, CancellationToken ct)`; registered with `AddEventConsumer(name, …)`, which creates its own consumer group. The framework records completed events per consumer in `platform.processed_events` and skips them; after a crash halfway an event comes again |
 | **Examples in the core** | Notification (push), Media (image processing), Search (indexing), FanoutRepair, Analytics (`KPI-01`), audit for some events |
 | **Limits** | At-least-once; consumers MUST be idempotent by `event.id`; more than 10 failures move the event to the dead-letter queue |
 | **Security** | Consumers run in the `worker` role with least-privilege credentials; event payloads contain only IDs and necessary data; message content appears only in `message.*` events |

@@ -3,23 +3,30 @@ using System.Net.Http.Json;
 using ChatCore.Migrator;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace ChatCore.IntegrationTests;
 
 /// <summary>One api and two gateways, each the real host on its own port, with their own database.</summary>
-public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) : IAsyncLifetime
+public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) : TestSystem(postgreSql, valkey);
+
+/// <summary>The hosts of one test or test class on a given Valkey server.</summary>
+public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAsyncLifetime
 {
     public static readonly Guid WorkspaceId = Guid.Parse("00000000-0000-7000-8000-000000000001");
     private readonly string _secrets = Directory.CreateTempSubdirectory("chatcore-secrets-").FullName;
     private readonly List<RoleHost> _hosts = [];
     private string _database = "";
+    private RoleHost? _gateway1;
+    private RoleHost? _gateway2;
 
     public RoleHost Api { get; private set; } = null!;
 
-    public RoleHost Gateway1 { get; private set; } = null!;
+    // Started on first use: many tests need no gateway.
+    public RoleHost Gateway1 => _gateway1 ??= Start("gateway");
 
-    public RoleHost Gateway2 { get; private set; } = null!;
+    public RoleHost Gateway2 => _gateway2 ??= Start("gateway");
 
     public string AdminConnectionString => postgreSql.ConnectionString(_database, "postgres");
 
@@ -33,11 +40,12 @@ public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) 
             PostgreSqlFixture.MigrationsFolder,
             CancellationToken.None);
         Api = Start("api");
-        Gateway1 = Start("gateway");
-        Gateway2 = Start("gateway");
     }
 
-    public RoleHost Start(string role, params (string Key, string Value)[] settings)
+    public RoleHost Start(string role, params (string Key, string Value)[] settings) => Start(role, null, settings);
+
+    public RoleHost Start(
+        string role, Action<IServiceCollection>? configure, params (string Key, string Value)[] settings)
     {
         var application = new NpgsqlConnectionStringBuilder(postgreSql.ConnectionString(_database, "app_rw"))
         {
@@ -53,7 +61,8 @@ public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) 
             ("Redis:Configuration", valkey.Address),
             ("Auth:DevTokens", "true"),
             .. settings,
-        ]);
+        ],
+        configure);
         _hosts.Add(host);
         return host;
     }
@@ -66,6 +75,7 @@ public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) 
         }
 
         Directory.Delete(_secrets, recursive: true);
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>Creates a conversation directly in the database; the endpoints for it come with EP-02.</summary>
@@ -145,11 +155,13 @@ public sealed record User(Guid Id, Guid DeviceId)
 public sealed class RoleHost : WebApplicationFactory<Program>
 {
     private readonly (string Key, string Value)[] _settings;
+    private readonly Action<IServiceCollection>? _configure;
     private readonly Lazy<HttpClient> _client;
 
-    public RoleHost((string Key, string Value)[] settings)
+    public RoleHost((string Key, string Value)[] settings, Action<IServiceCollection>? configure = null)
     {
         _settings = settings;
+        _configure = configure;
         UseKestrel(0);
         StartServer();
         _client = new Lazy<HttpClient>(CreateClient);
@@ -165,6 +177,11 @@ public sealed class RoleHost : WebApplicationFactory<Program>
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);
+        }
+
+        if (_configure is not null)
+        {
+            builder.ConfigureServices(_configure);
         }
     }
 }

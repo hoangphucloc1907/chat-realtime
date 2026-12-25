@@ -1,9 +1,11 @@
+using System.Globalization;
 using ChatCore.Identity;
 using ChatCore.Media;
 using ChatCore.Messaging;
 using ChatCore.Notification;
 using ChatCore.Platform;
 using ChatCore.Platform.Configuration;
+using ChatCore.Platform.Outbox;
 using ChatCore.Presence;
 using ChatCore.Realtime;
 using ChatCore.TrustSafety;
@@ -25,6 +27,17 @@ builder.Services
 
 var app = builder.Build();
 app.UsePlatform();
+
+if (args is ["replay-outbox", var from, var until])
+{
+    // RB-06: `replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z` with the settings of the worker role.
+    var replayed = await app.Services.GetRequiredService<OutboxReplay>().RunAsync(
+        DateTimeOffset.Parse(from, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+        DateTimeOffset.Parse(until, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+        CancellationToken.None);
+    Console.WriteLine($"{replayed} events will be published again.");
+    return;
+}
 
 switch (role)
 {

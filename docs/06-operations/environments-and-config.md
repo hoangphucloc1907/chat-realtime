@@ -96,6 +96,9 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `RateLimits__*` | api, gateway | relaxed | per `BR-025` | |
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
 | `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything until that is configured |
+| `Outbox__Replicas` | worker | `0` (default) | same as left | Replicas that must confirm events with `WAIT`; `0`: local fsync with `WAITAOF` |
+| `Outbox__ConfirmTimeoutMilliseconds` | worker | `5000` (default) | same as left | Not confirmed in time → the batch is published again |
+| `Events__RetryBaseMilliseconds`, `__HandlerTimeoutSeconds` | worker | `1000`, `30` (defaults) | same as left | Retries of event consumers: the pause doubles up to 5 minutes; 10 attempts |
 | `Features__*` | all | see section 5 | see section 5 | |
 
 **Startup check:** a missing or invalid mandatory setting or secret stops the process with exit code 1 and a message that names every one of them.
@@ -141,3 +144,4 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-021` | Own domain or Quick Tunnel (defined in ADR-0023) | `Public__*Url` | Own domain if a stable link is wanted | EM/PO, before M3 |
+| `OQ-027` | `appendfsync everysec` (ADR-0023) or `always` for Valkey? With `everysec`, Valkey 9.1.5 answers `WAITAOF` before the data is on disk: 20 of 20 confirmations came after a single `fdatasync`, and a second one a second later covered the rest (measured with `strace`, STORY-0302; cause: `flushAppendOnlyFile` in [aof.c](https://github.com/valkey-io/valkey/blob/9.1.5/src/aof.c)). With `always`, all 20 had their own `fdatasync` | If the **host** crashes, events of about the last second can be marked as published and be lost. Killing only Valkey loses nothing (`CE-06`). `always` costs about 1.8 ms per write round trip on the development machine | Keep `everysec`; replay the outbox after a host crash (RB-06) | EM/PO, before M2 |

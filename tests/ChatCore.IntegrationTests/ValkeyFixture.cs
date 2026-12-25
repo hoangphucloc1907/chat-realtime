@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using ChatCore.IntegrationTests;
+using Docker.DotNet;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using StackExchange.Redis;
@@ -8,7 +12,10 @@ using StackExchange.Redis;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>One Valkey server for the whole run; keys contain random IDs, so test classes do not meet.</summary>
-public sealed class ValkeyFixture : IAsyncLifetime
+public sealed class ValkeyFixture : ValkeyServer;
+
+/// <summary>A Valkey server of its own, for tests that stop it, read its statistics or use the shared event streams.</summary>
+public class ValkeyServer : IAsyncLifetime
 {
     // The image of compose.yaml (ADR-0024).
     private const string Image =
@@ -17,17 +24,80 @@ public sealed class ValkeyFixture : IAsyncLifetime
     public const string Password = "test-only";
     private const int Port = 6379;
 
-    private readonly IContainer _container = new ContainerBuilder(Image)
-        .WithCommand("valkey-server", "--requirepass", Password, "--appendonly", "yes")
-        .WithPortBinding(Port, assignRandomHostPort: true)
-        .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("valkey-cli", "-a", Password, "ping"))
-        .Build();
+    // Fixed, because Docker would choose another random port when the container starts again.
+    private int _hostPort = FindFreePort();
+    private readonly bool _appendOnly;
+    private IContainer _container;
 
-    public string Address => $"{_container.Hostname}:{_container.GetMappedPublicPort(Port)}";
+    public ValkeyServer()
+        : this(appendOnly: true)
+    {
+    }
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync();
+    public ValkeyServer(bool appendOnly)
+    {
+        _appendOnly = appendOnly;
+        _container = Build();
+    }
 
-    public ValueTask DisposeAsync() => _container.DisposeAsync();
+    public string Address => $"{_container.Hostname}:{_hostPort}";
+
+    public async ValueTask InitializeAsync()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _container.StartAsync();
+                return;
+            }
+            catch (DockerApiException) when (attempt < 5)
+            {
+                // Another process has taken the port since it was found free.
+                await _container.DisposeAsync();
+                _hostPort = FindFreePort();
+                _container = Build();
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _container.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>kill -9: the server gets no chance to write its buffers.</summary>
+    public async Task KillAsync()
+    {
+        using var kill = Process.Start("docker", ["kill", "--signal", "KILL", _container.Id]);
+        await kill.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, kill.ExitCode);
+    }
+
+    public Task StartAgainAsync() => _container.StartAsync(TestContext.Current.CancellationToken);
+
+    /// <summary>A new server at the same address, as after the loss of the volume.</summary>
+    public async Task StartEmptyAsync()
+    {
+        await _container.DisposeAsync();
+        _container = Build();
+        await _container.StartAsync(TestContext.Current.CancellationToken);
+    }
+
+    private IContainer Build() =>
+        new ContainerBuilder(Image)
+            .WithCommand("valkey-server", "--requirepass", Password, "--appendonly", _appendOnly ? "yes" : "no")
+            .WithPortBinding(_hostPort, Port)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("valkey-cli", "-a", Password, "ping"))
+            .Build();
+
+    private static int FindFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
 
     public Task<ConnectionMultiplexer> ConnectAsync() =>
         ConnectionMultiplexer.ConnectAsync($"{Address},password={Password},allowAdmin=true");

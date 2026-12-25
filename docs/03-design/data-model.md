@@ -393,6 +393,7 @@ CREATE TABLE platform.outbox_events (
   type            text NOT NULL,                -- chatcore.messaging.message.created.v1
   stream          text NOT NULL,                -- events:messaging
   payload         jsonb NOT NULL,               -- data of the CloudEvent
+  workspace_id    uuid,                         -- CloudEvents extension "workspaceid"
   traceparent     text,
   occurred_at     timestamptz NOT NULL DEFAULT now(),
   published_at    timestamptz
@@ -485,7 +486,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `auth:revoked:{session_id}` | string | 300 s | api, worker | api | Revoked session (ADR-0013) |
 | `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`) |
 | `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |
-| `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events |
+| `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events: `event`, `stream`, `entry_id`, `attempts`, `error` (exception type only) |
 | `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |
 | `fanout:done:{conversation_id}:{seq}` | string | 60 s | api | worker (FanoutRepair) | "Fanned out" mark |
 | `inbox:cache:{user_id}:{cursor}` | string | 2 s | api | api | Inbox page (reconnect storm protection) |

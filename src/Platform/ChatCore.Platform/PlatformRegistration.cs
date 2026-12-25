@@ -1,9 +1,11 @@
 using ChatCore.Platform.Configuration;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Errors;
+using ChatCore.Platform.Events;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Health;
 using ChatCore.Platform.Json;
+using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -54,6 +56,14 @@ public static class PlatformRegistration
         {
             services.AddPostgreSql();
             services.AddHostedService<DataEpochPublisher>();
+            services.AddSingleton<OutboxSignal>();
+            services.AddHostedService(provider => provider.GetRequiredService<OutboxSignal>());
+            services.AddSingleton<IOutboxWriter, PostgreSqlOutboxWriter>();
+        }
+
+        if (role is AppRole.Worker)
+        {
+            services.AddEvents();
         }
 
         services.AddRoleHealthChecks(role);
@@ -77,6 +87,27 @@ public static class PlatformRegistration
         app.UseStatusCodePages();
         app.MapHealthEndpoints();
         return app;
+    }
+
+    /// <summary>The relay and what event consumers need; the consumers themselves are registered by the modules.</summary>
+    private static void AddEvents(this IServiceCollection services)
+    {
+        services.AddValidatedOptions<OutboxOptions>(OutboxOptions.Section);
+        services.AddSingleton<OutboxMetrics>();
+        services.AddSingleton<IEventBus, ValkeyEventBus>();
+        services.AddHostedService<OutboxRelay>();
+        services.AddSingleton<OutboxReplay>();
+
+        services.AddValidatedOptions<EventsOptions>(EventsOptions.Section);
+        services.AddSingleton<ConsumerMetrics>();
+        services.AddSingleton<ProcessedEvents>();
+    }
+
+    private static void AddValidatedOptions<T>(this IServiceCollection services, string section)
+        where T : class
+    {
+        services.AddOptions<T>().BindConfiguration(section).ValidateDataAnnotations().ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<T>>().Value);
     }
 
     private static void AddPostgreSql(this IServiceCollection services)

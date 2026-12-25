@@ -22,6 +22,10 @@ internal static partial class LogFields
             ["GatewayId"] = "gateway_id",
             ["ConnectionId"] = "connection_id",
             ["EventId"] = "event_id",
+            ["Consumer"] = "consumer",
+            ["Attempt"] = "attempt",
+            ["ErrorType"] = "error_type",
+            ["StackTrace"] = "stack_trace",
         };
 
     /// <summary>The name under which the logging framework passes the message template.</summary>

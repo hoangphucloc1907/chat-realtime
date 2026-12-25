@@ -1,0 +1,92 @@
+using ChatCore.Platform.Data;
+using ChatCore.Platform.Outbox;
+using StackExchange.Redis;
+
+namespace ChatCore.Platform.Events;
+
+/// <summary>Redis Streams. Has a connection of its own, because WAIT and WAITAOF block it.</summary>
+internal sealed class ValkeyEventBus : IEventBus, IAsyncDisposable
+{
+    public const string Field = "event";
+    public static readonly TimeSpan Retention = TimeSpan.FromDays(7); // ADR-0014 §8
+    private readonly Lazy<IConnectionMultiplexer> _connection;
+    private readonly OutboxOptions _options;
+    private readonly OutboxMetrics _metrics;
+    private readonly TimeProvider _time;
+
+    public ValkeyEventBus(ValkeyConnections connections, OutboxOptions options, OutboxMetrics metrics, TimeProvider time)
+    {
+        _options = options;
+        _metrics = metrics;
+        _time = time;
+        _connection = new Lazy<IConnectionMultiplexer>(() => connections.Connect(configuration =>
+        {
+            configuration.ClientName = "outbox-relay";
+            configuration.AsyncTimeout = options.ConfirmTimeoutMilliseconds + 5_000;
+            configuration.AllowAdmin = true; // For CLIENT ID.
+        }));
+    }
+
+    public async Task PublishAsync(IReadOnlyList<SerializedEvent> events, CancellationToken cancellationToken)
+    {
+        if (events.Count == 0)
+        {
+            return;
+        }
+
+        var database = _connection.Value.GetDatabase();
+        var oldest = (_time.GetUtcNow() - Retention).ToUnixTimeMilliseconds();
+        var connectionId = await GetConnectionIdAsync(database, cancellationToken);
+        var added = await Task.WhenAll(events.Select(item => database.ExecuteAsync(
+            "XADD", (RedisKey)item.Stream, "MINID", "~", oldest, "*", Field, (RedisValue)item.Body)))
+            .WaitAsync(cancellationToken);
+
+        try
+        {
+            await ConfirmAsync(database, connectionId, (events[^1].Stream, (string)added[^1]!), cancellationToken);
+        }
+        catch (Exception exception) when (exception is RedisException or TimeoutException)
+        {
+            throw new EventNotConfirmedException("The confirmation failed", exception);
+        }
+    }
+
+    private async Task ConfirmAsync(
+        IDatabase database, long connectionId, (string Stream, string Id) last, CancellationToken cancellationToken)
+    {
+        var started = _time.GetTimestamp();
+        var confirmed = _options.Replicas > 0
+            ? (int)await database.ExecuteAsync("WAIT", _options.Replicas, _options.ConfirmTimeoutMilliseconds)
+                .WaitAsync(cancellationToken) >= _options.Replicas
+            : (int)(await database.ExecuteAsync("WAITAOF", 1, 0, _options.ConfirmTimeoutMilliseconds)
+                .WaitAsync(cancellationToken))[0] >= 1;
+        _metrics.RecordConfirmation(_time.GetElapsedTime(started));
+        if (!confirmed)
+        {
+            throw new EventNotConfirmedException("The events were not confirmed in time");
+        }
+
+        // Both commands speak only for writes of their own connection. If the client had reconnected after the last
+        // XADD, they would have confirmed nothing and still succeeded. Another connection has another ID, except when
+        // the server restarted and counts from the start again; then the last entry shows whether it kept the events.
+        var found = await database.StreamRangeAsync(last.Stream, last.Id, last.Id).WaitAsync(cancellationToken);
+        if (await GetConnectionIdAsync(database, cancellationToken) != connectionId || found.Length == 0)
+        {
+            throw new EventNotConfirmedException("The connection changed before the events were confirmed");
+        }
+    }
+
+    private static async Task<long> GetConnectionIdAsync(IDatabase database, CancellationToken cancellationToken) =>
+        (long)await database.ExecuteAsync("CLIENT", "ID").WaitAsync(cancellationToken);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_connection.IsValueCreated)
+        {
+            await _connection.Value.DisposeAsync();
+        }
+    }
+}
+
+/// <summary>The events are on the stream, but may still be lost when the server crashes.</summary>
+internal sealed class EventNotConfirmedException(string message, Exception? inner = null) : Exception(message, inner);
