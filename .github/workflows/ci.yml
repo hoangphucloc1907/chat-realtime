@@ -1,0 +1,252 @@
+# PR checks: docs/06-operations/ci-cd-and-release.md §2. `ci-ok` is the required check; it needs every other job.
+# Commands run through scripts/ci-run.mjs, which repeats the reason of a failure as an annotation.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches:
+      - dev
+      - ci/0004-pipeline # TEMPORARY: removed before the PR
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Build, warnings and High vulnerabilities are errors
+        run: node scripts/ci-run.mjs dotnet build ChatCore.slnx
+      - name: Unit, architecture and integration tests
+        run: node scripts/ci-run.mjs dotnet test --solution ChatCore.slnx --no-build
+
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Web format
+        run: node scripts/ci-run.mjs npm --prefix web run format:check
+      - run: dotnet restore ChatCore.slnx
+      - name: Backend format
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-run.mjs dotnet format ChatCore.slnx --verify-no-changes --no-restore
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Typecheck, lint and build
+        run: node scripts/ci-run.mjs npm --prefix web run build
+      - name: Initial JS bundle
+        run: node scripts/ci-run.mjs node scripts/check-bundle.mjs
+      - name: Vulnerabilities, High and above
+        run: node scripts/ci-run.mjs npm --prefix web audit --audit-level=high
+
+  migrations-docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Migrations
+        run: node scripts/ci-run.mjs node scripts/check-migrations.mjs
+      - name: Tests of the scripts
+        run: node scripts/ci-run.mjs node --test "scripts/tests/*.test.mjs"
+      - name: Documentation
+        run: node scripts/ci-run.mjs node scripts/check-docs.mjs
+
+  licences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: dotnet restore ChatCore.slnx
+      - run: dotnet restore scripts/rule-samples/RuleSamples.csproj
+      - name: NuGet and npm licences
+        run: node scripts/ci-run.mjs node scripts/check-licences.mjs
+
+  rule-samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Every deliberate violation is reported
+        run: node scripts/ci-run.mjs node scripts/check-rule-samples.mjs
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    env:
+      GITLEAKS: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # every branch and tag, all commits
+      - name: Install gitleaks
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tool.tar.gz" "$GITLEAKS"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/tool.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/tool" && tar -xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP/tool"
+          echo "$RUNNER_TEMP/tool" >> "$GITHUB_PATH"
+      - name: A made-up secret in an older commit is found
+        run: bash scripts/check-gitleaks.sh
+      - name: Whole history
+        run: |
+          test "$(git rev-parse --is-shallow-repository)" = false
+          node scripts/ci-run.mjs gitleaks git --no-banner --redact --verbose --log-opts=--all .
+
+  workflow-lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    env:
+      ACTIONLINT: https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      ZIZMOR: https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
+      ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint and zizmor
+        run: |
+          mkdir "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/tools"
+          curl -fsSL --retry 3 -o actionlint.tar.gz "$ACTIONLINT"
+          curl -fsSL --retry 3 -o zizmor.tar.gz "$ZIZMOR"
+          printf '%s\n' "$ACTIONLINT_SHA256  actionlint.tar.gz" "$ZIZMOR_SHA256  zizmor.tar.gz" | sha256sum -c
+          tar -xzf actionlint.tar.gz && tar -xzf zizmor.tar.gz
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Syntax
+        run: node scripts/ci-run.mjs actionlint
+      - name: Security
+        run: node scripts/ci-run.mjs zizmor --offline .github/workflows
+
+  codeql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+      security-events: write # upload the results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: csharp, javascript-typescript
+          build-mode: none
+          config: |
+            paths-ignore:
+              - '**/rule-samples/**'
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+  ci-ok:
+    if: always()
+    needs:
+      - backend
+      - format
+      - web
+      - migrations-docs
+      - licences
+      - rule-samples
+      - secrets
+      - workflow-lint
+      - codeql
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          summary=$(jq -r 'to_entries | map("\(.key)=\(.value.result)") | join(" ")' <<< "$RESULTS")
+          if jq -e 'length == 9 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
+            echo "$summary"
+          else
+            echo "::error title=ci-ok::$summary"
+            exit 1
+          fi

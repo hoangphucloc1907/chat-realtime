@@ -1,0 +1,9 @@
+# Secret scan of the whole history (.github/workflows/ci.yml). Never allow a real secret here: revoke it instead.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "The stack list in CLAUDE.md: 'Valkey 9.1, S3-compatible storage' reads like a key and its value"
+regexes = ['''^S3-compatible$''']
