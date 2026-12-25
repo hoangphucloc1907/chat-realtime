@@ -20,6 +20,12 @@ export function VerifyEmailPage() {
   return <CompleteAccount key={link.token} token={link.token} />;
 }
 
+/**
+ * After these the account may be active all the same: the connection, a proxy or the server failed at an unknown point.
+ * `password.check_unavailable` is not one of them: the server answers it before it stores anything.
+ */
+const MAYBE_STORED = new Set(['network', 'unknown', 'internal_error']);
+
 function CompleteAccount({ token }: { token: string }) {
   const t = useTranslations('complete');
   const navigate = useNavigate();
@@ -32,8 +38,7 @@ function CompleteAccount({ token }: { token: string }) {
     if (result?.code === 'email_verification.invalid_link' || result?.code.startsWith('token.')) {
       refuseLink(token, answerLost.current ? 'uncertain' : 'expired');
     }
-    // The server, or a proxy before it, may have failed after the account was activated.
-    if (result?.code === 'network' || result?.code === 'unknown') answerLost.current = true;
+    if (result !== null && MAYBE_STORED.has(result.code)) answerLost.current = true;
     return result;
   }
 

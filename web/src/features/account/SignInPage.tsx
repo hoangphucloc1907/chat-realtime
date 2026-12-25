@@ -22,13 +22,22 @@ export function SignInPage() {
           <DisplayOptions />
         </header>
         <main className={styles.content}>
-          <Logo />
+          <div className={styles.brand}>
+            <Logo />
+          </div>
           <ScreenTitle>{t('title')}</ScreenTitle>
           <p className={styles.subtitle}>
             {t('noAccount')} <Link to="/register">{t('register')}</Link>
           </p>
-          {state?.accountReady && !tried && <Notice tone="info">{t('accountReady')}</Notice>}
-          {tried && <Notice tone="danger">{t('notAvailable')}</Notice>}
+          {(tried || state?.accountReady) && (
+            <div className={styles.notice}>
+              {tried ? (
+                <Notice tone="danger">{t('notAvailable')}</Notice>
+              ) : (
+                <Notice tone="info">{t('accountReady')}</Notice>
+              )}
+            </div>
+          )}
           <SignInForm
             busy={false}
             problem={null}

@@ -250,11 +250,11 @@ describe('the page behind the link (FR-002)', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Display name').value).toBe('Second');
   });
 
-  test('a lost answer followed by "used" says that the account may be ready', async () => {
-    answerWith(
-      new TypeError('Failed to fetch'),
-      problem(410, { code: 'email_verification.invalid_link' }),
-    );
+  test.each([
+    ['no answer', new TypeError('Failed to fetch')],
+    ['an error of the server', problem(500, { code: 'internal_error' })],
+  ])('%s, then "used", says that the account may be ready', async (_, first) => {
+    answerWith(first, problem(410, { code: 'email_verification.invalid_link' }));
     const user = open('/verify-email#token=secret-1');
     await fill(user);
     await screen.findByRole('alert');
@@ -262,6 +262,19 @@ describe('the page behind the link (FR-002)', () => {
 
     await heading('Your account may be ready');
     screen.getByRole('link', { name: 'Sign in' });
+  });
+
+  test('a password that could not be checked stored nothing, so "used" means used', async () => {
+    answerWith(
+      problem(503, { code: 'password.check_unavailable' }),
+      problem(410, { code: 'email_verification.invalid_link' }),
+    );
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+    await screen.findByRole('alert');
+    await user.click(button('Start messaging'));
+
+    await heading('This link no longer works');
   });
 });
 

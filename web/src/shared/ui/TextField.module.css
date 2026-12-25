@@ -29,6 +29,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Clear of the focus outline, which reaches 4 px out of the input. */
+.input + .error,
+.input + .hint {
+  margin-top: var(--space-2);
+}
+
 .error {
   color: var(--danger);
 }
