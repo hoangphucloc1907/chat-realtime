@@ -31,33 +31,33 @@ related:
 
 Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (87 stories).
 
-**Sensitivity to hours per week** (same formula, total 148 days; excludes the context-switching cost of short, widely spaced work sessions):
+**Sensitivity to hours per week** (same formula, total 148.5 days; excludes the context-switching cost of short, widely spaced work sessions):
 
 | Hours/week | M0 (likely) | Phase 1 best | Phase 1 likely | Phase 1 worst | Likely if all Should stories are cut |
 |---|---|---|---|---|---|
-| 10 | 19.4 weeks | 126 weeks | 169 weeks | 276 weeks | 147 weeks |
-| 15 | 13.0 weeks | 84 weeks | 113 weeks | 184 weeks | 98 weeks |
-| **20 (in use)** | **9.7 weeks** | **63 weeks** | **85 weeks** | **138 weeks** | **74 weeks** |
-| 30 | 6.5 weeks | 42 weeks | 56 weeks | 92 weeks | 49 weeks |
+| 10 | 19.4 weeks | 126 weeks | 170 weeks | 277 weeks | 148 weeks |
+| 15 | 13.0 weeks | 84 weeks | 113 weeks | 185 weeks | 99 weeks |
+| **20 (in use)** | **9.7 weeks** | **63 weeks** | **85 weeks** | **139 weeks** | **74 weeks** |
+| 30 | 6.5 weeks | 42 weeks | 57 weeks | 92 weeks | 49 weeks |
 
 ## 2. Milestones
 
 | Milestone | Goal | Ideal days | Best | Likely | Worst |
 |---|---|---|---|---|---|
 | **M0 Foundation** | Repo, CI/CD, environments, **walking skeleton** | 17 | 7.2 weeks | 9.7 weeks | 15.9 weeks |
-| **M1 Core messaging** | Accounts, 1-1, groups, history, ACK, `seq`, outbox, basic web client, reconciliation tool | 44 | 18.7 weeks | 25.1 weeks | 41.1 weeks |
+| **M1 Core messaging** | Accounts, 1-1, groups, history, ACK, `seq`, outbox, basic web client, reconciliation tool | 44.5 | 18.9 weeks | 25.4 weeks | 41.5 weeks |
 | **M2 Reliability & scale-out** | Complete gateway, fan-out, reconnect and sync, multi-device, receipts, presence, draining, backpressure, first load/chaos tests | 29.5 | 12.5 weeks | 16.9 weeks | 27.5 weeks |
 | **M3 Media, notifications, trust & safety** | Files, Web Push, blocking, reports, administration, data export/deletion, retention, Should features (17 days) | 41 | 17.4 weeks | 23.4 weeks | 38.3 weeks |
 | **M4 Production readiness** | Complete observability, official load/chaos, backup/DR, security review, accessibility, e2e, PRR (G3) → closed beta | 16.5 | 7.0 weeks | 9.4 weeks | 15.4 weeks |
-| **Phase 1 total** | | **148** | **~63 weeks (~14 months)** | **~85 weeks (~19 months)** | **~138 weeks (~32 months)** |
+| **Phase 1 total** | | **148.5** | **~63 weeks (~14 months)** | **~85 weeks (~20 months)** | **~139 weeks (~32 months)** |
 
 Could stories (STORY-1101 search, 3 days; STORY-1210 event bus replacement spike, 2 days) are outside the total.
 
-**If all Should stories are cut** (19 days: 17 in M3, 2 in M4) in the order given in the backlog: total 129 days → likely ~74 weeks.
+**If all Should stories are cut** (19 days: 17 in M3, 2 in M4) in the order given in the backlog: total 129.5 days → likely ~74 weeks.
 
 On 2026-12-19, STORY-0001 grew from 1.5 to 2 ideal days to include writing the code conventions (agreed by the EM/PO); M0 grew from 16 to 16.5 days (about 2 more calendar days); the expected completion month of M4 did not change. On the same day, STORY-0302 grew from 2.5 to 3 days to add outbox replay after the architecture review (`FM-23`, agreed by the EM/PO); M1 grew from 41 to 41.5 days, again without changing the expected month.
 
-On 2026-12-25 the EM/PO added 2.5 days: STORY-0010 grew from 1.5 to 2 days (M0: 17) and STORY-0203 from 2.5 to 3; STORY-0314 (1 day, M1: 43) and STORY-0408 (0.5 days, M2: 29.5) are new (ADR-0027, ADR-0026). The total grew from 144.5 to 147 days, and the calculated end of M4 moved by about 10 days. On the same day STORY-0304 (4 days) was split into STORY-0304 and STORY-0315 (2 days each); the totals did not change. Also on that day STORY-0109 (1 day, M1: 44) was added after `OQ-030` was closed; the total grew from 147 to 148 days, and the calculated end of M4 moved by 4 days, within the same month.
+On 2026-12-25 the EM/PO added 2.5 days: STORY-0010 grew from 1.5 to 2 days (M0: 17) and STORY-0203 from 2.5 to 3; STORY-0314 (1 day, M1: 43) and STORY-0408 (0.5 days, M2: 29.5) are new (ADR-0027, ADR-0026). The total grew from 144.5 to 147 days, and the calculated end of M4 moved by about 10 days. On the same day STORY-0304 (4 days) was split into STORY-0304 and STORY-0315 (2 days each); the totals did not change. Also on that day STORY-0109 (1 day, M1: 44) was added after `OQ-030` was closed; the total grew from 147 to 148 days, and the calculated end of M4 moved by 4 days, within the same month. After the review of STORY-0203 part 1, STORY-0204 grew from 1 to 1.5 days (M1: 44.5) for the list of members and an owner who leaves alone; the total grew from 148 to 148.5 days, and the calculated end of M4 moved by 2 days, within the same month.
 
 ```mermaid
 gantt
@@ -66,7 +66,7 @@ gantt
     axisFormat %m/%Y
     section Phase 1
     M0 Foundation           :m0, 2026-11-23, 68d
-    M1 Core messaging       :m1, after m0, 176d
+    M1 Core messaging       :m1, after m0, 178d
     M2 Reliability & scale  :m2, after m1, 118d
     M3 Media, push, T&S     :m3, after m2, 164d
     M4 Production readiness :m4, after m3, 66d

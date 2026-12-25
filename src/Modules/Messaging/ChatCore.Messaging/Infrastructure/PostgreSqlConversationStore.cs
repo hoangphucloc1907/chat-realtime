@@ -6,7 +6,6 @@ using ChatCore.Platform.Idempotency;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
 using Npgsql;
-using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
@@ -21,7 +20,6 @@ internal sealed class PostgreSqlConversationStore(
     private const long FirstMembershipVersion = 1;
     private static readonly EventType _conversationCreated = EventType.Parse(ConversationCreatedV1.EventType);
     private static readonly EventType _memberAdded = EventType.Parse(MemberAddedV1.EventType);
-    private static readonly EventType _messageCreated = EventType.Parse(MessageCreatedV1.EventType);
 
     private const string InsertConversation = """
         INSERT INTO messaging.conversations
@@ -38,15 +36,6 @@ internal sealed class PostgreSqlConversationStore(
         SELECT @conversation, @owner, @workspace, 'owner', 0, @seq, @seq
          UNION ALL
         SELECT @conversation, member, @workspace, 'member', 0, 0, 0 FROM unnest(@others) AS member
-        """;
-
-    // client_msg_id stays null: no client sent this message.
-    private const string InsertMessage = """
-        INSERT INTO messaging.messages
-          (conversation_id, seq, id, workspace_id, sender_id, type, content, fallback, metadata)
-        VALUES (@conversation, @seq, @id, @workspace, @owner, @type, @content, @fallback, @metadata)
-        RETURNING id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at, edited_at,
-                  deleted_at
         """;
 
     public async Task<Result<GroupCreation>> CreateGroupAsync(
@@ -73,7 +62,8 @@ internal sealed class PostgreSqlConversationStore(
 
         var createdAt = await InsertConversationAsync(connection, group, cancellationToken);
         await InsertMembersAsync(connection, group, cancellationToken);
-        var message = await InsertMessageAsync(connection, group, cancellationToken);
+        var message = await SystemMessageRows.InsertAsync(
+            connection, group.WorkspaceId, group.OwnerId, FirstSeq, group.FirstMessageId, group.FirstMessage, cancellationToken);
         foreach (var outboxEvent in ToEvents(group, message))
         {
             await outbox.AddAsync(outboxEvent, transaction, cancellationToken);
@@ -108,20 +98,6 @@ internal sealed class PostgreSqlConversationStore(
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task<Message> InsertMessageAsync(
-        NpgsqlConnection connection, NewGroup group, CancellationToken cancellationToken)
-    {
-        await using var command = CreateCommand(connection, InsertMessage, group);
-        command.Parameters.AddWithValue("id", group.FirstMessageId);
-        command.Parameters.AddWithValue("type", group.FirstMessage.Type);
-        command.Parameters.AddWithValue("content", NpgsqlDbType.Jsonb, group.FirstMessage.Content.GetRawText());
-        command.Parameters.AddWithValue("fallback", group.FirstMessage.Fallback);
-        command.Parameters.AddWithValue("metadata", NpgsqlDbType.Jsonb, group.FirstMessage.Metadata.GetRawText());
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        await reader.ReadAsync(cancellationToken);
-        return MessageRow.Read(reader, group.Id);
-    }
-
     private static NpgsqlCommand CreateCommand(NpgsqlConnection connection, string sql, NewGroup group)
     {
         var command = new NpgsqlCommand(sql, connection);
@@ -145,24 +121,7 @@ internal sealed class PostgreSqlConversationStore(
             group.Id,
             group.WorkspaceId,
             new MemberAddedV1(group.Id, members, group.OwnerId, FirstSeq, FirstMembershipVersion));
-        yield return new OutboxEvent(
-            _messageCreated,
-            group.Id,
-            group.WorkspaceId,
-            new MessageCreatedV1(
-                group.Id,
-                Group,
-                message.Seq,
-                message.Id,
-                message.SenderId,
-                SenderType: "user",
-                message.Type,
-                message.Content!.Value,
-                message.Fallback!,
-                AttachmentIds: [],
-                ReplyToSeq: null,
-                FirstMembershipVersion,
-                message.CreatedAt.UtcDateTime));
+        yield return SystemMessageRows.ToEvent(message, group.WorkspaceId, FirstMembershipVersion);
     }
 
     /// <summary>The same as the inbox shows after the commit.</summary>
