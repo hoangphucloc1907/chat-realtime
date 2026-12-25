@@ -81,13 +81,14 @@ public sealed class AT_FR072_Changes(Cluster cluster) : IClassFixture<Cluster>
     {
         var (alice, bob) = (User.Create(), User.Create());
         var group = await CreateAsync(alice, messages: 1, bob);
+        var api = cluster.Start("api", ("RateLimits:SyncPerUser:Permits", "1000000"));
         var changing = ChangeAsync();
 
         var (after, newest) = (0L, new Dictionary<long, long>());
         while (true)
         {
             var isLast = changing.IsCompleted;
-            foreach (var (seq, modSeq) in await PlacesAsync(bob, group, after))
+            foreach (var (seq, modSeq) in await PlacesAsync(bob, group, after, api))
             {
                 (newest[seq], after) = (modSeq, modSeq);
             }
@@ -197,14 +198,15 @@ public sealed class AT_FR072_Changes(Cluster cluster) : IClassFixture<Cluster>
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    private async Task<JsonElement> ReadAsync(User reader, Guid group, string query)
+    private async Task<JsonElement> ReadAsync(User reader, Guid group, string query, RoleHost? api = null)
     {
-        using var response = await cluster.GetAsync(reader, $"/v1/conversations/{group}/changes{query}");
+        using var response = await cluster.GetAsync(reader, $"/v1/conversations/{group}/changes{query}", api);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await FLOW_F02_SendAcrossGateways.ReadAsync(response);
     }
 
-    private async Task<IEnumerable<(long Seq, long ModSeq)>> PlacesAsync(User reader, Guid group, long after) =>
-        [.. (await ReadAsync(reader, group, $"?after_mod_seq={after}")).GetProperty("items").EnumerateArray()
+    private async Task<IEnumerable<(long Seq, long ModSeq)>> PlacesAsync(
+        User reader, Guid group, long after, RoleHost? api = null) =>
+        [.. (await ReadAsync(reader, group, $"?after_mod_seq={after}", api)).GetProperty("items").EnumerateArray()
             .Select(item => (item.GetProperty("seq").GetInt64(), item.GetProperty("mod_seq").GetInt64()))];
 }
