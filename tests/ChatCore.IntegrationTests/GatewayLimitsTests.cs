@@ -167,6 +167,19 @@ public sealed partial class GatewayLimitsTests(Cluster cluster) : IClassFixture<
     }
 
     [Fact]
+    public async Task Frame_that_never_ends_closes_with_4400()
+    {
+        await using var client = await RealtimeClient.ConnectAsync(cluster.Gateway1, User.Create());
+        await client.SendBytesAsync([(byte)'{'], WebSocketMessageType.Text, isEnd: false);
+        for (var part = 0; part < 200; part++)
+        {
+            await client.SendBytesAsync([], WebSocketMessageType.Text, isEnd: false);
+        }
+
+        Assert.Equal(4400, await client.WaitForCloseAsync());
+    }
+
+    [Fact]
     public async Task Too_many_frames_get_one_error_with_the_time_to_wait_and_the_client_can_go_on()
     {
         await using var client = await RealtimeClient.ConnectAsync(cluster.Gateway1, User.Create());

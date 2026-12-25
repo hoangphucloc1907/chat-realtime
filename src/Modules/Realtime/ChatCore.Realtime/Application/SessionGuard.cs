@@ -14,11 +14,16 @@ namespace ChatCore.Realtime.Application;
 /// </list>
 /// Whoever is second sees what the first has written, so at least one of them closes the connection. The gateway repeats
 /// its side, because the notes expire and Valkey can lose them.
+/// <para>
+/// For the same reason it repairs everything else this gateway has in Valkey after an interruption, and only then tells the
+/// clients to sync: a message that is sent right after their sync must find its way here.
+/// </para>
 /// </summary>
 internal sealed partial class SessionGuard(
     IConnectionRegistry registry,
     IEndedSessions ended,
     LocalConnections connections,
+    RealtimeMetrics metrics,
     TimeProvider time,
     ILogger<SessionGuard> logger) : BackgroundService
 {
@@ -33,6 +38,7 @@ internal sealed partial class SessionGuard(
     private static readonly TimeSpan _longestGap = TimeSpan.FromMinutes(10);
     private long _lastCheck = time.GetTimestamp();
     private TaskCompletionSource _asked = NewSignal();
+    private bool _wasInterrupted;
 
     /// <summary>
     /// False when the session has ended. The connection must be in <see cref="LocalConnections"/> already, or an entry of
@@ -46,6 +52,16 @@ internal sealed partial class SessionGuard(
 
     /// <summary>Checks all sessions without waiting for the next time. Returns at once.</summary>
     public void CheckSoon() => Volatile.Read(ref _asked).TrySetResult();
+
+    /// <summary>
+    /// After an interruption between this gateway and Valkey. Reading goes on after the last entry, but nobody could write
+    /// any meanwhile: what was sent then is only in the database, and the clients have to fetch it. Returns at once.
+    /// </summary>
+    public void RecoverSoon()
+    {
+        Volatile.Write(ref _wasInterrupted, true);
+        CheckSoon();
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -64,6 +80,8 @@ internal sealed partial class SessionGuard(
 
     private async Task<bool> TryCheckAllAsync(CancellationToken cancellationToken)
     {
+        // Taken before the work: an interruption during it asks for another round.
+        var isRecovery = Interlocked.Exchange(ref _wasInterrupted, false);
         try
         {
             var now = time.GetTimestamp();
@@ -74,6 +92,11 @@ internal sealed partial class SessionGuard(
             if (time.GetElapsedTime(_lastCheck, now) > _longestGap)
             {
                 connections.ReconnectAll();
+            }
+
+            if (isRecovery)
+            {
+                await RestoreRoutesAsync();
             }
 
             foreach (var batch in connections.Sessions().Chunk(BatchSize))
@@ -88,6 +111,13 @@ internal sealed partial class SessionGuard(
             }
 
             _lastCheck = now;
+            if (isRecovery)
+            {
+                metrics.CountResync("broker_reconnected");
+                connections.SendToAll(Frames.Write(
+                    "resync_required", new { Scope = "all", Reason = "broker_reconnected" }, time));
+            }
+
             return true;
         }
 #pragma warning disable CA1031 // The boundary of a background loop (CG-27). The connections stay: Valkey is away (FM-13).
@@ -99,7 +129,28 @@ internal sealed partial class SessionGuard(
                 LogFailed(logger, exception);
             }
 
+            if (isRecovery)
+            {
+                Volatile.Write(ref _wasInterrupted, true);
+            }
+
             return false;
+        }
+    }
+
+    /// <summary>They expire while nobody can extend them, and the next ping may be 25 s away.</summary>
+    private async Task RestoreRoutesAsync()
+    {
+        foreach (var batch in connections.Open().Chunk(BatchSize))
+        {
+            await Task.WhenAll(batch.Select(async connection =>
+            {
+                var (user, device) = (connection.Identity.UserId, connection.Identity.DeviceId);
+                if (!await registry.RefreshAsync(user, device, connection.Id))
+                {
+                    connection.Close(CloseCode.Replaced); // The device is connected to another gateway now.
+                }
+            }));
         }
     }
 

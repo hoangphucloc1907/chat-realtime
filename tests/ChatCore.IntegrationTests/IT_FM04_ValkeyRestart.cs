@@ -4,6 +4,7 @@ using System.Text.Json;
 using ChatCore.Platform.Realtime;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace ChatCore.IntegrationTests;
 
@@ -70,6 +71,29 @@ public sealed class IT_FM04_ValkeyRestart(PostgreSqlFixture postgreSql)
                 Assert.Equal(HttpStatusCode.Created, response.StatusCode); // NFR-015: Valkey is not needed to send.
             }
         }
+    }
+
+    [Fact]
+    public async Task After_resync_required_the_next_message_arrives_although_Valkey_has_lost_the_routes()
+    {
+        await using var valkey = new ValkeyServer();
+        await valkey.InitializeAsync();
+        await using var system = new TestSystem(postgreSql, valkey);
+        await system.InitializeAsync();
+        var (sender, receiver) = (User.Create(), User.Create());
+        var conversation = await system.CreateConversationAsync(sender.Id, receiver.Id);
+        await using var client = await RealtimeClient.ConnectAsync(system.Gateway1, receiver);
+
+        await valkey.KillAsync();
+        await valkey.StartEmptyAsync();
+        Assert.Equal("resync_required", (await client.ReceiveAsync()).GetProperty("type").GetString());
+        var api = system.Api.Services.GetRequiredService<IConnectionMultiplexer>();
+        await EventSystem.EventuallyAsync(() => Task.FromResult(api.IsConnected), "the api has found Valkey again");
+
+        // The client sends no ping, which would restore its route.
+        using var response = await system.SendAsync(sender, conversation, "right after the sync");
+
+        Assert.Equal([1], await FLOW_F02_SendAcrossGateways.ReceiveSeqsAsync(client, 1));
     }
 
     private static long SeqOf(JsonElement frame) =>

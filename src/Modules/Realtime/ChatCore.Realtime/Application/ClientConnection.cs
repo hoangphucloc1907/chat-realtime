@@ -16,6 +16,10 @@ internal sealed class ClientConnection : IDisposable
 
     // The connection has to be gone within 5 seconds after the session ended, even if the client does not cooperate (QS-014).
     private static readonly TimeSpan _closeTimeoutOfEndedSession = TimeSpan.FromSeconds(2);
+
+    // A frame of the largest size arrives in a few parts. Without a limit, parts without content would cost work and count
+    // neither towards the size nor towards the rate.
+    private const int MaxParts = 100;
     private readonly WebSocket _socket;
     private readonly Channel<ReadOnlyMemory<byte>> _queue;
     private readonly CancellationTokenSource _abort;
@@ -124,7 +128,7 @@ internal sealed class ClientConnection : IDisposable
     {
         try
         {
-            var length = 0;
+            var (length, parts) = (0, 0);
             while (true)
             {
                 var part = await _socket.ReceiveAsync(buffer[length..], _abort.Token);
@@ -139,7 +143,7 @@ internal sealed class ClientConnection : IDisposable
                 {
                     length = 0; // Only waiting for the close frame of the client.
                 }
-                else if (part.MessageType != WebSocketMessageType.Text)
+                else if (part.MessageType != WebSocketMessageType.Text || ++parts > MaxParts)
                 {
                     Close(CloseCode.ProtocolViolation);
                 }

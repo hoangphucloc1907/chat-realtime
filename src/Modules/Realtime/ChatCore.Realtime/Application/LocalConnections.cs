@@ -60,6 +60,9 @@ internal sealed class LocalConnections
 
     public ClientConnection? Find(Guid deviceId) => _byDevice.GetValueOrDefault(deviceId);
 
+    /// <summary>The connections after their hello, one per device.</summary>
+    public IReadOnlyCollection<ClientConnection> Open() => [.. _byDevice.Values];
+
     /// <summary>The sessions of all connections, also of those before hello.</summary>
     public IReadOnlyCollection<Guid> Sessions() =>
         _all.Keys.Where(connection => connection.ClosedWith is null)

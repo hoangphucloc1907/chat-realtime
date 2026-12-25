@@ -138,7 +138,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
      "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
 
      A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
-4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope. After an interruption between gateway and Valkey the gateway goes on after the last entry it has read, so nothing is lost that was written; but while Valkey was away nobody could write, so it also sends `resync_required` with `broker_reconnected` to every connection. The api can find Valkey again a moment after the gateway; what it could not write in between is repaired by STORY-0403.
+4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope. After an interruption between gateway and Valkey the gateway goes on after the last entry it has read, so nothing is lost that was written; but while Valkey was away nobody could write, so it also sends `resync_required` with `broker_reconnected` to every connection, after it has restored its stream, its liveness key and the routes of its devices. The api can find Valkey again a moment after the gateway; what it could not write in between is repaired by STORY-0403.
 
 ## 8. Heartbeat and dead connection detection
 
@@ -188,7 +188,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 
 | Limit | Value | When exceeded |
 |---|---|---|
-| Client → server frame size | 4 KiB | Close `1009` |
+| Client → server frame size | 4 KiB, in at most 100 parts | Close `1009`; too many parts: `4400` |
 | Server → client frame size | ≤ 64 KiB (messages ≤ 16 KiB of content) | — |
 | Client → server frame rate | 20/second, burst 40 (`BR-025`) | The frame is dropped unread; `error rate_limited` with `retry_after_ms`, at most once per second and without `ref`; if sustained for 10 s → close `4029`. A pause of 2 s (`ASSUMPTION`) without a dropped frame begins anew |
 | Wait for `hello` | 10 s | Close `4400` |
