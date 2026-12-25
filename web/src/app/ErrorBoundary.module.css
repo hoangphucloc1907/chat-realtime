@@ -1,0 +1,14 @@
+.crash {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+}
+
+.crash h1 {
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  line-height: 1.25;
+}

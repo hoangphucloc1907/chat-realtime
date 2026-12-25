@@ -1,6 +1,13 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { watchAddressForToken } from './features/account/verificationToken';
+import './shared/styles/tokens.css';
+import './shared/styles/fonts.css';
+import './shared/styles/base.css';
+
+// Before anything else can read the address.
+watchAddressForToken();
 
 const container = document.getElementById('root');
 if (container === null) {

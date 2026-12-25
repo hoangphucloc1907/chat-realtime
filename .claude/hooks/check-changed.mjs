@@ -31,8 +31,12 @@ const parts = {
     ],
   },
   web: {
-    paths: ['web'],
-    commands: ['npm --prefix web run build', 'npm --prefix web run format:check'],
+    paths: ['web', 'docs/03-design/ui/design.md'],
+    commands: [
+      'npm --prefix web run build',
+      'npm --prefix web test',
+      'npm --prefix web run format:check',
+    ],
   },
   migrations: {
     paths: [

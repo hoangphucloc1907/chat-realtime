@@ -1,0 +1,24 @@
+.info,
+.danger {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+  overflow-wrap: anywhere;
+}
+
+.info {
+  background: var(--selected);
+}
+
+/* The status stays in the page while it has nothing to say, or screen readers miss the first message. */
+.info:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
+}
+
+.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}

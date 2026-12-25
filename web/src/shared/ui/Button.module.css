@@ -1,0 +1,34 @@
+.primary,
+.secondary {
+  min-height: 48px;
+  padding: var(--space-2) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--text-input);
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--weight-strong);
+}
+
+.secondary {
+  border-color: var(--control);
+  background: var(--bg);
+  font-weight: var(--weight-medium);
+}
+
+.primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+}
+
+.secondary:hover {
+  background: var(--hover);
+}
+
+.primary[aria-disabled],
+.secondary[aria-disabled] {
+  cursor: progress;
+}
