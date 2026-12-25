@@ -4,7 +4,7 @@ import type { Schema } from '../api/generated/contract';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
 import { keepFresh } from './keepFresh';
-import { forgetOpened, openedConversations, rememberOpened } from './openedConversations';
+import { openedConversations, rememberOpened } from './openedConversations';
 
 export type Conversation = Schema<'ConversationSummary'>;
 
@@ -45,6 +45,8 @@ function createInbox(userId: string) {
   };
   let pages = 1;
   let last = Promise.resolve();
+  /** Where a search that failed goes on, so that trying again does not read all pages once more. */
+  const resumeAt = new Map<string, string>();
   const listeners = new Set<() => void>();
 
   function change(next: Partial<InboxState>) {
@@ -91,7 +93,9 @@ function createInbox(userId: string) {
         next = data.next_cursor ?? null;
         if (next === null) break;
       }
-      change({ all: [...found.values()], next, problem: null });
+      // The server answers again, so searches that failed go on. One that is done stays done.
+      const searches = new Map([...state.searches].filter(([, search]) => search !== 'failed'));
+      change({ all: [...found.values()], next, problem: null, searches });
     });
 
   /** Adds one page to the list, also when it is asked for twice. */
@@ -119,15 +123,16 @@ function createInbox(userId: string) {
 
   /**
    * Looks for a conversation on the pages below the list. They do not become part of the list, or every later load
-   * would read them again. Looks once: whether nothing was found or the search failed, only the user starts another.
+   * would read them again. A search that has reached the end does not start again.
    */
   async function find(id: string) {
     if (state.searches.get(id) === 'running') return;
     const result = (search: Search) => ({ searches: new Map(state.searches).set(id, search) });
     change(result('running'));
     try {
-      let next = state.next;
+      let next = resumeAt.get(id) ?? state.next;
       while (next !== null && !state.known.has(id)) {
+        resumeAt.set(id, next);
         const { data, problem }: Result<InboxPage> = await readInbox(next);
         if (problem !== null) {
           change(result('failed'));
@@ -185,15 +190,6 @@ export const InboxContext = createContext<Inbox | null>(null);
 export function useLiveInbox(userId: string) {
   const [inbox] = useState(() => createInbox(userId));
   useEffect(() => keepFresh(inbox.load), [inbox]);
-  useEffect(
-    () =>
-      // In every tab, whichever the user signed out in. A session that ended by itself is no sign-out.
-      session.subscribe(() => {
-        const now = session.current();
-        if (now.status === 'signedOut' && !now.ended) forgetOpened(userId);
-      }),
-    [userId],
-  );
   return inbox;
 }
 

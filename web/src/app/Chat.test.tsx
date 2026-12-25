@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
 import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
+import { forgetOpenedOnSignOut } from '../data/openedConversations';
 import { App } from './App';
 
 type Conversation = Schema<'ConversationSummary'>;
@@ -70,7 +71,7 @@ const page = (items: Conversation[], next: string | null = null) =>
 const stops: (() => void)[] = [];
 async function open(address: string, routes: Parameters<typeof serve>[0]) {
   serve({ [REFRESH]: () => signedIn() });
-  stops.push(session.start());
+  stops.push(session.start(), forgetOpenedOnSignOut());
   await session.refresh();
   const sent = serve({ [REFRESH]: () => signedIn(), ...routes });
   history.replaceState(null, '', address);
@@ -194,6 +195,7 @@ describe('the conversation list (FR-027)', () => {
     expect(rows()).toHaveLength(0);
 
     view.unmount();
+    for (const stop of stops.splice(0)) stop();
     localStorage.setItem(`chat-core.opened.${ME}`, JSON.stringify([id(2)]));
     localStorage.setItem('chat-core.opened.somebody-else', JSON.stringify([id(1)]));
     await open('/', { [INBOX]: pages });
@@ -559,6 +561,27 @@ describe('what stays in the browser after signing out (FR-004)', () => {
   });
 });
 
+test('signing in as somebody else on the sign-in page also forgets what the first one opened', async () => {
+  localStorage.setItem(OPENED, JSON.stringify([id(1)]));
+  const other = (await signedIn('Somebody else').json()) as { user: object };
+  const { user } = await open('/', {
+    [INBOX]: () => page([]),
+    [LOGOUT]: noContent,
+    'POST /v1/auth/login': () => Response.json({ ...other, user: { ...other.user, id: id(77) } }),
+  });
+  await screen.findByRole('button', { name: 'Sign out' });
+  // As after completing the registration of another account.
+  act(() => {
+    history.pushState({ usr: { accountReady: true }, key: 'x' }, '', '/sign-in');
+    dispatchEvent(new PopStateEvent('popstate', { state: history.state as unknown }));
+  });
+  await user.type(await screen.findByLabelText('Email'), 'b@example.com');
+  await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
+  await user.click(button('Sign in'));
+  await screen.findByText('Somebody else');
+  expect(localStorage.getItem(OPENED)).toBeNull();
+});
+
 test('another account sees nothing of the first one', async () => {
   await open(`/c/${id(1)}`, { [INBOX]: () => page([direct(1, 'Secret', message('Hi'))]) });
   await heading('Secret');
@@ -636,6 +659,23 @@ describe('pages of the list', () => {
     works = true;
     await user.click(pane.getByRole('button', { name: 'Try again' }));
     await heading('Person 2');
+  });
+
+  test('a search that failed goes on where it stopped once the list loads again', async () => {
+    let works = false;
+    const { sent } = await open(`/c/${id(3)}`, {
+      [INBOX]: (request) =>
+        works || !request.url.includes('cursor=3')
+          ? pages(3)(request)
+          : problem(500, { code: 'x' }),
+    });
+    const pane = within(await screen.findByRole('main'));
+    await pane.findByText(/could not be loaded/);
+    expect(sent).toHaveLength(3);
+    works = true;
+    await pass(15_000);
+    await heading('Person 3');
+    expect(sent.slice(3).map(({ query }) => query)).toEqual(['', '?cursor=3']);
   });
 
   test('a double click on "Show more" loads one page, and the button says that it is busy', async () => {
