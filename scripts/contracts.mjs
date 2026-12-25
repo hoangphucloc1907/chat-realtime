@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 export const contractsPath = 'docs/03-design/contracts';
+export const exceptionsFile = 'accepted-breaking-changes.json';
 const { parse } = createRequire(path.join(import.meta.dirname, '../web/package.json'))('yaml');
 
 /**
@@ -15,6 +16,7 @@ export function readContracts(files, read) {
     openapi: parse(read('openapi.yaml')),
     asyncapi: parse(read('asyncapi.yaml')),
     schemas: {},
+    exceptions: files.includes(exceptionsFile) ? JSON.parse(read(exceptionsFile)) : [],
   };
   for (const file of files.filter((name) => name.startsWith('schemas/')).sort()) {
     contracts.schemas[path.posix.basename(file)] = JSON.parse(read(file));

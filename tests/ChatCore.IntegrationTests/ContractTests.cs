@@ -1,11 +1,16 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace ChatCore.IntegrationTests;
 
 /// <summary>STORY-0006: code and contracts match, and the checks in <see cref="Contract"/> notice when they do not.</summary>
-public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture postgreSql) : IClassFixture<Cluster>
+public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture postgreSql, ValkeyFixture valkey) : IClassFixture<Cluster>
 {
     private const string Id = "0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e5f";
     private const string Messages = $"/v1/conversations/{Id}/messages";
@@ -34,9 +39,9 @@ public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture pos
     [Fact]
     public async Task Published_event_matches_its_schema()
     {
-        await using var valkey = new ValkeyServer();
-        await valkey.InitializeAsync();
-        await using var system = await EventSystem.StartAsync(postgreSql, valkey);
+        await using var server = new ValkeyServer();
+        await server.InitializeAsync();
+        await using var system = await EventSystem.StartAsync(postgreSql, server);
         system.StartWorker(["search"]);
         var alice = User.Create();
         var conversation = await system.System.CreateConversationAsync(alice.Id);
@@ -44,7 +49,7 @@ public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture pos
         using var response = await system.System.SendAsync(alice, conversation, "Xin chào 👋");
         await system.ConsumedByAsync("search", await system.OutboxIdsAsync());
 
-        await using var connection = await valkey.ConnectAsync();
+        await using var connection = await server.ConnectAsync();
         var entry = Assert.Single(await connection.GetDatabase().StreamRangeAsync(EventSystem.Stream));
         var text = (string)entry["event"]!;
         Assert.Empty(Contract.Current.FindInEvent(text));
@@ -52,17 +57,63 @@ public sealed partial class ContractTests(Cluster cluster, PostgreSqlFixture pos
         Assert.NotEmpty(Contract.Current.FindInEvent(text.Replace("MessageCreatedV1", "MessageCreatedV9", StringComparison.Ordinal)));
     }
 
-    /// <summary>When this fails, code or contract was corrected: remove the exception in <see cref="Contract"/>.</summary>
     [Fact]
-    public async Task Known_deviation_still_exists_ref_is_null_in_frames_that_answer_no_other()
+    public async Task Entry_in_the_stream_of_a_gateway_matches_its_schema()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var conversation = await cluster.CreateConversationAsync(alice.Id, bob.Id);
+        await using var client = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+
+        using var response = await cluster.SendAsync(alice, conversation, "x");
+        await client.ReceiveAsync();
+
+        await using var connection = await valkey.ConnectAsync();
+        var database = connection.GetDatabase();
+        var entries = new List<StreamEntry>();
+        await foreach (var key in connection.GetServers().Single().KeysAsync(pattern: "rt:gw:????????-*-????????????"))
+        {
+            entries.AddRange(await database.StreamRangeAsync(key));
+        }
+
+        // Other tests use the same server.
+        var entry = entries.First(item => $"{item["payload"]}".Contains($"{conversation}", StringComparison.Ordinal));
+        var fields = entry.Values.ToDictionary(field => $"{field.Name}", field => $"{field.Value}");
+        Assert.Empty(Contract.Current.FindInGatewayEntry(fields));
+        Assert.Empty(Contract.Current.FindInServerFrame(fields["payload"]));
+        Assert.Equal($"{bob.DeviceId}", fields["targets"]);
+    }
+
+    [Theory]
+    [InlineData("/v1/auth/register")]
+    [InlineData("/v1/auth/verify-email")]
+    [InlineData(Messages)]
+    public async Task Body_that_cannot_be_read_is_refused_as_the_contract_says(string path)
+    {
+        // ContractHandler checks the answers.
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, await PostAsync("x", "text/plain"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await PostAsync($"\"{new string('x', 70_000)}\"", "application/json"));
+
+        async Task<HttpStatusCode> PostAsync(string body, string mediaType)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path);
+            request.Content = new StringContent(body, Encoding.UTF8, mediaType);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", User.Create().Token);
+            using var response = await cluster.Api.Client.SendAsync(request, TestContext.Current.CancellationToken);
+            return response.StatusCode;
+        }
+    }
+
+    [Fact]
+    public async Task Ref_is_null_only_in_a_frame_that_answers_no_other()
     {
         await using var client = await RealtimeClient.OpenAsync(cluster.Gateway1, User.Create().Token);
         await client.SendTextAsync("""{"v":1}""");
 
-        var frame = await client.ReceiveAsync();
+        var frame = await client.ReceiveAsync(); // Compares it with the contract.
 
-        var difference = Assert.Single(Contract.Current.FindInServerFrame(frame.GetRawText()));
-        Assert.StartsWith("/ref ", difference, StringComparison.Ordinal);
+        Assert.Equal(JsonValueKind.Null, frame.GetProperty("ref").ValueKind);
+        Assert.NotEmpty(Contract.Current.FindInServerFrame(
+            $$$"""{"v":1,"type":"pong","id":"{{{Id}}}","ts":"2026-12-25T08:30:00Z","ref":null,"data":{"server_time":"2026-12-25T08:30:00Z"}}"""));
     }
 
     [Theory]

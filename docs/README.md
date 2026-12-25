@@ -21,7 +21,7 @@ related:
 |---|---|
 | **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
 | **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
-| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats the build commands on a new machine). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; its checks run in CI since STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). STORY-0302 done (2026-12-25; outbox relay, consumer framework, `CE-06`). STORY-0301 done (2026-12-25; send pipeline, `INV-10` and `INV-19` under repeated concurrency). STORY-0303 done (2026-12-25; history by `seq` within the read window). STORY-0108 done (2026-12-25; audit log. Sign-in, password change and session revocation write their entries when STORY-0102 and later build these actions). STORY-0107 done (2026-12-25; sending is limited. Sign-in uses the limits when STORY-0102 builds it). STORY-0205 done (2026-12-25; conversation list with heads. `peer` stays null until accounts exist, STORY-0101). STORY-0004 done (2026-12-25; CI on PRs, required check `ci-ok`). STORY-0101 done (2026-12-25; registration and email verification over the API. The page behind the link comes with STORY-0304, the deletion of accounts unverified for 7 days with STORY-1003, and `peer` in the inbox is still null; STORY-0109 changes registration after `OQ-030` and comes before STORY-0102). STORY-0006 done (2026-12-25; CI job `contracts`: contract lint, breaking changes blocked, contract tests, generated TypeScript types; `OQ-033` lists where contract and code differ). Next: STORY-0011 (branch protection, which needs `ci-ok`), then choose the next M1 story |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats the build commands on a new machine). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; its checks run in CI since STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). STORY-0302 done (2026-12-25; outbox relay, consumer framework, `CE-06`). STORY-0301 done (2026-12-25; send pipeline, `INV-10` and `INV-19` under repeated concurrency). STORY-0303 done (2026-12-25; history by `seq` within the read window). STORY-0108 done (2026-12-25; audit log. Sign-in, password change and session revocation write their entries when STORY-0102 and later build these actions). STORY-0107 done (2026-12-25; sending is limited. Sign-in uses the limits when STORY-0102 builds it). STORY-0205 done (2026-12-25; conversation list with heads. `peer` stays null until accounts exist, STORY-0101). STORY-0004 done (2026-12-25; CI on PRs, required check `ci-ok`). STORY-0101 done (2026-12-25; registration and email verification over the API. The page behind the link comes with STORY-0304, the deletion of accounts unverified for 7 days with STORY-1003, and `peer` in the inbox is still null; STORY-0109 changes registration after `OQ-030` and comes before STORY-0102). STORY-0006 done (2026-12-25; CI job `contracts`: contract lint, breaking changes blocked, contract tests, generated TypeScript types; single breaking changes can be accepted until STORY-0010, ADR-0029). Next: STORY-0011 (branch protection, which needs `ci-ok`), then choose the next M1 story |
 
 | Gate | Name | Status | Date |
 |---|---|---|---|
@@ -56,6 +56,7 @@ related:
 | Inbox cache | Dropped; the rate limit and the jitter stay. The code follows in STORY-0408, before STORY-0404 | EM/PO, 2026-12-25; ADR-0026 |
 | Events after a host crash | Valkey keeps `everysec`; the relay replays the last 10 s when it takes over. The code follows in STORY-0314, before M2 | EM/PO, 2026-12-25; ADR-0027 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
+| Breaking contract changes | Accepted one by one, with the approval of the EM/PO, until the demo is public | EM/PO, 2026-12-25; ADR-0029 |
 | Trace sampling | 100% until STORY-1201, then the 10% rule of ADR-0017 | EM/PO, 2026-12-25 |
 | Size of a story | Split a story before starting when more than about 800 lines of code are expected, without tests and documentation | EM/PO, 2026-12-25; CONTRIBUTING.md |
 | Look of the web client | Direction "A2": ink blue, Be Vietnam Pro, readers shown at the last message they read; rules in [design.md](./03-design/ui/design.md) | EM/PO, 2026-12-25 |
@@ -87,7 +88,7 @@ The `status` field at the top of each file is the source of truth. This table li
 
 None.
 
-### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 on 2026-12-25)
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 and 0029 on 2026-12-25)
 
 | ADR | Topic | ADR | Topic |
 |---|---|---|---|
@@ -104,7 +105,7 @@ None.
 | [0011](./04-decisions/ADR-0011-presence.md) | Presence | [0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | **~Zero-cost demo profile** |
 | [0012](./04-decisions/ADR-0012-file-storage.md) | File storage | [0025](./04-decisions/ADR-0025-branching-model.md) | Branches: stable `main`, `dev` for integration |
 | [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | [0026](./04-decisions/ADR-0026-no-inbox-cache.md) | No inbox cache |
-| [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | | |
+| [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | [0029](./04-decisions/ADR-0029-accepted-breaking-changes.md) | Breaking contract changes accepted one by one; ends with STORY-0010 |
 
 ## 6. Conventions
 
@@ -216,7 +217,7 @@ None.
 | `OQ-030` | Somebody registers with an address that is not theirs and its owner opens the link: whose password counts? | [threat-model.md](./05-security-privacy/threat-model.md) | Before the public demo | Closed (2026-12-25): the owner sets the password after opening the link; the code follows in STORY-0109 |
 | `OQ-031` | Name and logo of the product | [design.md](./03-design/ui/design.md) | Before STORY-0010 is public | **Open**; interim: "chat-core" |
 | `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | [design.md](./03-design/ui/design.md) | Before STORY-0304 | Closed (2026-12-25): yes, for fonts only |
-| `OQ-033` | Contract or code: which one changes where they differ? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0401 | **Open** |
+| `OQ-033` | Contract or code: which one changes where they differ? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0401 | Closed (2026-12-25): the code stays, the contract was corrected |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

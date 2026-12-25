@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
-import { findBreakingChanges, readFromDisk } from '../check-contract-changes.mjs';
+import { findBreakingChanges, findProblems, readFromDisk } from '../check-contract-changes.mjs';
 import { contractsPath } from '../contracts.mjs';
 import { getOasdiff, verify } from '../oasdiff.mjs';
 
@@ -231,6 +231,59 @@ describe('contract changes', { concurrency: 6 }, () => {
   }
 });
 
+describe('accepted breaking changes (ADR-0029)', async () => {
+  const removeField = (c) => delete message(c).properties.fallback;
+  const lines = await findBreakingChanges(base, changed(removeField));
+  const accept = (change) => ({
+    change,
+    story: 'STORY-0006',
+    reason: 'Nobody uses it yet',
+    approved: 'EM/PO, 2026-12-25',
+  });
+  const all = lines.map(accept);
+  const problems = (before, after, change = removeField) =>
+    findProblems(
+      { ...base, exceptions: before },
+      { ...changed(change), exceptions: [...before, ...after] },
+    );
+
+  test('allowed: every reported line has a new exception', async () => {
+    assert.ok(lines.length > 1);
+    assert.deepEqual(await problems([], all), []);
+  });
+  test('blocked: one line has no exception', async () => {
+    assert.deepEqual(await problems([], all.slice(1)), [lines[0]]);
+  });
+  test('blocked: the exception was already in the target branch', async () => {
+    assert.deepEqual(await problems(all, []), lines);
+  });
+  test('allowed: the same change again, with an exception of its own', async () => {
+    const again = all.map((exception) => ({ ...exception, story: 'STORY-0401' }));
+    assert.deepEqual(await problems(all, again), []);
+  });
+  test('allowed: old exceptions are history and need no change', async () => {
+    assert.deepEqual(await problems(all, [], () => {}), []);
+  });
+  test('blocked: a new exception matches no change', async () => {
+    const [problem, ...others] = await problems([], [...all, accept('POST /v1/other: removed')]);
+    assert.match(problem, /matches no change.*POST \/v1\/other/);
+    assert.deepEqual(others, []);
+  });
+  test('blocked: an exception is there twice', async () => {
+    assert.match((await problems([], [...all, all[0]])).join(), /twice/);
+  });
+  test('blocked: no wildcards, only the exact line', async () => {
+    const wildcards = ['*', '.*', lines[0].slice(0, 20), `${lines[0]} `].map(accept);
+    assert.equal((await problems([], wildcards)).length, lines.length + wildcards.length);
+  });
+  for (const field of ['change', 'story', 'reason', 'approved']) {
+    test(`blocked: an exception without ${field}`, async () => {
+      const incomplete = [{ ...all[0], [field]: '' }, ...all.slice(1)];
+      assert.match((await problems([], incomplete)).join(), new RegExp(`needs .*${field}`));
+    });
+  }
+});
+
 test('the command compares the files with a commit and fails only for a breaking change', () => {
   const folder = mkdtempSync(path.join(tmpdir(), 'contracts-repo-'));
   try {
@@ -257,6 +310,15 @@ test('the command compares the files with a commit and fails only for a breaking
     const { code, output } = run('HEAD');
     assert.equal(code, 1, output);
     assert.match(output, /fallback/);
+
+    const change = /^error: (.*)$/gm;
+    const exceptions = [...output.matchAll(change)].map(([, line]) => ({
+      ...{ change: line, story: 'STORY-0006', reason: 'Test', approved: 'EM/PO, 2026-12-25' },
+    }));
+    const list = path.join(folder, contractsPath, 'accepted-breaking-changes.json');
+    writeFileSync(list, JSON.stringify(exceptions));
+    assert.equal(run('HEAD').code, 0, 'accepted');
+    writeFileSync(list, '[]');
 
     assert.notEqual(run('no-such-commit').code, 0);
 

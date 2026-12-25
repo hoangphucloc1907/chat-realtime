@@ -43,6 +43,18 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
           "content": {
@@ -93,6 +105,18 @@ export interface paths {
         };
         /** Verification/reset token unknown, expired or already used (not distinguished) */
         410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -1340,6 +1364,12 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Business rule violation (code tells which BR) */
         422: {
           "content": {
@@ -1689,7 +1719,7 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** File type not allowed or does not match the content */
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
         415: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -1729,7 +1759,7 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** File type not allowed or does not match the content */
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
         415: {
           "content": {
             "application/problem+json": Schemas["Problem"];
@@ -2327,8 +2357,8 @@ export interface Schemas {
     "id": Schemas["Uuid"];
     /** Required for server frames */
     "ts"?: Schemas["Timestamp"];
-    /** ID of the client frame this frame responds to (error, pong) */
-    "ref"?: Schemas["Uuid"];
+    /** ID of the client frame this frame responds to (hello_ok, pong, error); null when it responds to none */
+    "ref"?: Schemas["Uuid"] | null;
     "traceparent"?: string;
     "data"?: object;
   };
@@ -2457,8 +2487,9 @@ export interface Schemas {
   };
   "PongFrame": Schemas["Envelope"] & {
     "type"?: "pong";
+    "ref": Schemas["Uuid"];
     "data": Schemas["PongData"];
-  } & (Required<Pick<Schemas["Envelope"], "ts" | "ref">>);
+  } & Required<Pick<Schemas["Envelope"], "ts">>;
   "ActivityFrame": Schemas["Envelope"] & {
     "type"?: "activity";
     "data": Schemas["ActivityData"];

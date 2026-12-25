@@ -76,7 +76,7 @@ public sealed partial class Contract
         }
     }
 
-    public void CheckServerFrame(string text) => AssertValid(FindInServerFrame(WithoutKnownDeviations(text)), "a server frame");
+    public void CheckServerFrame(string text) => AssertValid(FindInServerFrame(text), "a server frame");
 
     /// <summary>The differences between a frame and the contract, without exceptions.</summary>
     public IReadOnlyList<string> FindInServerFrame(string text)
@@ -86,6 +86,10 @@ public sealed partial class Contract
             ? Find(schema, text)
             : [$"the frame type '{type}' is not in asyncapi.yaml"];
     }
+
+    /// <summary>The differences between an entry of the stream of a gateway and the contract.</summary>
+    public IReadOnlyList<string> FindInGatewayEntry(IReadOnlyDictionary<string, string> fields) =>
+        Find("GatewayDelivery", JsonSerializer.Serialize(fields), isClosed: true);
 
     /// <summary>The differences between a published event and the contract, envelope and data.</summary>
     public IReadOnlyList<string> FindInEvent(string text)
@@ -133,22 +137,6 @@ public sealed partial class Contract
 
     public static void AssertValid(IReadOnlyList<string> differences, string subject) =>
         Assert.True(differences.Count == 0, $"Not as in the contract, {subject}: {string.Join("; ", differences)}");
-
-    /// <summary>
-    /// Differences that exist today and wait for a decision; <see cref="ContractTests"/> fails when one is gone, so that
-    /// its exception is removed here. A frame that answers no other has <c>"ref": null</c>, as in realtime-protocol §3 and
-    /// api-guidelines §8, but ws-frames.schema.json allows only a UUID.
-    /// </summary>
-    private static string WithoutKnownDeviations(string text)
-    {
-        var frame = JsonNode.Parse(text)!.AsObject();
-        if (frame.TryGetPropertyValue("ref", out var reference) && reference is null)
-        {
-            frame.Remove("ref");
-        }
-
-        return frame.ToJsonString();
-    }
 
     private IReadOnlyList<string> Find(string schema, string json, bool isClosed = false) =>
         Validate(

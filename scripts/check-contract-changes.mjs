@@ -1,6 +1,7 @@
 // Blocks changes of docs/03-design/contracts that break clients or consumers of the same major version (ADR-0016): REST,
 // WebSocket frames, internal streams and domain events. A new major version is a new path, channel or event (`/v2/…`,
 // `chatcore.v2`, `…V2`) beside the old one, which the comparison sees as an addition.
+// Until the public demo, the EM/PO can accept single breaking changes in accepted-breaking-changes.json (ADR-0029).
 // Usage: node scripts/check-contract-changes.mjs [base commit] [repo root]. Compares the files on disk with the base,
 // which is by default the commit where this branch left `dev`. Needs `npm --prefix web ci`.
 //
@@ -16,7 +17,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { bundleForComparison, contractsPath, readContracts } from './contracts.mjs';
+import { bundleForComparison, contractsPath, exceptionsFile, readContracts } from './contracts.mjs';
 import { getOasdiff } from './oasdiff.mjs';
 
 const severity = path.join(import.meta.dirname, 'contract-severity.txt');
@@ -47,13 +48,38 @@ export async function findBreakingChanges(base, revision) {
     return [
       ...new Set(
         changes.map(({ operation, path: place, id, text }) =>
-          `error: ${operation} ${place}: ${text} [${id}]`.replaceAll('`', "'"),
+          `${operation} ${place}: ${text} [${id}]`.replaceAll('`', "'"),
         ),
       ),
     ];
   } finally {
     rmSync(folder, { recursive: true });
   }
+}
+
+/**
+ * The breaking changes that nobody accepted, and the exceptions that are wrong. Only exceptions that the base does not
+ * have count: an old one stays in the file as history and must not let the same change through again (ADR-0029).
+ */
+export async function findProblems(base, revision) {
+  const changes = await findBreakingChanges(base, revision);
+  const fields = ['change', 'story', 'reason', 'approved'];
+  const keyOf = (exception) => JSON.stringify(fields.map((field) => exception[field]));
+  const old = new Set(base.exceptions.map(keyOf));
+  const added = revision.exceptions.filter((exception) => !old.has(keyOf(exception)));
+  const accepted = new Set();
+  const problems = [];
+  for (const exception of added) {
+    const { change } = exception;
+    const missing = fields.filter((field) => !exception[field]?.trim());
+    let problem;
+    if (missing.length > 0) problem = `needs ${missing.join(', ')}`;
+    else if (accepted.has(change)) problem = 'is there twice';
+    else if (!changes.includes(change)) problem = 'matches no change';
+    if (problem) problems.push(`${exceptionsFile}: an exception ${problem}: ${change}`);
+    else accepted.add(change);
+  }
+  return [...problems, ...changes.filter((change) => !accepted.has(change))];
 }
 
 export function readFromDisk(root) {
@@ -85,12 +111,12 @@ function findBranchPoint(root) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = path.resolve(process.argv[3] ?? path.join(import.meta.dirname, '..'));
   const base = process.argv[2] || findBranchPoint(root);
-  const changes = await findBreakingChanges(readFromGit(root, base), readFromDisk(root));
-  if (changes.length > 0) {
-    console.error(`${changes.length} breaking contract change(s) since ${base} (ADR-0016):`);
-    console.error(changes.join('\n'));
+  const problems = await findProblems(readFromGit(root, base), readFromDisk(root));
+  if (problems.length > 0) {
+    console.error(`Breaking contract changes since ${base} (ADR-0016, ADR-0029):`);
+    console.error(problems.map((problem) => `error: ${problem}`).join('\n'));
     process.exitCode = 1;
   } else {
-    console.log(`Contracts OK: no breaking change since ${base}.`);
+    console.log(`Contracts OK: no breaking change that was not accepted since ${base}.`);
   }
 }
