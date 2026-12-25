@@ -656,8 +656,10 @@ sequenceDiagram
     participant C2 as Signed-out device
 
     C1->>API: GET /v1/me/sessions
-    API-->>C1: items[] (device, approximate location, last activity, current)
+    API->>PG: Active sessions of the user with their devices
+    API-->>C1: items[] (device, browser, last activity, current; location: OQ-036)
     C1->>API: DELETE /v1/me/sessions/{s2}
+    API->>PG: Lock the account; is the session of the caller still active (else 401), is s2 one of the same account (else 404)?
     API->>PG: sessions.revoked_at = now, reason remote_logout; audit; outbox session.revoked
     API->>R: SET auth:revoked:{s2} EX 960 (REST refuses immediately)
     API-->>C1: 204
@@ -668,6 +670,8 @@ sequenceDiagram
 ```
 
 **Signing out** (STORY-0102) ends the session of the access token and the one of the refresh cookie, so it also works after the access token has expired, and it needs the `Origin` of the web client. Every request checks `auth:revoked`; while Valkey does not answer, the api asks PostgreSQL instead, so REST goes on (`FM-13`) and no ended session gets in.
+
+**Signing out other devices** (STORY-0103). `DELETE /v1/me/sessions/{id}` ends one session, `POST /v1/me/sessions/revoke-others` all but the one of the request. Both lock the account first, as signing in and changing the password do. So a sign-in at the same moment is either found and ended, or it comes afterwards and stays; a refresh at the same moment does not save the session, whichever comes first. A session that has just been ended itself ends no others any more (`401`): when two devices sign each other out at once, exactly one is left. Ending a session again answers `204` and writes nothing. The list shows when a device last signed in or refreshed, so the time of a device in use can be about 5 minutes old. The address (`ip_last`) is not in the answer.
 
 **No connection outlives its session** (STORY-0106), also when the session ends while the connection is being opened. Both sides write first and read afterwards, on the same Valkey, which runs one command after the other:
 

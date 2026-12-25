@@ -137,6 +137,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 
 | Flag | `demo` default | Effect |
 |---|---|---|
+| `accounts.sessions` | on (`appsettings.json`) | FR-007, FR-008; off: `GET /v1/me/sessions`, `DELETE /v1/me/sessions/{id}` and `POST /v1/me/sessions/revoke-others` answer `404` |
 | `accounts.password_change` | on (`appsettings.json`) | FR-009; off: `POST /v1/auth/password/change` answers `404` |
 | `accounts.password_reset` | on (`appsettings.json`) | FR-005; off: `POST /v1/auth/password/forgot` answers `404`; links already sent keep working |
 | `accounts.profile` | on (`appsettings.json`) | FR-006; off: `PATCH /v1/me` and `PUT /v1/me/username` answer `404`; the profile can still be read |

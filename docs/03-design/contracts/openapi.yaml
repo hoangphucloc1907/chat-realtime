@@ -408,30 +408,39 @@ paths:
       tags: [me]
       operationId: listSessions
       summary: List sessions (FR-007)
+      description: The active sessions of the caller, at most 20 (BR-026), so there are no pages. The current one comes first, then those used last.
       responses:
         '200':
           description: Active sessions
           content:
             application/json:
               schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/Session' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'The session list is switched off (flag `accounts.sessions`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /v1/me/sessions/{session_id}:
     delete:
       tags: [me]
       operationId: revokeSession
       summary: Remote sign-out (FR-008)
+      description: Safe to repeat. A session of somebody else gets the same `404` as one that does not exist.
       parameters:
         - { name: session_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
       responses:
         '204': { description: Revoked; the session's realtime connections are closed within ≤ 5 s }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/me/sessions/revoke-others:
     post:
       tags: [me]
       operationId: revokeOtherSessions
+      summary: Sign out all other devices (FR-008)
+      description: Safe to repeat. The session of the request goes on.
       responses:
-        '204': { description: All other sessions revoked }
+        '204': { description: All other sessions revoked; their realtime connections are closed within ≤ 5 s }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'The session list is switched off (flag `accounts.sessions`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /v1/me/data-exports:
     post:
@@ -1312,10 +1321,10 @@ components:
       properties:
         id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
         device_name: { type: string }
-        user_agent: { type: string }
-        approx_location: { type: ['string', 'null'], description: 'Country/city derived from the IP' }
+        user_agent: { type: string, description: 'Of the last sign-in or refresh; absent when the client did not send one' }
+        approx_location: { type: ['string', 'null'], description: 'Country/city derived from the IP. Absent until OQ-036 is decided' }
         created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
-        last_seen_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        last_seen_at: { allOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }], description: 'The last sign-in or refresh. A client that is in use refreshes about every 4.5 minutes' }
         current: { type: boolean }
     PrivacyRequest:
       type: object

@@ -48,7 +48,8 @@ internal sealed partial class PostgreSqlSessionStore : IPasswordStore
         Guid? device = reset.Device is { } claim
             ? await SaveDeviceAsync(userId, claim, transaction, cancellationToken)
             : null;
-        var ended = await EndAllAsync(account, except: null, reset.Origin, transaction, cancellationToken);
+        var ended = await EndAllAsync(
+            account, except: null, SessionRevocation.PasswordChanged, reset.Origin, transaction, cancellationToken);
         await audit.WriteAsync(
             IdentityAudit.PasswordReset(account.WorkspaceId, userId, reset.Origin), transaction, cancellationToken);
         await AnnouncePasswordAsync(account, transaction, cancellationToken);
@@ -93,7 +94,8 @@ internal sealed partial class PostgreSqlSessionStore : IPasswordStore
 
         await WritePasswordAsync(change.UserId, change.PasswordHash, transaction, cancellationToken);
         var ended = change.EndsOtherSessions
-            ? await EndAllAsync(account, change.SessionId, change.Origin, transaction, cancellationToken)
+            ? await EndAllAsync(
+                account, change.SessionId, SessionRevocation.PasswordChanged, change.Origin, transaction, cancellationToken)
             : [];
         await audit.WriteAsync(
             IdentityAudit.PasswordChanged(account.WorkspaceId, change.UserId, change.Origin), transaction, cancellationToken);
@@ -128,6 +130,7 @@ internal sealed partial class PostgreSqlSessionStore : IPasswordStore
     private async Task<IReadOnlyList<EndedSession>> EndAllAsync(
         OwnAccount account,
         Guid? except,
+        SessionRevocation reason,
         RequestOrigin origin,
         NpgsqlTransaction transaction,
         CancellationToken cancellationToken)
@@ -149,9 +152,9 @@ internal sealed partial class PostgreSqlSessionStore : IPasswordStore
         foreach (var (session, device) in sessions)
         {
             if (session != except && await EndAsync(
-                account, session, device, SessionRevocation.PasswordChanged, origin, transaction, cancellationToken))
+                account, session, device, reason, origin, transaction, cancellationToken))
             {
-                ended.Add(new EndedSession(session, SessionRevocation.PasswordChanged));
+                ended.Add(new EndedSession(session, reason));
             }
         }
 

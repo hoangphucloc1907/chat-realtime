@@ -764,6 +764,18 @@ export interface paths {
             };
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The session list is switched off (flag `accounts.sessions`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
       };
     };
   };
@@ -784,6 +796,12 @@ export interface paths {
         204: {
           "content"?: never;
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
           "content": {
@@ -794,6 +812,7 @@ export interface paths {
     };
   };
   "/v1/me/sessions/revoke-others": {
+    /** Sign out all other devices (FR-008) */
     "post": {
       "parameters": {
         "query"?: never;
@@ -803,9 +822,21 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** All other sessions revoked */
+        /** All other sessions revoked; their realtime connections are closed within ≤ 5 s */
         204: {
           "content"?: never;
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The session list is switched off (flag `accounts.sessions`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
       };
     };
@@ -2645,10 +2676,12 @@ export interface Schemas {
   "Session": {
     "id": Schemas["Uuid"];
     "device_name": string;
+    /** Of the last sign-in or refresh; absent when the client did not send one */
     "user_agent"?: string;
-    /** Country/city derived from the IP */
+    /** Country/city derived from the IP. Absent until OQ-036 is decided */
     "approx_location"?: string | null;
     "created_at": Schemas["Timestamp"];
+    /** The last sign-in or refresh. A client that is in use refreshes about every 4.5 minutes */
     "last_seen_at": Schemas["Timestamp"];
     "current": boolean;
   };

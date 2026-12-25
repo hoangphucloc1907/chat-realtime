@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace ChatCore.IntegrationTests;
 
@@ -189,6 +190,45 @@ public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsync
             $"SELECT revoke_reason FROM identity.sessions WHERE id = '{session.SessionId}'"));
         Assert.Equal(1, await QueryAsync<long>(
             $"SELECT count(*) FROM platform.outbox_events WHERE aggregate_id = '{session.SessionId}' AND type = 'chatcore.identity.session.revoked.v1'"));
+    }
+
+    /// <summary>
+    /// Two requests at the same time in a known order: both wait at a row that the test has locked, and PostgreSQL gives it
+    /// to them in the order of their arrival.
+    /// </summary>
+    public async Task<(HttpResponseMessage First, HttpResponseMessage Second)> InOrderAsync(
+        string rowLock, Func<Task<HttpResponseMessage>> first, Func<Task<HttpResponseMessage>> second)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var connection = new NpgsqlConnection(System.AdminConnectionString);
+        await connection.OpenAsync(token);
+        await using var transaction = await connection.BeginTransactionAsync(token);
+        await using var command = new NpgsqlCommand(rowLock, connection, transaction);
+        await command.ExecuteNonQueryAsync(token);
+        var one = first();
+        await WaitingAsync(1);
+        var two = second();
+        await WaitingAsync(2);
+        await transaction.CommitAsync(token);
+        return (await one, await two);
+    }
+
+    public Task WaitingAsync(int count) => EventSystem.EventuallyAsync(
+        async () => await QueryAsync<long>(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == count,
+        $"{count} requests wait for the row");
+
+    /// <summary>One of the endpoints under /v1/me/sessions.</summary>
+    public async Task<HttpResponseMessage> SessionListAsync(
+        HttpMethod method, string? accessToken, string path = "", RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(method, "/v1/me/sessions" + path);
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     /// <summary>Signs in with both.</summary>
