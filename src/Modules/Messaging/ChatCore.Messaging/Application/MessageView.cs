@@ -1,3 +1,5 @@
+using System.Text.Json;
+using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Domain;
 
 namespace ChatCore.Messaging.Application;
@@ -15,9 +17,9 @@ internal sealed record MessageView(
     string SenderType,
     Guid? ClientMsgId,
     string Type,
-    IReadOnlyList<TextBlock> Content,
-    string Fallback,
-    IReadOnlyDictionary<string, object> Metadata,
+    JsonElement? Content,
+    string? Fallback,
+    JsonElement Metadata,
     string Status,
     object? ReplyTo,
     IReadOnlyList<object> Attachments,
@@ -27,27 +29,63 @@ internal sealed record MessageView(
     DateTime? DeletedAt,
     string? DeletedByRole)
 {
-    /// <param name="message">The stored message.</param>
-    /// <param name="forSender">Only the sender sees the client_msg_id (SEC-021).</param>
-    public static MessageView From(Message message, bool forSender) => new(
+    /// <summary>Only the sender of a message sees its client_msg_id (SEC-021).</summary>
+    public static MessageView For(Guid reader, Message message) => Create(
         message.Id,
         message.ConversationId,
         message.Seq,
-        ModSeq: 0,
+        message.ModSeq,
         message.SenderId,
-        SenderType: "user",
+        reader == message.SenderId ? message.ClientMsgId : null,
+        message.Type,
+        message.Content,
+        message.Fallback,
+        message.Metadata,
+        message.CreatedAt);
+
+    public static MessageView From(PersistedMessage message, bool forSender) => Create(
+        message.Id,
+        message.ConversationId,
+        message.Seq,
+        modSeq: 0,
+        message.SenderId,
         forSender ? message.ClientMsgId : null,
         message.Type,
         message.Content,
         message.Fallback,
-        Metadata: new Dictionary<string, object>(),
-        Status: "completed",
-        ReplyTo: null,
-        Attachments: [],
-        Reactions: [],
-        // DateTime in UTC is written with the "Z" the contract asks for.
-        message.CreatedAt.UtcDateTime,
-        EditedAt: null,
-        DeletedAt: null,
-        DeletedByRole: null);
+        message.Metadata,
+        message.CreatedAt);
+
+    private static MessageView Create(
+        Guid id,
+        Guid conversationId,
+        long seq,
+        long modSeq,
+        Guid senderId,
+        Guid? clientMsgId,
+        string type,
+        JsonElement? content,
+        string? fallback,
+        JsonElement metadata,
+        DateTimeOffset createdAt) => new(
+            id,
+            conversationId,
+            seq,
+            modSeq,
+            senderId,
+            SenderType: "user",
+            clientMsgId,
+            type,
+            content,
+            fallback,
+            metadata,
+            Status: "completed",
+            ReplyTo: null,
+            Attachments: [],
+            Reactions: [],
+            // DateTime in UTC is written with the "Z" the contract asks for.
+            createdAt.UtcDateTime,
+            EditedAt: null,
+            DeletedAt: null,
+            DeletedByRole: null);
 }

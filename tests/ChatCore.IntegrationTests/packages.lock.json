@@ -670,7 +670,10 @@
         }
       },
       "chatcore.messaging.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Platform": "[1.0.0, )"
+        }
       },
       "chatcore.migrator": {
         "type": "Project",

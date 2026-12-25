@@ -96,6 +96,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `RateLimits__*` | api, gateway | relaxed | per `BR-025` | |
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
 | `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything until that is configured |
+| `Messaging__HookTimeoutMilliseconds` | api | `1000` (default) | same as left | Limit for each `before_persist` hook; after it the send fails with a retryable `503` |
 | `Outbox__Replicas` | worker | `0` (default) | same as left | Replicas that must confirm events with `WAIT`; `0`: local fsync with `WAITAOF` |
 | `Outbox__ConfirmTimeoutMilliseconds` | worker | `5000` (default) | same as left | Not confirmed in time → the batch is published again |
 | `Events__RetryBaseMilliseconds`, `__HandlerTimeoutSeconds` | worker | `1000`, `30` (defaults) | same as left | Retries of event consumers: the pause doubles up to 5 minutes; 10 attempts |

@@ -54,7 +54,10 @@
         "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
       },
       "chatcore.messaging.contracts": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Platform": "[1.0.0, )"
+        }
       },
       "chatcore.platform": {
         "type": "Project",

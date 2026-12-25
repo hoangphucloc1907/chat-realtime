@@ -1,3 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Public API of the Messaging module: interfaces, DTOs and events that other modules may use (ADR-0002, CG-11). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+  </ItemGroup>
 </Project>

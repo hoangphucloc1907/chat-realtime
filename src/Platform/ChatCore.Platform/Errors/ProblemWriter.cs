@@ -39,6 +39,12 @@ internal sealed class ProblemWriter : IProblemDetailsWriter
         problem.Extensions["trace_id"] = Activity.Current?.TraceId.ToHexString() ?? http.TraceIdentifier;
 
         http.Response.StatusCode = status;
+        if (status == StatusCodes.Status503ServiceUnavailable && http.Response.Headers.RetryAfter.Count == 0)
+        {
+            // Temporary by definition, so the client is told to try again (api-guidelines §3).
+            http.Response.Headers.RetryAfter = "1";
+        }
+
         await http.Response.WriteAsJsonAsync(
             problem, options: null, contentType: "application/problem+json", http.RequestAborted);
     }

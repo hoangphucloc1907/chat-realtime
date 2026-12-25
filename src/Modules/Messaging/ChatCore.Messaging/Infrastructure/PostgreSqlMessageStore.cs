@@ -3,14 +3,14 @@ using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Domain;
 using ChatCore.Platform.Events;
-using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
-internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutboxWriter outbox) : IMessageStore
+internal sealed class PostgreSqlMessageStore(
+    NpgsqlDataSource dataSource, IOutboxWriter outbox, MessageStoreMetrics metrics, TimeProvider time) : IMessageStore
 {
     private static readonly EventType _messageCreated = EventType.Parse(MessageCreatedV1.EventType);
 
@@ -33,10 +33,10 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
 
     private const string Insert = """
         INSERT INTO messaging.messages
-          (conversation_id, seq, id, workspace_id, sender_id, client_msg_id, type, content, fallback)
-        VALUES (@conversation, @seq, @id, @workspace, @sender, @client_msg_id, @type, @content, @fallback)
+          (conversation_id, seq, id, workspace_id, sender_id, client_msg_id, type, content, fallback, metadata)
+        VALUES (@conversation, @seq, @id, @workspace, @sender, @client_msg_id, @type, @content, @fallback, @metadata)
         ON CONFLICT (conversation_id, sender_id, client_msg_id) DO NOTHING
-        RETURNING created_at
+        RETURNING id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at
         """;
 
     private const string MarkReadBySender = """
@@ -46,7 +46,7 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
         """;
 
     private const string FindByClientMsgId = """
-        SELECT id, seq, type, content, fallback, created_at
+        SELECT id, seq, mod_seq, sender_id, client_msg_id, type, content, fallback, metadata, created_at
           FROM messaging.messages
          WHERE conversation_id = @conversation AND sender_id = @sender AND client_msg_id = @client_msg_id
            AND workspace_id = @workspace
@@ -68,13 +68,14 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
                 await transaction.RollbackAsync(cancellationToken);
                 // A resend is answered even when the sender may no longer write: the message is stored, and the client
                 // would otherwise show it as failed (ADR-0008).
-                return await FindStoredAsync(connection, message, cancellationToken);
+                return await FindAsync(connection, message, cancellationToken) is { } earlier
+                    ? new StoredMessage(earlier, Created: false)
+                    : null;
             }
 
-            if (await ExecuteAsync(connection, Insert, message, seq, cancellationToken) is DateTime createdAt)
+            if (await InsertAsync(connection, message, seq, cancellationToken) is { } stored)
             {
                 await ExecuteAsync(connection, MarkReadBySender, message, seq, cancellationToken);
-                var stored = ToMessage(message, message.Id, seq, message.Content, message.Fallback, createdAt);
                 await outbox.AddAsync(
                     ToEvent(stored, message.WorkspaceId, kind, membershipVersion), transaction, cancellationToken);
                 // Not the token of the request: a client that disconnects during the commit would leave a message that is
@@ -87,28 +88,78 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
             await transaction.RollbackAsync(cancellationToken);
         }
 
-        return await FindStoredAsync(connection, message, cancellationToken);
+        var original = await FindAsync(connection, message, cancellationToken);
+        return new StoredMessage(original!, Created: false);
     }
 
-    private static async Task<StoredMessage?> FindStoredAsync(
-        NpgsqlConnection connection, NewMessage message, CancellationToken cancellationToken)
+    /// <summary>Null when the client_msg_id is already stored.</summary>
+    private static async Task<Message?> InsertAsync(
+        NpgsqlConnection connection, NewMessage message, long seq, CancellationToken cancellationToken)
     {
-        await using var find = CreateCommand(connection, FindByClientMsgId, message, null);
-        await using var reader = await find.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
+        await using var command = CreateCommand(connection, Insert, message, seq);
+        return await ReadMessageAsync(command, message.Draft.ConversationId, cancellationToken);
+    }
 
-        return new StoredMessage(
-            ToMessage(
-                message with { Type = reader.GetString(2) },
-                reader.GetGuid(0),
-                reader.GetInt64(1),
-                JsonSerializer.Deserialize<TextBlock[]>(reader.GetString(3), WireJson.Options)!,
-                reader.GetString(4),
-                reader.GetDateTime(5)),
-            Created: false);
+    /// <summary>
+    /// The row as stored, so that the first answer and the answer to a resend are the same, down to the order of the
+    /// fields in jsonb. Null when the statement returns no row.
+    /// </summary>
+    private static async Task<Message?> ReadMessageAsync(
+        NpgsqlCommand command, Guid conversationId, CancellationToken cancellationToken)
+    {
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ToMessage(conversationId, reader) : null;
+    }
+
+    private static Message ToMessage(Guid conversationId, NpgsqlDataReader row) => new(
+        row.GetGuid(0),
+        conversationId,
+        row.GetInt64(1),
+        row.GetInt64(2),
+        row.GetGuid(3),
+        row.IsDBNull(4) ? null : row.GetGuid(4),
+        row.GetString(5),
+        row.IsDBNull(6) ? null : ParseJson(row.GetString(6)),
+        row.IsDBNull(7) ? null : row.GetString(7),
+        ParseJson(row.GetString(8)),
+        new DateTimeOffset(row.GetDateTime(9)));
+
+    private static JsonElement ParseJson(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
+    }
+
+    public async Task<Message?> FindAsync(
+        Guid conversationId, Guid workspaceId, Guid senderId, Guid clientMsgId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await FindAsync(connection, conversationId, workspaceId, senderId, clientMsgId, cancellationToken);
+    }
+
+    private static Task<Message?> FindAsync(
+        NpgsqlConnection connection, NewMessage message, CancellationToken cancellationToken) => FindAsync(
+            connection,
+            message.Draft.ConversationId,
+            message.WorkspaceId,
+            message.SenderId,
+            message.Draft.ClientMsgId,
+            cancellationToken);
+
+    private static async Task<Message?> FindAsync(
+        NpgsqlConnection connection,
+        Guid conversationId,
+        Guid workspaceId,
+        Guid senderId,
+        Guid clientMsgId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(FindByClientMsgId, connection);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("sender", senderId);
+        command.Parameters.AddWithValue("client_msg_id", clientMsgId);
+        return await ReadMessageAsync(command, conversationId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Guid>> ListRecipientsAsync(
@@ -127,11 +178,13 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
         return users;
     }
 
-    private static async Task<(long Seq, long MembershipVersion, string Kind)?> AllocateSeqAsync(
+    private async Task<(long Seq, long MembershipVersion, string Kind)?> AllocateSeqAsync(
         NpgsqlConnection connection, NewMessage message, CancellationToken cancellationToken)
     {
         await using var command = CreateCommand(connection, AllocateSeq, message, null);
+        var started = time.GetTimestamp();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        metrics.RecordLockWait(time.GetElapsedTime(started));
         return await reader.ReadAsync(cancellationToken)
             ? (reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2))
             : null;
@@ -149,8 +202,8 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
             message.SenderId,
             SenderType: "user",
             message.Type,
-            JsonSerializer.SerializeToElement(message.Content, WireJson.Options),
-            message.Fallback,
+            message.Content!.Value,
+            message.Fallback!,
             AttachmentIds: [],
             ReplyToSeq: null,
             membershipVersion,
@@ -166,16 +219,11 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
     private static NpgsqlCommand CreateCommand(NpgsqlConnection connection, string sql, NewMessage message, long? seq)
     {
         var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.AddWithValue("conversation", message.ConversationId);
+        command.Parameters.AddWithValue("conversation", message.Draft.ConversationId);
         command.Parameters.AddWithValue("sender", message.SenderId);
-        if (sql is AllocateSeq or Insert or FindByClientMsgId)
+        if (sql is AllocateSeq or Insert)
         {
             command.Parameters.AddWithValue("workspace", message.WorkspaceId);
-        }
-
-        if (sql is Insert or FindByClientMsgId)
-        {
-            command.Parameters.AddWithValue("client_msg_id", message.ClientMsgId);
         }
 
         if (seq is not null)
@@ -186,25 +234,13 @@ internal sealed class PostgreSqlMessageStore(NpgsqlDataSource dataSource, IOutbo
         if (sql is Insert)
         {
             command.Parameters.AddWithValue("id", message.Id);
-            command.Parameters.AddWithValue("type", message.Type);
-            command.Parameters.AddWithValue(
-                "content", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(message.Content, WireJson.Options));
-            command.Parameters.AddWithValue("fallback", message.Fallback);
+            command.Parameters.AddWithValue("client_msg_id", message.Draft.ClientMsgId);
+            command.Parameters.AddWithValue("type", message.Draft.Type);
+            command.Parameters.AddWithValue("content", NpgsqlDbType.Jsonb, message.Draft.Content.GetRawText());
+            command.Parameters.AddWithValue("fallback", message.Draft.Fallback);
+            command.Parameters.AddWithValue("metadata", NpgsqlDbType.Jsonb, message.Draft.Metadata.GetRawText());
         }
 
         return command;
     }
-
-    private static Message ToMessage(
-        NewMessage source, Guid id, long seq, IReadOnlyList<TextBlock> content, string fallback, DateTime createdAt) =>
-        new(
-            id,
-            source.ConversationId,
-            seq,
-            source.SenderId,
-            source.ClientMsgId,
-            source.Type,
-            content,
-            fallback,
-            new DateTimeOffset(createdAt));
 }

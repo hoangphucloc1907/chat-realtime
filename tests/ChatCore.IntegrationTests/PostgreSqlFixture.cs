@@ -14,7 +14,9 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         "postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579";
 
     public const string Password = "test-only";
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image)
+        .WithCommand("-c", "max_connections=300")
+        .Build();
     private readonly SemaphoreSlim _roles = new(1);
     private int _databases;
 

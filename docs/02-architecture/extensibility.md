@@ -73,12 +73,14 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 public interface IMessageTypeHandler
 {
     string Type { get; }                          // "poll", "agent.response"...
-    JsonSchema ContentSchema { get; }             // validates content
     PrincipalKinds AllowedCreators { get; }       // User | System | Bot | Agent
-    bool Editable { get; }
-    string BuildFallback(MessageContent content); // plain text, ≤ 1,000 characters
+    bool IsEditable { get; }
+    Result<JsonElement> Validate(JsonElement content); // checks the JSON Schema of the type, keeps only known fields
+    string BuildFallback(JsonElement content);    // plain text, cut after 1,000 characters
 }
 ```
+
+The interfaces of this section and section 2.2 are in `ChatCore.Messaging.Contracts`. A handler checks its content in code instead of evaluating the JSON Schema at run time: the maintained .NET library for JSON Schema 2020-12 (`JsonSchema.Net` 9) is distributed under its own EULA, which the licence table does not allow (`oss-research` skill). Contract tests compare code and schema (STORY-0006).
 
 ### 2.2. Hook pipeline
 
@@ -91,8 +93,8 @@ public interface IMessageTypeHandler
 ```csharp
 public interface IBeforePersistHook
 {
-    int Order { get; }
-    ValueTask<HookResult> OnBeforePersistAsync(MessageDraft draft, SendContext ctx, CancellationToken ct);
+    int Order { get; }                            // the core uses 100 (content) and 900 (fallback); size limits follow the last hook
+    ValueTask<Result<MessageDraft>> OnBeforePersistAsync(MessageDraft draft, SendContext context, CancellationToken ct);
 }
 public interface IAfterPersistHook
 {

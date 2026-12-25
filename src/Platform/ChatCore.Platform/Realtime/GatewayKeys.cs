@@ -26,6 +26,9 @@ public static class GatewayKeys
 
     public static string Alive(Guid gatewayId) => $"rt:gw:{gatewayId}:alive";
 
+    /// <summary>Exists for a minute after a message was handed to the gateways.</summary>
+    public static string FanoutDone(Guid conversationId, long seq) => $"fanout:done:{conversationId}:{seq}";
+
     /// <summary>Hash of device ID → <see cref="Route"/>.</summary>
     public static string Routes(Guid userId) => $"rt:route:{userId}";
 }

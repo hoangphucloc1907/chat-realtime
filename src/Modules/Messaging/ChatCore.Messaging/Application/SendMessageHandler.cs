@@ -1,55 +1,68 @@
-using System.Diagnostics;
-using System.Text;
+using System.Text.Json;
+using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
-using ChatCore.Messaging.Domain;
+using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Identity;
 using ChatCore.Platform.Results;
 
 namespace ChatCore.Messaging.Application;
 
+/// <summary>The request as the client sent it, not validated yet.</summary>
 internal sealed record SendMessageCommand(
     Caller Sender,
     Guid ConversationId,
     Guid? ClientMsgId,
     string? Type,
-    IReadOnlyList<ContentBlockInput?>? Content);
-
-/// <summary>A block as the client sent it, not validated yet.</summary>
-internal sealed record ContentBlockInput(string? Type, string? Text);
+    JsonElement? Content,
+    JsonElement? Metadata,
+    long? ReplyToSeq);
 
 internal sealed record SentMessage(MessageView Message, bool Created);
 
-/// <summary>Sends a text message: validate, store, then hand it to realtime delivery (flow F02).</summary>
+/// <summary>
+/// The send pipeline (flow F02): before_persist hooks → transaction → ACK, and after_persist hooks in the background.
+/// It knows no message type; adding one does not change it (QS-015).
+/// </summary>
 internal sealed class SendMessageHandler(
-    IMessageStore store, FanoutQueue fanout, MessagingMetrics metrics, TimeProvider time)
+    BeforePersistPipeline beforePersist,
+    IMessageStore store,
+    AfterPersistDispatcher afterPersist,
+    MessagingMetrics metrics,
+    TimeProvider time)
 {
-    public const string TextType = "text";
-    private const int MaxTextLength = 4000;
-    private const int MaxFallbackLength = 1000;
+    private static readonly JsonElement _noMetadata = JsonDocument.Parse("{}").RootElement;
 
     public async Task<Result<SentMessage>> HandleAsync(
         SendMessageCommand command, CancellationToken cancellationToken)
     {
         var receivedAt = time.GetUtcNow();
-        var validated = Validate(command);
-        if (!validated.IsSuccess)
+        var draft = ToDraft(command);
+        if (draft.IsSuccess)
         {
-            metrics.CountSend("invalid");
-            return validated.Failure;
+            // Before the transaction, which holds the lock of the conversation and must be short (ADR-0007).
+            draft = await beforePersist.RunAsync(
+                draft.Value, new SendContext(command.Sender, PrincipalKinds.User), cancellationToken);
         }
 
-        var (clientMsgId, block) = validated.Value;
+        if (!draft.IsSuccess)
+        {
+            // A hook may refuse now what it allowed before. The answer to a resend is still the stored message, or the
+            // client would show a message as failed that everyone else has received (ADR-0008).
+            if (command.ClientMsgId is { } clientMsgId
+                && await store.FindAsync(
+                    command.ConversationId, command.Sender.WorkspaceId, command.Sender.UserId, clientMsgId, cancellationToken)
+                    is { } earlier)
+            {
+                metrics.CountSend("duplicate");
+                return new SentMessage(MessageView.For(command.Sender.UserId, earlier), Created: false);
+            }
+
+            metrics.CountSend(draft.Failure.Kind is FailureKind.Unavailable ? "unavailable" : "rejected");
+            return draft.Failure;
+        }
 
         var stored = await store.AppendAsync(
-            new NewMessage(
-                UuidV7.Create(time),
-                command.ConversationId,
-                command.Sender.WorkspaceId,
-                command.Sender.UserId,
-                clientMsgId,
-                TextType,
-                [block],
-                BuildFallback(block.Text)),
+            new NewMessage(UuidV7.Create(time), command.Sender.WorkspaceId, command.Sender.UserId, draft.Value),
             cancellationToken);
         if (stored is null)
         {
@@ -61,68 +74,47 @@ internal sealed class SendMessageHandler(
         if (stored.Created)
         {
             // After the commit and without waiting: delivery decides only latency, never the ACK (ADR-0005, ADR-0008).
-            fanout.Enqueue(new FanoutItem(
-                stored.Message, command.Sender.DeviceId, receivedAt, Activity.Current?.Context ?? default));
+            var message = stored.Message;
+            afterPersist.Enqueue(new PersistedMessage(
+                message.Id,
+                message.ConversationId,
+                message.Seq,
+                message.SenderId,
+                command.Sender.DeviceId,
+                draft.Value.ClientMsgId,
+                message.Type,
+                message.Content!.Value,
+                message.Metadata,
+                message.Fallback!,
+                message.CreatedAt,
+                receivedAt));
         }
 
-        return new SentMessage(MessageView.From(stored.Message, forSender: true), stored.Created);
+        return new SentMessage(MessageView.For(command.Sender.UserId, stored.Message), stored.Created);
     }
 
-    private static Result<ValidDraft> Validate(SendMessageCommand command)
+    private static Result<MessageDraft> ToDraft(SendMessageCommand command)
     {
-        if (command.ClientMsgId is not { } clientMsgId)
+        if (command.ReplyToSeq is not null)
         {
-            return Failure.Invalid("/client_msg_id", "required", "The field is required.");
+            // Ignoring it would send the message without the quote the user sees (STORY-0312).
+            return Failure.Invalid("/reply_to_seq", "unsupported", "Replies are not supported yet.");
         }
 
-        if (command.Type != TextType)
+        return command switch
         {
-            return Failure.Invalid("/type", "unsupported_type", "Only text messages can be sent.");
-        }
-
-        if (command.Content is not [var block])
-        {
-            return Failure.Invalid("/content", "invalid_length", "A text message has exactly one block.");
-        }
-
-        if (block?.Type != TextBlock.TypeName)
-        {
-            return Failure.Invalid("/content/0/type", "unsupported_type", "The block type is not known.");
-        }
-
-        const string Field = "/content/0/text";
-        if (string.IsNullOrEmpty(block.Text))
-        {
-            return Failure.Invalid(Field, "required", "The text is empty.");
-        }
-
-        if (block.Text.Contains('\0', StringComparison.Ordinal))
-        {
-            return Failure.Invalid(Field, "invalid_character", "The text contains the character U+0000.");
-        }
-
-        // BR-009 counts Unicode code points, so an emoji is one character.
-        if (block.Text.EnumerateRunes().Count() > MaxTextLength)
-        {
-            return Failure.Invalid(Field, "too_long", $"The text is longer than {MaxTextLength} characters.");
-        }
-
-        return ContentSize.OfTextBlock(block.Text) > ContentSize.Max
-            ? Failure.Invalid(Field, "too_large", "The content is larger than 16 KiB as JSON.")
-            : new ValidDraft(clientMsgId, new TextBlock(TextBlock.TypeName, block.Text));
+            { ClientMsgId: null } => Required("/client_msg_id"),
+            { Type: null } => Required("/type"),
+            { Content: null } => Required("/content"),
+            _ => new MessageDraft(
+                command.ConversationId,
+                command.ClientMsgId.Value,
+                command.Type,
+                command.Content.Value,
+                command.Metadata ?? _noMetadata,
+                Fallback: ""),
+        };
     }
 
-    /// <summary>What a client shows when it does not know the message type (ADR-0015).</summary>
-    private static string BuildFallback(string text)
-    {
-        var fallback = new StringBuilder();
-        foreach (var rune in text.EnumerateRunes().Take(MaxFallbackLength))
-        {
-            fallback.Append(rune);
-        }
-
-        return fallback.ToString();
-    }
-
-    private sealed record ValidDraft(Guid ClientMsgId, TextBlock Block);
+    private static Failure Required(string field) => Failure.Invalid(field, "required", "The field is required.");
 }

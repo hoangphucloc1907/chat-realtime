@@ -8,4 +8,9 @@ internal interface IRealtimeFanout
 {
     Task PublishAsync(
         IReadOnlyCollection<Delivery> deliveries, DateTimeOffset receivedAt, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Leaves a mark for a minute. A consumer of message.created delivers messages without one again (ADR-0005 §6).
+    /// </summary>
+    Task MarkDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken);
 }

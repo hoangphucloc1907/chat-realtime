@@ -1,11 +1,14 @@
 using ChatCore.Messaging.Application;
+using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Endpoints;
 using ChatCore.Messaging.Infrastructure;
 using ChatCore.Platform.Configuration;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace ChatCore.Messaging;
 
@@ -19,14 +22,33 @@ public static class MessagingModule
         if (configuration.GetAppRole() is AppRole.Api)
         {
             services.AddSingleton<MessagingMetrics>();
-            services.AddSingleton<SendMessageHandler>();
+            services.AddSingleton<MessageStoreMetrics>();
             services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
-            services.AddSingleton<FanoutQueue>();
             services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
-            services.AddHostedService<FanoutDispatcher>();
+            services.AddSendPipeline();
         }
 
         return services;
+    }
+
+    private static void AddSendPipeline(this IServiceCollection services)
+    {
+        services.AddOptions<MessagingOptions>()
+            .BindConfiguration(MessagingOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<MessagingOptions>>().Value);
+        services.AddSingleton<SendMessageHandler>();
+
+        // The core uses its own extension points: a new type or hook is one more line of this kind.
+        services.AddSingleton<MessageTypes>();
+        services.AddSingleton<IMessageTypeHandler, TextMessageHandler>();
+        services.AddSingleton<BeforePersistPipeline>();
+        services.AddSingleton<IBeforePersistHook, ContentHook>();
+        services.AddSingleton<IBeforePersistHook, FallbackHook>();
+        services.AddSingleton<IAfterPersistHook, RealtimeFanoutHook>();
+        services.AddSingleton<AfterPersistDispatcher>();
+        services.AddHostedService(provider => provider.GetRequiredService<AfterPersistDispatcher>());
     }
 
     public static IEndpointRouteBuilder MapMessagingEndpoints(this IEndpointRouteBuilder endpoints)

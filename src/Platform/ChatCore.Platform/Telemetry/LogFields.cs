@@ -23,6 +23,7 @@ internal static partial class LogFields
             ["ConnectionId"] = "connection_id",
             ["EventId"] = "event_id",
             ["Consumer"] = "consumer",
+            ["Hook"] = "hook",
             ["Attempt"] = "attempt",
             ["ErrorType"] = "error_type",
             ["StackTrace"] = "stack_trace",

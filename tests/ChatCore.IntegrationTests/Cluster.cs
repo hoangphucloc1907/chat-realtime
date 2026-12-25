@@ -42,6 +42,15 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         Api = Start("api");
     }
 
+    /// <summary>The setting of the application's database with a pool of another size.</summary>
+    public (string Key, string Value) ConnectionStringWithPool(int size) =>
+        ("Database:ConnectionString", new NpgsqlConnectionStringBuilder(postgreSql.ConnectionString(_database, "app_rw"))
+        {
+            Password = null,
+            Pooling = true,
+            MaxPoolSize = size,
+        }.ConnectionString);
+
     public RoleHost Start(string role, params (string Key, string Value)[] settings) => Start(role, null, settings);
 
     public RoleHost Start(
@@ -51,7 +60,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         {
             Password = null,
             Pooling = true,
-            MaxPoolSize = 15, // Several test classes run at the same time against one server with 100 connections.
+            MaxPoolSize = 15, // Several test classes share one server.
         };
         var host = new RoleHost(
         [
@@ -119,9 +128,9 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
     public Task<HttpResponseMessage> SendBodyAsync(User? sender, Guid conversation, object body) =>
         SendContentAsync(sender, conversation, JsonContent.Create(body));
 
-    public static HttpContent TextBody(string text) => JsonContent.Create(new
+    public static HttpContent TextBody(string text, Guid? clientMsgId = null) => JsonContent.Create(new
     {
-        client_msg_id = NewId(),
+        client_msg_id = clientMsgId ?? NewId(),
         type = "text",
         content = new[] { new { type = "text", text } },
     });

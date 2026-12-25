@@ -8,6 +8,8 @@ namespace ChatCore.Messaging.Infrastructure;
 /// <summary>Per-gateway streams: one XADD per gateway and frame, not one per device (ADR-0005 §2).</summary>
 internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, TimeProvider time) : IRealtimeFanout
 {
+    private static readonly TimeSpan _doneLifetime = TimeSpan.FromSeconds(60);
+
     public async Task PublishAsync(
         IReadOnlyCollection<Delivery> deliveries, DateTimeOffset receivedAt, CancellationToken cancellationToken)
     {
@@ -48,6 +50,11 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, TimePr
                 select new Target(devices.Key, [.. devices], delivery.Frame);
         }
     }
+
+    public Task MarkDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken) =>
+        valkey.GetDatabase()
+            .StringSetAsync(GatewayKeys.FanoutDone(conversationId, seq), "1", _doneLifetime)
+            .WaitAsync(cancellationToken);
 
     private sealed record Target(Guid GatewayId, IReadOnlyList<Guid> DeviceIds, ReadOnlyMemory<byte> Frame);
 }
