@@ -34,7 +34,7 @@ Per ADR-0004: **all writes go through REST**; the WebSocket is used to push even
 
 1. The client calls `POST /v1/realtime/tickets` (access token) → receives `ticket`, `url`, valid for 30 s.
 2. The client opens `url?ticket=…` with `Sec-WebSocket-Protocol: chatcore.v1`.
-3. The gateway checks that `Origin` is on the allowlist and consumes the ticket atomically (`GETDEL`). If the ticket is wrong/expired/used, it still completes the handshake and then **closes immediately with code `4001`** (browsers cannot read the HTTP status when an upgrade fails, so a close code lets the client distinguish "a new ticket is needed" from "network error").
+3. The gateway checks that `Origin` is on the allowlist (`Gateway__AllowedOrigins`). Otherwise, also when it is missing, it refuses the handshake with `403` and leaves the ticket unused: the web client never gets this answer, and a page of another site does not need to learn the reason. Then it consumes the ticket atomically (`GETDEL`). If the ticket is wrong/expired/used, it still completes the handshake and then **closes immediately with code `4001`** (browsers cannot read the HTTP status when an upgrade fails, so a close code lets the client distinguish "a new ticket is needed" from "network error"). If the session of the ticket has ended in the meantime, the code is `4003`; if Valkey does not answer, `1011`, so that the client waits before it tries again.
 4. The client MUST send `hello` within 10 s; otherwise the gateway closes with `4400`.
 5. The gateway returns `hello_ok`: accepted capabilities (the intersection of both sets), heartbeat interval, limits, `min_client_version`, `data_epoch`. If `data_epoch` differs from the value stored by the client (server data has just been restored from a backup, RB-07), the client MUST clear its local store (except the send queue) and resync from scratch, because a `seq` after the restore point may be reallocated to a different message.
 6. The gateway writes the registry `device_id → gateway_id` and `presence:{user_id}` (ADR-0005, 0011).
@@ -207,7 +207,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 | `1012` | Service Restart (end of draining) | Reconnect with backoff |
 | `4001` | Invalid ticket | Request a new ticket, reconnect immediately |
 | `4002` | Replaced by a new connection from the same device | Do not reconnect from this tab |
-| `4003` | Session revoked or account suspended | Sign out, do not reconnect |
+| `4003` | Session revoked or account suspended. Queued frames are not sent any more, and the connection is cut after 2 s if the client does not answer | Sign out, do not reconnect |
 | `4008` | Slow consumer | Reconnect, catch up |
 | `4009` | Version no longer supported | Ask the user to reload the app |
 | `4029` | Sustained rate limit violation | Reconnect with a minimum backoff of 30 s |
