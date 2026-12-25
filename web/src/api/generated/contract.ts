@@ -1342,7 +1342,7 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** Removed/left */
+        /** Removed/left, or not a member any more */
         204: {
           "content"?: never;
         };
