@@ -111,6 +111,159 @@ public sealed class AT_FR024_RemoveMembers(Cluster cluster) : IClassFixture<Clus
         await cluster.AssertConsistentAsync(group);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task BR008_name_and_picture_stay_as_they_were_at_the_removal_and_there_is_no_member_count(
+        bool leaves, bool hadPicture)
+    {
+        var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob, carol);
+        Guid? picture = hadPicture ? Cluster.NewId() : null;
+        await cluster.RenameAsync(group, "then", picture);
+        var laterPicture = Cluster.NewId();
+        // Nothing can change a group before STORY-0206. This does it before the removal is committed, so also before
+        // anything is sent.
+        await cluster.ExecuteAsync($"""
+            CREATE FUNCTION messaging.rename_{group:N}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+              UPDATE messaging.conversations SET title = 'later', avatar_attachment_id = '{laterPicture}' WHERE id = '{group}';
+              RETURN NULL;
+            END $$;
+            CREATE TRIGGER rename_{group:N} AFTER UPDATE OF left_at_seq ON messaging.conversation_members FOR EACH ROW
+              WHEN (NEW.conversation_id = '{group}') EXECUTE FUNCTION messaging.rename_{group:N}()
+            """);
+        await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+
+        await cluster.RemovedAsync(leaves ? bob : alice, group, bob);
+
+        var sent = (await ofBob.ReceiveAsync(2, 2, "removed")).Change!.Value.GetProperty("conversation");
+        var read = await cluster.InboxItemAsync(bob, group);
+        foreach (var conversation in new[] { sent, read })
+        {
+            Assert.Equal(("then", picture), Groups.NameAndPicture(conversation));
+            Assert.False(conversation.TryGetProperty("member_count", out _));
+        }
+
+        var ofCarol = await cluster.InboxItemAsync(carol, group);
+        Assert.Equal(("later", laterPicture), Groups.NameAndPicture(ofCarol));
+        Assert.Equal(2, ofCarol.GetProperty("member_count").GetInt32());
+    }
+
+    [Fact]
+    public async Task BR008_added_again_they_see_the_group_as_it_is_and_after_the_next_removal_as_it_was_then()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+        await cluster.RenameAsync(group, "first", Cluster.NewId());
+        await cluster.RemovedAsync(alice, group, bob);
+        await cluster.RenameAsync(group, "second", null);
+        await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+
+        await cluster.AddedAsync(alice, group, bob);
+
+        var sent = (await ofBob.ReceiveAsync(3, 3, "added")).Change!.Value.GetProperty("conversation");
+        foreach (var conversation in new[] { sent, await cluster.InboxItemAsync(bob, group) })
+        {
+            Assert.Equal(("second", null), Groups.NameAndPicture(conversation));
+            Assert.Equal(2, conversation.GetProperty("member_count").GetInt32());
+        }
+
+        await cluster.RenameAsync(group, "third", null);
+        Assert.Equal(("third", null), Groups.NameAndPicture(await cluster.InboxItemAsync(bob, group)));
+        await cluster.RemovedAsync(alice, group, bob);
+        await cluster.RenameAsync(group, "fourth", Cluster.NewId());
+        Assert.Equal(("third", null), Groups.NameAndPicture(await cluster.InboxItemAsync(bob, group)));
+    }
+
+    [Fact]
+    public async Task BR008_removed_by_an_api_of_the_previous_release_they_still_see_a_name()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+        var picture = Cluster.NewId();
+        await cluster.RenameAsync(group, "then", picture);
+
+        // The statement of that release, which does not know the new columns.
+        await cluster.ExecuteAsync($"""
+            UPDATE messaging.conversations
+               SET last_seq = 2, membership_version = membership_version + 1, member_count = 1 WHERE id = '{group}';
+            INSERT INTO messaging.messages (conversation_id, seq, id, workspace_id, sender_id, type, content, fallback)
+            SELECT conversation_id, 2, gen_random_uuid(), workspace_id, sender_id, 'system.member_removed',
+                   '[]', 'x' FROM messaging.messages WHERE conversation_id = '{group}';
+            UPDATE messaging.conversation_members SET left_at_seq = 2, left_at = now()
+             WHERE conversation_id = '{group}' AND user_id = '{bob.Id}'
+            """);
+
+        var item = await cluster.InboxItemAsync(bob, group);
+        Assert.Equal(("then", picture), Groups.NameAndPicture(item));
+        Assert.False(item.TryGetProperty("member_count", out _));
+    }
+
+    [Fact]
+    public async Task BR008_nothing_a_former_member_can_get_changes_with_what_happens_in_the_group_afterwards()
+    {
+        var (alice, bob, carol, dave) = (User.Create(), User.Create(), User.Create(), User.Create());
+        // Bob has created the group, so the key of that request is his as well.
+        var key = Cluster.NewId().ToString();
+        var newGroup = new { title = "x", member_ids = new[] { alice.Id, carol.Id } };
+        using var created = await cluster.CallAsync(HttpMethod.Post, "/v1/conversations/groups", bob, newGroup, key);
+        var group = (await FLOW_F02_SendAcrossGateways.ReadAsync(created)).GetProperty("id").GetGuid();
+        await cluster.ExecuteAsync($"""
+            UPDATE messaging.conversation_members SET role = CASE WHEN user_id = '{alice.Id}' THEN 'owner' ELSE 'admin' END
+             WHERE conversation_id = '{group}'
+            """);
+        var clientMsgId = Cluster.NewId();
+        using var own = await cluster.SendAsync(bob, group, "mine", clientMsgId);
+        await cluster.RemovedAsync(alice, group, bob); // 3
+        await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
+        await using var ofCarol = await RealtimeClient.ConnectAsync(cluster.Gateway1, carol);
+        var before = await EverythingAsync();
+
+        await cluster.SentAsync(alice, group, "secret"); // 4
+        await cluster.AddedAsync(alice, group, dave); // 5
+        await cluster.RemovedAsync(alice, group, carol); // 6
+        await cluster.RenameAsync(group, "later", Cluster.NewId());
+        await cluster.ExecuteAsync($"UPDATE messaging.conversations SET last_mod_seq = 7 WHERE id = '{group}'");
+
+        Assert.Equal(before, await EverythingAsync());
+        await ofCarol.ReceiveAsync(4, 6, "removed"); // On the same gateway as bob.
+        Assert.DoesNotContain(
+            await ofBob.DrainAsync(),
+            frame => frame.GetProperty("type").GetString() != "membership.changed"
+                && frame.GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64() > 3);
+
+        async Task<string[]> EverythingAsync()
+        {
+            var answers = new List<string> { (await cluster.InboxItemAsync(bob, group)).GetRawText() };
+            var messages = $"/v1/conversations/{group}/messages";
+            foreach (var query in new[] { "after_seq=0", "after_seq=3", "before_seq=4", "before_seq=100", "around_seq=3", "around_seq=5" })
+            {
+                await AddAsync(await cluster.GetAsync(bob, $"{messages}?{query}"));
+            }
+
+            await AddAsync(await cluster.SendAsync(bob, group, "mine", clientMsgId));
+            await AddAsync(await cluster.SendAsync(bob, group, "new"));
+            await AddAsync(await cluster.AddAsync(bob, group, [dave.Id]));
+            foreach (var person in new[] { alice, bob, carol, dave })
+            {
+                await AddAsync(await cluster.RemoveAsync(bob, group, person.Id));
+            }
+
+            await AddAsync(await cluster.CallAsync(HttpMethod.Post, "/v1/conversations/groups", bob, newGroup, key));
+            return [.. answers];
+
+            async Task AddAsync(HttpResponseMessage response)
+            {
+                using (response)
+                {
+                    var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+                    answers.Add($"{(int)response.StatusCode} {(response.IsSuccessStatusCode ? body : "")}");
+                }
+            }
+        }
+    }
+
     [Fact]
     public async Task BR007_the_owner_cannot_leave_before_transferring_the_ownership()
     {

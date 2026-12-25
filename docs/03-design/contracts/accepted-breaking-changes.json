@@ -166,5 +166,59 @@
     "story": "STORY-0109",
     "reason": "An unverified account cannot sign in; another email is requested by registering the address again (OQ-030, F14); no client is released",
     "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/conversationUpdated: the response property 'data/conversation/member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /rt/v1/membershipChanged: the response property 'data/conversation/member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/conversations/direct: the response property 'member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/conversations/direct: the response property 'member_count' became optional for the status '201' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "POST /v1/conversations/groups: the response property 'member_count' became optional for the status '201' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "GET /v1/conversations/{conversation_id}: the response property 'member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "PATCH /v1/conversations/{conversation_id}: the response property 'member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "PATCH /v1/conversations/{conversation_id}/me: the response property 'member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "GET /v1/sync/inbox: the response property 'items/items/member_count' became optional for the status '200' [response-property-became-optional]",
+    "story": "STORY-0203",
+    "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
+    "approved": "EM/PO, 2026-12-25"
   }
 ]

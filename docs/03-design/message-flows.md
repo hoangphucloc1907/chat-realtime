@@ -661,9 +661,9 @@ sequenceDiagram
     API-->>O: 200 {added, rejected}
     O->>API: PATCH …/members/{N} {role: admin} → tin system.role_changed
     O->>API: DELETE …/members/{N}
-    API->>PG: Transaction: lock the row; check the role; system.member_removed message (seq r); left_at_seq = r; membership_version + 1; outbox member.removed, message.created; audit conversation.member.removed
+    API->>PG: Transaction: lock the row; check the role; system.member_removed message (seq r); left_at_seq = r, with the name and picture of the group at this moment; membership_version + 1; outbox member.removed, message.created; audit conversation.member.removed
     API-->>O: 204 (also when N is not a member any more; then nothing is stored)
-    API->>R: Fan-out message.new (system) to everyone, also to N; membership.changed {removed} to N (N can still read up to seq r)
+    API->>R: Fan-out message.new (system) to everyone, also to N; membership.changed {removed} to N (N can still read up to seq r; no member_count, BR-008)
     N->>API: DELETE …/members/{N}: leaving is the same with system.member_left, without audit; the owner gets 422 (BR-007)
 ```
 

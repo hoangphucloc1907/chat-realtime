@@ -66,6 +66,52 @@ public sealed class MigrationTests(PostgreSqlFixture server) : IDisposable
     }
 
     [Fact]
+    public async Task People_who_left_before_STORY_0203_get_the_name_and_picture_of_the_group()
+    {
+        // Until then nothing could change them, so the current ones are those of the removal.
+        var database = await server.CreateDatabaseAsync(Token);
+        foreach (var file in Directory.GetFiles(MigrationsFolder, "*.sql")
+            .Where(file => string.CompareOrdinal(Path.GetFileName(file), "0010") < 0))
+        {
+            File.Copy(file, Path.Combine(_folder, Path.GetFileName(file)));
+        }
+
+        await RunAsync(database, _folder);
+        var app = server.ConnectionString(database, "app_rw");
+        // More than one batch, one person who is still a member, and a conversation without a name.
+        await ExecuteAsync(app, """
+            INSERT INTO messaging.conversations (id, workspace_id, kind, title, avatar_attachment_id, created_by)
+            VALUES ('00000000-0000-7000-8000-0000000000a1', gen_random_uuid(), 'group', 'then',
+                    '00000000-0000-7000-8000-0000000000b1', gen_random_uuid()),
+                   ('00000000-0000-7000-8000-0000000000a2', gen_random_uuid(), 'group', NULL, NULL, gen_random_uuid());
+            INSERT INTO messaging.conversation_members (conversation_id, user_id, workspace_id, joined_at_seq, left_at_seq)
+            SELECT '00000000-0000-7000-8000-0000000000a1'::uuid, gen_random_uuid(), gen_random_uuid(), 0, nullif(n, 0)
+              FROM generate_series(0, 6000) AS n
+             UNION ALL
+            SELECT '00000000-0000-7000-8000-0000000000a2'::uuid, gen_random_uuid(), gen_random_uuid(), 0, 1
+            """, Token);
+        const string Recorded = """
+            SELECT string_agg(concat_ws(' ', coalesce(left_title, '-'), left_avatar_attachment_id, n), '; ' ORDER BY n)
+              FROM (SELECT left_title, left_avatar_attachment_id, count(*) AS n FROM messaging.conversation_members
+                     GROUP BY left_title, left_avatar_attachment_id) AS groups
+            """;
+
+        await RunAsync(database, MigrationsFolder);
+
+        const string Expected = "- 2; then 00000000-0000-7000-8000-0000000000b1 6000";
+        Assert.Equal(Expected, await QueryAsync<string>(app, Recorded, Token));
+
+        // Stopped halfway, it can be repeated, and what is recorded stays.
+        await ExecuteAsync(app, "UPDATE messaging.conversations SET title = 'later' WHERE title IS NOT NULL", Token);
+        await ExecuteAsync(
+            server.ConnectionString(database, "app_migrator"),
+            "DELETE FROM platform.schema_migrations WHERE scriptname LIKE '%_former_members_backfill.notx.sql'",
+            Token);
+        Assert.Single(await RunAsync(database, MigrationsFolder));
+        Assert.Equal(Expected, await QueryAsync<string>(app, Recorded, Token));
+    }
+
+    [Fact]
     public async Task Scripts_run_in_the_order_of_their_numbers()
     {
         var database = await server.CreateDatabaseAsync(Token);
