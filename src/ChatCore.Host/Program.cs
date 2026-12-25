@@ -1,4 +1,5 @@
 using System.Globalization;
+using ChatCore.Analytics;
 using ChatCore.Identity;
 using ChatCore.Media;
 using ChatCore.Messaging;
@@ -23,7 +24,8 @@ builder.Services
     .AddPresenceModule(builder.Configuration)
     .AddMediaModule(builder.Configuration)
     .AddNotificationModule(builder.Configuration)
-    .AddTrustSafetyModule(builder.Configuration);
+    .AddTrustSafetyModule(builder.Configuration)
+    .AddAnalyticsModule(builder.Configuration);
 
 var app = builder.Build();
 app.UsePlatform();

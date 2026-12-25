@@ -30,6 +30,7 @@ flowchart LR
     NOT["Notification<br/>PushSubscription"]
     TS["Trust & Safety<br/>Block, Report"]
     SR["Search"]
+    AN["Analytics"]
     GW["Realtime Gateway"]
 
     MSG -- "IUserDirectory (read)" --> ID
@@ -41,6 +42,7 @@ flowchart LR
     SR -- "IMembershipQuery" --> MSG
     TS -- "lock user (command)" --> ID
     MSG -. "event message.*, member.*" .-> NOT & MED & SR
+    MSG -. "event message.created" .-> AN
     ID -. "event session.revoked, user.*" .-> GW & MSG & MED & NOT
     TS -. "event user.blocked" .-> PRE
 ```
@@ -197,7 +199,7 @@ stateDiagram-v2
 | `INV-31` | Download right = right to read the message it is attached to (`INV-13`); an unattached attachment can be read only by its uploader |
 | `INV-32` | Only when `detected_mime` is on the allowlist (`BR-012`) can it move to `uploaded` |
 
-## 6. Notification, Presence, Trust & Safety, Search
+## 6. Notification, Presence, Trust & Safety, Search, Analytics
 
 | Context | Aggregate / model | Main invariants |
 |---|---|---|
@@ -205,6 +207,7 @@ stateDiagram-v2
 | Presence | No durable aggregate; TTL state in Redis/Valkey; durable `LastSeen` | `INV-45`: a person who hides their status is not published and cannot subscribe to others |
 | Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window |
 | Search | Read-only projection of messages | `INV-55`: results are always filtered by `INV-13` at query time |
+| Analytics | Projection of messages without content: who wrote in which conversation on which day | None; the result does not depend on the order or the repetition of events |
 
 ## 7. Domain events
 

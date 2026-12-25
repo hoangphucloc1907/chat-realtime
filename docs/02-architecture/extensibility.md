@@ -197,11 +197,18 @@ Details in [ADR-0016](../04-decisions/ADR-0016-protocol-api-versioning.md).
 
 ### 4.4. Add an event consumer (example: analytics)
 
-1. Create a class implementing `IEventConsumer<MessageCreated>` in the owning module (or a new module).
-2. Register the consumer group `analytics` (read from the start of the stream if older data within the stream's retention is needed; anything older is backfilled from PostgreSQL through public interfaces).
-3. Idempotent by `event.id` (the `processed_events` table or an upsert).
-4. Add a processing lag metric and a backlog alert.
-5. Messaging is not modified.
+Carried out in STORY-0308 with the module `Analytics` (`src/Modules/Analytics`), which counts `KPI-01`. The steps below include what was missing then.
+
+1. **Where:** the module that owns the result, or a new module. A new module needs its two projects (`CG-11`) in `ChatCore.slnx`, a reference and `Add<Module>Module` in `ChatCore.Host`, its schema in `ModuleBoundaries.cs` of the architecture tests (they fail until then), and a row in architecture §5.2.
+2. **Consumer:** a class in `Application` implementing `IEventConsumer<MessageCreatedV1>`, with the event type from the `Contracts` project of the publisher; that is the only reference to it. It writes through a port of its own module.
+3. **Registration:** `AddEventConsumer(name, …)` with `On<MessageCreatedV1>(MessageCreatedV1.EventType)`, only in the `worker` role. The name is the consumer group and never changes; add it to [events-catalog.md](../03-design/events-catalog.md) §3.
+4. **Feature flag:** decide **at startup** whether to register the consumer. A flag checked in the handler would lose events, because what the handler skips counts as processed. While the consumer is off, its events wait on the stream for up to 7 days.
+5. **Older events:** a new group always starts at the beginning of the stream, so it gets the last 7 days without any setting. Two gaps need a backfill, and there is no public interface for it yet, so the publishing module would have to add one to its `Contracts` first: data older than 7 days, and a type that is added to an **existing** group with `On<…>`, because the group has already acknowledged the earlier events of that type.
+6. **Repetition and order:** the framework skips completed events (`processed_events`), but one that is interrupted comes again, and the order is not guaranteed. So the write itself must give the same result for copies and in any order, for example an upsert with `least`/`greatest` or a comparison of `seq`; "the last event wins" is wrong. Test both, also with `processed_events` emptied in between.
+7. **Read the payload critically:** `sender_type = user` also holds for system messages (`type` starts with `system.`), whose sender is the person who caused them. Only `message.created` and `message.edited` contain content; pass on only the fields that are needed.
+8. **Tables:** a migration with the grants for `app_rw` and `app_readonly`, [data-model.md](../03-design/data-model.md) §2 and §6 (retention). Personal data, which includes user IDs, also needs a row in [data-inventory-and-retention.md](../05-security-privacy/data-inventory-and-retention.md) §2 and in [privacy-requests.md](../05-security-privacy/privacy-requests.md) §2 and §3.
+9. **Operation:** nothing to write. The framework measures lag, errors and dead letters per group (`chat_consumer_lag`, `chat_consumer_errors_total`, `chat_dlq_size`), and the alert `ConsumerBacklog` covers every group.
+10. **Proof:** `git diff` shows no change in the publishing module.
 
 ### 4.5. Split the Realtime Gateway into a service
 
@@ -268,7 +275,7 @@ Estimates are `ASSUMPTION` for 1 engineer, in working weeks, excluding external 
 
 ## Recommendations & future extensions
 
-1. **Prove it with code in M1:** add a new system message type following section 4.1 and an Analytics consumer following section 4.4; this is the most concrete evidence of "open by adding".
+1. **Prove it with code in M1:** add a new system message type following section 4.1 and an Analytics consumer following section 4.4 (done in STORY-0308); this is the most concrete evidence of "open by adding".
 2. **Contract tests for every port from M0**, even with only one adapter: low initial cost, large savings when replacing an adapter.
 3. **Phase 2 should start with an ADR on durable execution** (in-house state tables versus Temporal), because it is the largest decision not yet made in Phase 1.
 

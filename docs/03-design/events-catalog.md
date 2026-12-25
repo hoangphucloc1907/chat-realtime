@@ -73,7 +73,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
 | `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`, `EVT-035`), notice of a repeated registration (`EVT-034`, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
-| `analytics` | worker | all streams | `processed_events` | Aggregate tables for `KPI-xx` |
+| `analytics` | worker | `events:messaging`; others with their metrics | Upsert of the earliest and latest time per day, conversation and sender | So far `KPI-01` from `EVT-015`; keeps IDs and times, never content. Flag `analytics.consumer`, read at startup |
 
 ## 4. Privacy
 

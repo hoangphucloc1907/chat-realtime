@@ -692,9 +692,21 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "chatcore.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Analytics.Contracts": "[1.0.0, )",
+          "ChatCore.Messaging.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )"
+        }
+      },
+      "chatcore.analytics.contracts": {
+        "type": "Project"
+      },
       "chatcore.host": {
         "type": "Project",
         "dependencies": {
+          "ChatCore.Analytics": "[1.0.0, )",
           "ChatCore.Identity": "[1.0.0, )",
           "ChatCore.Media": "[1.0.0, )",
           "ChatCore.Messaging": "[1.0.0, )",

@@ -187,7 +187,7 @@ The `ready` health check returns 503 by itself above 90% so that Traefik sends n
 
 ## RB-05: Outbox backlog, consumer errors
 
-Handles `OutboxBacklog` (FM-11, FM-16, FM-17). Audience: the on-call person.
+Handles `OutboxBacklog` and `ConsumerBacklog` (FM-11, FM-16, FM-17). Audience: the on-call person.
 
 ### Symptoms
 

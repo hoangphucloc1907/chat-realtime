@@ -7,6 +7,10 @@
   <Folder Name="/src/Platform/">
     <Project Path="src/Platform/ChatCore.Platform/ChatCore.Platform.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Analytics/">
+    <Project Path="src/Modules/Analytics/ChatCore.Analytics.Contracts/ChatCore.Analytics.Contracts.csproj" />
+    <Project Path="src/Modules/Analytics/ChatCore.Analytics/ChatCore.Analytics.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/ChatCore.Identity.Contracts/ChatCore.Identity.Contracts.csproj" />
     <Project Path="src/Modules/Identity/ChatCore.Identity/ChatCore.Identity.csproj" />

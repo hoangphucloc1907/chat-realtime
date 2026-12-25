@@ -122,6 +122,7 @@ Alerts are **symptom-based** (SLO burn rate), plus some cause-based alerts for f
 | `ReconnectStorm` | New connections/second > 3× the 1-hour average for 2 minutes | SEV3 | [RB-03](./runbooks.md#rb-03-reconnect-storm) |
 | `GatewaySaturation` | Connections > 90% of the limit or slow consumers > 10/minute | SEV3 | [RB-04](./runbooks.md#rb-04-gateway-saturation-slow-clients-connection-limits) |
 | `OutboxBacklog` | Oldest event age > 60 s for 5 minutes | SEV3 | [RB-05](./runbooks.md#rb-05-outbox-backlog-consumer-errors) |
+| `ConsumerBacklog` | `chat_consumer_lag` of a group > 1,000 for 15 minutes, or `chat_dlq_size` growing (`ASSUMPTION`: measure the normal lag in STORY-1202) | SEV4 | [RB-05](./runbooks.md#rb-05-outbox-backlog-consumer-errors) |
 | `RedisUnavailable` | Redis/Valkey health check failing for 1 minute | SEV2 | [RB-06](./runbooks.md#rb-06-redisvalkey-unavailable) |
 | `PostgresUnavailable` | DB health check failing for 1 minute | SEV1 | [RB-07](./runbooks.md#rb-07-postgresql-unavailable-and-restore-from-backup) |
 | `ReceiptsLag` | `chat_receipts_apply_lag_seconds` > 10 s for 5 minutes (`RV-016`) | SEV4 | [RB-08](./runbooks.md#rb-08-receipts-and-read-sync-lag) |
