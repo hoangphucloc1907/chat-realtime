@@ -29,33 +29,35 @@ related:
 | Estimation error factor | × 0.85 | × 1.0 | × 1.4 | Typical error of initial estimates (`ASSUMPTION`) |
 | Sprint | 2 weeks | | | Likely velocity: 3.5 ideal days/sprint |
 
-Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (83 stories).
+Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (85 stories).
 
-**Sensitivity to hours per week** (same formula, total 144.5 days; excludes the context-switching cost of short, widely spaced work sessions):
+**Sensitivity to hours per week** (same formula, total 147 days; excludes the context-switching cost of short, widely spaced work sessions):
 
 | Hours/week | M0 (likely) | Phase 1 best | Phase 1 likely | Phase 1 worst | Likely if all Should stories are cut |
 |---|---|---|---|---|---|
-| 10 | 18.9 weeks | 123 weeks | 165 weeks | 270 weeks | 143 weeks |
-| 15 | 12.6 weeks | 82 weeks | 110 weeks | 180 weeks | 96 weeks |
-| **20 (in use)** | **9.4 weeks** | **61 weeks** | **83 weeks** | **135 weeks** | **72 weeks** |
-| 30 | 6.3 weeks | 41 weeks | 55 weeks | 90 weeks | 48 weeks |
+| 10 | 19.4 weeks | 125 weeks | 168 weeks | 274 weeks | 146 weeks |
+| 15 | 13.0 weeks | 83 weeks | 112 weeks | 183 weeks | 98 weeks |
+| **20 (in use)** | **9.7 weeks** | **62 weeks** | **84 weeks** | **137 weeks** | **73 weeks** |
+| 30 | 6.5 weeks | 42 weeks | 56 weeks | 91 weeks | 49 weeks |
 
 ## 2. Milestones
 
 | Milestone | Goal | Ideal days | Best | Likely | Worst |
 |---|---|---|---|---|---|
-| **M0 Foundation** | Repo, CI/CD, environments, **walking skeleton** | 16.5 | 7.0 weeks | 9.4 weeks | 15.4 weeks |
-| **M1 Core messaging** | Accounts, 1-1, groups, history, ACK, `seq`, outbox, basic web client, reconciliation tool | 41.5 | 17.6 weeks | 23.7 weeks | 38.7 weeks |
-| **M2 Reliability & scale-out** | Complete gateway, fan-out, reconnect and sync, multi-device, receipts, presence, draining, backpressure, first load/chaos tests | 29 | 12.3 weeks | 16.6 weeks | 27.1 weeks |
+| **M0 Foundation** | Repo, CI/CD, environments, **walking skeleton** | 17 | 7.2 weeks | 9.7 weeks | 15.9 weeks |
+| **M1 Core messaging** | Accounts, 1-1, groups, history, ACK, `seq`, outbox, basic web client, reconciliation tool | 43 | 18.3 weeks | 24.6 weeks | 40.1 weeks |
+| **M2 Reliability & scale-out** | Complete gateway, fan-out, reconnect and sync, multi-device, receipts, presence, draining, backpressure, first load/chaos tests | 29.5 | 12.5 weeks | 16.9 weeks | 27.5 weeks |
 | **M3 Media, notifications, trust & safety** | Files, Web Push, blocking, reports, administration, data export/deletion, retention, Should features (17 days) | 41 | 17.4 weeks | 23.4 weeks | 38.3 weeks |
 | **M4 Production readiness** | Complete observability, official load/chaos, backup/DR, security review, accessibility, e2e, PRR (G3) → closed beta | 16.5 | 7.0 weeks | 9.4 weeks | 15.4 weeks |
-| **Phase 1 total** | | **144.5** | **~61 weeks (~14 months)** | **~83 weeks (~19 months)** | **~135 weeks (~31 months)** |
+| **Phase 1 total** | | **147** | **~62 weeks (~14 months)** | **~84 weeks (~19 months)** | **~137 weeks (~32 months)** |
 
 Could stories (STORY-1101 search, 3 days; STORY-1210 event bus replacement spike, 2 days) are outside the total.
 
-**If all Should stories are cut** (19 days: 17 in M3, 2 in M4) in the order given in the backlog: total 125.5 days → likely ~72 weeks.
+**If all Should stories are cut** (19 days: 17 in M3, 2 in M4) in the order given in the backlog: total 128 days → likely ~73 weeks.
 
 On 2026-12-19, STORY-0001 grew from 1.5 to 2 ideal days to include writing the code conventions (agreed by the EM/PO); M0 grew from 16 to 16.5 days (about 2 more calendar days); the expected completion month of M4 did not change. On the same day, STORY-0302 grew from 2.5 to 3 days to add outbox replay after the architecture review (`FM-23`, agreed by the EM/PO); M1 grew from 41 to 41.5 days, again without changing the expected month.
+
+On 2026-12-25 the EM/PO added 2.5 days: STORY-0010 grew from 1.5 to 2 days (M0: 17) and STORY-0203 from 2.5 to 3; STORY-0314 (1 day, M1: 43) and STORY-0408 (0.5 days, M2: 29.5) are new (ADR-0027, ADR-0026). The total grew from 144.5 to 147 days, and the calculated end of M4 moved by about 10 days.
 
 ```mermaid
 gantt
@@ -63,16 +65,16 @@ gantt
     dateFormat YYYY-MM-DD
     axisFormat %m/%Y
     section Phase 1
-    M0 Foundation           :m0, 2026-11-23, 66d
-    M1 Core messaging       :m1, after m0, 166d
-    M2 Reliability & scale  :m2, after m1, 116d
+    M0 Foundation           :m0, 2026-11-23, 68d
+    M1 Core messaging       :m1, after m0, 172d
+    M2 Reliability & scale  :m2, after m1, 118d
     M3 Media, push, T&S     :m3, after m2, 164d
     M4 Production readiness :m4, after m3, 66d
     section Gates
     G3 PRR                  :milestone, after m4, 0d
 ```
 
-The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Under the assumptions above, M4 finishes around 2028-01 (best), 2028-06 (likely), 2029-06 (worst). .NET 10 goes out of support in November 2028 (ADR-0003); see `RISK-019`.
+The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Under the assumptions above, M4 finishes around 2028-02 (best), 2028-07 (likely), 2029-07 (worst). .NET 10 goes out of support in November 2028 (ADR-0003); see `RISK-019`.
 
 ## 3. Completion criteria per milestone
 
@@ -100,10 +102,10 @@ The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Unde
 
 ## Recommendations & future extensions
 
-1. Because M1 and M3 are both large (~23–24 weeks), split each into two internal checkpoints with a demo (M1a: accounts + 1-1; M1b: groups + complete client) to get early feedback.
+1. Because M1 and M3 are both large (~23–25 weeks), split each into two internal checkpoints with a demo (M1a: accounts + 1-1; M1b: groups + complete client) to get early feedback.
 2. Record a demo video at the end of every milestone, to use in the portfolio even before Phase 1 is done.
-3. Check for schedule deviation at the end of M0 (~week 9) in addition to the end of M1 (~week 33 at the part-time pace), because waiting until the end of M1 is too late to cut scope.
-4. Consider cutting Should stories at the start of M3 rather than waiting to be late: saves ~11 weeks (83 → 72).
+3. Check for schedule deviation at the end of M0 (~week 10) in addition to the end of M1 (~week 34 at the part-time pace), because waiting until the end of M1 is too late to cut scope.
+4. Consider cutting Should stories at the start of M3 rather than waiting to be late: saves ~11 weeks (84 → 73).
 5. Split STORY-0304 and STORY-0305 (4 days each) before M1: they exceed the DoR's 3-day threshold and the velocity of 3.5 days/sprint.
 6. Branches ≤ 2 days (ci-cd §1) mean several small PRs per story: a 3-ideal-day story takes ~12 calendar days at this pace.
 

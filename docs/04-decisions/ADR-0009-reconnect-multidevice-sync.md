@@ -11,6 +11,8 @@ related:
 
 # ADR-0009: Sync on reconnect and across devices: compare conversation heads, then catch up by `seq`
 
+> **Partly superseded by [ADR-0026](./ADR-0026-no-inbox-cache.md):** the 2 s inbox cache in point 7 of the decision is dropped. The code still has it until STORY-0408. The rest stays in force, including the rate limit and the jitter in point 7.
+
 ## Purpose & audience
 
 Fixes how a client recovers exactly what it missed after losing its connection, and how devices stay consistent. Audience: backend and frontend engineers. The endpoints are specified in step 6.

@@ -11,6 +11,8 @@ related:
 
 # ADR-0014: Transactional outbox with an in-house relay, publishing to Redis Streams as CloudEvents
 
+> **Supplemented by [ADR-0027](./ADR-0027-automatic-outbox-replay.md):** a relay that takes over publishes the last 10 seconds again (built in STORY-0314). This decision stays in force.
+
 ## Purpose & audience
 
 Fixes how domain events are published reliably so that new consumers (push, search, analytics, webhooks, audit, AI pipeline) can subscribe without modifying the core. Audience: engineers. Revisit when changing the event bus.

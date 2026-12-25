@@ -489,7 +489,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events: `event`, `stream`, `entry_id`, `attempts`, `error` (exception type only) |
 | `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |
 | `fanout:done:{conversation_id}:{seq}` | string | 60 s | api | worker (FanoutRepair) | "Fanned out" mark |
-| `inbox:cache:{user_id}:{hash of filter, limit and cursor}` | string | 2 s | api | api | Inbox page (reconnect storm protection); may be older than a new WebSocket connection, see `OQ-028` |
+| `inbox:cache:{user_id}:{hash of filter, limit and cursor}` | string | 2 s | api | api | Inbox page (reconnect storm protection); may be older than a new WebSocket connection. Removed by STORY-0408 ([ADR-0026](../04-decisions/ADR-0026-no-inbox-cache.md)) |
 | `system:data_epoch` | string | none | api (at startup, read from `platform.system_settings`) | gateway | `data_epoch` for `hello_ok` (the gateway does not access the DB) |
 
 Valkey has AOF enabled (`appendfsync everysec`) in the demo profile so that streams survive a restart (ADR-0023).

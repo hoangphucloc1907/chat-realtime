@@ -94,7 +94,7 @@ flowchart LR
 - HTTP: automatic W3C Trace Context (ASP.NET Core, HttpClient).
 - Outbox: `traceparent` is stored in `outbox_events`; the relay puts it in the CloudEvents `traceparent` extension; consumers create a child span (a link rather than a direct parent when processing in batches).
 - Gateway streams: the `XADD` entry carries `traceparent`; the gateway creates a `deliver` span and puts `traceparent` in the envelope.
-- Sampling: tail sampling at the Collector: keep 100% of error and slow (> 300 ms) traces, 10% of the rest.
+- Sampling: tail sampling at the Collector: keep 100% of error and slow (> 300 ms) traces, 10% of the rest (ADR-0017). **From STORY-1201 on;** until then 100% of all traces is kept, because the traffic is small and the `otel-lgtm` image has no such rule configured.
 
 ## 7. Dashboards
 

@@ -96,7 +96,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Email__Provider` | api, worker | `smtp` (Mailpit) | `smtp` (Mailpit) | |
 | `RateLimits__{limit}__Permits`, `__Seconds` | api | sending: 10000 per 10 s | per `BR-025` (defaults) | Limits: `SendPerUser`, `SendPerConversation`, `SyncPerUser` (ADR-0009 §7; 60 per 10 s is an `ASSUMPTION`, to be checked with `chat_ratelimit_rejected_total` in the load test of STORY-1202), `SignInPerAccount`, `SignInPerAddress` (the last two are used from STORY-0102). Token buckets: after a pause a client may send the whole limit at once, and then as fast as the bucket refills |
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
-| `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything until that is configured |
+| `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything (100%) until STORY-1201 configures that |
 | `Messaging__HookTimeoutMilliseconds` | api | `1000` (default) | same as left | Limit for each `before_persist` hook; after it the send fails with a retryable `503` |
 | `Outbox__Replicas` | worker | `0` (default) | same as left | Replicas that must confirm events with `WAIT`; `0`: local fsync with `WAITAOF` |
 | `Outbox__ConfirmTimeoutMilliseconds` | worker | `5000` (default) | same as left | Not confirmed in time → the batch is published again |
@@ -115,7 +115,7 @@ Per ADR-0021: GitHub Environment `demo` → files in `/etc/chat-core/secrets/` (
 |---|---|---|
 | `db_app_password`, `db_migrator_password` | api, worker / migration pipeline | 180 days |
 | `redis_password` | all roles | 180 days |
-| `objectstore_access_key`, `objectstore_secret_key` | api, worker | 180 days |
+| `objectstore_access_key`, `objectstore_secret_key` | api, worker (one shared key until STORY-0701, which gives each role its own key with only the permissions it needs) | 180 days |
 | `postgres_password` (superuser), `objectstore_rpc_secret`, `objectstore_admin_token` | postgres / objectstore only, never the application | 180 days |
 | `jwt_signing_keys` (private JWKS, multiple `kid`) | api (signs), api + gateway (verify with the public key) | 90 days |
 | `vapid_private_key` | worker | When leaked |
@@ -146,4 +146,4 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
 | `OQ-021` | Own domain or Quick Tunnel (defined in ADR-0023) | `Public__*Url` | Own domain if a stable link is wanted | EM/PO, before M3 |
-| `OQ-027` | `appendfsync everysec` (ADR-0023) or `always` for Valkey? With `everysec`, Valkey 9.1.5 answers `WAITAOF` before the data is on disk: 20 of 20 confirmations came after a single `fdatasync`, and a second one a second later covered the rest (measured with `strace`, STORY-0302; cause: `flushAppendOnlyFile` in [aof.c](https://github.com/valkey-io/valkey/blob/9.1.5/src/aof.c)). With `always`, all 20 had their own `fdatasync` | If the **host** crashes, events of about the last second can be marked as published and be lost. Killing only Valkey loses nothing (`CE-06`). `always` costs about 1.8 ms per write round trip on the development machine | Keep `everysec`; replay the outbox after a host crash (RB-06) | EM/PO, before M2 |
+| `OQ-027` | `appendfsync everysec` (ADR-0023) or `always` for Valkey? With `everysec`, Valkey 9.1.5 answers `WAITAOF` before the data is on disk: 20 of 20 confirmations came after a single `fdatasync`, and a second one a second later covered the rest (measured with `strace`, STORY-0302; cause: `flushAppendOnlyFile` in [aof.c](https://github.com/valkey-io/valkey/blob/9.1.5/src/aof.c)). With `always`, all 20 had their own `fdatasync` | If the **host** crashes, events of about the last second can be marked as published and be lost. Killing only Valkey loses nothing (`CE-06`). `always` costs about 1.8 ms per write round trip on the development machine | **Closed on 2026-12-25** by [ADR-0027](../04-decisions/ADR-0027-automatic-outbox-replay.md): keep `everysec`, and the relay replays the last 10 s when it takes over. The code does this from STORY-0314 on; until then replay the outbox by hand after a host crash (RB-06) | EM/PO |

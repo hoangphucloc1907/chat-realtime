@@ -13,7 +13,7 @@ Thank you for your interest. The project is currently developed by one engineer;
 
 - **Branches** ([ADR-0025](docs/04-decisions/ADR-0025-branching-model.md)): `main` is stable, `dev` is for integration. Create short-lived branches from `dev`, named `<type>/<story number>-<slug>` in lower case, where `type` is a Conventional Commits type: `feat/0301-send-text`, `test/0002-architecture-tests`. For a GitHub issue: `fix/issue-42-duplicate-message`; for small work without a story: `docs/fix-readme-links`, and merge them into `dev` by PR (squash) within ≤ 2 days; unfinished features stay behind a feature flag. `dev` goes into `main` by PR (merge commit) at a release. Urgent fixes: `hotfix/issue-<n>-<slug>` from `main`, then merge `main` back into `dev`.
 - **Conventional Commits:** `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `perf:`, `chore:`, `ci:`; breaking changes use `BREAKING CHANGE:` (requires an ADR and a new major version). Do not add attribution trailers (`Co-Authored-By`, tool names) or a `Story:` line; the branch name and the PR already link to the story.
-- One purpose per PR; keep PRs small (< 400 changed lines recommended, excluding generated code).
+- One purpose per PR; keep PRs small (< 400 changed lines recommended, excluding generated code). A story that is expected to need more than about 800 lines of code, not counting tests and documentation, is split in the backlog **before** work on it starts.
 
 ## Working with Claude Code
 

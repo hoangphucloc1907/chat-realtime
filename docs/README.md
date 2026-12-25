@@ -51,6 +51,13 @@ related:
 | Unknown request fields | The server ignores them and counts a metric instead of returning `400`, per ADR-0016; strict checking moves to contract tests. Changes api-guidelines §1, security-requirements, `openapi.yaml`, `message.schema.json` | EM/PO, 2026-12-24 |
 | Documentation language | All documents, contracts and code comments are in English; the application itself still supports vi/en (`FR-110`) | EM/PO, 2026-12-24 |
 | Architecture review | Architecture unchanged. Fixed the event loss gap when Valkey loses data (`FM-23`, `CE-06`, RB-06; STORY-0302 adds outbox replay, 2.5 → 3 days); annotated the post-G1 context in RFC-0001 §6.3; enabled React Compiler (`CG-62`) | EM/PO, 2026-12-19 |
+| Former members | See edits and recalls inside their read window; group name and picture stop at the removal; no member count. Built in STORY-0203 | EM/PO, 2026-12-25 (`OQ-029`); `BR-008` |
+| Reverse proxy | Traefik without the Docker socket, routes from files; before the demo is public (STORY-0010, needs a new ADR because ADR-0020 switches by label); blue-green is built and tested in STORY-0406 | EM/PO, 2026-12-25 |
+| Inbox cache | Dropped; the rate limit and the jitter stay. The code follows in STORY-0408, before STORY-0404 | EM/PO, 2026-12-25; ADR-0026 |
+| Events after a host crash | Valkey keeps `everysec`; the relay replays the last 10 s when it takes over. The code follows in STORY-0314, before M2 | EM/PO, 2026-12-25; ADR-0027 |
+| Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
+| Trace sampling | 100% until STORY-1201, then the 10% rule of ADR-0017 | EM/PO, 2026-12-25 |
+| Size of a story | Split a story before starting when more than about 800 lines of code are expected, without tests and documentation | EM/PO, 2026-12-25; CONTRIBUTING.md |
 | Open source research | For complex parts (correctness core, security, concurrency, protocols), research reputable OSS projects, compare ≥ 2 options and check the licence in `LICENSE` before building in-house; record it in an ADR or the PR's "Research" section | EM/PO, 2026-12-19; CLAUDE.md §6 |
 
 ## 3. Reading order
@@ -78,7 +85,7 @@ The `status` field at the top of each file is the source of truth. This table li
 
 None.
 
-### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024 and 0025 on 2026-12-25)
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 on 2026-12-25)
 
 | ADR | Topic | ADR | Topic |
 |---|---|---|---|
@@ -94,7 +101,8 @@ None.
 | [0010](./04-decisions/ADR-0010-receipts-read-pointers.md) | Receipts with pointers | [0022](./04-decisions/ADR-0022-data-retention-deletion.md) | Data retention and deletion |
 | [0011](./04-decisions/ADR-0011-presence.md) | Presence | [0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | **~Zero-cost demo profile** |
 | [0012](./04-decisions/ADR-0012-file-storage.md) | File storage | [0025](./04-decisions/ADR-0025-branching-model.md) | Branches: stable `main`, `dev` for integration |
-| [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | | |
+| [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | [0026](./04-decisions/ADR-0026-no-inbox-cache.md) | No inbox cache |
+| [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | | |
 
 ## 6. Conventions
 
@@ -200,9 +208,9 @@ None.
 | `OQ-023` | Specific obligations under the guiding documents of Law 91/2025 | [data-inventory-and-retention.md](./05-security-privacy/data-inventory-and-retention.md) | Before real users | **Open** (does not block the demo) |
 | `OQ-024` | Public demo schedule | [launch-checklist.md](./06-operations/launch-checklist.md) | Before G4 | **Open** |
 | `OQ-025` | Actual time available per week (full-time/part-time) | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): part-time |
-| `OQ-027` | Valkey `appendfsync`: `WAITAOF` confirms too early with `everysec` | [environments-and-config.md](./06-operations/environments-and-config.md) | Before M2 | **Open**; interim: `everysec` and an outbox replay after a host crash |
-| `OQ-028` | The inbox cache can be older than the WebSocket connection: how does a client not miss a message? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0404 | **Open**; interim: cache as in ADR-0009 |
-| `OQ-029` | What does a former member see of later edits and of the group's current title and size? | [srs.md](./01-requirements/srs.md) | Before STORY-0203 | **Open**; interim: current values |
+| `OQ-027` | Valkey `appendfsync`: `WAITAOF` confirms too early with `everysec` | [environments-and-config.md](./06-operations/environments-and-config.md) | Before M2 | Closed (2026-12-25): `everysec` with an automatic replay ([ADR-0027](./04-decisions/ADR-0027-automatic-outbox-replay.md)); by hand until STORY-0314 |
+| `OQ-028` | The inbox cache can be older than the WebSocket connection: how does a client not miss a message? | [realtime-protocol.md](./03-design/realtime-protocol.md) | Before STORY-0404 | Closed (2026-12-25): no cache ([ADR-0026](./04-decisions/ADR-0026-no-inbox-cache.md)); the code keeps it until STORY-0408 |
+| `OQ-029` | What does a former member see of later edits and of the group's current title and size? | [srs.md](./01-requirements/srs.md) | Before STORY-0203 | Closed (2026-12-25): edits and recalls stay visible, name and picture stop at the removal, no member count (`BR-008`) |
 | `OQ-026` | Actual hours available per week | [roadmap-and-milestones.md](./08-delivery/roadmap-and-milestones.md) | After G2 | Closed (2026-11-22): 20 hours/week |
 
 ## Recommendations & future extensions

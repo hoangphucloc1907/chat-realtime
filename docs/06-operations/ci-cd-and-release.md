@@ -70,6 +70,13 @@ Applies to the demo profile (one host, local Traefik) and the reference topology
 | 6 | Smoke test: sign in with a test account, send a message through two gateways, receive it | Failure → rollback |
 | 7 | After 10 stable minutes: stop the old `api` colour; clean up old images | |
 
+**Change planned in STORY-0010 and STORY-0406 (EM/PO, 2026-12-25):** Traefik loses the Docker socket, because access to it is equal to root on the host, and reads its routes from a configuration folder. Checked against ADR-0020:
+
+- **`api` blue-green contradicts the wording of ADR-0020**, which switches colours by changing a container label. Without the Docker provider labels have no effect; besides, Docker cannot change the labels of an existing container (`docker container update` has no such option), so step 4 does not work as written today either. The file provider can switch by changing the list of servers, which Traefik reloads without a restart. STORY-0010 therefore needs a **new ADR** for these steps, the rollback in section 6 and the Docker provider in ADR-0019. STORY-0406 builds the blue-green switch according to that ADR and tests it.
+- **Draining keeps its principle but loses its signal:** today Traefik stops routing to a gateway because Docker reports the container as unhealthy. With files, Traefik has to check `/health/ready` itself (`healthCheck`, with an interval well below its default of 30 s). STORY-0010 tests that Traefik sends no new connections to a gateway that is not ready, while its open WebSocket connections stay alive; the complete draining under load follows in STORY-0406 (`QS-009`).
+- **`--scale gateway=3` is no longer picked up by itself** (RB-01, RB-04, `QS-006`): every instance has to be in the configuration.
+- Mount the folder, not the single file: a replaced file is otherwise not noticed ([Traefik 3.8.3, file provider](https://github.com/traefik/traefik/blob/v3.8.3/docs/content/reference/install-configuration/providers/others/file.md)).
+
 ## 5. Migrations
 
 - Tool: numbered SQL scripts run by `ChatCore.Migrator` (DbUp) in step 2, from the same image as the application. An advisory lock lets two deploys at the same time apply each script once. DbUp was chosen over Grate because it can run one script outside a transaction and all others each in their own; Grate sets this per folder.

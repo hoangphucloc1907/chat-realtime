@@ -24,7 +24,7 @@ Scale: Likelihood (L) and Impact (I): Low = 1, Medium = 2, High = 3; Score = L Ã
 
 | ID | Risk | Type | L | I | Score | Mitigation | Trigger signal | Status |
 |---|---|---|---|---|---|---|---|---|
-| `RISK-001` | Scope too large for 1 part-time person; likely schedule ~83 weeks (20 hours/week) | Schedule | 3 | 3 | **9** | Walking skeleton in M0; order of scope cuts; split M1/M3 into smaller checkpoints; measure velocity every sprint | > 25% deviation at the end of M1 | Open |
+| `RISK-001` | Scope too large for 1 part-time person; likely schedule ~84 weeks (20 hours/week) | Schedule | 3 | 3 | **9** | Walking skeleton in M0; order of scope cuts; split M1/M3 into smaller checkpoints; measure velocity every sprint | > 25% deviation at the end of M1 | Open |
 | `RISK-002` | Designing openly for Phase 2 makes the core complex | Technical | 2 | 3 | 6 | Only reserve schema/interfaces; every extension point has a real use in the core (`RV`), flag `members.non_user` off | An M1 story exceeds its estimate by > 50% because of "preparing for Phase 2" | Open |
 | `RISK-003` | No real users; product metrics are not validated | Product | 3 | 2 | 6 | Separate product metrics from gate conditions; closed beta (`OQ-005`) | â€” | Accepted |
 | `RISK-004` | Open registration leads to spam | Product | 2 | 3 | 6 | Email verification; rate limits; blocking, reports; registrations/day limit during a public demo | Spam reports > 5/day | Open |
@@ -42,7 +42,7 @@ Scale: Likelihood (L) and Impact (I): Low = 1, Medium = 2, High = 3; Score = L Ã
 | `RISK-016` | The demo host (personal computer) is not enough for a 1,000-connection load test + the whole stack | Technical | 2 | 2 | 4 | Measure at M2; run k6 on another machine; hourly VPS for the test round | QS-002 not met because of host resources | Open |
 | `RISK-017` | No independent reviewer (the same person/AI writes and reviews) | Quality | 3 | 2 | 6 | AI review on every PR; ask an outsider to read ADR-0005, 0007, 0008 before M0 (design-review-log) | Design errors found late, at M2 | Open |
 | `RISK-018` | Local data inconsistent after a backup restore (seq reallocated) | Technical | 1 | 3 | 3 | `data_epoch` (found in step 7, CK-01); QS-008b drill | â€” | Open |
-| `RISK-019` | .NET 10 goes out of support (11/2028) before Phase 1 is done: at 20 hours/week the likely finish is 2028-06, worst case 2029-06; at 15 hours/week the likely finish is late 2028 | Schedule | 2 | 2 | 4 | Apply .NET patches monthly; evaluate moving to the next LTS at the start of M3 per ADR-0003's conditions for revisiting; cut Should stories | Forecast M4 completion after 2028-08 | Open |
+| `RISK-019` | .NET 10 goes out of support (11/2028) before Phase 1 is done: at 20 hours/week the likely finish is 2028-07, worst case 2029-07; at 15 hours/week the likely finish is 2029-01 | Schedule | 2 | 2 | 4 | Apply .NET patches monthly; evaluate moving to the next LTS at the start of M3 per ADR-0003's conditions for revisiting; cut Should stories | Forecast M4 completion after 2028-08 | Open |
 
 ## 2. Top 5 technical risks
 

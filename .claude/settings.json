@@ -28,7 +28,8 @@
       "Read(.env)",
       "Read(.env.*)",
       "Read(!.env.example)",
-      "Read(secrets/**)"
+      "Read(secrets/**)",
+      "Read(.secrets/**)"
     ]
   },
   "hooks": {
