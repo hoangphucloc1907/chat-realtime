@@ -1031,8 +1031,13 @@ paths:
                       url: { type: string, format: uri }
                       fields: { type: object, additionalProperties: { type: string } }
                       expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/attachments/{attachment_id}/complete:
@@ -1041,11 +1046,17 @@ paths:
       tags: [attachments]
       operationId: completeAttachment
       summary: Report upload completion; the server checks size and magic bytes
+      description: |
+        Only the uploader. Safe to repeat: the answer stays the same. `415`: the content is not of the declared type or of
+        one that is allowed; the file is deleted. `422` `attachment.not_uploaded`: nothing has arrived yet; upload it and
+        report again.
       responses:
         '200': { description: uploaded, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/attachments/{attachment_id}:
     parameters: [{ $ref: '#/components/parameters/AttachmentId' }]

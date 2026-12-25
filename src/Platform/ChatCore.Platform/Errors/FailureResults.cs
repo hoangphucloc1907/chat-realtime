@@ -20,6 +20,8 @@ public static class FailureResults
                 FailureKind.Forbidden => StatusCodes.Status403Forbidden,
                 FailureKind.Conflict => StatusCodes.Status409Conflict,
                 FailureKind.Gone => StatusCodes.Status410Gone,
+                FailureKind.TooLarge => StatusCodes.Status413PayloadTooLarge,
+                FailureKind.UnsupportedType => StatusCodes.Status415UnsupportedMediaType,
                 FailureKind.RuleViolation => StatusCodes.Status422UnprocessableEntity,
                 FailureKind.RateLimited => StatusCodes.Status429TooManyRequests,
                 FailureKind.Unavailable => StatusCodes.Status503ServiceUnavailable,

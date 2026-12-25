@@ -18,11 +18,11 @@ const secrets = path.resolve(
   process.env.CHATCORE_SECRETS_DIR ?? '.secrets',
 );
 const secret = (name) => readFileSync(path.join(secrets, name), 'utf8').trim();
-const accessKey = secret('objectstore_access_key');
+const accessKey = secret('objectstore_api_access_key');
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest();
 
 function sign(day, text) {
-  const start = 'AWS4' + secret('objectstore_secret_key');
+  const start = 'AWS4' + secret('objectstore_api_secret_key');
   const key = [day, region, 's3', 'aws4_request'].reduce(hmac, start);
   return hmac(key, text).toString('hex');
 }

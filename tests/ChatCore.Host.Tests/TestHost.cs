@@ -44,6 +44,11 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             _settings["Auth:Audience"] = "chat-core-test";
             _settings["Public:AppUrl"] = "http://localhost";
             _settings["Public:RealtimeUrl"] = "ws://localhost/rt/v1";
+            _settings["Public:FilesUrl"] = "http://files.localhost";
+            _settings["ObjectStorage:Endpoint"] = "http://127.0.0.1:1";
+            _settings["ObjectStorage:Region"] = "garage";
+            WriteSecret("objectstore_api_access_key", "GK000000000000000000000000");
+            WriteSecret("objectstore_api_secret_key", new string('0', 64));
         }
 
         if (role is "gateway")

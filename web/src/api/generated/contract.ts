@@ -2239,6 +2239,30 @@ export interface paths {
             };
           };
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** State conflict (e.g. username already taken) */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Size limit exceeded (BR-009, BR-012) */
         413: {
           "content": {
@@ -2247,6 +2271,12 @@ export interface paths {
         };
         /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
         415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2279,6 +2309,12 @@ export interface paths {
             "application/json": Schemas["AttachmentInfo"];
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
           "content": {
@@ -2293,6 +2329,12 @@ export interface paths {
         };
         /** Business rule violation (code tells which BR) */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };

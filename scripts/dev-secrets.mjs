@@ -19,8 +19,11 @@ const secrets = {
   objectstore_rpc_secret: () => hex(32),
   objectstore_admin_token: password,
   // The format Garage requires for a key: "GK" + 12 bytes in hex, and a secret of 32 bytes in hex.
-  objectstore_access_key: () => `GK${hex(12)}`,
-  objectstore_secret_key: () => hex(32),
+  // One pair for each role that uses the storage (ADR-0021 §3).
+  objectstore_api_access_key: () => `GK${hex(12)}`,
+  objectstore_api_secret_key: () => hex(32),
+  objectstore_worker_access_key: () => `GK${hex(12)}`,
+  objectstore_worker_secret_key: () => hex(32),
 };
 
 // The folder is private; the files are readable by everyone because containers run as different users.

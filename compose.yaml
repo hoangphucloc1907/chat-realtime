@@ -72,7 +72,17 @@ x-api: &api
     Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
     # Where the clients open the WebSocket; handed out with every ticket.
     Public__RealtimeUrl: ${CHATCORE_REALTIME_URL:-ws://localhost:${CHATCORE_HTTP_PORT:-18080}/rt/v1}
-  secrets: [redis_password, db_app_password, cursor_hmac_key, jwt_signing_keys]
+    # Where browsers send files: another origin than the application (ADR-0012).
+    Public__FilesUrl: ${CHATCORE_FILES_URL:-http://localhost:${CHATCORE_FILES_PORT:-9000}}
+    ObjectStorage__Endpoint: http://objectstore:9000
+    ObjectStorage__Region: garage
+  secrets:
+    - redis_password
+    - db_app_password
+    - cursor_hmac_key
+    - jwt_signing_keys
+    - objectstore_api_access_key
+    - objectstore_api_secret_key
   depends_on:
     migrate: { condition: service_completed_successfully }
     valkey: { condition: service_healthy }
@@ -162,7 +172,8 @@ services:
       Email__SmtpPort: 1025
       Email__SmtpSecurity: None
       Email__From: chat-core <no-reply@chat-core.local>
-    secrets: [redis_password, db_app_password]
+    # The key of the storage is for the processing of files (STORY-0702).
+    secrets: [redis_password, db_app_password, objectstore_worker_access_key, objectstore_worker_secret_key]
     depends_on:
       migrate: { condition: service_completed_successfully }
       valkey: { condition: service_healthy }
@@ -275,7 +286,12 @@ services:
     entrypoint: ["sh", "/init.sh"]
     environment:
       ALLOWED_ORIGIN: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
-    secrets: [objectstore_admin_token, objectstore_access_key, objectstore_secret_key]
+    secrets:
+      - objectstore_admin_token
+      - objectstore_api_access_key
+      - objectstore_api_secret_key
+      - objectstore_worker_access_key
+      - objectstore_worker_secret_key
     volumes:
       - ./deploy/objectstore/init.sh:/init.sh:ro
     depends_on:
@@ -315,5 +331,7 @@ secrets:
   redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
   objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
   objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }
-  objectstore_access_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_access_key" }
-  objectstore_secret_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_secret_key" }
+  objectstore_api_access_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_api_access_key" }
+  objectstore_api_secret_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_api_secret_key" }
+  objectstore_worker_access_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_worker_access_key" }
+  objectstore_worker_secret_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_worker_secret_key" }

@@ -27,5 +27,6 @@
     <None Include="..\..\migrations\*.sql" LinkBase="migrations" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\03-design\contracts\**" LinkBase="contracts" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\deploy\postgres\roles.sql" LinkBase="postgres" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\deploy\objectstore\*" LinkBase="objectstore" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

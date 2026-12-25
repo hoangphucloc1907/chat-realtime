@@ -86,6 +86,8 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption. Those with a wrong current password: against guessing from a stolen session.</summary>
     public RateLimit WrongPasswordPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
 
+    public RateLimit UploadPerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -113,6 +115,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.ResetPasswordPerUser => ResetPasswordPerUser,
         RateLimitScope.ChangePasswordPerUser => ChangePasswordPerUser,
         RateLimitScope.WrongPasswordPerUser => WrongPasswordPerUser,
+        RateLimitScope.UploadPerUser => UploadPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

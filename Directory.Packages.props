@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="dbup-postgresql" Version="7.0.1" />
     <PackageVersion Include="LateApexEarlySpeed.Json.Schema" Version="5.0.2" />
     <PackageVersion Include="MailKit" Version="5.2.0" />
