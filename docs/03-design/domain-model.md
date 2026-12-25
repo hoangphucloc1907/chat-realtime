@@ -165,7 +165,7 @@ stateDiagram-v2
 | `OpenDirect(a, b)` | Conversation | Creates or returns the 1-1 conversation | `conversation.created` (when created) |
 | `CreateGroup(owner, title, members)` | Conversation | Group + system message `system.group_created` | `conversation.created`, `member.added` (one event with all members), `message.created` |
 | `AddMembers(actor, users)` | Conversation | New members, `joined_at_seq = system message seq − 1` | `member.added` |
-| `RemoveMember(actor, user)` / `Leave(user)` | Conversation | `left_at_seq = system message seq` (the removed person still sees the message announcing their removal) | `member.removed` |
+| `RemoveMember(actor, user)` / `Leave(user)` | Conversation | `left_at_seq = system message seq` (the removed person still sees the message announcing their removal, and keeps the name and picture of the group at that moment, `BR-008`) | `member.removed` |
 | `ChangeRole(actor, user, role)` / `TransferOwnership` | Conversation | New role + system message | `member.role_changed` |
 | `UpdateGroup(actor, title, avatar)` | Conversation | New metadata + system message | `conversation.updated` |
 | `SendMessage(sender, draft)` | Conversation + Message | New message with a `seq` | `message.created` |

@@ -35,17 +35,17 @@
     },
     "ConversationSummary": {
       "type": "object",
-      "required": ["id", "kind", "status", "head", "last_activity_at", "member_count", "me"],
+      "required": ["id", "kind", "status", "head", "last_activity_at", "me"],
       "properties": {
         "id": { "$ref": "common.schema.json#/$defs/Uuid" },
         "kind": { "$ref": "#/$defs/ConversationKind" },
-        "title": { "type": ["string", "null"], "maxLength": 100 },
-        "avatar_attachment_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "title": { "type": ["string", "null"], "maxLength": 100, "description": "For a former member (me.left_at_seq is set) the name at the removal (BR-008)" },
+        "avatar_attachment_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }], "description": "For a former member the picture at the removal, null if there was none (BR-008)" },
         "peer": { "oneOf": [{ "$ref": "common.schema.json#/$defs/UserPublic" }, { "type": "null" }], "description": "The other person in a direct conversation" },
         "status": { "type": "string", "enum": ["active", "archived"] },
         "head": { "$ref": "#/$defs/Head" },
         "last_activity_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
-        "member_count": { "type": "integer", "minimum": 0, "maximum": 500 },
+        "member_count": { "type": "integer", "minimum": 0, "maximum": 500, "description": "The current members. Always there for a current member, absent for a former one (BR-008)" },
         "last_message": { "oneOf": [{ "$ref": "message.schema.json#/$defs/Message" }, { "type": "null" }] },
         "me": { "$ref": "#/$defs/MyMembership" }
       }

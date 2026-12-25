@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text.Json.Serialization;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Identity;
@@ -23,7 +24,7 @@ internal sealed record MyMembershipView(
     DateTime? ArchivedAt,
     string RequestState);
 
-/// <summary>ConversationSummary in conversation.schema.json.</summary>
+/// <summary>ConversationSummary in conversation.schema.json. Without a member count for a former member (BR-008).</summary>
 internal sealed record ConversationSummaryView(
     Guid Id,
     string Kind,
@@ -33,7 +34,7 @@ internal sealed record ConversationSummaryView(
     string Status,
     HeadView Head,
     DateTime LastActivityAt,
-    int MemberCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MemberCount,
     MessageView? LastMessage,
     MyMembershipView Me);
 
@@ -123,7 +124,7 @@ internal sealed class ReadInboxHandler(
             // A former member does not learn how the conversation goes on (BR-008). Zero means "not told" (OQ-029).
             new HeadView(window.LastSeq, isMember ? entry.LastModSeq : 0, isMember ? entry.MembershipVersion : 0),
             entry.Position.Activity.UtcDateTime,
-            entry.MemberCount,
+            isMember ? entry.MemberCount : null,
             entry.LastMessage is null ? null : MessageView.For(reader, entry.LastMessage),
             new MyMembershipView(
                 entry.Role,

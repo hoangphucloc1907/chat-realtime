@@ -1,5 +1,9 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using ChatCore.Messaging.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ChatCore.IntegrationTests;
 
@@ -93,7 +97,13 @@ public sealed class FLOW_F02_SendAcrossGateways(Cluster cluster) : IClassFixture
     [Fact]
     public async Task Acknowledged_messages_are_delivered_when_the_api_stops_right_afterwards()
     {
-        await using var system = cluster.Start("api");
+        // Slow enough that messages are left when the api stops, even on a fast machine. The time limits of the shutdown
+        // never pass, even on a slow one: they are for a delivery that hangs, and this test is about one that goes on.
+        var time = new TimeWithoutLimits();
+        await using var system = cluster.Start("api", services => services
+            .AddSingleton<TimeProvider>(time)
+            .AddSingleton<IBeforeDeliverHook>(new SlowDelivery(TimeSpan.FromMilliseconds(20)))
+            .Configure<HostOptions>(options => options.ShutdownTimeout = Timeout.InfiniteTimeSpan));
         var (alice, bob) = (User.Create(), User.Create());
         var conversation = await cluster.CreateConversationAsync(alice.Id, bob.Id);
         await using var bobSocket = await RealtimeClient.ConnectAsync(cluster.Gateway2, bob);
@@ -106,6 +116,7 @@ public sealed class FLOW_F02_SendAcrossGateways(Cluster cluster) : IClassFixture
 
         Assert.Equal(
             Enumerable.Range(1, Count).Select(seq => (long)seq), (await ReceiveSeqsAsync(bobSocket, Count)).Order());
+        Assert.Contains(TimeSpan.FromSeconds(10), time.Limits); // The api would not have waited forever.
     }
 
     [Fact]
@@ -167,4 +178,26 @@ public sealed class FLOW_F02_SendAcrossGateways(Cluster cluster) : IClassFixture
 
     internal static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
+
+    private sealed class SlowDelivery(TimeSpan delay) : IBeforeDeliverHook
+    {
+        public async ValueTask<DeliveryPlan> OnBeforeDeliverAsync(
+            PersistedMessage message, DeliveryPlan plan, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, TimeProvider.System, cancellationToken);
+            return plan;
+        }
+    }
+
+    /// <summary>The real time, but its timers never fire. Remembers what they were asked for.</summary>
+    private sealed class TimeWithoutLimits : TimeProvider
+    {
+        public ConcurrentBag<TimeSpan> Limits { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Limits.Add(dueTime);
+            return base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+    }
 }

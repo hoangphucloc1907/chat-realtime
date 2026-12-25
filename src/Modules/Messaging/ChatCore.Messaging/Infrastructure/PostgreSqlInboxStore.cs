@@ -6,9 +6,17 @@ namespace ChatCore.Messaging.Infrastructure;
 
 internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInboxStore
 {
-    // A former member sees the state of the moment of leaving: visible_seq and activity stop there.
+    // A former member sees the state of the moment of leaving (BR-008): visible_seq, activity, name and picture stop there.
+    //
+    // A group always has a name, so without a left_title nothing was recorded: an api of the release before
+    // 0010_former_members.sql has removed the person. The current name is the right one until STORY-0206, which fills the
+    // rest and removes this case (data-model §7).
     private const string Memberships = """
-        SELECT c.id, c.kind, c.title, c.avatar_attachment_id, c.status, c.member_count, c.last_seq, c.last_mod_seq,
+        SELECT c.id, c.kind,
+               CASE WHEN m.left_at_seq IS NULL OR m.left_title IS NULL THEN c.title ELSE m.left_title END AS title,
+               CASE WHEN m.left_at_seq IS NULL OR m.left_title IS NULL THEN c.avatar_attachment_id
+                    ELSE m.left_avatar_attachment_id END AS avatar_attachment_id,
+               c.status, c.member_count, c.last_seq, c.last_mod_seq,
                c.membership_version, m.role, m.member_type, m.joined_at_seq, m.left_at_seq, m.last_read_seq,
                m.last_delivered_seq, m.muted_until, m.pinned_at, m.archived_at, m.request_state, m.user_id,
                LEAST(c.last_seq, m.left_at_seq) AS visible_seq,
