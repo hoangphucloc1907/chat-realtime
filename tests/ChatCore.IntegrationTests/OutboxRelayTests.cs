@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>STORY-0302: from the transaction to the stream (ADR-0014), including CE-01.</summary>
+[Collection(OutboxLoad.Name)]
 public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifetime
 {
     private const string RelayConnections = """
@@ -111,8 +112,11 @@ public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifet
     {
         await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
         var worker = system.StartWorker([]);
+        // Something to replay (ADR-0027), which fails as well and must not come before the measurement.
+        await system.InsertEventsAsync(1);
         await EventSystem.EventuallyAsync(
-            async () => await system.CountAsync(RelayConnections) > 0, "the relay holds the lock");
+            async () => await system.CountAsync("platform.outbox_events WHERE published_at IS NOT NULL") == 1,
+            "the relay holds the lock and has published");
         using var metrics = new GaugeReader(worker, "chat_outbox_unpublished", "chat_outbox_oldest_age_seconds");
         await _valkey.KillAsync();
         await system.InsertEventsAsync(7);

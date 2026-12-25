@@ -7,6 +7,7 @@ namespace ChatCore.Platform.Outbox;
 internal sealed class OutboxMetrics
 {
     private readonly Counter<long> _published;
+    private readonly Counter<long> _replayed;
     private readonly Histogram<double> _publishDuration;
     private readonly Histogram<double> _confirmDuration;
 
@@ -14,6 +15,7 @@ internal sealed class OutboxMetrics
     {
         var meter = meters.Create("ChatCore.Outbox");
         _published = meter.CreateCounter<long>("chat_outbox_published_total");
+        _replayed = meter.CreateCounter<long>("chat_outbox_replayed_total");
         _publishDuration = meter.CreateHistogram(
             "chat_outbox_publish_duration_seconds", "s", "One batch: XADD, confirmation and update", null, LatencyBuckets.Advice);
         _confirmDuration = meter.CreateHistogram(
@@ -29,6 +31,9 @@ internal sealed class OutboxMetrics
 
     /// <summary>The price of not losing events when Valkey is killed.</summary>
     public void RecordConfirmation(TimeSpan duration) => _confirmDuration.Record(duration.TotalSeconds);
+
+    /// <summary>Events published again after a takeover; ADR-0027 is revisited above 10,000 per takeover.</summary>
+    public void CountReplayed(int events) => _replayed.Add(events);
 
     public void RecordBatch(int events, TimeSpan duration)
     {

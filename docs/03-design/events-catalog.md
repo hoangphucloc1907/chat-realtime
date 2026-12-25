@@ -23,6 +23,7 @@ related:
 - `type` = `chatcore.{context}.{entity}.{action}.v{n}`; `dataschema` = `https://schemas.chat-core.local/events.schema.json#/$defs/{Name}V{n}`.
 - Redis Streams: `events:identity`, `events:messaging`, `events:media`, `events:trust`.
 - **At-least-once**; consumers are idempotent by `id`. **No strict ordering is promised** between events (`RV-007`); consumers that need ordering use `seq`, `mod_seq`, `membership_version` in `data`.
+- **Copies are normal, not only after a failure:** every start or takeover of the relay publishes the events of the last 10 s before it again (ADR-0027). The framework skips what a consumer has completed; an event that is being handled at that moment can run twice, so the work of a consumer MUST be safe to repeat, and its story tests this.
 - Additive changes stay within the same `v{n}`; breaking changes are published in parallel as `v{n+1}` for at least one release.
 - Events are written in the **same transaction** as the change (outbox). High-frequency signals that are not important state (receipts, presence, typing) are **not** domain events.
 

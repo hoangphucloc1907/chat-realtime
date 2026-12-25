@@ -7,6 +7,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- STORY-0314: a relay that gets the lock first publishes the last 10 seconds of the outbox before the takeover again (ADR-0027), so a crash of the shared host needs no `replay-outbox` any more. The events are marked together after the last confirmation; a failed round changes nothing. Metric `chat_outbox_replayed_total`.
 - STORY-0205: `GET /v1/sync/inbox`: conversations by activity, pinned first, with heads, last message, unread count inside the read window and `data_epoch`; one query per page, 2 s cache, signed cursors. New secret `cursor_hmac_key` for the api (run `node scripts/dev-secrets.mjs` again).
 - STORY-0107: distributed rate limiter (`IRateLimiter`): token buckets in Valkey, changed by one Lua script with the clock of Valkey; without Valkey every process limits on its own (`OQ-019`). Sending is limited per user and per conversation (`BR-025`) and answers `429` with `Retry-After`. The limits for sign-in per account and per address exist and are used from STORY-0102.
 - STORY-0108: append-only audit log (`IAuditLog`), written in the transaction of the action, with the entries for sign-in, password change and reset, and session revocation. Details take only IDs, numbers, flags and enum members. The client address comes from `X-Forwarded-For` only when our own proxy sends it (`Proxy__TrustedNetworks`).
