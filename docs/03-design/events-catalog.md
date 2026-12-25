@@ -33,7 +33,7 @@ related:
 |---|---|---|---|---|---|
 | `EVT-001` | `chatcore.identity.user.registered.v1` | Identity | An address was registered for the first time; the account has no password and no name yet | `UserRegisteredV1` | Identity (sends the verification email), Analytics |
 | `EVT-002` | `chatcore.identity.user.email_verified.v1` | Identity | Registration completed: email verified, password and names set | `UserEmailVerifiedV1` | Analytics (`KPI-02`, `03`) |
-| `EVT-003` | `chatcore.identity.user.profile_updated.v1` | Identity | Name, username, picture or status hiding changed | `UserProfileUpdatedV1` | Presence (status hiding), profile cache |
+| `EVT-003` | `chatcore.identity.user.profile_updated.v1` | Identity | Name, username, picture or status hiding changed; `changed` names the fields, never their values. Not for the language and the push preview, which concern nobody else, and not for the names set in a registration (`EVT-002`) | `UserProfileUpdatedV1` | Presence (status hiding), profile cache; neither exists yet |
 | `EVT-004` | `chatcore.identity.session.revoked.v1` | Identity | Sign-out, remote sign-out, password change, token reuse detected, suspension, deletion | `SessionRevokedV1` | RealtimeControl (closes connections with `4003`), Notification (deletes the device's push subscription on sign-out) |
 | `EVT-005` | `chatcore.identity.user.locked.v1` | Identity (command from Trust & Safety) | Suspended by an administrator | `UserLockedV1` | RealtimeControl (closes all connections with `4003`); user lookup (`/v1/users/lookup`) reads `status` directly, so it needs no consumer |
 | `EVT-006` | `chatcore.identity.user.unlocked.v1` | Identity | Suspension lifted | `UserUnlockedV1` | — |

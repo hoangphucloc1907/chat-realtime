@@ -29,7 +29,9 @@ const hex = (values) => values.map((value) => value.toString(16));
 
 test('the ranges are exactly Default_Ignorable_Code_Point, apart from format characters', () => {
   const limits = numbersIn('_ignorable');
-  const ranges = Array.from({ length: limits.length / 2 }, (_, i) => limits.slice(2 * i, 2 * i + 2));
+  const ranges = Array.from({ length: limits.length / 2 }, (_, i) =>
+    limits.slice(2 * i, 2 * i + 2),
+  );
   const isListed = (value) => ranges.some(([first, last]) => value >= first && value <= last);
 
   const missing = [...codePoints(/(?!\p{Cf})\p{Default_Ignorable_Code_Point}/u)].filter(
