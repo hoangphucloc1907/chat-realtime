@@ -533,7 +533,9 @@ describe('writing (FR-040)', () => {
         });
     await waitForBubbles(['Hi']);
     await user.type(input(), 'Do not{Enter}open the door{Enter}');
-    await screen.findByText('Waiting for the network');
+    await waitFor(() => {
+      expect(screen.getAllByText('Waiting for the network')).toHaveLength(2);
+    });
     await pass(10_000);
     // The second one was not even tried.
     expect(new Set(textsSent())).toEqual(new Set(['Do not']));

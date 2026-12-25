@@ -90,10 +90,7 @@ export function useThread(conversation: Conversation) {
     isStoreRead: stored !== undefined,
     /** Without gaps, ascending by seq. Null until the first answer. */
     messages,
-    outgoing: [
-      ...(stored?.waiting ?? []).map(fromStored),
-      ...(stored?.pending ?? []).map(onItsWay),
-    ],
+    outgoing: [...(stored?.waiting ?? []).map(fromStored), ...onTheirWay(stored?.pending ?? [])],
     hasOlder: messages !== null && (!isAllShown || (held?.hasOlder ?? false)),
     older,
     problem,
@@ -129,6 +126,16 @@ export function useThread(conversation: Conversation) {
 }
 
 export type Thread = ReturnType<typeof useThread>['thread'];
+
+/** One that has not been tried yet waits for the same as the one before it (FR-050). */
+function onTheirWay(all: Pending[]): Outgoing[] {
+  const first = all.find(({ isRefused }) => !isRefused);
+  return all.map((pending) =>
+    pending.problem === null && first?.problem
+      ? { ...onItsWay(pending), state: 'waiting', problem: first.problem }
+      : onItsWay(pending),
+  );
+}
 
 function onItsWay(pending: Pending): Outgoing {
   const { problem, isRefused } = pending;
