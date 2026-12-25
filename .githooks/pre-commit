@@ -1,0 +1,7 @@
+#!/bin/sh
+# Secret scan before every commit (ADR-0021 item 5). Installed by: node scripts/check-secrets.mjs --install
+if ! command -v node > /dev/null; then
+  echo 'Commit stopped: the secret scan needs Node.js on the PATH, so nothing was checked.' >&2
+  exit 1
+fi
+exec node scripts/check-secrets.mjs
