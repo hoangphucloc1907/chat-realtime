@@ -30,6 +30,7 @@ if (behaviour === 'hang') {
   spawn(process.execPath, ['-e', "setTimeout(() => require('fs').writeFileSync('.claude/survivor', ''), 4000)"]);
   setTimeout(() => {}, 60000);
 }
+if (behaviour === 'where') { console.log('in ' + process.cwd()); process.exit(1); }
 if (behaviour === 'numbers') console.log('\\u2139 tests 3\\n\\u2139 pass 3\\n\\u2139 fail 0');
 `;
 
@@ -149,6 +150,25 @@ test('out of time: it says so, does not count as passed, and leaves nothing runn
   assert.equal(repo.hook({ args: ['--report'], limit: 2 }).status, 1);
   assert.equal(repo.runs(), 2);
 });
+
+test(
+  'the checks run in the folder as Windows spells it',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const repo = createRepo(t, 'where');
+    const small = repo.root[0].toLowerCase() + repo.root.slice(1);
+    const { stderr } = spawnSync(
+      process.execPath,
+      [path.join(small, '.claude/hooks/check-changed.mjs')],
+      {
+        cwd: small,
+        encoding: 'utf8',
+        input: '{}',
+      },
+    );
+    assert.match(stderr, /in [A-Z]:/);
+  },
+);
 
 test('the limit of the hook is shorter than the one of Claude Code', () => {
   const settings = JSON.parse(readFileSync(path.join(hooks, '../settings.json'), 'utf8'));

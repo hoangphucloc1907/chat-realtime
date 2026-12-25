@@ -4,11 +4,12 @@
 // hook then skips the parts that passed, so nobody runs a suite by hand and has the hook repeat it.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { findNumbers, summarize } from './summarize-failure.mjs';
 
-const root = path.resolve(import.meta.dirname, '../..');
+// As Windows spells it: VS Code starts the hook in c:\…, and Vitest finds no tests when the drive letter is a small one.
+const root = realpathSync.native(path.resolve(import.meta.dirname, '../..'));
 const stateFile = path.join(root, '.claude/.cache/check-changed.json');
 const isReport = process.argv.includes('--report');
 // Shorter than the timeout in .claude/settings.json: whoever is stopped from outside can neither save nor say anything.
