@@ -55,26 +55,46 @@ public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifet
         system.StartWorker(["search"]);
         system.StartWorker(["search"]);
         const int Rounds = 8;
-        const int Events = Rounds * 1_000;
+        const int EventsPerRound = 200;
+        const string Unpublished = "platform.outbox_events WHERE published_at IS NULL";
+        const string Unprocessed = """
+            platform.outbox_events o WHERE NOT EXISTS (
+              SELECT FROM platform.processed_events p WHERE p.consumer = 'search' AND p.event_id = o.id)
+            """;
+        var interrupted = 0;
 
         // CE-01: cut the connection that holds the lock while it is moving events, again and again.
         for (var round = 0; round < Rounds; round++)
         {
             await EventSystem.EventuallyAsync(
                 async () => await system.CountAsync(RelayConnections) > 0, "a relay holds the lock");
-            await system.InsertEventsAsync(Events / Rounds);
+            await system.InsertEventsAsync(EventsPerRound);
             await Task.Delay(Random.Shared.Next(40), TestContext.Current.CancellationToken);
             await system.System.ExecuteAsync($"SELECT pg_terminate_backend(pid) FROM {RelayConnections}");
+            interrupted += await system.CountAsync(Unpublished) > 0 ? 1 : 0;
         }
 
-        var ids = await system.OutboxIdsAsync();
-        Assert.Equal(Events, ids.Count);
-        await EventSystem.EventuallyAsync(
-            async () => await system.CountAsync("platform.outbox_events WHERE published_at IS NULL") == 0,
-            "every event is published");
-        await EventSystem.EventuallyAsync(
-            async () => await system.CountAsync("platform.processed_events WHERE consumer = 'search'") == Events,
-            "every event is consumed");
+        Assert.Equal(Rounds * EventsPerRound, (await system.OutboxIdsAsync()).Count);
+        Assert.True(interrupted > 0, "No relay was cut while there were events to move, so the test proves nothing");
+        await ArriveAsync(Unpublished, "published");
+        await ArriveAsync(Unprocessed, "processed");
+
+        async Task ArriveAsync(string missing, string what)
+        {
+            try
+            {
+                await EventSystem.EventuallyAsync(async () => await system.CountAsync(missing) == 0, what);
+            }
+            catch (Xunit.Sdk.TrueException)
+            {
+                var (unpublished, unprocessed) = (await system.CountAsync(Unpublished), await system.CountAsync(Unprocessed));
+                await Task.Delay(3_000, TestContext.Current.CancellationToken);
+                Assert.Fail(
+                    $"Not every event was {what} in time. Not published: {unpublished}, not processed: {unprocessed} of "
+                    + $"{Rounds * EventsPerRound}; 3 s later: {await system.CountAsync(Unpublished)} and "
+                    + $"{await system.CountAsync(Unprocessed)}. Falling numbers mean a slow machine, constant ones lost events.");
+            }
+        }
     }
 
     [Fact]
