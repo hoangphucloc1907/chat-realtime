@@ -41,7 +41,7 @@ related:
 | `EVT-009` | `chatcore.identity.user.deleted.v1` | Identity | Deletion completed in every module (ADR-0022) | `UserDeletedV1` | Cache (deletes the profile), Analytics |
 | `EVT-010` | `chatcore.messaging.conversation.created.v1` | Messaging | 1-1 or group created | `ConversationCreatedV1` | Analytics |
 | `EVT-011` | `chatcore.messaging.conversation.updated.v1` | Messaging | Name, image, state or `settings` changed | `ConversationUpdatedV1` | Media (attaches the group image) |
-| `EVT-012` | `chatcore.messaging.member.added.v1` | Messaging | Member added | `MemberAddedV1` | Presence (updates `user:shares`), Analytics |
+| `EVT-012` | `chatcore.messaging.member.added.v1` | Messaging | Members added: one event for all people added at once, also when a group is created (then including the owner) | `MemberAddedV1` | Presence (updates `user:shares`), Analytics |
 | `EVT-013` | `chatcore.messaging.member.removed.v1` | Messaging | Removed, left, account deleted | `MemberRemovedV1` | RealtimeControl (removes typing subscriptions), Presence |
 | `EVT-014` | `chatcore.messaging.member.role_changed.v1` | Messaging | Role changed, ownership transferred | `MemberRoleChangedV1` | Audit (already recorded in the transaction; the event is for integrations) |
 | `EVT-015` | `chatcore.messaging.message.created.v1` | Messaging | Message sent (including system messages) | `MessageCreatedV1` | Notification (push), Media (attaches files), Search (indexes), FanoutRepair, Analytics (`KPI-01`) |

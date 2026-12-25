@@ -449,6 +449,9 @@ paths:
       tags: [conversations]
       operationId: createGroup
       summary: Create a group (FR-022)
+      description: |
+        The caller becomes the owner; an ID of the caller in `member_ids` is ignored. The space around `title` is removed; control characters are refused.
+        The group starts with the system message `system.group_created` (`seq` 1).
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -457,12 +460,14 @@ paths:
             schema:
               type: object
               required: [title, member_ids]
+              example: { title: Weekend trip, member_ids: [0193b0d1-2222-7aaa-8bbb-ccccdddd0002] }
               properties:
                 title: { type: string, minLength: 1, maxLength: 100 }
                 member_ids: { type: array, maxItems: 499, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: 'A request with the same Idempotency-Key is being processed (`request_in_progress`); try again', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -1037,7 +1042,7 @@ components:
       in: header
       required: false
       description: UUIDv4/v7 recommended. Repeating the same key with the same body returns the first result; a different body returns 422 (api-guidelines §6).
-      schema: { type: string, minLength: 8, maxLength: 128 }
+      schema: { type: string, minLength: 8, maxLength: 128, pattern: '^[!-~]+$' }
     Cursor:
       name: cursor
       in: query

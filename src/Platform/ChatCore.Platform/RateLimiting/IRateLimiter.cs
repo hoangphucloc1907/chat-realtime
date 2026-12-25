@@ -10,6 +10,7 @@ public enum RateLimitScope
 {
     SendPerUser,
     SendPerConversation,
+    CreateGroupPerUser,
     SyncPerUser,
     SignInPerAccount,
     SignInPerAddress,

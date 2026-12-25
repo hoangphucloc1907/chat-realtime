@@ -21,7 +21,7 @@ related:
 |---|---|
 | **Process step** | Steps 1–9 of the documentation phase done; milestone **M0 Foundation** in progress |
 | **Gate** | **Passed G2 (Implementation Ready)**; next gate: G3 (after M4) |
-| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats the build commands on a new machine). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; its checks run in CI since STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). STORY-0302 done (2026-12-25; outbox relay, consumer framework, `CE-06`). STORY-0301 done (2026-12-25; send pipeline, `INV-10` and `INV-19` under repeated concurrency). STORY-0303 done (2026-12-25; history by `seq` within the read window). STORY-0108 done (2026-12-25; audit log. Sign-in, password change and session revocation write their entries when STORY-0102 and later build these actions). STORY-0107 done (2026-12-25; sending is limited. Sign-in uses the limits when STORY-0102 builds it). STORY-0205 done (2026-12-25; conversation list with heads. `peer` stays null until accounts exist, STORY-0101). STORY-0004 done (2026-12-25; CI on PRs, required check `ci-ok`). Next: STORY-0011 (branch protection, which needs `ci-ok`), then choose the next M1 story |
+| **Next step** | M0, sprint 1 ([backlog](./08-delivery/backlog.md)): STORY-0001 done (2026-12-25; the README was tried on a clean copy on the development machine, and CI repeats the build commands on a new machine). STORY-0002 done (2026-12-25; architecture tests in `tests/ChatCore.ArchitectureTests`). STORY-0003 done (2026-12-25; `compose.yaml` runs all services healthy and Garage passed the ADR-0024 check). STORY-0008 done (2026-12-25; `ChatCore.Platform`, a trace found in Tempo). STORY-0007 done (2026-12-25; its checks run in CI since STORY-0004). STORY-0009 done (2026-12-25; walking skeleton, `FLOW-F02`). STORY-0302 done (2026-12-25; outbox relay, consumer framework, `CE-06`). STORY-0301 done (2026-12-25; send pipeline, `INV-10` and `INV-19` under repeated concurrency). STORY-0303 done (2026-12-25; history by `seq` within the read window). STORY-0108 done (2026-12-25; audit log. Sign-in, password change and session revocation write their entries when STORY-0102 and later build these actions). STORY-0107 done (2026-12-25; sending is limited. Sign-in uses the limits when STORY-0102 builds it). STORY-0205 done (2026-12-25; conversation list with heads. `peer` stays null until accounts exist, STORY-0101). STORY-0004 done (2026-12-25; CI on PRs, required check `ci-ok`). STORY-0202 done (2026-12-25; groups with owner, system message and `Idempotency-Key`. Whether the added people exist is checked when accounts are there: STORY-0101, blocks: STORY-0901). Next: STORY-0011 (branch protection, which needs `ci-ok`), then choose the next M1 story |
 
 | Gate | Name | Status | Date |
 |---|---|---|---|
@@ -83,7 +83,9 @@ related:
 
 The `status` field at the top of each file is the source of truth. This table lists only the files that are still `draft` or `review`.
 
-None.
+| File | Status | Waits for |
+|---|---|---|
+| [ADR-0028](./04-decisions/ADR-0028-no-client-msg-id-for-system-messages.md) | `review`, ADR `proposed` | EM/PO, before STORY-0203: a small change to the fan-out that STORY-0202 left out |
 
 ### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0027 on 2026-12-25)
 
@@ -102,7 +104,7 @@ None.
 | [0011](./04-decisions/ADR-0011-presence.md) | Presence | [0023](./04-decisions/ADR-0023-demo-on-demand-deployment.md) | **~Zero-cost demo profile** |
 | [0012](./04-decisions/ADR-0012-file-storage.md) | File storage | [0025](./04-decisions/ADR-0025-branching-model.md) | Branches: stable `main`, `dev` for integration |
 | [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | [0026](./04-decisions/ADR-0026-no-inbox-cache.md) | No inbox cache |
-| [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | | |
+| [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | [0028](./04-decisions/ADR-0028-no-client-msg-id-for-system-messages.md) | No `client_msg_id` for system messages (`proposed`) |
 
 ## 6. Conventions
 
