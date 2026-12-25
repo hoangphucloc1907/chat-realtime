@@ -7,8 +7,7 @@ import { useMyId, useSenderName } from './names';
 
 /**
  * Tells a screen reader what others write while the conversation is open, but not history that is loaded, and that a
- * message could not be sent.
- There from the beginning: a region that comes together with its text is not read out.
+ * message could not be sent. There from the beginning: a region that comes together with its text is not read out.
  */
 export function Arrivals({
   conversation,
