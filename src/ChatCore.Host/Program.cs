@@ -29,14 +29,19 @@ app.UsePlatform();
 switch (role)
 {
     case AppRole.Api:
-        app.MapIdentityEndpoints();
-        app.MapMessagingEndpoints();
-        app.MapPresenceEndpoints();
-        app.MapMediaEndpoints();
-        app.MapNotificationEndpoints();
-        app.MapTrustSafetyEndpoints();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        // Every endpoint of a module needs a signed-in caller, unless it says AllowAnonymous itself.
+        var api = app.MapGroup("").RequireAuthorization();
+        api.MapIdentityEndpoints();
+        api.MapMessagingEndpoints();
+        api.MapPresenceEndpoints();
+        api.MapMediaEndpoints();
+        api.MapNotificationEndpoints();
+        api.MapTrustSafetyEndpoints();
         break;
     case AppRole.Gateway:
+        app.UseWebSockets();
         app.MapRealtimeEndpoints();
         break;
     case AppRole.Worker:

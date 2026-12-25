@@ -1,0 +1,170 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using ChatCore.Migrator;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Npgsql;
+
+namespace ChatCore.IntegrationTests;
+
+/// <summary>One api and two gateways, each the real host on its own port, with their own database.</summary>
+public sealed class Cluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) : IAsyncLifetime
+{
+    public static readonly Guid WorkspaceId = Guid.Parse("00000000-0000-7000-8000-000000000001");
+    private readonly string _secrets = Directory.CreateTempSubdirectory("chatcore-secrets-").FullName;
+    private readonly List<RoleHost> _hosts = [];
+    private string _database = "";
+
+    public RoleHost Api { get; private set; } = null!;
+
+    public RoleHost Gateway1 { get; private set; } = null!;
+
+    public RoleHost Gateway2 { get; private set; } = null!;
+
+    public string AdminConnectionString => postgreSql.ConnectionString(_database, "postgres");
+
+    public async ValueTask InitializeAsync()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_secrets, "db_app_password"), PostgreSqlFixture.Password);
+        await File.WriteAllTextAsync(Path.Combine(_secrets, "redis_password"), ValkeyFixture.Password);
+        _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
+        await MigrationRunner.RunAsync(
+            postgreSql.ConnectionString(_database, "app_migrator"),
+            PostgreSqlFixture.MigrationsFolder,
+            CancellationToken.None);
+        Api = Start("api");
+        Gateway1 = Start("gateway");
+        Gateway2 = Start("gateway");
+    }
+
+    public RoleHost Start(string role, params (string Key, string Value)[] settings)
+    {
+        var application = new NpgsqlConnectionStringBuilder(postgreSql.ConnectionString(_database, "app_rw"))
+        {
+            Password = null,
+            Pooling = true,
+            MaxPoolSize = 15, // Several test classes run at the same time against one server with 100 connections.
+        };
+        var host = new RoleHost(
+        [
+            ("APP_ROLE", role),
+            ("Secrets:Path", _secrets),
+            ("Database:ConnectionString", application.ConnectionString),
+            ("Redis:Configuration", valkey.Address),
+            ("Auth:DevTokens", "true"),
+            .. settings,
+        ]);
+        _hosts.Add(host);
+        return host;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var host in Enumerable.Reverse(_hosts))
+        {
+            await host.DisposeAsync();
+        }
+
+        Directory.Delete(_secrets, recursive: true);
+    }
+
+    /// <summary>Creates a conversation directly in the database; the endpoints for it come with EP-02.</summary>
+    public async Task<Guid> CreateConversationAsync(params Guid[] members)
+    {
+        var id = Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
+        await using var connection = new NpgsqlConnection(AdminConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO messaging.conversations (id, workspace_id, kind, created_by, member_count)
+            VALUES (@id, @workspace, 'group', @members[1], cardinality(@members));
+            INSERT INTO messaging.conversation_members (conversation_id, user_id, workspace_id, joined_at_seq)
+            SELECT @id, member, @workspace, 0 FROM unnest(@members) AS member;
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("workspace", WorkspaceId);
+        command.Parameters.AddWithValue("members", members);
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        return id;
+    }
+
+    public Task ExecuteAsync(string sql) =>
+        PostgreSqlFixture.ExecuteAsync(AdminConnectionString, sql, TestContext.Current.CancellationToken);
+
+    public async Task<long> LastSeqAsync(Guid conversation) =>
+        await PostgreSqlFixture.QueryAsync<long>(
+            AdminConnectionString,
+            $"SELECT last_seq FROM messaging.conversations WHERE id = '{conversation}'",
+            TestContext.Current.CancellationToken);
+
+    public Task<HttpResponseMessage> SendAsync(User sender, Guid conversation, string text, Guid? clientMsgId = null) =>
+        SendBodyAsync(sender, conversation, new
+        {
+            client_msg_id = clientMsgId ?? NewId(),
+            type = "text",
+            content = new[] { new { type = "text", text } },
+        });
+
+    public Task<HttpResponseMessage> SendBodyAsync(User? sender, Guid conversation, object body) =>
+        SendContentAsync(sender, conversation, JsonContent.Create(body));
+
+    public static HttpContent TextBody(string text) => JsonContent.Create(new
+    {
+        client_msg_id = NewId(),
+        type = "text",
+        content = new[] { new { type = "text", text } },
+    });
+
+    public async Task<HttpResponseMessage> SendContentAsync(
+        User? sender, Guid conversation, HttpContent content, RoleHost? api = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/conversations/{conversation}/messages");
+        request.Content = content;
+        if (sender is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sender.Token);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    public static Guid NewId() => Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
+}
+
+/// <summary>A person on one device, with the token of the development sign-in.</summary>
+public sealed record User(Guid Id, Guid DeviceId)
+{
+    public static User Create() => new(Cluster.NewId(), Cluster.NewId());
+
+    public string Token => $"dev.{Id}.{DeviceId}";
+
+    public User OnAnotherDevice() => this with { DeviceId = Cluster.NewId() };
+}
+
+public sealed class RoleHost : WebApplicationFactory<Program>
+{
+    private readonly (string Key, string Value)[] _settings;
+    private readonly Lazy<HttpClient> _client;
+
+    public RoleHost((string Key, string Value)[] settings)
+    {
+        _settings = settings;
+        UseKestrel(0);
+        StartServer();
+        _client = new Lazy<HttpClient>(CreateClient);
+    }
+
+    public HttpClient Client => _client.Value;
+
+    public Uri RealtimeUrl => new UriBuilder(Client.BaseAddress!) { Scheme = "ws", Path = "/rt/v1" }.Uri;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        foreach (var (key, value) in _settings)
+        {
+            builder.UseSetting(key, value);
+        }
+    }
+}

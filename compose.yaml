@@ -39,11 +39,15 @@ x-app: &app
 x-app-environment: &app-environment
   ASPNETCORE_ENVIRONMENT: ${CHATCORE_ENVIRONMENT:-Development}
   Redis__Configuration: valkey:6379
+  # Development sign-in without accounts (until STORY-0102); the application refuses it outside Development.
+  Auth__DevTokens: ${CHATCORE_DEV_TOKENS:-true}
   Otel__Endpoint: http://lgtm:4317
 
 # Only the api and worker roles know the database.
 x-database-environment: &database-environment
-  Database__ConnectionString: Host=postgres;Database=chatcore;Username=app_rw;GSS Encryption Mode=Disable
+  # The pools of all processes together must stay below max_connections (100): 2 api and 1 worker use at most 75.
+  # Beyond that a request waits for a connection instead of being refused by PostgreSQL.
+  Database__ConnectionString: Host=postgres;Database=chatcore;Username=app_rw;GSS Encryption Mode=Disable;Maximum Pool Size=25
 
 x-api: &api
   <<: *app

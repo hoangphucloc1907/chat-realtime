@@ -36,8 +36,9 @@ internal static class HealthEndpoints
         {
             Predicate = _ => false,
             ResponseWriter = WriteAsync,
-        });
-        endpoints.MapHealthChecks($"{Prefix}/ready", new HealthCheckOptions { ResponseWriter = WriteAsync });
+        }).AllowAnonymous();
+        endpoints.MapHealthChecks($"{Prefix}/ready", new HealthCheckOptions { ResponseWriter = WriteAsync })
+            .AllowAnonymous();
     }
 
     /// <summary>Names and states only: exception texts contain host names.</summary>

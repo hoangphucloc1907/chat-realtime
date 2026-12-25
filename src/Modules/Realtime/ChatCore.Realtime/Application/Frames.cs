@@ -1,0 +1,63 @@
+using System.Text.Json;
+using ChatCore.Platform.Identity;
+using ChatCore.Platform.Json;
+
+namespace ChatCore.Realtime.Application;
+
+/// <summary>The fields of a client frame that the gateway needs.</summary>
+internal sealed record ClientFrame(string Type, Guid Id);
+
+/// <summary>Reads and writes the envelope of chatcore.v1 (realtime-protocol §3).</summary>
+internal static class Frames
+{
+    private const int Version = 1;
+
+    /// <summary>Returns false when the text is not a JSON object; the frame is null when the envelope is incomplete.</summary>
+    public static bool TryRead(ReadOnlyMemory<byte> text, out ClientFrame? frame)
+    {
+        frame = null;
+        try
+        {
+            using var document = JsonDocument.Parse(
+                text, new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 16 });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("v", out var version)
+                && version.ValueKind == JsonValueKind.Number
+                && version.TryGetInt32(out var number)
+                && number == Version
+                && root.TryGetProperty("type", out var type)
+                && type.ValueKind == JsonValueKind.String
+                && root.TryGetProperty("id", out var id)
+                && id.ValueKind == JsonValueKind.String
+                && id.TryGetGuid(out var frameId))
+            {
+                frame = new ClientFrame(type.GetString()!, frameId);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            // InvalidOperationException: a string with half of a surrogate pair.
+            return false;
+        }
+    }
+
+    public static ReadOnlyMemory<byte> Write(string type, object data, TimeProvider time, Guid? answerTo = null) =>
+        JsonSerializer.SerializeToUtf8Bytes(
+            new
+            {
+                V = Version,
+                Type = type,
+                Id = UuidV7.Create(time),
+                Ts = time.GetUtcNow().UtcDateTime,
+                Ref = answerTo,
+                Data = data,
+            },
+            WireJson.Options);
+}

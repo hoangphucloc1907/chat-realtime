@@ -20,7 +20,7 @@ related:
 | **Who reads it** | Backend engineers; migration reviewers; authors of integration tests. |
 | **When to update** | Every migration that changes the schema must update this file in the same PR. |
 
-**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4).
+**Conventions:** PostgreSQL 18; one schema per module; UUIDv7 primary keys generated in the application (`Guid.CreateVersion7()`); every `timestamptz` stores UTC; plural, `snake_case` table names; every business table has `workspace_id`. The DDL below is **illustrative**; the source of truth is the folder [migrations/](../../migrations/) (ADR-0020). So far it contains `platform` (section 2.4) and `messaging` without `reactions` (section 2.2).
 
 ## 1. ERD
 
@@ -473,9 +473,9 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | Key | Type | TTL | Written by | Read by | Contents |
 |---|---|---|---|---|---|
 | `rt:ticket:{ticket}` | hash | 30 s | api | gateway (`GETDEL` through Lua) | `user_id`, `session_id`, `device_id`, `workspace_id` |
-| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000` | api, worker | gateway | Delivery entry: `kind`, `targets` (device IDs), `payload` (frame) |
+| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000`; 10 minutes, refreshed by its gateway | api, worker | gateway | Delivery entry: `targets` (device IDs), `payload` (frame), `traceparent`, `received_at` (Unix ms) |
 | `rt:gw:{gateway_id}:alive` | string | 30 s | gateway | api, worker | Liveness key (ADR-0005 §8) |
-| `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|expires_epoch` |
+| `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|connection_id|expires_epoch` |
 | `presence:{user_id}` | string | 60 s | gateway | gateway, api | `online` |
 | `presence:active:{user_id}` | hash | 120 s | gateway | worker (Notification) | `device_id → epoch of the last visible time` |
 | `ch:presence:{user_id}` | Pub/Sub | — | gateway | gateway | Presence changes |

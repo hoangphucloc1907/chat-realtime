@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Microsoft.Extensions.Options;
 
 namespace ChatCore.Host.Tests;
@@ -87,6 +88,31 @@ public sealed class ConfigurationTests
 
         Assert.Contains("db_app_password", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("leaked", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("api")]
+    [InlineData("gateway")]
+    public void Development_sign_in_is_refused_outside_Development(string role)
+    {
+        using var host = new TestHost(role, environment: "Demo", ("Auth:DevTokens", "true"));
+
+        var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+        Assert.Contains("Auth__DevTokens", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Development_token_is_worth_nothing_unless_it_is_switched_on()
+    {
+        using var host = new TestHost("api", environment: "Development");
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Add("Authorization", $"Bearer dev.{Guid.AllBitsSet}.{Guid.AllBitsSet}");
+
+        using var response = await client.PostAsync(
+            $"/v1/conversations/{Guid.AllBitsSet}/messages", null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

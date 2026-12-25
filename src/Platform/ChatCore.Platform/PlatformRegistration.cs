@@ -1,9 +1,12 @@
 using ChatCore.Platform.Configuration;
+using ChatCore.Platform.Data;
 using ChatCore.Platform.Errors;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Health;
+using ChatCore.Platform.Json;
 using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,6 +22,9 @@ namespace ChatCore.Platform;
 /// <summary>What every role needs before any module is added.</summary>
 public static class PlatformRegistration
 {
+    /// <summary>SEC-002. Files do not pass through the API (ADR-0012).</summary>
+    private const long MaxRequestBodyBytes = 64 * 1024;
+
     public static WebApplicationBuilder AddPlatform(this WebApplicationBuilder builder, AppRole role)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -36,6 +42,9 @@ public static class PlatformRegistration
         services.AddSingleton<IProblemDetailsWriter, ProblemWriter>();
         services.AddProblemDetails();
 
+        services.ConfigureHttpJsonOptions(options => WireJson.Configure(options.SerializerOptions));
+        builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = MaxRequestBodyBytes);
+
         services.AddFeatureManagement(builder.Configuration.GetSection("Features"));
         services.AddSingleton<IFeatureFlags, ConfigurationFeatureFlags>();
 
@@ -44,6 +53,7 @@ public static class PlatformRegistration
         if (role is not AppRole.Gateway)
         {
             services.AddPostgreSql();
+            services.AddHostedService<DataEpochPublisher>();
         }
 
         services.AddRoleHealthChecks(role);
@@ -53,6 +63,9 @@ public static class PlatformRegistration
     public static WebApplication UsePlatform(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // Before the host creates the background services: they need the options too, and the first invalid one would
+        // hide the others.
+        app.Services.GetRequiredService<IStartupValidator>().Validate();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
@@ -84,18 +97,8 @@ public static class PlatformRegistration
     {
         services.AddOptions<RedisOptions>().BindConfiguration(RedisOptions.Section).ValidateOnStart();
         services.AddSingleton<IValidateOptions<RedisOptions>, RedisOptionsValidator>();
-        services.AddSingleton<IConnectionMultiplexer>(provider =>
-        {
-            var options = ConfigurationOptions.Parse(
-                provider.GetRequiredService<IOptions<RedisOptions>>().Value.Configuration);
-            options.Password = provider.GetRequiredService<ISecretSource>().Find(RedisOptions.PasswordSecret);
-            // Start without Valkey and connect in the background; readiness reports the state.
-            options.AbortOnConnectFail = false;
-            options.ConnectRetry = 1;
-            // No LoggerFactory: while Valkey is down the client logs several errors per second, and readiness and the
-            // callers already report it.
-            return ConnectionMultiplexer.Connect(options);
-        });
+        services.AddSingleton<ValkeyConnections>();
+        services.AddSingleton(provider => provider.GetRequiredService<ValkeyConnections>().Connect());
         services.AddHostedService<ValkeyConnector>();
     }
 

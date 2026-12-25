@@ -526,7 +526,8 @@
       "chatcore.identity": {
         "type": "Project",
         "dependencies": {
-          "ChatCore.Identity.Contracts": "[1.0.0, )"
+          "ChatCore.Identity.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )"
         }
       },
       "chatcore.identity.contracts": {
@@ -544,7 +545,8 @@
       "chatcore.messaging": {
         "type": "Project",
         "dependencies": {
-          "ChatCore.Messaging.Contracts": "[1.0.0, )"
+          "ChatCore.Messaging.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )"
         }
       },
       "chatcore.messaging.contracts": {
@@ -582,6 +584,8 @@
       "chatcore.realtime": {
         "type": "Project",
         "dependencies": {
+          "ChatCore.Identity.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )",
           "ChatCore.Realtime.Contracts": "[1.0.0, )"
         }
       },

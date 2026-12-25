@@ -1,0 +1,39 @@
+using ChatCore.Platform.Results;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ChatCore.Platform.Errors;
+
+public static class FailureResults
+{
+    /// <summary>Problem Details for a predictable failure; <see cref="ProblemWriter"/> adds title and trace_id.</summary>
+    public static IResult ToProblem(this Failure failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        var problem = new ProblemDetails
+        {
+            Status = failure.Kind switch
+            {
+                FailureKind.Invalid => StatusCodes.Status400BadRequest,
+                FailureKind.NotFound => StatusCodes.Status404NotFound,
+                FailureKind.Forbidden => StatusCodes.Status403Forbidden,
+                FailureKind.Conflict => StatusCodes.Status409Conflict,
+                FailureKind.RuleViolation => StatusCodes.Status422UnprocessableEntity,
+                FailureKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
+                _ => throw new ArgumentOutOfRangeException(nameof(failure)),
+            },
+            Detail = failure.Detail,
+        };
+        if (failure.Field is not null)
+        {
+            problem.Extensions["errors"] =
+                new[] { new { pointer = failure.Field, code = failure.Code, detail = failure.Detail } };
+        }
+        else
+        {
+            problem.Extensions["code"] = failure.Code;
+        }
+
+        return TypedResults.Problem(problem);
+    }
+}

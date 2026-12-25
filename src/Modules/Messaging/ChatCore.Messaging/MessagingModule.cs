@@ -1,3 +1,8 @@
+using ChatCore.Messaging.Application;
+using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Endpoints;
+using ChatCore.Messaging.Infrastructure;
+using ChatCore.Platform.Configuration;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,12 +16,23 @@ public static class MessagingModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.GetAppRole() is AppRole.Api)
+        {
+            services.AddSingleton<MessagingMetrics>();
+            services.AddSingleton<SendMessageHandler>();
+            services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
+            services.AddSingleton<FanoutQueue>();
+            services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+            services.AddHostedService<FanoutDispatcher>();
+        }
+
         return services;
     }
 
     public static IEndpointRouteBuilder MapMessagingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
+        endpoints.MapMessages();
         return endpoints;
     }
 }

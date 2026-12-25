@@ -41,6 +41,7 @@ A realtime messaging platform (1-1 and group) that runs across multiple servers 
 node scripts/dev-secrets.mjs                       # once: fake secrets in .secrets/
 docker compose --profile local up --build --wait   # PostgreSQL, Valkey, object storage, Traefik, api, 2 gateways, worker…
 node scripts/check-object-storage.mjs              # optional: upload, download and CORS check
+node scripts/walking-skeleton.mjs                  # optional: a message from A to B across two gateways
 docker compose --profile local down                # stop; the data volumes are kept
 ```
 

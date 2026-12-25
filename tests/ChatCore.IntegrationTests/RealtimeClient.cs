@@ -1,0 +1,103 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+
+namespace ChatCore.IntegrationTests;
+
+/// <summary>A minimal chatcore.v1 client (realtime-protocol §2–§6).</summary>
+public sealed class RealtimeClient : IAsyncDisposable
+{
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
+    private readonly ClientWebSocket _socket = new();
+
+    public static async Task<RealtimeClient> OpenAsync(RoleHost gateway, string ticket)
+    {
+        var client = new RealtimeClient();
+        client._socket.Options.AddSubProtocol("chatcore.v1");
+        await client._socket.ConnectAsync(
+            new Uri($"{gateway.RealtimeUrl}?ticket={ticket}"), TestContext.Current.CancellationToken);
+        return client;
+    }
+
+    /// <summary>Opens the connection and completes the hello exchange.</summary>
+    public static async Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user)
+    {
+        var client = await OpenAsync(gateway, user.Token);
+        await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities = Array.Empty<string>() });
+        var reply = await client.ReceiveAsync();
+        Assert.Equal("hello_ok", reply.GetProperty("type").GetString());
+        return client;
+    }
+
+    public async Task<Guid> SendAsync(string type, object data)
+    {
+        var id = Cluster.NewId();
+        await SendTextAsync(JsonSerializer.Serialize(new { v = 1, type, id, data }));
+        return id;
+    }
+
+    public Task SendTextAsync(string text) =>
+        _socket.SendAsync(
+            Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, TestContext.Current.CancellationToken);
+
+    public async Task<JsonElement> ReceiveAsync()
+    {
+        var text = await ReceiveTextAsync(_timeout);
+        Assert.True(text is not null, $"The connection was closed: {_socket.CloseStatus}");
+        return JsonDocument.Parse(text).RootElement;
+    }
+
+    /// <summary>Sends a ping and returns the frames that arrive before its pong: proves that nothing else was sent.</summary>
+    public async Task<IReadOnlyList<JsonElement>> DrainAsync()
+    {
+        var ping = await SendAsync("ping", new { });
+        var frames = new List<JsonElement>();
+        while (true)
+        {
+            var frame = await ReceiveAsync();
+            if (frame.GetProperty("type").GetString() == "pong" && frame.GetProperty("ref").GetGuid() == ping)
+            {
+                return frames;
+            }
+
+            frames.Add(frame);
+        }
+    }
+
+    public async Task<int?> WaitForCloseAsync()
+    {
+        while (await ReceiveTextAsync(_timeout) is not null)
+        {
+        }
+
+        return (int?)_socket.CloseStatus;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _socket.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    private async Task<string?> ReceiveTextAsync(TimeSpan timeout)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(timeout);
+        var buffer = new byte[128 * 1024];
+        var length = 0;
+        while (true)
+        {
+            var result = await _socket.ReceiveAsync(buffer.AsMemory(length), deadline.Token);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                return null;
+            }
+
+            length += result.Count;
+            if (result.EndOfMessage)
+            {
+                return Encoding.UTF8.GetString(buffer, 0, length);
+            }
+        }
+    }
+}

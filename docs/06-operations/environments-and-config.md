@@ -78,13 +78,15 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Public__RealtimeUrl` | api | `ws://localhost:18080/rt/v1` | `wss://{demo-host}/rt/v1` | Returned with the ticket |
 | `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Separate file domain (ADR-0012) |
 | `Secrets__Path` | all | `/run/secrets` (default) | same as left | Folder with one file per secret |
-| `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=…` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it |
+| `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=app_rw;Maximum Pool Size=25` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it. `Maximum Pool Size` × number of `api` and `worker` processes MUST stay below `max_connections` of PostgreSQL (100) |
 | `Redis__Configuration` | all | `valkey:6379` | same as left | Mandatory, without the password (secret `redis_password`) |
 | `ObjectStorage__Endpoint`, `__Region`, `__Buckets__*` | api, worker | `http://objectstore:9000` | same as left | |
 | `Auth__Issuer`, `Auth__Audience` | api, gateway | `chat-core-local` | `chat-core-demo` | |
+| `Auth__DevTokens` | api, gateway | `true` | `false` | Development sign-in until STORY-0102 and STORY-0106: the token `dev.{user_id}.{device_id}` is accepted without proof, also as the WebSocket ticket. The process refuses to start with it outside `Development` |
 | `Auth__AccessTokenMinutes` | api | `5` | `5` | ADR-0013 |
 | `Gateway__Id` | gateway | generated at startup | same as left | ADR-0005 §8 |
 | `Gateway__MaxConnections` | gateway | `5000` | `20000` | |
+| `Gateway__HelloTimeoutSeconds`, `__IdleTimeoutSeconds`, `__HeartbeatSeconds` | gateway | `10`, `60`, `25` (defaults) | same as left | realtime-protocol §8, §12 |
 | `Gateway__SendQueueFrames`, `__SendQueueBytes` | gateway | `1000`, `1048576` | same as left | Backpressure |
 | `Gateway__DrainSeconds` | gateway | `10` | `60` | ADR-0020 |
 | `Gateway__AllowedOrigins` | gateway | `http://localhost:18080` | `https://{demo-host}` | TH-13 |
