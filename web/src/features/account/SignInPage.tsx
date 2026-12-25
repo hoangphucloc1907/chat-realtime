@@ -8,9 +8,9 @@ import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
 import { SampleConversation } from './SampleConversation';
-import { useProblemText } from './problemText';
+import { useProblemText } from '../../data/problemText';
 import { SignInForm } from './SignInForm';
-import { useRequest } from './useRequest';
+import { useRequest } from '../../data/useRequest';
 
 export function SignInPage() {
   const t = useTranslations('signIn');

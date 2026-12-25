@@ -44,7 +44,7 @@ related:
 | FR-024 | Remove members and leave a group | M | F18 | STORY-0203, STORY-0204 (owner alone), STORY-0310 and STORY-0311 (edits and recalls for former members) | AT-FR024, E2E-UJ03 |
 | FR-025 | Change roles | M | F18 | STORY-0204 | AT-FR025, E2E-UJ03 |
 | FR-026 | Edit group details | S | — | STORY-0005, STORY-0206 | AT-FR026 |
-| FR-027 | Conversation list | M | F05 | STORY-0205 | AT-FR027, E2E-UJ02, E2E-UJ04 |
+| FR-027 | Conversation list | M | F05 | STORY-0205, STORY-0315 | AT-FR027, E2E-UJ02, E2E-UJ04 |
 | FR-028 | Mute a conversation | S | — | STORY-0207 | AT-FR028, E2E-UJ06 |
 | FR-029 | Pin a conversation | S | — | STORY-0207 | AT-FR029 |
 | FR-030 | Archive a conversation | S | — | STORY-0207 | AT-FR030 |

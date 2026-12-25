@@ -5,7 +5,7 @@ import { Notice } from '../../shared/ui/Notice';
 import { PasswordField } from '../../shared/ui/PasswordField';
 import { TextField } from '../../shared/ui/TextField';
 import styles from './account.module.css';
-import { fieldOf, useProblemText } from './problemText';
+import { fieldOf, useProblemText } from '../../data/problemText';
 
 interface Field<Name extends string> {
   name: Name;

@@ -24,6 +24,8 @@ function open(address: string) {
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+/** Only somebody who is signed in sees this. */
+const application = () => screen.findByRole('button', { name: 'Sign out' });
 
 let stop: () => void;
 beforeEach(async () => {
@@ -152,7 +154,7 @@ describe('the page behind the link (FR-002)', () => {
     const user = open('/verify-email#token=secret-1');
     await fill(user);
 
-    await heading('Conversations');
+    await application();
     screen.getByText('Ngọc Ánh');
     expect(sent.slice(0, 2)).toEqual([
       { path: '/v1/auth/verify-email/check', body: { token: 'secret-1' } },
@@ -270,7 +272,7 @@ describe('the page behind the link (FR-002)', () => {
       expect(document.activeElement).toBe(field);
 
       await user.click(button('Start messaging'));
-      await heading('Conversations');
+      await application();
       expect(sent).toHaveLength(4);
     },
   );
@@ -319,7 +321,7 @@ describe('the page behind the link (FR-002)', () => {
     takeTokenFromAddress();
     await heading('Complete your account');
     await fill(user);
-    await heading('Conversations');
+    await application();
     expect(sent[2]?.body).toMatchObject({ token: 'new' });
   });
 
@@ -398,15 +400,14 @@ describe('signing in and out (FR-003, FR-004)', () => {
     await user.click(button('Sign in'));
   }
 
-  test('opens the application with the own name and no controls for conversations', async () => {
+  test('opens the application with the own name', async () => {
     answerWith(signedIn());
     const user = open('/sign-in');
     await enter(user);
 
-    await heading('Conversations');
+    await application();
     screen.getByText('Ngọc Ánh');
     expect(location.pathname).toBe('/');
-    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   test('a double click on the button sends one request', async () => {
@@ -416,7 +417,7 @@ describe('signing in and out (FR-003, FR-004)', () => {
     await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
     await user.dblClick(button('Sign in'));
 
-    await heading('Conversations');
+    await application();
     expect(sent).toHaveLength(1);
   });
 
@@ -468,7 +469,7 @@ describe('signing in and out (FR-003, FR-004)', () => {
     answerWith(signedIn(), sessionEnded());
     const user = open('/sign-in');
     await enter(user);
-    await heading('Conversations');
+    await application();
     await act(() => session.refresh());
 
     await heading('Sign in');
@@ -483,7 +484,7 @@ describe('signing in and out (FR-003, FR-004)', () => {
 
     await heading('No connection to the server');
     await user.click(button('Try again'));
-    await heading('Conversations');
+    await application();
   });
 });
 

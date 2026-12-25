@@ -4,7 +4,7 @@ import { requestVerificationLink } from '../../api/account';
 import { AccountForm } from './AccountForm';
 import { AccountFrame } from './AccountFrame';
 import { OpenEmail } from './OpenEmail';
-import { useRequest } from './useRequest';
+import { useRequest } from '../../data/useRequest';
 import { checkEmail } from './validate';
 
 /** Asks for an email address, sends the link and then says to open it. `children` is the text above the form. */

@@ -66,6 +66,9 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 - **Links:** underlined, in `accent`; in own messages in `on-bubble-out`.
 - **Screen readers:** the message list has a name and `role="log"`, and announces only messages that arrive while the conversation is open, not history that is loaded. After sending, the focus stays in the composer.
 - **Actions that cannot be undone** (recall, leave a group, remove a member) ask first; the button names the action.
+- **Conversation list:** name, time and the last message in one line; pages of 50 with a button for more. A 1-1 without messages is hidden unless this user opened it in this browser (EM/PO, 2026-12-25; `FR-027`). Below the list: the own name, sign-out, language and theme, for which the sketches have no place.
+- **No unread counts yet:** the server cannot be told what was read before STORY-0501, so a count would only grow. The counts, and the line for new messages below, come with STORY-0502.
+- **People in groups:** until `GET /v1/conversations/{id}/members` exists (STORY-0204), other senders are called "Một thành viên", "A member".
 - **Unread:** a line "N new messages" stays where the user stopped reading until the conversation is left.
 - **Empty and loading:** an empty screen offers the next action; loading shows the shape of the content, not a spinner.
 - **Forms:** the label is always visible above the input; an error is under its input and says what to do. Password fields have a button that shows and hides the password: a real button with a translated label, at least 24 × 24 px; the password is hidden again when the form is sent.
@@ -103,7 +106,7 @@ They fix layout, content and tone, not pixels. Names and messages are invented. 
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | New group | [new-group.png](./new-group.png) | After STORY-0315 |
 
-The sketches also show parts of later stories: files (STORY-0704), reactions (STORY-0313), receipts (STORY-0502) and who has read in groups of at most 50 people (STORY-0503). Leave them out until their story; do not draw inactive controls.
+The sketches also show parts of later stories: files (STORY-0704), reactions (STORY-0313), receipts (STORY-0502) and who has read in groups of at most 50 people (STORY-0503). The field that searches the list has no story yet. Leave them out until their story; do not draw inactive controls.
 
 ## References
 
