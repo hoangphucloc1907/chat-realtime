@@ -32,7 +32,8 @@ related:
 | **Definition** | Number of conversations in which, over the last 7 days, **at least 2 different members** (`member_type = user`) each sent at least 1 message. |
 | **Why this one** | The value of a chat app is in the back-and-forth. Registrations or messages sent can both grow without anyone replying; WAC cannot. |
 | **Why filter `member_type = user`** | So that Phase 2 can add agents without inflating the metric. |
-| **Source** | The "message created" event from the outbox, through an analytics consumer. |
+| **What counts as sent** | Messages a person has written. System messages (`system.*`) do not count, although their events name the person who caused them as the sender with `sender_type = user`. |
+| **Source** | The "message created" event from the outbox, through an analytics consumer. Query: `SELECT analytics.weekly_active_conversations()`, also for an earlier time ([data-model](../03-design/data-model.md) §2.6). |
 | **Threshold** | None (principle 2). The closed beta only checks that the pipeline produces the right number. |
 
 ## 3. Product metrics
@@ -91,7 +92,7 @@ The load level of `KPI-22` comes from `TARGET_SCALE` (1,000 concurrent connectio
 
 | Metric | Data source | Tool | Available from milestone | Notes |
 |---|---|---|---|---|
-| KPI-01 → 07, 10 | Domain events from the outbox | Analytics consumer, aggregate tables in PostgreSQL | M3 | The consumer is the first example of "adding an event consumer without modifying the core" |
+| KPI-01 → 07, 10 | Domain events from the outbox | Analytics consumer, aggregate tables in PostgreSQL | M3; `KPI-01` since M1 (STORY-0308) | The consumer is the first example of "adding an event consumer without modifying the core" |
 | KPI-06, 08, 11 | Notification events and client events | As above | M3 | |
 | KPI-09 | `muted_until` state | Periodic query | M3 | |
 | KPI-12, 14 → 17 | Metrics and traces | OpenTelemetry, Prometheus, Grafana | M2 (basic), M4 (complete) | Stack fixed in ADR-0017 |

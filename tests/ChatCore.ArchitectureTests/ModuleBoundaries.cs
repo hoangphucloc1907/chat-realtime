@@ -48,6 +48,7 @@ internal static partial class ModuleBoundaries
     // Schemas in docs/03-design/data-model.md. A new module must be added here; null means "has no database access".
     private static readonly Dictionary<string, string?> _schemaByModule = new()
     {
+        ["Analytics"] = "analytics",
         ["Identity"] = "identity",
         ["Media"] = "media",
         ["Messaging"] = "messaging",
