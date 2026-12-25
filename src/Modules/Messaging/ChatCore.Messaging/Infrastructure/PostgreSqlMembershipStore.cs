@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
@@ -78,6 +79,9 @@ internal sealed class PostgreSqlMembershipStore(
         Guid conversationId, Guid workspaceId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        // One snapshot for both statements: a refusal is not checked again, so it must be about a state that existed.
+        await using var transaction = await connection.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
         return await ReadRosterAsync(
             connection, ReadConversation, conversationId, workspaceId, userIds, cancellationToken);
     }

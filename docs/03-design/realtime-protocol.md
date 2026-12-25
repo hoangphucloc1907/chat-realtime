@@ -126,8 +126,13 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
    - `seq > L + 1`: buffer it; call `GET …/messages?after_seq=L` to fill the gap (debounce 300 ms, `ASSUMPTION`).
    - `message.updated`: apply if `mod_seq` > that message's local `mod_seq`; if `mod_seq` > `M + 1` (the conversation's contiguous `mod_seq` pointer), call `…/changes?after_mod_seq=M`.
    - `read_marker`, `receipt`: take the `max` with the local value (only increases, INV-18).
-   - `system.member_added`, `system.member_removed` and `system.member_left`, applied in the order of `seq` like every message: `membership_version` + 1, and `member_count` plus the length of `target_ids`, or minus 1. Members who stay get no other frame about it.
-   - `membership.changed` (only for the person concerned): store `conversation`, unless the local state is newer. Newer is the larger `joined_at_seq`; if they are equal, the state with a `left_at_seq` (a membership ends once). `conversation` may already be newer than `change`; the state counts.
+   - `system.member_added`, `system.member_removed` and `system.member_left`: `membership_version` + 1, and `member_count` plus the length of `target_ids`, or minus 1. Only if the `seq` is larger than the `head.last_seq` of the stored conversation, which then becomes this `seq`; otherwise the stored numbers contain the change already (they came from a sync or from `membership.changed`). Members who stay get no other frame about it.
+   - `membership.changed` (only for the person concerned) carries the state at the time of the frame, which may be newer than `change` or older than what the client has. Compare `me` of the frame with the local state:
+     - larger `joined_at_seq`, or conversation unknown: a new read window. Store `conversation`, delete the messages of the old window (`BR-008`) and set `L = joined_at_seq`; the messages in between will never come.
+     - same `joined_at_seq`: with a `left_at_seq`, store it, because a membership ends once. Without one, store it only if the local state has none either and `head.last_seq` of the frame is not smaller than the local one.
+     - smaller `joined_at_seq`: ignore.
+
+     A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
 4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope.
 
 ## 8. Heartbeat and dead connection detection

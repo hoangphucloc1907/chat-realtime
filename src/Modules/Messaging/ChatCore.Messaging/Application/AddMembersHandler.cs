@@ -44,11 +44,6 @@ internal sealed class AddMembersHandler(
         AddMembersCommand command, CancellationToken cancellationToken)
     {
         var receivedAt = time.GetUtcNow();
-        if (!await flags.IsEnabledAsync(Flag, cancellationToken))
-        {
-            return Failure.NotFound;
-        }
-
         if (Validate(command.UserIds) is { } invalid)
         {
             return invalid;
@@ -81,6 +76,11 @@ internal sealed class AddMembersHandler(
             {
                 return response;
             }
+        }
+
+        if (!await flags.IsEnabledAsync(Flag, cancellationToken))
+        {
+            return Failure.NotFound;
         }
 
         // It posts a message, so it counts as one.

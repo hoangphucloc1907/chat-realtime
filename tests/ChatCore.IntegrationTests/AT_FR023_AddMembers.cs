@@ -340,7 +340,13 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
 
         using var add = await cluster.AddAsync(alice, group, [Cluster.NewId()], api: api);
         using var leave = await cluster.RemoveAsync(bob, group, bob.Id, api);
+        // What was done before is still reported as done.
+        var (carol, key) = (Cluster.NewId(), Cluster.NewId().ToString());
+        using var before = await cluster.AddAsync(alice, group, [carol], key);
+        using var repeated = await cluster.AddAsync(alice, group, [carol], key, api);
 
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, repeated.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, add.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, leave.StatusCode);
     }

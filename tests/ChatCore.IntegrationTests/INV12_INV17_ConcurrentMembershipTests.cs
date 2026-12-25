@@ -165,6 +165,29 @@ public sealed class INV12_INV17_ConcurrentMembershipTests(Cluster cluster) : ICl
     }
 
     [Fact]
+    public async Task BR005_somebody_who_leaves_a_full_group_meanwhile_can_be_added()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(
+            alice, [bob, .. Enumerable.Range(0, 498).Select(_ => User.Create())]);
+        await using var held = await HeldConversation.LockAsync(cluster, group);
+        // The request stops between reading the size of the group and reading its members.
+        await held.ExecuteAsync("LOCK TABLE messaging.conversation_members IN ACCESS EXCLUSIVE MODE");
+        var addition = AddAsync(alice, group, bob.Id);
+        await held.WaitForWaitingAsync();
+        await held.ExecuteAsync($"""
+            UPDATE messaging.conversations SET member_count = 499 WHERE id = '{group}';
+            UPDATE messaging.conversation_members SET left_at_seq = 1 WHERE conversation_id = '{group}' AND user_id = '{bob.Id}';
+            """);
+
+        await held.ReleaseAsync();
+
+        var (status, added) = await addition;
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal([bob.Id], added);
+    }
+
+    [Fact]
     public async Task BR005_two_people_never_get_the_same_last_place()
     {
         var alice = User.Create();
