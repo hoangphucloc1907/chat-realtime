@@ -76,6 +76,14 @@ public class ValkeyServer : IAsyncLifetime
         Assert.Equal(0, kill.ExitCode);
     }
 
+    /// <summary>As with a restart of the service: the server writes its buffers first.</summary>
+    public async Task StopAsync()
+    {
+        using var stop = Process.Start("docker", ["stop", _container.Id]);
+        await stop.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(0, stop.ExitCode);
+    }
+
     public Task StartAgainAsync() => StartOnSamePortAsync();
 
     /// <summary>A new server at the same address, as after the loss of the volume.</summary>

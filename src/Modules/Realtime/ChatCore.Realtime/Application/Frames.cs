@@ -5,7 +5,10 @@ using ChatCore.Platform.Json;
 namespace ChatCore.Realtime.Application;
 
 /// <summary>The fields of a client frame that the gateway needs.</summary>
-internal sealed record ClientFrame(string Type, Guid Id);
+/// <param name="Type">The type.</param>
+/// <param name="Id">Chosen by the client; answers refer to it.</param>
+/// <param name="Hello">The data of a frame of this type; null when they are not as in the contract.</param>
+internal sealed record ClientFrame(string Type, Guid Id, Hello? Hello);
 
 /// <summary>Reads and writes the envelope of chatcore.v1 (realtime-protocol §3).</summary>
 internal static class Frames
@@ -36,7 +39,8 @@ internal static class Frames
                 && id.ValueKind == JsonValueKind.String
                 && id.TryGetGuid(out var frameId))
             {
-                frame = new ClientFrame(type.GetString()!, frameId);
+                var name = type.GetString()!;
+                frame = new ClientFrame(name, frameId, name == "hello" ? Hello.Read(root) : null);
             }
 
             return true;

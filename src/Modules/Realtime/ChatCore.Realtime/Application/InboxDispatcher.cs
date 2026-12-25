@@ -35,6 +35,11 @@ internal sealed class InboxDispatcher(
                     break;
                 case InterruptedEntry:
                     sessions.CheckSoon();
+                    // Reading goes on after the last entry, but nobody could write any while Valkey was away: what was sent
+                    // meanwhile is only in the database.
+                    metrics.CountResync("broker_reconnected");
+                    connections.SendToAll(Frames.Write(
+                        "resync_required", new { Scope = "all", Reason = "broker_reconnected" }, time));
                     break;
                 default:
                     break;

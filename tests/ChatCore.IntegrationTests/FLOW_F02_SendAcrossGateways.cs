@@ -170,6 +170,11 @@ public sealed class FLOW_F02_SendAcrossGateways(Cluster cluster) : IClassFixture
         while (seqs.Count < count)
         {
             var frame = await client.ReceiveAsync();
+            if (frame.GetProperty("type").GetString() == "resync_required")
+            {
+                continue; // The gateway had lost its connection to Valkey.
+            }
+
             seqs.Add(frame.GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64());
         }
 

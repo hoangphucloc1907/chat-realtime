@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using ChatCore.Identity.Contracts;
@@ -40,6 +41,9 @@ internal sealed class ClientConnection : IDisposable
     public ConnectionIdentity Identity { get; }
 
     public CloseCode? ClosedWith => _closeCode;
+
+    /// <summary>What both sides understand, since hello (realtime-protocol §4).</summary>
+    public IReadOnlySet<string> Capabilities { get; set; } = FrozenSet<string>.Empty;
 
     private CloseCode DeadlineCode { get; set; }
 
@@ -113,7 +117,7 @@ internal sealed class ClientConnection : IDisposable
     }
 
     /// <summary>
-    /// Reads one text frame into <paramref name="buffer"/>. Null when the connection has ended or a rule was broken; in
+    /// Reads one text frame into <paramref name="buffer"/>, which is one byte longer than a frame may be. Null when the connection has ended or a rule was broken; in
     /// both cases the connection is closing.
     /// </summary>
     public async Task<ReadOnlyMemory<byte>?> ReadAsync(Memory<byte> buffer)
@@ -139,14 +143,14 @@ internal sealed class ClientConnection : IDisposable
                 {
                     Close(CloseCode.ProtocolViolation);
                 }
-                else if (part.EndOfMessage)
-                {
-                    return buffer[..length];
-                }
                 else if (length == buffer.Length)
                 {
                     Close(CloseCode.TooLarge);
                     length = 0;
+                }
+                else if (part.EndOfMessage)
+                {
+                    return buffer[..length];
                 }
             }
         }

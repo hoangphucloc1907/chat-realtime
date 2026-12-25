@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Net.WebSockets;
+using System.Text.Json.Serialization;
 using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Identity;
 using ChatCore.Realtime.Application.Ports;
@@ -12,12 +14,14 @@ internal sealed partial class ConnectionHandler(
     IConnectionRegistry registry,
     LocalConnections connections,
     SessionGuard sessions,
+    IEnumerable<GatewayCapability> capabilities,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
     ILogger<ConnectionHandler> logger)
 {
     private const int MaxClientFrameBytes = 4096;
+    private readonly FrozenSet<string> _capabilities = capabilities.Select(offered => offered.Name).ToFrozenSet();
 
     public async Task RunAsync(WebSocket socket, string ticket, CancellationToken cancellationToken)
     {
@@ -113,18 +117,28 @@ internal sealed partial class ConnectionHandler(
         // One byte more than allowed, so that a frame of exactly the maximum size is not taken for a longer one.
         var buffer = new byte[MaxClientFrameBytes + 1];
         var isOpen = false;
+        var limiter = new FrameLimiter(time);
         connection.SetDeadline(TimeSpan.FromSeconds(options.HelloTimeoutSeconds), CloseCode.ProtocolViolation);
         while (await connection.ReadAsync(buffer) is { } text)
         {
+            // Any frame shows that the client is there, also one that is refused. Before hello it does not extend the time.
+            if (isOpen)
+            {
+                connection.SetDeadline(TimeSpan.FromSeconds(options.IdleTimeoutSeconds), CloseCode.GoingAway);
+            }
+
+            // Before the text is parsed, so that a flood costs as little as possible.
+            var decision = limiter.Count();
+            if (decision is not FrameDecision.Allowed)
+            {
+                Refuse(connection, decision);
+                continue;
+            }
+
             if (!Frames.TryRead(text, out var frame))
             {
                 connection.Close(CloseCode.ProtocolViolation);
                 continue;
-            }
-
-            if (isOpen)
-            {
-                connection.SetDeadline(TimeSpan.FromSeconds(options.IdleTimeoutSeconds), CloseCode.GoingAway);
             }
 
             switch (frame)
@@ -132,7 +146,10 @@ internal sealed partial class ConnectionHandler(
                 case null:
                     SendError(connection, "invalid_frame", answerTo: null);
                     break;
-                case { Type: "hello" } when !isOpen:
+                case { Type: "hello" } when isOpen || frame.Hello is null:
+                    SendError(connection, "invalid_frame", frame.Id); // Once, and as in the contract.
+                    break;
+                case { Type: "hello" }:
                     isOpen = await OpenAsync(connection, frame);
                     break;
                 case not null when !isOpen:
@@ -142,14 +159,40 @@ internal sealed partial class ConnectionHandler(
                     connection.TrySend(Frames.Write("pong", new { ServerTime = Now() }, time, frame.Id));
                     await IgnoreValkeyErrorsAsync(() => RefreshRouteAsync(connection), connection);
                     break;
+                case { Type: "presence_subscribe" } when !connection.Capabilities.Contains("presence.v1"):
+                    // The client waits for an answer, unlike after typing, which is ignored (realtime-protocol §4).
+                    SendError(connection, "capability_not_negotiated", frame.Id);
+                    break;
                 default:
-                    break; // Unknown frames are ignored (ADR-0016).
+                    break; // Unknown frames are ignored (ADR-0016), and so are those of later stories.
             }
+        }
+    }
+
+    private void Refuse(ClientConnection connection, FrameDecision decision)
+    {
+        metrics.CountRefusedFrame();
+        if (decision is FrameDecision.Abusive)
+        {
+            connection.Close(CloseCode.RateLimited);
+        }
+        else if (decision is FrameDecision.Refused)
+        {
+            // Without a reference: the frame was not read.
+            SendError(connection, "rate_limited", answerTo: null, FrameLimiter.RetryAfter);
         }
     }
 
     private async Task<bool> OpenAsync(ClientConnection connection, ClientFrame hello)
     {
+        var (_, version, offered) = hello.Hello!;
+        if (!options.Supports(version))
+        {
+            metrics.CountConnect("unsupported_version");
+            connection.Close(CloseCode.UnsupportedVersion);
+            return false;
+        }
+
         var epoch = await registry.GetDataEpochAsync();
         if (epoch is null)
         {
@@ -160,22 +203,22 @@ internal sealed partial class ConnectionHandler(
 
         // First reachable, then hello_ok: every message stored after hello_ok arrives here, and the client fetches the
         // earlier ones when it syncs.
+        connection.Capabilities = offered.Where(_capabilities.Contains).ToFrozenSet();
         connections.Add(connection);
         await registry.RegisterAsync(connection.Identity.UserId, connection.Identity.DeviceId, connection.Id);
         connection.SetDeadline(TimeSpan.FromSeconds(options.IdleTimeoutSeconds), CloseCode.GoingAway);
         connection.TrySend(Frames.Write(
             "hello_ok",
-            new
-            {
-                ConnectionId = connection.Id,
+            new HelloOk(
+                connection.Id,
                 connection.Identity.SessionId,
-                ServerTime = Now(),
-                Capabilities = Array.Empty<string>(),
-                HeartbeatIntervalMs = options.HeartbeatSeconds * 1000,
-                IdleTimeoutMs = options.IdleTimeoutSeconds * 1000,
+                Now(),
+                connection.Capabilities,
+                options.HeartbeatSeconds * 1000,
+                options.IdleTimeoutSeconds * 1000,
                 MaxClientFrameBytes,
-                DataEpoch = epoch.Value,
-            },
+                options.MinClientVersion is { Length: > 0 } minimum ? minimum : null,
+                epoch.Value),
             time,
             hello.Id));
         metrics.CountConnect("ok");
@@ -191,8 +234,12 @@ internal sealed partial class ConnectionHandler(
         }
     }
 
-    private void SendError(ClientConnection connection, string code, Guid? answerTo) =>
-        connection.TrySend(Frames.Write("error", new { Code = code, Retryable = false }, time, answerTo));
+    private void SendError(ClientConnection connection, string code, Guid? answerTo, TimeSpan? retryAfter = null) =>
+        connection.TrySend(Frames.Write(
+            "error",
+            new Error(code, retryAfter is not null, (int?)retryAfter?.TotalMilliseconds),
+            time,
+            answerTo));
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 
@@ -208,6 +255,24 @@ internal sealed partial class ConnectionHandler(
             LogRouteFailed(logger, connection.Id, exception);
         }
     }
+
+    /// <summary>HelloOkData in ws-frames.schema.json.</summary>
+    private sealed record HelloOk(
+        Guid ConnectionId,
+        Guid SessionId,
+        DateTime ServerTime,
+        IReadOnlyCollection<string> Capabilities,
+        int HeartbeatIntervalMs,
+        int IdleTimeoutMs,
+        int MaxClientFrameBytes,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MinClientVersion,
+        int DataEpoch);
+
+    /// <summary>ErrorData in ws-frames.schema.json.</summary>
+    private sealed record Error(
+        string Code,
+        bool Retryable,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RetryAfterMs);
 
     [LoggerMessage(LogLevel.Warning, "A connection was refused, because its ticket or session could not be checked")]
     private static partial void LogNotAdmitted(ILogger logger, Exception exception);

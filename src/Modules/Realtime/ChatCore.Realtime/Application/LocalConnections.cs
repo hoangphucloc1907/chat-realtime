@@ -11,6 +11,9 @@ internal sealed class LocalConnections
 
     public int Count => _byDevice.Count;
 
+    /// <summary>Also those before hello: each of them has a socket and a buffer.</summary>
+    public int Total => _all.Count;
+
     /// <summary>Every connection from its start, also before hello, so that it can be closed when the process stops.</summary>
     public void Track(ClientConnection connection)
     {
@@ -45,6 +48,15 @@ internal sealed class LocalConnections
     /// <summary>False when it was not added, or a newer connection of the device has taken its place.</summary>
     public bool Remove(ClientConnection connection) =>
         _byDevice.TryRemove(new KeyValuePair<Guid, ClientConnection>(connection.Identity.DeviceId, connection));
+
+    /// <summary>To every connection after its hello. Only queues it.</summary>
+    public void SendToAll(ReadOnlyMemory<byte> frame)
+    {
+        foreach (var (_, connection) in _byDevice)
+        {
+            connection.TrySend(frame);
+        }
+    }
 
     public ClientConnection? Find(Guid deviceId) => _byDevice.GetValueOrDefault(deviceId);
 

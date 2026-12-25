@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Realtime;
+using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
@@ -14,8 +15,11 @@ namespace ChatCore.Realtime.Infrastructure;
 /// class therefore has a connection of its own, on which it sends nothing but this one command.
 /// </summary>
 internal sealed partial class ValkeyGatewayInbox(
-    ValkeyConnections connections, GatewayIdentity gateway, TimeProvider time, ILogger<ValkeyGatewayInbox> logger)
-    : IGatewayInbox
+    ValkeyConnections connections,
+    GatewayIdentity gateway,
+    RealtimeMetrics metrics,
+    TimeProvider time,
+    ILogger<ValkeyGatewayInbox> logger) : IGatewayInbox
 {
     private const int BatchSize = 100;
 
@@ -64,7 +68,9 @@ internal sealed partial class ValkeyGatewayInbox(
                 yield return new InterruptedEntry();
             }
 
-            foreach (var (id, entry) in Parse(reply))
+            var entries = Parse(reply).ToList();
+            metrics.SetStreamLag(entries is [var oldest, ..] ? time.GetUtcNow() - TimeOf(oldest.Id) : TimeSpan.Zero);
+            foreach (var (id, entry) in entries)
             {
                 lastId = id;
                 if (entry is not null)
@@ -74,6 +80,10 @@ internal sealed partial class ValkeyGatewayInbox(
             }
         }
     }
+
+    // Valkey begins every ID with its clock: milliseconds-number.
+    private static DateTimeOffset TimeOf(string id) => DateTimeOffset.FromUnixTimeMilliseconds(
+        long.Parse(id.AsSpan(0, id.IndexOf('-')), CultureInfo.InvariantCulture));
 
     // [[stream, [[id, [field, value, ...]], ...]]], or null when the time ran out.
     private static IEnumerable<(string Id, InboxEntry? Entry)> Parse(RedisResult reply)

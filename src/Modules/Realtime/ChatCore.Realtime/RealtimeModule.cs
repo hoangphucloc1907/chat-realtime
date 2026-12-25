@@ -28,8 +28,12 @@ public static class RealtimeModule
                 .Validate(
                     options => options.HasValidOrigins,
                     "Gateway__AllowedOrigins must list the origins of the web client, such as https://chat.example, without a path.")
+                .Validate(
+                    options => options.HasValidMinClientVersion,
+                    "Gateway__MinClientVersion must be empty or a version such as 1.4.0.")
                 .ValidateOnStart();
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<GatewayOptions>>().Value);
+            services.AddHealthChecks().AddCheck<ConnectionLimitHealthCheck>("connections");
             services.AddSingleton(provider =>
                 new GatewayIdentity(UuidV7.Create(provider.GetRequiredService<TimeProvider>())));
             services.AddSingleton<LocalConnections>();

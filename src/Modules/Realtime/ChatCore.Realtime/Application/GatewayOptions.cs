@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace ChatCore.Realtime.Application;
 
-/// <summary>Who may connect, and the limits of a connection (realtime-protocol §2, §8, §11, §12).</summary>
+/// <summary>Who may connect, and the limits of the gateway and of each connection (realtime-protocol §2, §8, §11, §12).</summary>
 internal sealed class GatewayOptions
 {
     public const string Section = "Gateway";
@@ -29,6 +29,20 @@ internal sealed class GatewayOptions
 
     [Range(1, 100_000)]
     public int SendQueueFrames { get; set; } = 1000;
+
+    /// <summary>Above 90% of it the gateway reports that it is not ready, so new connections go to others (FM-05).</summary>
+    [Range(1, 1_000_000)]
+    public int MaxConnections { get; set; } = 20_000;
+
+    /// <summary>Older clients have to reload the application (ADR-0016). Empty: every version may connect.</summary>
+    public string MinClientVersion { get; set; } = "";
+
+    public bool HasValidMinClientVersion => MinClientVersion.Length == 0 || ClientVersion.Parse(MinClientVersion) is not null;
+
+    /// <summary>A version that cannot be read counts as too old, but only when there is a minimum.</summary>
+    public bool Supports(string clientVersion) =>
+        MinClientVersion.Length == 0
+        || (ClientVersion.Parse(clientVersion) is { } version && version >= ClientVersion.Parse(MinClientVersion));
 
     public bool Allows(string origin) => Origins.Contains(origin, StringComparer.Ordinal);
 }

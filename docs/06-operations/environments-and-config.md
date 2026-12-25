@@ -89,7 +89,8 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Auth__AccessTokenMinutes` | api | `5` (default) | `5` | ADR-0013 |
 | `Auth__MaxConcurrentPasswordHashes` | api | `0` (default) | same as left | Argon2id computations at the same time per process, 19 MiB each; `0`: the number of processors |
 | `Gateway__Id` | gateway | generated at startup | same as left | ADR-0005 §8 |
-| `Gateway__MaxConnections` | gateway | `5000` | `20000` | |
+| `Gateway__MaxConnections` | gateway | `20000` (default) | same as left | Above 90% the gateway is not ready |
+| `Gateway__MinClientVersion` | gateway | empty (default) | same as left | Such as `1.4.0`: older clients are closed with `4009` and have to reload (ADR-0016). Set it only after the web client of that version is served |
 | `Gateway__HelloTimeoutSeconds`, `__IdleTimeoutSeconds`, `__HeartbeatSeconds` | gateway | `10`, `60`, `25` (defaults) | same as left | realtime-protocol §8, §12 |
 | `Gateway__SendQueueFrames`, `__SendQueueBytes` | gateway | `1000`, `1048576` | same as left | Backpressure |
 | `Gateway__DrainSeconds` | gateway | `10` | `60` | ADR-0020 |

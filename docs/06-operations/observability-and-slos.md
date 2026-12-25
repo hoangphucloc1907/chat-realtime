@@ -59,7 +59,7 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 | Fan-out | `chat_fanout_xadd_total` (gateway count bucket), `chat_fanout_duration_seconds`, `chat_after_persist_failed_total` (hook, reason), `chat_fanout_repair_total` | counter, histogram | api, worker |
 | Files | `chat_media_uploads_total` (`result`: `requested`, `refused`, `uploaded`, `rejected`) | counter | api |
 | Delivery | `chat_delivery_latency_seconds`, `chat_frames_sent_total` (type) | histogram, counter | gateway |
-| Connections | `chat_ws_connections` (gauge), `chat_ws_connect_total` (result: `ok`, `invalid_ticket`, `session_ended`, `origin_not_allowed`, `unavailable`), `chat_ws_close_total` (code) | gauge, counter | gateway |
+| Connections | `chat_ws_connections` (gauge), `chat_ws_connect_total` (result: `ok`, `invalid_ticket`, `session_ended`, `origin_not_allowed`, `unsupported_version`, `unavailable`), `chat_ws_close_total` (code), `chat_ws_frames_refused_total` (frames above the rate limit) | gauge, counter | gateway |
 | Backpressure | `chat_ws_send_queue_depth` (histogram), `chat_ws_slow_consumer_total` | | gateway |
 | Streams | `chat_gateway_stream_lag_seconds`, `chat_gateway_resync_total` (reason) | gauge, counter | gateway |
 | Outbox | `chat_outbox_unpublished`, `chat_outbox_oldest_age_seconds`, `chat_outbox_published_total`, `chat_outbox_replayed_total` (published again after a takeover, ADR-0027), `chat_outbox_publish_duration_seconds`, `chat_outbox_confirm_duration_seconds` | gauge, counter, histogram | worker |
