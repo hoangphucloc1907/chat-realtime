@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,6 +44,61 @@ public sealed class IT_QS014_SessionRevocation(AccountSystem accounts, ITestOutp
         output.WriteLine($"Sign-out to 4003: median {times[5]:F0} ms, maximum {times[^1]:F0} ms, {times.Count} sign-outs");
         Assert.InRange(times[^1], 0, _limit.TotalMilliseconds);
         Assert.Empty(await same.DrainAsync());
+    }
+
+    /// <summary>
+    /// ClientWebSocket answers the close frame by itself, so this client speaks TCP. Other close codes wait 5 seconds,
+    /// which would be too long here.
+    /// </summary>
+    [Fact]
+    public async Task Client_that_does_not_answer_the_close_frame_is_cut_after_2_seconds()
+    {
+        await using var gateway = accounts.Start("gateway");
+        var session = await accounts.SignInNewAsync();
+        var ticket = await accounts.TicketAsync(session.AccessToken);
+        var token = TestContext.Current.CancellationToken;
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(gateway.RealtimeUrl.Host, gateway.RealtimeUrl.Port, token);
+        var stream = tcp.GetStream();
+        await stream.WriteAsync(
+            Encoding.ASCII.GetBytes(string.Join(
+                "\r\n",
+                $"GET /rt/v1?ticket={ticket} HTTP/1.1",
+                $"Host: {gateway.RealtimeUrl.Authority}",
+                "Connection: Upgrade",
+                "Upgrade: websocket",
+                "Sec-WebSocket-Version: 13",
+                "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+                "Sec-WebSocket-Protocol: chatcore.v1",
+                $"Origin: {AccountSystem.AppUrl}",
+                "",
+                "")),
+            token);
+        using var reader = new BinaryReader(stream, Encoding.ASCII, leaveOpen: true);
+        var head = "";
+        stream.ReadTimeout = 10_000;
+        while (!head.EndsWith("\r\n\r\n", StringComparison.Ordinal))
+        {
+            head += (char)reader.ReadByte();
+        }
+
+        Assert.StartsWith("HTTP/1.1 101", head, StringComparison.Ordinal);
+
+        using var response = await accounts.PostSessionAsync("logout", session.Cookie);
+        // FIN and the opcode of a close frame, a length of 2, and the code.
+        Assert.Equal([0x88, 2, 4003 >> 8, 4003 & 0xFF], reader.ReadBytes(4));
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            Assert.Equal(0, await stream.ReadAsync(new byte[1], token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), token));
+        }
+        catch (IOException)
+        {
+            // Reset instead of closed.
+        }
+
+        output.WriteLine($"Close frame to the end of the connection: {watch.ElapsedMilliseconds} ms");
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3.5));
     }
 
     [Fact]
