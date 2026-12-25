@@ -250,12 +250,22 @@ paths:
       tags: [auth]
       operationId: forgotPassword
       summary: Request a password reset (FR-005)
+      description: >-
+        The email is written in the language of the account and has a link that works once and for 1 hour; the newest link
+        replaces the earlier ones. The token is in the fragment of the link, and the page behind it sends it in the body.
       security: []
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
       responses:
-        '202': { description: Always returns 202 }
+        '202':
+          description: >-
+            The same answer after the same work, whether or not the email has an account (TH-11). Nothing is sent for an
+            unknown, unverified or suspended account, nor beyond 5 emails per hour and account.
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { description: 'Requesting a reset is switched off (flag `accounts.password_reset`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/auth/password/reset:
@@ -263,22 +273,51 @@ paths:
       tags: [auth]
       operationId: resetPassword
       summary: Reset the password with a token (FR-005); revokes all sessions
+      description: >-
+        After every answer except `200`, `204` and `410` the token stays valid. Of several requests with one token at the
+        same time only one succeeds. With `device`, that device counts as known to the account from now on, so signing in
+        there is not affected by the attempts of others (BR-025). The owner is told by email.
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [token, new_password], properties: { token: { type: string }, new_password: { type: string, minLength: 12, maxLength: 128 } } }
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token: { type: string }
+                new_password: { type: string, minLength: 12, maxLength: 128 }
+                device:
+                  type: object
+                  description: The same as for `POST /v1/auth/login`
+                  required: [name]
+                  properties:
+                    id: { $ref: './schemas/common.schema.json#/$defs/Uuid', description: 'Send the previous device_id of the browser if available. One that does not belong to the account is replaced; the answer has the one that counts' }
+                    name: { type: string, maxLength: 100, description: 'Not empty, no control characters' }
       responses:
-        '204': { description: Reset }
+        '200':
+          description: Reset, for a request with `device`. Sign in with this device_id
+          content:
+            application/json:
+              schema: { type: object, required: [device_id], properties: { device_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } }
+        '204': { description: 'Reset, for a request without `device`' }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '410': { $ref: '#/components/responses/TokenExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/PasswordRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/auth/password/change:
     post:
       tags: [auth]
       operationId: changePassword
       summary: Change password (FR-009)
+      description: >-
+        The current session always goes on. Links for a password reset that were sent before stop working. The owner is told
+        by email. Only wrong current passwords count towards the limit.
       requestBody:
         required: true
         content:
@@ -292,8 +331,18 @@ paths:
                 revoke_other_sessions: { type: boolean, default: true }
       responses:
         '204': { description: Changed }
-        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: >-
+            The current password is wrong (`code` is `auth.invalid_credentials`; do not refresh and repeat, that would count
+            as another attempt), or the access token is missing or invalid (`unauthorized`)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '404': { description: 'Changing the password is switched off (flag `accounts.password_change`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/PasswordRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   # ---------------------------------------------------------------- me
   /v1/me:

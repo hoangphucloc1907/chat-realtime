@@ -30,6 +30,7 @@ internal sealed class UserRow
 internal sealed class VerificationTokenRow
 {
     public const string VerifyEmail = "email_verify";
+    public const string ResetPassword = "password_reset";
 
     public Guid Id { get; init; }
 

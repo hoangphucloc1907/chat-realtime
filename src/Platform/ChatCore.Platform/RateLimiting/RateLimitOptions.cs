@@ -55,6 +55,18 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: enough to try out every setting, too slow to fill the outbox with events.</summary>
     public RateLimit UpdateProfilePerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
 
+    /// <summary>Assumption: as for the registration.</summary>
+    public RateLimit ForgotPasswordPerAddress { get; set; } = new() { Permits = 20, Seconds = 60 * 60 };
+
+    /// <summary>Assumption: as for the verification e-mail. Anybody can cause them; beyond it they are left out.</summary>
+    public RateLimit PasswordResetEmailPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
+
+    /// <summary>Assumption: attempts with a valid link, each of which may cost a password hash.</summary>
+    public RateLimit ResetPasswordPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
+    /// <summary>Assumption. Wrong current passwords only: against guessing from a stolen session.</summary>
+    public RateLimit ChangePasswordPerUser { get; set; } = new() { Permits = 10, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -72,6 +84,10 @@ internal sealed class RateLimitOptions
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
         RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
+        RateLimitScope.ForgotPasswordPerAddress => ForgotPasswordPerAddress,
+        RateLimitScope.PasswordResetEmailPerUser => PasswordResetEmailPerUser,
+        RateLimitScope.ResetPasswordPerUser => ResetPasswordPerUser,
+        RateLimitScope.ChangePasswordPerUser => ChangePasswordPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

@@ -15,8 +15,7 @@ internal sealed record VerifyEmailCommand(string? Token, string? Password, strin
 /// </summary>
 internal sealed class VerifyEmailHandler(
     IRateLimiter limiter,
-    IBreachedPasswordCheck breaches,
-    PasswordWork passwords,
+    NewPasswords newPasswords,
     IAccountStore accounts,
     IdentityMetrics metrics)
 {
@@ -39,10 +38,10 @@ internal sealed class VerifyEmailHandler(
             return Fail("invalid_link", InvalidLink());
         }
 
-        if (PasswordPolicy.Normalize(command.Password!) is not { } password)
+        var password = NewPasswords.Read("/password", command.Password);
+        if (!password.IsSuccess)
         {
-            return Fail("invalid", Failure.Invalid(
-                "/password", "invalid_format", "The password contains something that is not a character."));
+            return Fail("invalid", password.Failure);
         }
 
         var attempts = RateLimitKey.For(RateLimitScope.CompleteRegistrationPerUser, userId);
@@ -52,27 +51,21 @@ internal sealed class VerifyEmailHandler(
             return Fail("rate_limited", Failure.RateLimited(decision.RetryAfter));
         }
 
-        if (await CheckPasswordAsync(password, cancellationToken) is { } rejected)
+        var hash = await newPasswords.HashAsync(password.Value, cancellationToken);
+        if (hash.Failure is { Kind: FailureKind.Unavailable } unavailable)
         {
-            if (rejected.Kind is not FailureKind.Unavailable)
-            {
-                return Fail("password_rejected", rejected);
-            }
-
             // The client is told to try again, so an outage must not use up its attempts.
             await limiter.ReturnAsync(attempts, CancellationToken.None);
-            return Fail("unavailable", rejected);
+            return Fail("unavailable", unavailable);
         }
 
-        if (await passwords.HashAsync(password, cancellationToken) is not { } hash)
+        if (!hash.IsSuccess)
         {
-            await limiter.ReturnAsync(attempts, CancellationToken.None);
-            return Fail("unavailable", new Failure(
-                FailureKind.Unavailable, "auth.busy", "Too many people are signing in at the moment."));
+            return Fail("password_rejected", hash.Failure);
         }
 
         var completion = await accounts.CompleteRegistrationAsync(
-            token, new AccountProfile(hash, displayName.Value!, command.Username!), cancellationToken);
+            token, new AccountProfile(hash.Value, displayName.Value!, command.Username!), cancellationToken);
         switch (completion)
         {
             case RegistrationCompletion.Completed:
@@ -113,28 +106,4 @@ internal sealed class VerifyEmailHandler(
 
         return displayName.Failure ?? ProfileRules.CheckUsername(command.Username);
     }
-
-    private async Task<Failure?> CheckPasswordAsync(string password, CancellationToken cancellationToken)
-    {
-        switch (PasswordPolicy.Check(password))
-        {
-            case PasswordProblem.TooShort:
-                return Rejected("password.too_short", $"Use at least {PasswordPolicy.MinLength} characters.");
-            case PasswordProblem.TooLong:
-                return Rejected("password.too_long", $"Use at most {PasswordPolicy.MaxLength} characters.");
-            default:
-                break;
-        }
-
-        return await breaches.CheckAsync(password, cancellationToken) switch
-        {
-            BreachCheck.NotFound => null,
-            BreachCheck.Breached => Rejected(
-                "password.breached", "This password appears in a known data breach. Choose another one."),
-            _ => new Failure(
-                FailureKind.Unavailable, "password.check_unavailable", "The password cannot be checked at the moment."),
-        };
-    }
-
-    private static Failure Rejected(string code, string detail) => new(FailureKind.RuleViolation, code, detail);
 }

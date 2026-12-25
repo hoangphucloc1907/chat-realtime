@@ -37,6 +37,19 @@
       "type": "object", "required": ["user_id"],
       "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
     },
+    "UserPasswordResetRequestedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": {
+        "user_id": {
+          "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }],
+          "description": "null when no account has the email that was entered: the api writes the event for every request, so that the time of its answer shows no difference"
+        }
+      }
+    },
+    "UserPasswordChangedV1": {
+      "type": "object", "required": ["user_id"],
+      "properties": { "user_id": { "$ref": "common.schema.json#/$defs/Uuid" } }
+    },
     "UserProfileUpdatedV1": {
       "type": "object", "required": ["user_id", "changed"],
       "properties": {

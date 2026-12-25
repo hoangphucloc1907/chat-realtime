@@ -23,6 +23,10 @@ public enum RateLimitScope
     RegistrationNoticePerUser,
     ChangeUsernamePerUser,
     UpdateProfilePerUser,
+    ForgotPasswordPerAddress,
+    PasswordResetEmailPerUser,
+    ResetPasswordPerUser,
+    ChangePasswordPerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

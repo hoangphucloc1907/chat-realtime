@@ -2,6 +2,7 @@ using ChatCore.Identity.Application.Ports;
 using ChatCore.Identity.Contracts;
 using ChatCore.Identity.Domain;
 using ChatCore.Platform.Events;
+using ChatCore.Platform.Identity;
 using ChatCore.Platform.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -15,6 +16,7 @@ internal sealed class PostgreSqlAccountStore(
     private static readonly EventType _registered = EventType.Parse(UserRegisteredV1.EventType);
     private static readonly EventType _registrationRepeated = EventType.Parse(UserRegistrationRepeatedV1.EventType);
     private static readonly EventType _emailVerified = EventType.Parse(UserEmailVerifiedV1.EventType);
+    private static readonly EventType _resetRequested = EventType.Parse(UserPasswordResetRequestedV1.EventType);
 
     public async Task<bool> RegisterAsync(NewAccount account, CancellationToken cancellationToken)
     {
@@ -31,7 +33,9 @@ internal sealed class PostgreSqlAccountStore(
 
         // Also for an account that was just created: every case runs the same statements, so that the time of the answer
         // shows no difference (TH-11).
-        var userId = await FindIdAsync(account, transaction, cancellationToken);
+        // Not found only if the existing account was deleted since the INSERT; then the client may try again.
+        var userId = await FindIdAsync(account.WorkspaceId, account.Email, transaction, cancellationToken)
+            ?? throw new InvalidOperationException("The account was deleted during the registration.");
         var created = userId == account.UserId;
         await AddEventAsync(
             created ? _registered : _registrationRepeated,
@@ -44,9 +48,9 @@ internal sealed class PostgreSqlAccountStore(
         return created;
     }
 
-    /// <summary>Not a LINQ query: EF Core translates one on its first use, which would make that registration slower.</summary>
-    private static async Task<Guid> FindIdAsync(
-        NewAccount account, IDbContextTransaction transaction, CancellationToken cancellationToken)
+    /// <summary>Not a LINQ query: EF Core translates one on its first use, which would make that request slower.</summary>
+    private static async Task<Guid?> FindIdAsync(
+        Guid workspaceId, string email, IDbContextTransaction transaction, CancellationToken cancellationToken)
     {
         var npgsql = (NpgsqlTransaction)transaction.GetDbTransaction();
         await using var command = new NpgsqlCommand(
@@ -56,11 +60,9 @@ internal sealed class PostgreSqlAccountStore(
             """,
             npgsql.Connection,
             npgsql);
-        command.Parameters.AddWithValue("workspace", account.WorkspaceId);
-        command.Parameters.AddWithValue("email", account.Email);
-        // Not found only if the existing account was deleted since the INSERT; then the client may try again.
-        return (Guid)(await command.ExecuteScalarAsync(cancellationToken)
-            ?? throw new InvalidOperationException("The account was deleted during the registration."));
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("email", email);
+        return (Guid?)await command.ExecuteScalarAsync(cancellationToken);
     }
 
     public async Task<Guid?> FindUnverifiedAsync(byte[] tokenHash, CancellationToken cancellationToken)
@@ -166,17 +168,59 @@ internal sealed class PostgreSqlAccountStore(
     public async Task AddVerificationTokenAsync(NewVerificationToken token, CancellationToken cancellationToken)
     {
         await using var database = await contexts.CreateDbContextAsync(cancellationToken);
-        database.VerificationTokens.Add(new VerificationTokenRow
-        {
-            Id = token.Id,
-            UserId = token.UserId,
-            Purpose = VerificationTokenRow.VerifyEmail,
-            TokenHash = token.Hash,
-            ExpiresAt = token.ExpiresAt,
-            CreatedAt = time.GetUtcNow(),
-        });
+        database.VerificationTokens.Add(RowOf(token, VerificationTokenRow.VerifyEmail, time.GetUtcNow()));
         await database.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task RequestPasswordResetAsync(string email, CancellationToken cancellationToken)
+    {
+        await using var database = await contexts.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        // The status is not looked at here: what follows from it is up to the worker.
+        var userId = await FindIdAsync(DefaultWorkspace.Id, email, transaction, cancellationToken);
+        await AddEventAsync(
+            _resetRequested,
+            userId ?? UuidV7.Create(time),
+            DefaultWorkspace.Id,
+            new UserPasswordResetRequestedV1(userId),
+            transaction,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<bool> ReplacePasswordResetTokenAsync(NewVerificationToken token, CancellationToken cancellationToken)
+    {
+        await using var database = await contexts.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        // Two e-mails at the same time must not leave two valid links, and a reset must not run in between.
+        await database.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM identity.users WHERE id = {token.UserId} FOR NO KEY UPDATE", cancellationToken);
+        if (!await database.Users.AnyAsync(
+            user => user.Id == token.UserId && user.Status == UserStatus.Active, cancellationToken))
+        {
+            return false;
+        }
+
+        var now = time.GetUtcNow();
+        await database.VerificationTokens
+            .Where(earlier => earlier.UserId == token.UserId && earlier.Purpose == VerificationTokenRow.ResetPassword
+                && earlier.UsedAt == null)
+            .ExecuteUpdateAsync(row => row.SetProperty(earlier => earlier.UsedAt, now), cancellationToken);
+        database.VerificationTokens.Add(RowOf(token, VerificationTokenRow.ResetPassword, now));
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private static VerificationTokenRow RowOf(NewVerificationToken token, string purpose, DateTimeOffset now) => new()
+    {
+        Id = token.Id,
+        UserId = token.UserId,
+        Purpose = purpose,
+        TokenHash = token.Hash,
+        ExpiresAt = token.ExpiresAt,
+        CreatedAt = now,
+    };
 
     private Task AddEventAsync(
         EventType type,

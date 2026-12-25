@@ -29,8 +29,8 @@ internal enum SessionRevocation
 }
 
 /// <summary>
-/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions; password
-/// change and session list come with later stories of EP-01.
+/// The audit entries of sign-in, password and session (FR-095). The use cases write them in their transactions; the
+/// session list comes with a later story of EP-01.
 /// </summary>
 internal static class IdentityAudit
 {

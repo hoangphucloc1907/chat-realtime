@@ -36,6 +36,21 @@ public sealed record UserRegistrationRepeatedV1(Guid UserId)
     public const string EventType = "chatcore.identity.user.registration_repeated.v1";
 }
 
+/// <summary>
+/// EVT-036: somebody entered an e-mail address to reset a forgotten password. Null when no account has the address: the
+/// event is written anyway, so that the time of the answer does not show the difference.
+/// </summary>
+public sealed record UserPasswordResetRequestedV1(Guid? UserId)
+{
+    public const string EventType = "chatcore.identity.user.password_reset_requested.v1";
+}
+
+/// <summary>EVT-037: the account has another password, after a reset or a change.</summary>
+public sealed record UserPasswordChangedV1(Guid UserId)
+{
+    public const string EventType = "chatcore.identity.user.password_changed.v1";
+}
+
 /// <summary>EVT-035: the user asked for another verification e-mail. Not written any more since STORY-0109.</summary>
 public sealed record UserVerificationRequestedV1(Guid UserId)
 {

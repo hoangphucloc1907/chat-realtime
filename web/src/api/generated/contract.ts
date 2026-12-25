@@ -386,9 +386,33 @@ export interface paths {
         };
       };
       "responses": {
-        /** Always returns 202 */
+        /** The same answer after the same work, whether or not the email has an account (TH-11). Nothing is sent for an unknown, unverified or suspended account, nor beyond 5 emails per hour and account. */
         202: {
           "content"?: never;
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Requesting a reset is switched off (flag `accounts.password_reset`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
         /** Rate limit exceeded (BR-025) */
         429: {
@@ -413,13 +437,34 @@ export interface paths {
           "application/json": {
             "token": string;
             "new_password": string;
+            /** The same as for `POST /v1/auth/login` */
+            "device"?: {
+              /** Send the previous device_id of the browser if available. One that does not belong to the account is replaced; the answer has the one that counts */
+              "id"?: Schemas["Uuid"];
+              /** Not empty, no control characters */
+              "name": string;
+            };
           };
         };
       };
       "responses": {
-        /** Reset */
+        /** Reset, for a request with `device`. Sign in with this device_id */
+        200: {
+          "content": {
+            "application/json": {
+              "device_id": Schemas["Uuid"];
+            };
+          };
+        };
+        /** Reset, for a request without `device` */
         204: {
           "content"?: never;
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
         /** Verification/reset token unknown, expired or already used (not distinguished) */
         410: {
@@ -427,8 +472,32 @@ export interface paths {
             "application/problem+json": Schemas["Problem"];
           };
         };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -459,14 +528,50 @@ export interface paths {
         204: {
           "content"?: never;
         };
-        /** Wrong credentials (generic message) */
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The current password is wrong (`code` is `auth.invalid_credentials`; do not refresh and repeat, that would count as another attempt), or the access token is missing or invalid (`unauthorized`) */
         401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Changing the password is switched off (flag `accounts.password_change`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
         };
         /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
