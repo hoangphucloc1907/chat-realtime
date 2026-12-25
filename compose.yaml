@@ -48,6 +48,9 @@ x-app-environment: &app-environment
 
 # Only the api and worker roles know the database.
 x-database-environment: &database-environment
+  # Relaxed on a development machine; deploy/demo.env sets the values of BR-025.
+  RateLimits__SendPerUser__Permits: ${CHATCORE_SEND_LIMIT_USER:-10000}
+  RateLimits__SendPerConversation__Permits: ${CHATCORE_SEND_LIMIT_CONVERSATION:-10000}
   # The pools of all processes together must stay below max_connections (100): 2 api and 1 worker use at most 75.
   # Beyond that a request waits for a connection instead of being refused by PostgreSQL.
   Database__ConnectionString: Host=postgres;Database=chatcore;Username=app_rw;GSS Encryption Mode=Disable;Maximum Pool Size=25

@@ -69,6 +69,9 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("Database:ConnectionString", application.ConnectionString),
             ("Redis:Configuration", valkey.Address),
             ("Auth:DevTokens", "true"),
+            // Out of the way of the tests that are not about them.
+            ("RateLimits:SendPerUser:Permits", "1000000"),
+            ("RateLimits:SendPerConversation:Permits", "1000000"),
             .. settings,
         ],
         configure);

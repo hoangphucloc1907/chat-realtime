@@ -19,6 +19,7 @@ public static class FailureResults
                 FailureKind.Forbidden => StatusCodes.Status403Forbidden,
                 FailureKind.Conflict => StatusCodes.Status409Conflict,
                 FailureKind.RuleViolation => StatusCodes.Status422UnprocessableEntity,
+                FailureKind.RateLimited => StatusCodes.Status429TooManyRequests,
                 FailureKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
                 _ => throw new ArgumentOutOfRangeException(nameof(failure)),
             },
@@ -32,6 +33,12 @@ public static class FailureResults
         else
         {
             problem.Extensions["code"] = failure.Code;
+        }
+
+        if (failure.RetryAfter is { } wait)
+        {
+            // Rounded up, or a client that waits exactly this long would be too early.
+            problem.Extensions[ProblemWriter.RetryAfterField] = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
         }
 
         return TypedResults.Problem(problem);

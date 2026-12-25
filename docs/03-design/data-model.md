@@ -484,7 +484,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `conv:members:{conversation_id}` | hash | 1 hour | api, worker | api, gateway | `version`, `members` (JSON: user_id, member_type, window) |
 | `user:shares:{user_id}` | set | 10 minutes | api | gateway | IDs of users sharing a conversation (presence rights, `BR-016`) |
 | `auth:revoked:{session_id}` | string | 300 s | api, worker | api | Revoked session (ADR-0013) |
-| `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`) |
+| `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name, or an IP address (IPv6: the /64 network) |
 | `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |
 | `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events: `event`, `stream`, `entry_id`, `attempts`, `error` (exception type only) |
 | `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |

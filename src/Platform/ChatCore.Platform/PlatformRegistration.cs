@@ -7,6 +7,7 @@ using ChatCore.Platform.Features;
 using ChatCore.Platform.Health;
 using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
+using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -67,6 +68,11 @@ public static class PlatformRegistration
         if (role is AppRole.Worker)
         {
             services.AddEvents();
+        }
+
+        if (role is AppRole.Api)
+        {
+            services.AddRateLimiting();
         }
 
         services.AddRoleHealthChecks(role);
@@ -146,6 +152,17 @@ public static class PlatformRegistration
         services.AddValidatedOptions<EventsOptions>(EventsOptions.Section);
         services.AddSingleton<ConsumerMetrics>();
         services.AddSingleton<ProcessedEvents>();
+    }
+
+    private static void AddRateLimiting(this IServiceCollection services)
+    {
+        services.AddOptions<RateLimitOptions>().BindConfiguration(RateLimitOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<RateLimitOptions>, RateLimitOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<RateLimitOptions>>().Value);
+        services.AddSingleton<ValkeyRateLimiter>();
+        services.AddSingleton<LocalRateLimiter>();
+        services.AddSingleton<RateLimitMetrics>();
+        services.AddSingleton<IRateLimiter, RateLimiter>();
     }
 
     private static void AddValidatedOptions<T>(this IServiceCollection services, string section)

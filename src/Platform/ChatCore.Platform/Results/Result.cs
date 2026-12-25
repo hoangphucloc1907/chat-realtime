@@ -20,6 +20,9 @@ public enum FailureKind
     /// <summary>422: a business rule forbids it.</summary>
     RuleViolation,
 
+    /// <summary>429: too many requests; the client may retry after <see cref="Failure.RetryAfter"/>.</summary>
+    RateLimited,
+
     /// <summary>503: a dependency failed; the client may retry.</summary>
     Unavailable,
 }
@@ -27,7 +30,12 @@ public enum FailureKind
 /// <summary><paramref name="Field"/> is a JSON Pointer, for <see cref="FailureKind.Invalid"/>.</summary>
 public sealed record Failure(FailureKind Kind, string Code, string? Detail = null, string? Field = null)
 {
+    public TimeSpan? RetryAfter { get; init; }
+
     public static Failure NotFound { get; } = new(FailureKind.NotFound, "not_found");
+
+    public static Failure RateLimited(TimeSpan retryAfter) =>
+        new(FailureKind.RateLimited, "rate_limited", "Too many requests in a short time.") { RetryAfter = retryAfter };
 
     public static Failure Invalid(string field, string code, string detail) =>
         new(FailureKind.Invalid, code, detail, field);

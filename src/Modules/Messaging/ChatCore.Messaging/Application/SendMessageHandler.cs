@@ -3,6 +3,7 @@ using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Identity;
+using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Results;
 
 namespace ChatCore.Messaging.Application;
@@ -20,12 +21,13 @@ internal sealed record SendMessageCommand(
 internal sealed record SentMessage(MessageView Message, bool Created);
 
 /// <summary>
-/// The send pipeline (flow F02): before_persist hooks → transaction → ACK, and after_persist hooks in the background.
+/// The send pipeline (flow F02): rate limits → before_persist hooks → transaction → ACK, and after_persist hooks in the background.
 /// It knows no message type; adding one does not change it (QS-015).
 /// </summary>
 internal sealed class SendMessageHandler(
     BeforePersistPipeline beforePersist,
     IMessageStore store,
+    IRateLimiter limiter,
     AfterPersistDispatcher afterPersist,
     MessagingMetrics metrics,
     TimeProvider time)
@@ -36,6 +38,12 @@ internal sealed class SendMessageHandler(
         SendMessageCommand command, CancellationToken cancellationToken)
     {
         var receivedAt = time.GetUtcNow();
+        if (await CheckLimitsAsync(command, cancellationToken) is { } limited)
+        {
+            metrics.CountSend("rate_limited");
+            return limited;
+        }
+
         var draft = ToDraft(command);
         if (draft.IsSuccess)
         {
@@ -91,6 +99,38 @@ internal sealed class SendMessageHandler(
         }
 
         return new SentMessage(MessageView.For(command.Sender.UserId, stored.Message), stored.Created);
+    }
+
+    /// <summary>
+    /// The limits of BR-025. That of the conversation concerns its members only: somebody else must not be able to use it
+    /// up, nor to learn from the answer that the conversation exists.
+    /// </summary>
+    private async Task<Failure?> CheckLimitsAsync(SendMessageCommand command, CancellationToken cancellationToken)
+    {
+        var perUser = RateLimitKey.For(RateLimitScope.SendPerUser, command.Sender.UserId);
+        var decision = await limiter.AcquireAsync([perUser], cancellationToken);
+        if (!decision.IsAllowed)
+        {
+            return Failure.RateLimited(decision.RetryAfter);
+        }
+
+        var membership = await store.FindMembershipAsync(
+            command.ConversationId, command.Sender.WorkspaceId, command.Sender.UserId, cancellationToken);
+        if (membership is not { LeftAtSeq: null })
+        {
+            return null; // The transaction refuses the message, or finds the one that was sent before.
+        }
+
+        decision = await limiter.AcquireAsync(
+            [RateLimitKey.For(RateLimitScope.SendPerConversation, command.ConversationId)], cancellationToken);
+        if (decision.IsAllowed)
+        {
+            return null;
+        }
+
+        // The message was not sent, so it does not count for the user either.
+        await limiter.ReturnAsync(perUser, CancellationToken.None);
+        return Failure.RateLimited(decision.RetryAfter);
     }
 
     private static Result<MessageDraft> ToDraft(SendMessageCommand command)
