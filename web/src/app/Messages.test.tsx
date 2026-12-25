@@ -336,6 +336,27 @@ describe('writing (FR-040)', () => {
     await waitForBubbles(['Hi', 'First', 'Of the other person', 'Second']);
   });
 
+  test('an answer to a poll that is older than the confirmed message does not repeat it', async () => {
+    const slow = pending();
+    let isSlow = false;
+    const store = createStore(friend, ['Hi']);
+    const { user } = await open(`/c/${friend.id}`, {
+      [INBOX]: () => page([friend]),
+      ...store.routes,
+      [store.READ]: (request) => (isSlow ? slow.response : store.get(request)),
+    });
+    await waitForBubbles(['Hi']);
+    isSlow = true;
+    await pass(15_000);
+    await user.type(input(), 'Mine{Enter}');
+    await screen.findByText('Sent');
+    await slow.answer(
+      Response.json({ items: store.stored.slice(1), has_more_before: true, has_more_after: false }),
+    );
+    await pass(100);
+    expect(bubbles()).toEqual(['Hi', 'Mine']);
+  });
+
   test.each([
     [problem(404, { code: 'not_found' }), 'You can no longer write in this conversation.'],
     [problem(429, { code: 'rate_limited', retry_after_seconds: 5 }), 'Wait 5 seconds'],
@@ -411,6 +432,27 @@ describe('several conversations and accounts', () => {
     expect(document.body.textContent).not.toContain('Secret');
     await pass(30_000);
     expect(sent.filter(({ route }) => route === store.SEND)).toEqual([]);
+  });
+
+  test('a message that waits for its turn is not sent with the session of another account', async () => {
+    const slow = pending();
+    const { user, store } = await openFriend(['Hi'], {
+      [`POST /v1/conversations/${friend.id}/messages`]: () => slow.response,
+    });
+    await waitForBubbles(['Hi']);
+    await user.type(input(), 'First{Enter}');
+    await user.type(input(), 'Second{Enter}');
+    const other = (await signedIn('Somebody else').json()) as { user: object };
+    const sent = serve({
+      [REFRESH]: () => Response.json({ ...other, user: { ...other.user, id: id(77) } }),
+      [INBOX]: () => page([]),
+      [store.SEND]: (request, body) => store.post(request, body),
+    });
+    await act(() => session.refresh());
+    await screen.findByText('Somebody else');
+    await slow.answer(problem(500, { code: 'x' }));
+    await pass(1_000);
+    expect(sent.map(({ route }) => route)).not.toContain(store.SEND);
   });
 
   test('somebody who was added again does not see the messages of before (BR-008)', async () => {
