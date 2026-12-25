@@ -257,7 +257,6 @@ public sealed class FLOW_F03_GroupFanout(Cluster cluster) : IClassFixture<Cluste
         using var opened = await cluster.CallAsync(
             HttpMethod.Post, "/v1/conversations/direct", alice, new { user_id = bob.Id });
         var conversation = (await FLOW_F02_SendAcrossGateways.ReadAsync(opened)).GetProperty("id").GetGuid();
-        await DeliveredAsync(conversation);
         await using var ofBob = await RealtimeClient.ConnectAsync(cluster.Gateway1, bob);
 
         await cluster.Api.Services.GetRequiredService<RealtimeUpdates>().ConversationUpdatedAsync(
