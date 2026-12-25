@@ -364,11 +364,12 @@ sequenceDiagram
     C->>API: POST /v1/attachments {name, size, mime, purpose: message}
     API->>API: BR-012: size, declared type, quota
     API->>PG: INSERT attachments (pending)
-    API-->>C: 201 {attachment, upload {url, fields (policy: content-length-range ≤ 25 MB), expires 10 minutes}}
+    API-->>C: 201 {attachment, upload {url, fields (policy: exactly this size, ≤ 25 MB), expires 10 minutes}}
     C->>S3: POST multipart (presigned) — show progress
     S3-->>C: 204
     C->>API: POST /v1/attachments/{id}/complete
-    API->>S3: HEAD (size); GET range 0–8 KB (magic bytes)
+    API->>S3: HEAD (size), copy to a key that no form names
+    API->>S3: GET of the copy: first 8 KB (magic bytes), for a ZIP also its list of files
     alt Real type not allowed or different from declared
         API->>S3: DELETE object
         API-->>C: 415
@@ -385,6 +386,10 @@ sequenceDiagram
     WK->>WK: attachment.ready → fan-out message.updated {change: attachments}
     Note over C: Recipient: GET /v1/attachments/{id}/download → check the read window → 302 presigned GET 5 minutes (file domain)
 ```
+
+**Why a copy** (STORY-0701): the form works until it expires, also after the check, so the uploader could replace a checked file. The copy is of exactly one version (`x-amz-copy-source-if-match`), only the copy is checked, and only its key is stored. What the form writes later belongs to nothing.
+
+**What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text is a file without control characters. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, only take space; STORY-0703 deletes them.
 
 ## F10. Push when offline
 
