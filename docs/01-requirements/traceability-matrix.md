@@ -40,7 +40,7 @@ related:
 | FR-020 | Find users | M | F18 | STORY-0201, STORY-1206 | AT-FR020, E2E-UJ01 |
 | FR-021 | 1-1 conversation | M | F18 | STORY-0201, STORY-1208 | AT-FR021, E2E-UJ01 |
 | FR-022 | Create a group | M | F18 | STORY-0202 | AT-FR022, E2E-UJ03 |
-| FR-023 | Add members | M | F18 | STORY-0203 | AT-FR023, E2E-UJ03 |
+| FR-023 | Add members | M | F18 | STORY-0203, STORY-0901 (blocks) | AT-FR023, E2E-UJ03 |
 | FR-024 | Remove members and leave a group | M | F18 | STORY-0203 | AT-FR024, E2E-UJ03 |
 | FR-025 | Change roles | M | F18 | STORY-0204 | AT-FR025, E2E-UJ03 |
 | FR-026 | Edit group details | S | — | STORY-0005, STORY-0206 | AT-FR026 |

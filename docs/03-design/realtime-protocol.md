@@ -126,6 +126,8 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
    - `seq > L + 1`: buffer it; call `GET …/messages?after_seq=L` to fill the gap (debounce 300 ms, `ASSUMPTION`).
    - `message.updated`: apply if `mod_seq` > that message's local `mod_seq`; if `mod_seq` > `M + 1` (the conversation's contiguous `mod_seq` pointer), call `…/changes?after_mod_seq=M`.
    - `read_marker`, `receipt`: take the `max` with the local value (only increases, INV-18).
+   - `system.member_added`, `system.member_removed` and `system.member_left`, applied in the order of `seq` like every message: `membership_version` + 1, and `member_count` plus the length of `target_ids`, or minus 1. Members who stay get no other frame about it.
+   - `membership.changed` (only for the person concerned): store `conversation`, unless the local state is newer. Newer is the larger `joined_at_seq`; if they are equal, the state with a `left_at_seq` (a membership ends once). `conversation` may already be newer than `change`; the state counts.
 4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope.
 
 ## 8. Heartbeat and dead connection detection

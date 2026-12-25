@@ -49,4 +49,11 @@ internal interface IInboxStore
         InboxPosition? after,
         int limit,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One conversation as each of these current or former members sees it, whatever list it is in. Without those who
+    /// never were a member.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, InboxEntry>> FindAsync(
+        Guid conversationId, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken);
 }

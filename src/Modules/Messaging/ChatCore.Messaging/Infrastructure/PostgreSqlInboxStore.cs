@@ -6,19 +6,37 @@ namespace ChatCore.Messaging.Infrastructure;
 
 internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInboxStore
 {
-    // Starts from the memberships of the user (members_user_idx), which are read completely for every page. The last message is a lookup by primary key for each row of the page only.
-    //
     // A former member sees the state of the moment of leaving: visible_seq and activity stop there.
+    private const string Memberships = """
+        SELECT c.id, c.kind, c.title, c.avatar_attachment_id, c.status, c.member_count, c.last_seq, c.last_mod_seq,
+               c.membership_version, m.role, m.member_type, m.joined_at_seq, m.left_at_seq, m.last_read_seq,
+               m.last_delivered_seq, m.muted_until, m.pinned_at, m.archived_at, m.request_state, m.user_id,
+               LEAST(c.last_seq, m.left_at_seq) AS visible_seq,
+               LEAST(c.last_activity_at, m.left_at) AS activity,
+               m.pinned_at IS NOT NULL AS is_pinned
+          FROM messaging.conversation_members m JOIN messaging.conversations c ON c.id = m.conversation_id
+        """;
+
+    // From a table "page" with the columns above. The last message is a lookup by primary key for each row.
+    private const string SelectEntries = """
+        SELECT p.id, p.kind, p.title, p.avatar_attachment_id, p.status, p.member_count, p.last_seq, p.last_mod_seq,
+               p.membership_version, p.role, p.member_type, p.joined_at_seq, p.left_at_seq, p.last_read_seq,
+               p.last_delivered_seq, p.muted_until, p.pinned_at, p.archived_at, p.request_state, p.activity,
+               l.id, l.seq, l.mod_seq, l.sender_id, l.client_msg_id, l.type, l.content, l.fallback, l.metadata,
+               l.created_at, l.edited_at, l.deleted_at, p.user_id
+          FROM page p
+          LEFT JOIN messaging.messages l
+            ON l.conversation_id = p.id AND l.seq = p.visible_seq AND p.visible_seq > p.joined_at_seq
+        """;
+
+    private const int UserIdColumn = 32;
+
+    // Starts from the memberships of the user (members_user_idx), which are read completely for every page.
+    //
     // A new message will bring a conversation back by clearing archived_at (BR-030, STORY-0207).
-    private const string Read = """
+    private const string Read = $"""
         WITH mine AS (
-          SELECT c.id, c.kind, c.title, c.avatar_attachment_id, c.status, c.member_count, c.last_seq, c.last_mod_seq,
-                 c.membership_version, m.role, m.member_type, m.joined_at_seq, m.left_at_seq, m.last_read_seq,
-                 m.last_delivered_seq, m.muted_until, m.pinned_at, m.archived_at, m.request_state,
-                 LEAST(c.last_seq, m.left_at_seq) AS visible_seq,
-                 LEAST(c.last_activity_at, m.left_at) AS activity,
-                 m.pinned_at IS NOT NULL AS is_pinned
-            FROM messaging.conversation_members m JOIN messaging.conversations c ON c.id = m.conversation_id
+          {Memberships}
            WHERE m.user_id = @user AND c.workspace_id = @workspace AND c.status = 'active'
         ), listed AS (
           SELECT *, CASE
@@ -35,15 +53,16 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
            ORDER BY is_pinned DESC, activity DESC, id DESC
            LIMIT @limit
         )
-        SELECT p.id, p.kind, p.title, p.avatar_attachment_id, p.status, p.member_count, p.last_seq, p.last_mod_seq,
-               p.membership_version, p.role, p.member_type, p.joined_at_seq, p.left_at_seq, p.last_read_seq,
-               p.last_delivered_seq, p.muted_until, p.pinned_at, p.archived_at, p.request_state, p.activity,
-               l.id, l.seq, l.mod_seq, l.sender_id, l.client_msg_id, l.type, l.content, l.fallback, l.metadata,
-               l.created_at, l.edited_at, l.deleted_at
-          FROM page p
-          LEFT JOIN messaging.messages l
-            ON l.conversation_id = p.id AND l.seq = p.visible_seq AND p.visible_seq > p.joined_at_seq
+        {SelectEntries}
          ORDER BY p.is_pinned DESC, p.activity DESC, p.id DESC
+        """;
+
+    private const string Find = $"""
+        WITH page AS (
+          {Memberships}
+           WHERE m.conversation_id = @conversation AND m.user_id = ANY(@users) AND c.status = 'active'
+        )
+        {SelectEntries}
         """;
 
     public async Task<IReadOnlyList<InboxEntry>> ReadAsync(
@@ -76,6 +95,22 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
         while (await reader.ReadAsync(cancellationToken))
         {
             entries.Add(ToEntry(reader));
+        }
+
+        return entries;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, InboxEntry>> FindAsync(
+        Guid conversationId, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(Find);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("users", userIds);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var entries = new Dictionary<Guid, InboxEntry>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            entries.Add(reader.GetGuid(UserIdColumn), ToEntry(reader));
         }
 
         return entries;

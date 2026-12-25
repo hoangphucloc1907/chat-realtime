@@ -44,7 +44,7 @@
       }
     },
     "SystemBlock": {
-      "description": "Structured data of a system message; the client builds the displayed sentence in its own language. system.group_created: event group_created, actor_id is the creator, data.title is the name of the group.",
+      "description": "Structured data of a system message; the client builds the displayed sentence in its own language. system.group_created: event group_created, actor_id is the creator, data.title is the name of the group. system.member_added: event member_added, actor_id added the people in target_ids. system.member_removed: event member_removed, actor_id removed the one person in target_ids. system.member_left: event member_left, actor_id is the person who left.",
       "type": "object",
       "required": ["type", "event"],
       "properties": {
