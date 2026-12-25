@@ -61,6 +61,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Traces, metrics | Tempo, Prometheus | Internal | Operations | 7 days / 30 days | Retention |
 | Backups (entire DB) | WAL-G → off-host object storage | Confidential | Recovery | Base backups 35 days | Natural expiry; `erasure_log` replayed on restore |
 | Local data (messages, conversations) | IndexedDB in the browser | Confidential | Fast opening, offline | Until sign-out | Deleted on sign-out |
+| ID of the device (a random number), chosen language and theme | `localStorage` in the browser | Internal | One session per device (`BR-026`), display | Until the user clears the data of the site; also after sign-out (F01) | By the user |
 
 ## 3. Processors and where data passes through
 

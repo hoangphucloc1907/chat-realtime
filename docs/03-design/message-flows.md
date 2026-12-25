@@ -121,6 +121,17 @@ sequenceDiagram
 
 Why: ADR-0030. An unknown token, an expired or revoked session and a suspended account get the same `401`. The cookie stays, because the answer may arrive after a new sign-in. The web client sends the request with `fetch` in its default mode; with `mode: "same-origin"` and the policy `no-referrer` browsers send `Origin: null`, which is refused.
 
+**The web client** ([session.ts](../../web/src/api/session.ts), STORY-0304):
+
+- The access token is only in the memory of the tab. After a reload the client asks for a new one with the cookie.
+- Refresh, sign-in and sign-out hold one lock of the Web Locks API across all tabs until their answer is here, so no second refresh starts while an answer is pending, and a late cookie of a refresh cannot replace the one of a new sign-in. Every request has a time limit, so the lock is always given back; it is never taken by force.
+- Each tab gets its own access token, 30 s before the old one expires, and only while somebody looks at the tab. Tabs tell each other only "signed in" and "signed out", never a token.
+- Only a `401` ends the session. After no answer or any other error the client stays signed in and tries again: the first time after at most 1 s, because the replaced token is accepted for only 10 s, then with growing pauses up to 60 s, and at once when the network is back. A refresh waits at most 6 s for its answer (`ASSUMPTION`, together with the pause below the 10 s of ADR-0030; to be checked with `chat_auth_refresh_reuse_total`).
+- Signing out without an answer of the server leaves the user signed in and says so: only the server can delete the cookie.
+- Until the WebSocket is closed with `4003` (STORY-0106), a session that ended elsewhere is noticed at the next refresh, after at most 4.5 minutes in a visible tab.
+
+**`device_id` is in `localStorage`** (`chat-core.device`) and stays after signing out, so that the next sign-in belongs to the same device (`BR-026`) and has its own limit of attempts. This is acceptable because it is a random number that opens nothing: without the password it is no proof, the server replaces one that does not belong to the account, and it is in no address and no log. Whoever can run a script in the page could read it and use up the attempts of this device, but could do more harm with the open session (TH-04). If the browser blocks storage, every sign-in is a new device.
+
 ## F02. Send a 1-1 message across two gateways
 
 ```mermaid
@@ -492,6 +503,8 @@ sequenceDiagram
     else Verified
         WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
     end
+    C->>API: POST /v1/auth/verify-email/check {token}, when the link is opened
+    API-->>C: 200 {email}; or 410, and the page offers a new link
     Note over C: The page behind the link asks for password, display name and username
     C->>API: POST /v1/auth/verify-email {token, password, display_name, username}
     API->>PG: Token unused and valid? Otherwise 410, before anything else is done or said
@@ -505,6 +518,8 @@ sequenceDiagram
 **Of several requests with one token at the same time only one succeeds:** the transaction changes the account only while it is unverified, and the row lock lets the others wait and then find it active (`410`). The unique index decides between two accounts that want one username (`409`).
 
 **A request without a valid token** receives `410` before its password is hashed or its username is looked up, so the endpoint does not tell strangers which usernames exist. Somebody with a link has 30 attempts per hour and account (`CompleteRegistrationPerUser`, `ASSUMPTION`).
+
+**Checking the link** (`OQ-034`, STORY-0304) does not use it up and does not count as an attempt; the limit is 60 per hour and address (`CheckVerificationLinkPerAddress`, `ASSUMPTION`). If the check gets no answer or any other error than `410`, the page shows the form anyway. The answer names the email of the account: the client needs it to sign in with the password just set, and the link does not contain it. It tells nothing new to whoever has the link, because the link lets them take over the account. If that sign-in fails, the client goes to the sign-in page, which says that the account is ready.
 
 **The breached password service does not answer:** completing the registration fails with `503` and `Retry-After` (fail closed, coding-guidelines §6); the attempt is not counted. **The link** has the token in the fragment (`{Public__AppUrl}/verify-email#token=…`), which browsers do not send to a server; the page behind it (STORY-0304) posts it. **Emails contain no text that somebody entered**, because anybody can cause them to anybody. `Idempotency-Key` has no effect on registration: the answer has no content, and a retry creates no second account, but sends another email.
 

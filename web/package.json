@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "build": "tsc -b && eslint . --max-warnings 0 && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.3.1",
@@ -30,6 +31,7 @@
     "@babel/core": "^8.1.8",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66.1",
     "@redocly/cli": "2.99.0",
     "@rolldown/plugin-babel": "^0.3.2",
     "@testing-library/dom": "^10.4.2",

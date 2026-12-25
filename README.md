@@ -77,7 +77,15 @@ npm test           # Vitest
 npm run format:check
 ```
 
-The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client.
+The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client, and so that the API lets it refresh the session.
+
+Browser tests, against the same environment started with another address:
+
+```bash
+CHATCORE_APP_URL=http://localhost:4173 docker compose --profile local up --build --wait api worker traefik mailpit
+npx --prefix web playwright install --only-shell chromium   # once
+npm --prefix web run test:e2e
+```
 
 ### Repo layout
 

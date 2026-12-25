@@ -63,3 +63,7 @@
     max-width: 50%;
   }
 }
+
+.content [role='alert'] {
+  margin-bottom: var(--space-4);
+}

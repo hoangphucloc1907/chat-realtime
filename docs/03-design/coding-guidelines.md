@@ -252,7 +252,8 @@ The exact version numbers are in `web/package.json`; this table records only the
 | `eslint-plugin-jsx-a11y-x` | Replaces `eslint-plugin-jsx-a11y` (no ESLint 10 support yet) | The original supports ESLint 10 |
 | `react-router` 8, only `BrowserRouter` and its components | Chosen on 2026-12-25 over TanStack Router (28 KB instead of 15 KB compressed; depends on `isbot`, Unlicense) and wouter (Unlicense) | Data loading in routes is needed |
 | `use-intl` 4 | Chosen on 2026-12-25 over `react-intl` (15 KB instead of 12 KB compressed, keys not nested) and `i18next` (24 KB). Texts are in ICU syntax, so `react-intl` can replace it | Maintenance stops, or the languages must load separately |
-| happy-dom 21 | Test only. Lacks `navigator.userActivation`, set in `web/src/test/setup.ts` | A browser behaviour under test is missing: Vitest browser mode |
+| happy-dom 21 | Test only. Lacks `navigator.userActivation` and `navigator.locks`, set in `web/src/test/setup.ts` | A browser behaviour under test is missing: Playwright |
+| Playwright 1.66 | Test only, pinned exactly because it belongs to one version of Chromium. Chosen on 2026-12-25 over the browser mode of Vitest, which runs a test inside one page and needs Playwright anyway: the tests here open several tabs with one cookie, reload them and follow a link from an email. WebKit does not accept `Secure` cookies from `http://localhost` (not verified here), so only Chromium runs | STORY-0604 adds Firefox and WebKit |
 | `eslint-plugin-react` not used | No ESLint 10 support yet | A new version supports it |
 
 ## Recommendations & future extensions
