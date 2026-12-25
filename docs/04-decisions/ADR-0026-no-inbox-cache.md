@@ -12,7 +12,7 @@ related:
 
 ## Purpose & audience
 
-Closes `OQ-028`: a cached inbox page can hide a message from a client that has just connected. Audience: backend and frontend engineers. It replaces **only the cache** in ADR-0009 §7; the per-user rate limit and the reconnection jitter there stay in force, as does the rest of ADR-0009. **The code still has the cache until STORY-0408 is done.**
+Closes `OQ-028`: a cached inbox page can hide a message from a client that has just connected. Audience: backend and frontend engineers. It replaces **only the cache** in ADR-0009 §7; the per-user rate limit and the reconnection jitter there stay in force, as does the rest of ADR-0009. The cache was removed from the code in STORY-0408.
 
 ## Context
 

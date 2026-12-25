@@ -154,7 +154,7 @@ public sealed class AT_FR027_Inbox(Cluster cluster) : IClassFixture<Cluster>
     }
 
     [Fact]
-    public async Task ADR0009_sync_has_a_limit_per_user_that_the_cache_and_other_parameters_do_not_avoid()
+    public async Task ADR0009_sync_has_a_limit_per_user_that_other_parameters_do_not_avoid()
     {
         await using var api = cluster.Start(
             "api", ("RateLimits:SyncPerUser:Permits", "5"), ("RateLimits:SyncPerUser:Seconds", "3600"));
@@ -165,7 +165,7 @@ public sealed class AT_FR027_Inbox(Cluster cluster) : IClassFixture<Cluster>
             Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         }
 
-        using var rejected = await cluster.GetAsync(alice, "/v1/sync/inbox?limit=5", api);
+        using var rejected = await cluster.GetAsync(alice, "/v1/sync/inbox?limit=5", api); // Also the same page again.
         using var other = await cluster.GetAsync(bob, "/v1/sync/inbox", api);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
@@ -239,21 +239,24 @@ public sealed class AT_FR027_Inbox(Cluster cluster) : IClassFixture<Cluster>
     }
 
     [Fact]
-    public async Task Page_is_cached_for_two_seconds_per_user_and_page()
+    public async Task ADR0026_a_message_sent_just_before_the_request_is_always_in_the_page()
     {
         var (alice, bob) = (User.Create(), User.Create());
         var conversation = await cluster.CreateConversationAsync(alice.Id, bob.Id);
-        var first = await ReadAsync(alice);
+        Assert.Equal(0, Unread(Single(await ReadAsync(alice))));
 
-        (await cluster.SendAsync(bob, conversation, "x")).Dispose();
-        var second = await ReadAsync(alice);
+        // The same user asks for the same page again and again, far more often than every two seconds (OQ-028).
+        for (var seq = 1; seq <= 20; seq++)
+        {
+            using var sent = await cluster.SendAsync(bob, conversation, $"text {seq}");
+            Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
 
-        Assert.Equal(first.GetRawText(), second.GetRawText());
-        // server_time tells the client how old the page is.
-        Assert.Equal(1, Unread(Single(await ReadAsync(alice, "limit=49")))); // Another page is not in the cache.
-        Assert.Equal(0, Unread(Single(await ReadAsync(bob)))); // Nor is that of another user.
-        await Task.Delay(2_200, TestContext.Current.CancellationToken);
-        Assert.Equal(1, Unread(Single(await ReadAsync(alice))));
+            var item = Single(await ReadAsync(alice));
+
+            Assert.Equal(seq, item.GetProperty("head").GetProperty("last_seq").GetInt64());
+            Assert.Equal($"text {seq}", item.GetProperty("last_message").GetProperty("fallback").GetString());
+            Assert.Equal(seq, Unread(item));
+        }
     }
 
     [Theory]
@@ -292,7 +295,7 @@ public sealed class AT_FR027_Inbox(Cluster cluster) : IClassFixture<Cluster>
 
         await AssertInvalidAsync(alice, $"cursor={changed}", "/cursor");
         await AssertInvalidAsync(alice, "cursor=nonsense", "/cursor");
-        // The same bytes written differently would be a way around the cache.
+        // The same bytes written differently: one page has one cursor.
         await AssertInvalidAsync(alice, $"cursor={cursor.Insert(middle, "%20")}", "/cursor");
         await AssertInvalidAsync(alice, $"cursor={cursor}%0A", "/cursor");
         await AssertInvalidAsync(alice, $"cursor={new string('A', 600)}", "/cursor");

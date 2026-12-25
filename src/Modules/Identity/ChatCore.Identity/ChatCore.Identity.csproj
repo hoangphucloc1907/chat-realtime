@@ -6,11 +6,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="NSec.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
     <ProjectReference Include="..\ChatCore.Identity.Contracts\ChatCore.Identity.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ChatCore.Identity.Tests" />
     <InternalsVisibleTo Include="ChatCore.IntegrationTests" />
   </ItemGroup>
 </Project>

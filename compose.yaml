@@ -63,6 +63,8 @@ x-api: &api
   environment:
     <<: [*app-environment, *database-environment]
     APP_ROLE: api
+    # Relaxed on a development machine, like the limits for sending.
+    RateLimits__RegisterPerAddress__Permits: ${CHATCORE_REGISTER_LIMIT_ADDRESS:-10000}
   secrets: [redis_password, db_app_password, cursor_hmac_key]
   depends_on:
     migrate: { condition: service_completed_successfully }
@@ -141,6 +143,13 @@ services:
     environment:
       <<: [*app-environment, *database-environment]
       APP_ROLE: worker
+      # Links in e-mails lead here.
+      Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
+      # Mailpit keeps every e-mail and sends none on. It has no TLS and is reached only inside this network.
+      Email__SmtpHost: mailpit
+      Email__SmtpPort: 1025
+      Email__SmtpSecurity: None
+      Email__From: chat-core <no-reply@chat-core.local>
     secrets: [redis_password, db_app_password]
     depends_on:
       migrate: { condition: service_completed_successfully }

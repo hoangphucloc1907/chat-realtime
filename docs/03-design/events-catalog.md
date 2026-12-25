@@ -56,6 +56,8 @@ related:
 | `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
 | `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
+| `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody tried to register with the email of an existing account (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (tells the owner) |
+| `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | An unverified user asked for another verification email (`FR-002`) | `UserVerificationRequestedV1` | Identity (sends it) |
 
 Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
 
@@ -70,7 +72,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6 |
 | `realtime-control` | worker | `events:identity`, `events:messaging` | Closing a connection is idempotent | Looks up the registry, `XADD`s a `control` entry to the gateway stream |
 | `presence-acl` | worker | `events:messaging`, `events:trust`, `events:identity` | Overwrites the set | Maintains `user:shares:{user_id}` |
-| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email |
+| `identity-mailer` | worker | `events:identity` | By `event.id` | Verification email (`EVT-001`, `EVT-035`), notice of a repeated registration (`EVT-034`, at most 3 per hour and account). A crash between sending and recording sends the email twice, each with a token that works |
 | `analytics` | worker | all streams | `processed_events` | Aggregate tables for `KPI-xx` |
 
 ## 4. Privacy

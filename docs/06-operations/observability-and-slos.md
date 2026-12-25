@@ -65,7 +65,8 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 | Consumers | `chat_consumer_lag` (group), `chat_consumer_errors_total`, `chat_dlq_size` | gauge, counter | worker |
 | Receipts | `chat_receipts_apply_lag_seconds`, `chat_receipts_batch_size` | | worker |
 | Push | `chat_push_sent_total` (result), `chat_push_coalesced_total` | counter | worker |
-| Auth | `chat_auth_login_total` (result), `chat_auth_refresh_reuse_total`, `chat_authz_denied_total` (resource) | counter | api |
+| Auth | `chat_auth_register_total` (result: `created`, `existing`, `invalid`, `password_rejected`, `rate_limited`, `unavailable`), `chat_auth_login_total` (result), `chat_auth_refresh_reuse_total`, `chat_authz_denied_total` (resource) | counter | api |
+| Emails | `chat_emails_sent_total` (kind: `verification`, `registration_repeated`) | counter | worker |
 | Rate limits | `chat_ratelimit_rejected_total` (scope), `chat_ratelimit_fallback_total` (decided without Valkey) | counter | api, gateway |
 | Unknown request fields (api-guidelines §1) | `chat_api_unknown_fields_total` (route) | counter | api |
 | Runtime | .NET runtime metrics (GC, thread pool, memory), PostgreSQL exporter, Valkey exporter, node exporter | | everywhere |

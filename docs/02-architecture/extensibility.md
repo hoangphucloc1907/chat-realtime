@@ -42,8 +42,8 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 | `PushProvider` | Notification | Send notifications to devices | Web Push (VAPID) | FCM; APNs | — |
 | `EmailSender` | Identity | Send transactional email | SMTP (Mailpit locally) | An email provider's API | — |
 | `IdentityProvider` | Identity | Authenticate users | Local credentials | OIDC; enterprise SSO (SAML through a broker) | 0013 |
-| `PasswordHasher` | Identity | Hash passwords | Argon2id | — | 0013 |
-| `BreachedPasswordCheck` | Identity | Check for breached passwords | k-anonymity API | Local list | 0013 |
+| `PasswordHasher` | Identity | Hash passwords | Argon2id (NSec, libsodium) | — | 0013 |
+| `BreachedPasswordCheck` | Identity | Check for breached passwords | k-anonymity API (Pwned Passwords) | Local list | 0013 |
 | `SearchIndex` | Search | Index and query | PostgreSQL full-text (`unaccent`) | OpenSearch; Meilisearch; vector index (pgvector) | — |
 | `FeatureFlags` | Platform | Turn features on/off by audience | Internal configuration (Microsoft.FeatureManagement) | An OpenFeature-compatible provider | — |
 | `RateLimiter` | Platform | Distributed token bucket | Redis/Valkey + Lua | Rate limiting in a dedicated API gateway | — |

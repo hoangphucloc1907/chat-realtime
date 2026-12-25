@@ -104,7 +104,8 @@ flowchart TB
 |---|---|---|---|
 | Browser | HTTPS REST `api.<domain>`, WSS `rt.<domain>`, files through `files.<domain>` (storage domain) | All data the user is allowed to see | Main trust boundary |
 | Web Push services | HTTPS, VAPID, payload encrypted per RFC 8291 | Payload encrypted for the browser; the push service cannot read the content | Port `PushProvider` |
-| Email service | API or SMTP | Email address, display name, links with tokens | Port `EmailSender`; provider chosen in M0 |
+| Email service | API or SMTP | Email address, links with tokens | Port `EmailSender`; SMTP, to Mailpit in `local` and `demo` |
+| Pwned Passwords | HTTPS (range API) | First 5 characters of the SHA-1 hash of a new password | Port `BreachedPasswordCheck`; without an answer registration fails with `503` |
 | Object storage | S3 API | User files | Port `ObjectStorage` |
 
 ---

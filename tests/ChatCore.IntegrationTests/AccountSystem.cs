@@ -1,0 +1,305 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace ChatCore.IntegrationTests;
+
+// Not in parallel with other tests: LogRecorder sees the spans of the whole process, which would slow them down.
+[CollectionDefinition(nameof(AccountTests), DisableParallelization = true)]
+public sealed class AccountTests : ICollectionFixture<AccountSystem>;
+
+public sealed record Mail(string To, string From, string Subject, string Text);
+
+/// <summary>An api and a worker with a real mail server (Mailpit) and a stand-in for the breached password service.</summary>
+public sealed partial class AccountSystem(PostgreSqlFixture postgreSql) : IAsyncLifetime
+{
+    // The image of compose.yaml.
+    private const string MailpitImage =
+        "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
+
+    public const string AppUrl = "http://app.test:18080";
+    public const string Password = "correct horse battery staple";
+    private readonly ValkeyServer _valkey = new();
+    private readonly IContainer _mailpit = new ContainerBuilder(MailpitImage)
+        .WithPortBinding(1025, assignRandomHostPort: true)
+        .WithPortBinding(8025, assignRandomHostPort: true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(
+            request => request.ForPort(8025).ForPath("/readyz")))
+        .Build();
+    private HttpClient? _mailbox;
+
+    public TestSystem System { get; private set; } = null!;
+
+    public BreachService Breaches { get; } = new();
+
+    /// <summary>Everything api and worker log, before the allowlist removes anything.</summary>
+    public LogRecorder Logs { get; } = new();
+
+    public RoleHost Api { get; private set; } = null!;
+
+    private (string, string)[] Settings =>
+    [
+        ("BreachedPasswords:BaseUrl", Breaches.Url),
+        ("BreachedPasswords:TimeoutMilliseconds", "20000"),
+        ("Email:SmtpHost", _mailpit.Hostname),
+        ("Email:SmtpPort", $"{_mailpit.GetMappedPublicPort(1025)}"),
+        ("Public:AppUrl", AppUrl + "/"),
+        ("Events:RetryBaseMilliseconds", "10"),
+    ];
+
+    public async ValueTask InitializeAsync()
+    {
+        await Task.WhenAll(
+            _valkey.InitializeAsync().AsTask(), _mailpit.StartAsync(), Breaches.StartAsync());
+        _mailbox = new HttpClient
+        {
+            BaseAddress = new Uri($"http://{_mailpit.Hostname}:{_mailpit.GetMappedPublicPort(8025)}"),
+        };
+        System = new TestSystem(postgreSql, _valkey);
+        await System.InitializeAsync();
+        Api = Start("api");
+        Start("worker");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await System.DisposeAsync();
+        Logs.Dispose();
+        _mailbox?.Dispose();
+        await Breaches.DisposeAsync();
+        await _mailpit.DisposeAsync();
+        await _valkey.DisposeAsync();
+    }
+
+    public RoleHost Start(string role, params (string, string)[] settings) => Start(role, null, settings);
+
+    public RoleHost Start(string role, Action<IServiceCollection>? configure, params (string, string)[] settings) =>
+        System.Start(
+            role,
+            services =>
+            {
+                services.AddSingleton<ILoggerProvider>(Logs);
+                configure?.Invoke(services);
+            },
+            [.. Settings, .. settings]);
+
+    public static string NewEmail() => $"Person.{Cluster.NewId():N}@Example.test";
+
+    public static object Registration(string email, string password = Password, string locale = "en") =>
+        new { email, password, display_name = "Nguyễn Văn A", locale };
+
+    public Task<HttpResponseMessage> RegisterAsync(string email, string password = Password, string locale = "en") =>
+        PostAsync("/v1/auth/register", Registration(email, password, locale));
+
+    public Task<HttpResponseMessage> VerifyAsync(string? token) => PostAsync("/v1/auth/verify-email", new { token });
+
+    public async Task<HttpResponseMessage> PostAsync(
+        string path, object? body, Guid? user = null, RoleHost? api = null, string? traceParent = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Content = body is null ? null : JsonContent.Create(body);
+        if (user is { } id)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", new User(id, id).Token);
+        }
+
+        if (traceParent is not null)
+        {
+            request.Headers.Add("traceparent", traceParent);
+        }
+
+        return await (api ?? Api).Client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    public Task<T?> QueryAsync<T>(string sql) =>
+        PostgreSqlFixture.QueryAsync<T>(System.AdminConnectionString, sql, TestContext.Current.CancellationToken);
+
+    public Task<Guid> UserIdAsync(string email) =>
+        QueryAsync<Guid>($"SELECT id FROM identity.users WHERE lower(email::text) = lower('{email}')");
+
+    public Task<string?> StatusAsync(string email) =>
+        QueryAsync<string>($"SELECT status FROM identity.users WHERE lower(email::text) = lower('{email}')");
+
+    /// <summary>Waits until the address has received this many messages; the newest comes first.</summary>
+    public async Task<IReadOnlyList<Mail>> MailsAsync(string email, int count)
+    {
+        IReadOnlyList<Mail> mails = [];
+        await EventSystem.EventuallyAsync(
+            async () => (mails = await ReadMailsAsync(email)).Count >= count, $"{count} messages have arrived");
+        Assert.Equal(count, mails.Count);
+        return mails;
+    }
+
+    public async Task<IReadOnlyList<Mail>> ReadMailsAsync(string email)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var query = Uri.EscapeDataString($"to:\"{email}\"");
+        var found = await _mailbox!.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={query}", token);
+        var mails = new List<Mail>();
+        foreach (var item in found.GetProperty("messages").EnumerateArray())
+        {
+            var mail = await _mailbox!.GetFromJsonAsync<JsonElement>(
+                $"/api/v1/message/{item.GetProperty("ID").GetString()}", token);
+            mails.Add(new Mail(
+                mail.GetProperty("To")[0].GetProperty("Address").GetString()!,
+                mail.GetProperty("From").GetProperty("Address").GetString()!,
+                mail.GetProperty("Subject").GetString()!,
+                mail.GetProperty("Text").GetString()!));
+        }
+
+        return mails;
+    }
+
+    /// <summary>All requests come from one address, so a test with a small limit starts with a full bucket.</summary>
+    public async Task ClearAddressLimitAsync()
+    {
+        await using var valkey = await _valkey.ConnectAsync();
+        await valkey.GetDatabase().KeyDeleteAsync("rl:register_per_address:127.0.0.1");
+    }
+
+    /// <summary>The events handled so far include every event in the outbox.</summary>
+    public Task AllEventsHandledAsync() => EventSystem.EventuallyAsync(
+        async () => await QueryAsync<long>(
+            """
+            SELECT count(*) FROM platform.outbox_events e
+             WHERE type IN ('chatcore.identity.user.registered.v1', 'chatcore.identity.user.registration_repeated.v1',
+                            'chatcore.identity.user.verification_requested.v1')
+               AND NOT EXISTS (SELECT FROM platform.processed_events p
+                                WHERE p.event_id = e.id AND p.consumer = 'identity-mailer')
+            """) == 0,
+        "the mailer has handled every event");
+
+    public static string TokenIn(Mail mail)
+    {
+        var link = Link().Match(mail.Text);
+        Assert.True(link.Success, mail.Text);
+        return link.Groups["token"].Value;
+    }
+
+    [GeneratedRegex(@"^http://app\.test:18080/verify-email#token=(?<token>[A-Za-z0-9_-]{43})\s*$", RegexOptions.Multiline)]
+    private static partial Regex Link();
+}
+
+/// <summary>Answers like api.pwnedpasswords.com/range, with one breached password.</summary>
+public sealed class BreachService : IAsyncDisposable
+{
+    public const string BreachedPassword = "password123456";
+    private readonly WebApplication _app;
+
+    public BreachService()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = builder.Build();
+        _app.MapGet("/range/{prefix}", (string prefix, HttpRequest request) =>
+        {
+            Requests.Enqueue(request.Path + " " + string.Join(' ', request.Headers.Select(header => $"{header}")));
+            return Answer(prefix);
+        });
+    }
+
+    public string Url { get; private set; } = "";
+
+    public ConcurrentQueue<string> Requests { get; } = new();
+
+    public Func<string, IResult> Answer { get; set; } = Normal;
+
+    /// <summary>Contains <see cref="BreachedPassword"/>, and the other password as padding: with a count of 0.</summary>
+    public static IResult Normal(string prefix) => Results.Text(string.Join("\r\n",
+        new[] { (BreachedPassword, 42), (AccountSystem.Password, 0) }
+            .Select(entry => (Hash: Hash(entry.Item1), Count: entry.Item2))
+            .Where(entry => entry.Hash.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(entry => $"{entry.Hash[5..]}:{entry.Count}")
+            .Prepend($"{new string('0', 35)}:3")));
+
+#pragma warning disable CA5350 // The protocol of the service uses SHA-1.
+    public static string Hash(string password) => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(password)));
+#pragma warning restore CA5350
+
+    public async Task StartAsync()
+    {
+        await _app.StartAsync();
+        Url = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+    }
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+}
+
+/// <summary>Keeps the text, the values and the exceptions of all log entries, and the tags of all spans.</summary>
+public sealed class LogRecorder : ILoggerProvider
+{
+    private readonly ConcurrentQueue<string> _entries = new();
+    private readonly ActivityListener _spans;
+
+    public LogRecorder()
+    {
+        _spans = new ActivityListener
+        {
+            ShouldListenTo = _ => true,
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                if (activity.DisplayName == "GET /range/{prefix}")
+                {
+                    return; // The stand-in for the breach service, which runs in this process.
+                }
+
+                // Npgsql has another kind of span, for a new connection of the pool.
+                if (activity.Source.Name == "Npgsql" && activity.GetTagItem("db.query.text") is not null)
+                {
+                    Statements.Enqueue(activity.TraceId.ToHexString());
+                }
+
+                _entries.Enqueue($"span {activity.Source.Name} {activity.DisplayName} "
+                    + string.Join(' ', activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}"))
+                    + string.Join(' ', activity.Events.SelectMany(item => item.Tags).Select(tag => $"{tag.Key}={tag.Value}")));
+            },
+        };
+        ActivitySource.AddActivityListener(_spans);
+    }
+
+    public IReadOnlyCollection<string> Entries => _entries;
+
+    /// <summary>The trace ID of every SQL statement.</summary>
+    public ConcurrentQueue<string> Statements { get; } = new();
+
+    public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _entries);
+
+    public void Dispose() => _spans.Dispose();
+
+    private sealed class Logger(string category, ConcurrentQueue<string> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+        {
+            entries.Enqueue($"scope {category} {state}");
+            return null;
+        }
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                ? string.Join(' ', pairs.Select(pair => $"{pair.Key}={pair.Value}"))
+                : "";
+            entries.Enqueue($"{logLevel} {category} {formatter(state, exception)} {values} {exception}");
+        }
+    }
+}

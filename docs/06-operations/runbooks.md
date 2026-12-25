@@ -137,7 +137,7 @@ Slow re-sign-in, slow sync; risk of cascading failures.
 
 1. Do **not** restart any more components (it would create a new storm).
 2. Let jitter do its work: it usually stabilises within 60 s (`QS-005`).
-3. If the API stays overloaded for > 3 minutes: temporarily lower the tickets/second limit in Traefik (`rateLimit` middleware) to spread the load; keep the inbox cache on (it exists until STORY-0408, ADR-0026).
+3. If the API stays overloaded for > 3 minutes: temporarily lower the tickets/second limit in Traefik (`rateLimit` middleware) to spread the load. The inbox is not cached (ADR-0026): when its query is what loads PostgreSQL, continue with RB-07; the limit per user is `RateLimits__SyncPerUser__Permits`.
 4. If caused by a deploy without draining: check `Gateway__DrainSeconds`, fix the deploy script.
 
 ### Verification

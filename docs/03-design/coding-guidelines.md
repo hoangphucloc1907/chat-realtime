@@ -187,7 +187,7 @@ This does not replace [security-requirements.md](../05-security-privacy/security
 | 11 | Web: no `dangerouslySetInnerHTML` or `innerHTML`, no rendering of user HTML, and scheme checks on user-supplied URLs (blocking `javascript:`)? | `SEC-010` |
 | 12 | Files: are magic bytes and size limits checked, and are files served from a separate domain? | `SEC-030` |
 | 13 | Outbound calls: is the host on the allowlist, is there a timeout, and is the response validated? | `TH-17`, `FM-06` |
-| 14 | New dependency: is the licence allowed by the table in [CLAUDE.md](../../CLAUDE.md) §6, is it still maintained, free of High/Critical vulnerabilities, with the lock file in the same PR and no unfamiliar install scripts run? | `RISK-014`, `SEC-120`, OWASP A03:2025 |
+| 14 | New dependency: is the licence allowed by the table in the [oss-research skill](../../.claude/skills/oss-research/SKILL.md), is it still maintained, free of High/Critical vulnerabilities, with the lock file in the same PR and no unfamiliar install scripts run? | `RISK-014`, `SEC-120`, OWASP A03:2025 |
 | 15 | When a dependency fails or times out, do permission and security checks deny (fail closed)? Approved exception: the rate limiter when Valkey is lost (`OQ-019`) | `CG-07`, OWASP A10:2025 |
 
 ## 7. Code review checklist
@@ -229,11 +229,11 @@ Reviewers (self-review after a break and AI review, per the DoD) go through the 
 | Raw HTML insertion (`CG-41`), no React imports in `sync/` (`CG-43`), no direct network calls in components (`CG-44`) | ESLint `no-restricted-syntax`, `no-restricted-imports`, `no-restricted-globals` | STORY-0001 |
 | Import direction, no cross-feature imports (`CG-42`); pure `sync/core/` (`CG-43`); only `data/` and `sync/` use Dexie (`CG-44`) | In-house rule `chatcore/import-boundaries` ([import-boundaries.js](../../web/eslint/import-boundaries.js), relative imports only), `no-restricted-imports`, `no-restricted-globals`, `no-restricted-properties` | STORY-0001 |
 | Lint suppressions must state the rule and reason (`CG-14`, web side) | `@eslint-community/eslint-plugin-eslint-comments`; `reportUnusedDisableDirectives` | STORY-0001 |
-| JS bundle budget (`CG-60`) | `size-limit` (or equivalent) on the production build | STORY-0004 |
+| JS bundle budget (`CG-60`) | [check-bundle.mjs](../../scripts/check-bundle.mjs) on the production build | STORY-0004 |
 | Automatic memoisation (`CG-62`) | React Compiler through `@rolldown/plugin-babel` + `babel-plugin-react-compiler` (the plugin's Rust version is still experimental); compiler rules in `eslint-plugin-react-hooks` | STORY-0001 |
 | Migration rules (data-model §7) | [check-migrations.mjs](../../scripts/check-migrations.mjs) with Squawk; [its tests](../../scripts/tests/check-migrations.test.mjs) contain a violation of every rule | STORY-0007, STORY-0004 |
 | SAST, secrets, dependencies | CodeQL, gitleaks, NuGet audit, `npm audit` | STORY-0004 |
-| The rules in this table themselves | A sample code suite with deliberate violations: CI fails if a sample is **not** reported, so that upgrading the SDK, analyzers or ESLint cannot silently drop a rule | STORY-0004 |
+| The rules in this table themselves | [check-rule-samples.mjs](../../scripts/check-rule-samples.mjs) with deliberate violations in `scripts/rule-samples/` and `web/rule-samples/`: CI fails if a sample is **not** reported, so that upgrading the SDK, analyzers or ESLint cannot silently drop a rule. A new rule gets a sample. Module boundaries and migration rules have theirs in their own tests; gitleaks in [check-gitleaks.sh](../../scripts/check-gitleaks.sh); CodeQL and the React Compiler transform have none | STORY-0004 |
 
 ### 8.3. MUST rules that rely on review only
 

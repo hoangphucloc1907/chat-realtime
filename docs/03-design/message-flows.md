@@ -432,6 +432,39 @@ sequenceDiagram
 
 ## F14. Registration, email verification, profile
 
+**Decided on 2026-12-25 (`OQ-030`), built in STORY-0109.** Registration takes only the email and the language. The owner of the mailbox sets password, display name and username after opening the link, so it does not matter who registered the address.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant API as api
+    participant PG as PostgreSQL
+    participant WK as worker (identity-mailer)
+    participant M as Email (Mailpit in the demo)
+
+    C->>API: POST /v1/auth/register {email, locale}
+    API->>PG: Create the account (unverified, no password), or find the existing one; one outbox event in every case
+    API-->>C: 202 (identical in every case, also when sending again)
+    alt New or still unverified
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (at most 5 per hour and address, then nothing)
+    else Verified
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
+    Note over C: The page behind the link asks for password, display name and username
+    C->>API: Complete the registration {token, password, display_name, username}
+    API->>API: BR-001, BR-002: length, breached password list; Argon2id
+    API->>PG: One transaction: token unused and valid → used; credentials, names, users.active; outbox user.email_verified
+    API-->>C: Done; or an error with the reason, and the token stays valid (password rejected, username taken)
+```
+
+Of several requests with one token at the same time only one succeeds. STORY-0109 decides the path and the exact answers of the last request in `openapi.yaml`.
+
+### As built until STORY-0109
+
+The code and `openapi.yaml` follow this earlier flow.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -442,21 +475,32 @@ sequenceDiagram
     participant M as Email (Mailpit in the demo)
 
     C->>API: POST /v1/auth/register {email, password, display_name, locale}
-    API->>API: BR-002: length, breached password list (k-anonymity)
-    alt Email already exists
-        API->>WK: (asynchronous) "someone tried to register with your email" message
-    else New
-        API->>PG: INSERT users (unverified), credentials; outbox user.registered
+    API->>API: Rate limit per address; BR-002: length, breached password list (k-anonymity); Argon2id
+    API->>PG: INSERT users (unverified) ON CONFLICT (email) DO NOTHING
+    alt New
+        API->>PG: INSERT credentials; outbox user.registered
+    else Email already exists
+        API->>PG: SELECT the account; outbox user.registration_repeated
     end
     API-->>C: 202 (identical in every case)
-    WK->>PG: Create verification_token (stored hashed, 24 hours)
-    WK->>M: Email with the link (the token is only in the email, not in the event)
+    alt user.registered
+        WK->>PG: Create verification_token (stored hashed, 24 hours)
+        WK->>M: Email with the link (the token is only in the email, not in the event)
+    else user.registration_repeated
+        WK->>M: "Someone tried to register with your email" message (at most 3 per hour and account)
+    end
     C->>API: POST /v1/auth/verify-email {token}
-    API->>PG: Check hash, expiry, unused → users.active; outbox user.email_verified
+    API->>PG: Check hash, expiry, unused → users.active; all tokens of the user used; outbox user.email_verified
     API-->>C: 204
     C->>API: PUT /v1/me/username {username} (BR-001) → 200
     C->>API: POST /v1/attachments {purpose: avatar} → upload the image as in F09 → PATCH /v1/me {avatar_attachment_id}
 ```
+
+**The time of the answer does not show whether the email exists** (TH-11): the breached password check and the hash always happen, before the database is asked; both cases then run the same number of statements and one commit; everything else is work of the worker.
+
+**The breached password service does not answer:** registration fails with `503` and `Retry-After` (fail closed, coding-guidelines §6). **The link** has the token in the fragment (`{Public__AppUrl}/verify-email#token=…`), which browsers do not send to a server; the page behind it (STORY-0304) posts it. **Emails do not contain the display name**, because whoever registers chooses it and could send any text to somebody else. `Idempotency-Key` has no effect on registration: the answer has no content, and a retry creates no second account, but its owner receives the "someone tried" message.
+
+**Sending again** (`POST /v1/auth/verify-email/resend`, signed in) writes `user.verification_requested`; the worker sends a new link, and all links work until one is used.
 
 ## F15. Forgotten password, change password
 
