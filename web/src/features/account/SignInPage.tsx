@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { session } from '../../api/session';
 import { useSession } from '../../data/session';
@@ -15,13 +15,14 @@ import { useRequest } from './useRequest';
 export function SignInPage() {
   const t = useTranslations('signIn');
   const { state } = useLocation() as { state: { accountReady?: boolean } | null };
+  const navigate = useNavigate();
   const current = useSession();
   const { busy, problem, run } = useRequest();
   const textOf = useProblemText();
-  const news =
-    current.status === 'signedOut' && current.ended
-      ? textOf({ code: 'auth.session_ended' })
-      : state?.accountReady && t('accountReady');
+  const hasEnded = current.status === 'signedOut' && current.ended;
+  const news = state?.accountReady
+    ? t('accountReady')
+    : hasEnded && textOf({ code: 'auth.session_ended' });
 
   return (
     <div className={styles.split}>
@@ -46,10 +47,11 @@ export function SignInPage() {
             busy={busy}
             problem={problem}
             onSubmit={(credentials) => {
-              // The router leaves this page as soon as there is a session.
               void run(
                 () => session.signIn(credentials),
-                () => undefined,
+                () => {
+                  void navigate('/', { replace: true });
+                },
               );
             }}
           />

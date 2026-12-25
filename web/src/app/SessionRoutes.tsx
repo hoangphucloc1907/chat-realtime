@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { session } from '../api/session';
 import { useSession } from '../data/session';
@@ -16,9 +16,14 @@ export function SignedIn() {
   return status === 'restoring' ? <Opening /> : <Unreachable />;
 }
 
-/** Registration and sign-in are of no use to somebody who is signed in, also in another tab. */
+/**
+ * Registration and sign-in are of no use to somebody who is signed in, also in another tab. Except after completing the
+ * registration of another account: they have to learn that it is ready, and can change to it.
+ */
 export function SignedOut() {
-  return useSession().status === 'signedIn' ? <Navigate to="/" replace /> : <Outlet />;
+  const { state } = useLocation() as { state: { accountReady?: boolean } | null };
+  const isSignedIn = useSession().status === 'signedIn';
+  return isSignedIn && !state?.accountReady ? <Navigate to="/" replace /> : <Outlet />;
 }
 
 function Opening() {

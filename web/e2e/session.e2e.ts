@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { expectSignedIn, expectSignedOut, register, signIn } from './account';
+import { expectSignedIn, expectSignedOut, invent, linkFor, register, signIn } from './account';
 
 const REFRESH = '**/v1/auth/refresh';
 /** From this age on the server replaces a refresh token when it is used (ADR-0030: 20 s). */
@@ -24,6 +24,15 @@ function watchRefreshes(context: BrowserContext) {
     if (headers?.['set-cookie'] !== undefined) seen.replaced++;
   });
   return seen;
+}
+
+/** What a request from somewhere else needs to act for the session of this browser. */
+async function sessionOf(context: BrowserContext) {
+  const [cookie] = await context.cookies('https://localhost/v1/auth');
+  return {
+    cookie: `${cookie?.name ?? ''}=${cookie?.value ?? ''}`,
+    origin: 'http://localhost:4173',
+  };
 }
 
 /** Lets the time of the page pass until its access token has to be replaced. The server does not notice. */
@@ -102,13 +111,7 @@ test('a session that was ended elsewhere leads to sign-in and says so', async ({
 }) => {
   await page.clock.install();
   await signIn(page, await register(request));
-  const [cookie] = await context.cookies('https://localhost/v1/auth');
-  const ended = await request.post('/v1/auth/logout', {
-    headers: {
-      cookie: `${cookie?.name ?? ''}=${cookie?.value ?? ''}`,
-      origin: 'http://localhost:4173',
-    },
-  });
+  const ended = await request.post('/v1/auth/logout', { headers: await sessionOf(context) });
   expect(ended.status()).toBe(204);
 
   await letTokenExpire(page);
@@ -148,4 +151,26 @@ test('a double click on sign-in sends one request', async ({ page, request }) =>
   await page.getByRole('button', { name: 'Sign in' }).dblclick();
   await expectSignedIn(page);
   expect(sent).toHaveLength(1);
+});
+
+test('completing another account ends the session of the first one', async ({
+  context,
+  page,
+  request,
+}) => {
+  await signIn(page, await register(request));
+  const first = await sessionOf(context);
+  const { email, password, name, username } = invent();
+  await request.post('/v1/auth/register', { data: { email, locale: 'en' } });
+
+  await page.goto(await linkFor(request, email));
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByLabel('Display name').fill(name);
+  await page.getByLabel('Username').fill(username);
+  await page.getByRole('button', { name: 'Start messaging' }).click();
+  await expectSignedIn(page);
+  await expect(page.getByText(name)).toBeVisible();
+
+  const refused = await request.post('/v1/auth/refresh', { headers: first });
+  expect(refused.status()).toBe(401);
 });

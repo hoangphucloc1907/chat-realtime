@@ -186,6 +186,42 @@ describe('the page behind the link (FR-002)', () => {
     expect(sent).toHaveLength(requests);
   });
 
+  test.each([
+    ['the check of the link failed', [new TypeError('Failed to fetch'), noContent()]],
+    [
+      'the sign-in fails',
+      [linkWorks(), noContent(), noContent(), problem(503, { code: 'auth.busy' })],
+    ],
+  ])('with another account signed in, and %s, it says so too', async (_, answers) => {
+    answerWith(signedIn('Somebody else'));
+    await act(() => session.refresh());
+    answerWith(...answers, noContent(), signedIn('New account'));
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    await heading('Sign in');
+    screen.getByText('Your account is ready. Sign in with the password you just set.');
+    await user.type(screen.getByLabelText('Email'), 'anh@example.com');
+    await user.type(screen.getByLabelText('Password'), 'a long sentence 1');
+    // Signed out already in the second case, so the answer that is left over is not needed.
+    if (session.current().status === 'signedOut') answerWith(signedIn('New account'));
+    await user.click(button('Sign in'));
+    await screen.findByText('New account');
+    expect(location.pathname).toBe('/');
+  });
+
+  test('that the account is ready is said also after another session has ended here', async () => {
+    answerWith(signedIn('Somebody else'), sessionEnded());
+    await act(() => session.refresh());
+    await act(() => session.refresh());
+    answerWith(linkWorks(), noContent(), problem(503, { code: 'auth.busy' }));
+    const user = open('/verify-email#token=secret-1');
+    await fill(user);
+
+    await heading('Sign in');
+    screen.getByText('Your account is ready. Sign in with the password you just set.');
+  });
+
   test('a used or expired link is reported when it is opened', async () => {
     const sent = answerWith(problem(410, { code: 'email_verification.invalid_link' }));
     open('/verify-email#token=old');

@@ -114,6 +114,11 @@ export function createSession() {
 
   const signIn = (credentials: { email: string; password: string }): Promise<Problem | null> =>
     navigator.locks.request(NAME, async () => {
+      if (state.status !== 'signedOut') {
+        // The new cookie replaces the old one, and then nobody could end the old session from here.
+        const problem = await endSession();
+        if (problem !== null) return problem;
+      }
       const id = rememberedDevice();
       const device = { name: deviceName(), ...(id !== undefined && { id }) };
       const answer = await settle(
@@ -134,20 +139,20 @@ export function createSession() {
     });
 
   /** The user stays signed in when this fails: only the server can delete the cookie. */
-  const signOut = (): Promise<Problem | null> =>
-    navigator.locks.request(NAME, async () => {
-      const headers = accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` };
-      const problem = problemIn(
-        await settle(
-          api.POST('/v1/auth/logout', { headers, signal: AbortSignal.timeout(TIMEOUT) }),
-        ),
-      );
-      if (problem === null) {
-        leave(false);
-        tell('signed-out');
-      }
-      return problem;
-    });
+  const signOut = (): Promise<Problem | null> => navigator.locks.request(NAME, endSession);
+
+  /** Only with the lock. */
+  async function endSession(): Promise<Problem | null> {
+    const headers = accessToken === null ? {} : { Authorization: `Bearer ${accessToken}` };
+    const problem = problemIn(
+      await settle(api.POST('/v1/auth/logout', { headers, signal: AbortSignal.timeout(TIMEOUT) })),
+    );
+    if (problem === null) {
+      leave(false);
+      tell('signed-out');
+    }
+    return problem;
+  }
 
   function tell(news: News) {
     tabs?.postMessage(news);

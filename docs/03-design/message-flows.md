@@ -127,6 +127,7 @@ Why: ADR-0030. An unknown token, an expired or revoked session and a suspended a
 - Refresh, sign-in and sign-out hold one lock of the Web Locks API across all tabs until their answer is here, so no second refresh starts while an answer is pending, and a late cookie of a refresh cannot replace the one of a new sign-in. Every request has a time limit, so the lock is always given back; it is never taken by force.
 - Each tab gets its own access token, 30 s before the old one expires, and only while somebody looks at the tab. Tabs tell each other only "signed in" and "signed out", never a token.
 - Only a `401` ends the session. After no answer or any other error the client stays signed in and tries again: the first time after at most 1 s, because the replaced token is accepted for only 10 s, then with growing pauses up to 60 s, and at once when the network is back. A refresh waits at most 6 s for its answer (`ASSUMPTION`, together with the pause below the 10 s of ADR-0030; to be checked with `chat_auth_refresh_reuse_total`).
+- Signing in while somebody is signed in, as after completing the registration of another account, first ends that session on the server. Otherwise its cookie would be replaced, and nobody could end it from this browser.
 - Signing out without an answer of the server leaves the user signed in and says so: only the server can delete the cookie.
 - Until the WebSocket is closed with `4003` (STORY-0106), a session that ended elsewhere is noticed at the next refresh, after at most 4.5 minutes in a visible tab.
 

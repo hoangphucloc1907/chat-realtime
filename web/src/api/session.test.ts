@@ -169,12 +169,23 @@ test('signing out in one tab signs the others out, without a request of theirs',
 });
 
 test('signing in with another account in one tab changes the others', async () => {
-  answerWith(signedIn('First'), signedIn('First'), signedIn('Second'));
+  const sent = answerWith(signedIn('First'), signedIn('First'), noContent(), signedIn('Second'));
   const [first, second] = [openTab(), openTab()];
   await pass();
   await first.signIn(credentials);
   await pass();
+  // The first account must not stay signed in on the server, where nobody could end it from here.
+  expect(paths(sent)).toEqual(['refresh', 'refresh', 'logout', 'login', 'refresh']);
   expect(second.current()).toMatchObject({ status: 'signedIn', user: { display_name: 'Second' } });
+});
+
+test('another account does not replace a session that could not be ended', async () => {
+  const sent = answerWith(signedIn('First'), offline());
+  const tab = openTab();
+  await pass();
+  expect(await tab.signIn(credentials)).toEqual({ code: 'network' });
+  expect(paths(sent)).toEqual(['refresh', 'logout']);
+  expect(tab.current()).toMatchObject({ status: 'signedIn', user: { display_name: 'First' } });
 });
 
 test('a sign-out without an answer keeps the session', async () => {
@@ -209,7 +220,7 @@ test('the access token is stored nowhere and not told to other tabs', async () =
   const messages: unknown[] = [];
   const channel = new BroadcastChannel('chat-core.session');
   channel.onmessage = ({ data }) => messages.push(data);
-  answerWith(signedIn());
+  answerWith(sessionEnded(), signedIn());
   const tab = openTab();
   await tab.signIn(credentials);
   await pass();
