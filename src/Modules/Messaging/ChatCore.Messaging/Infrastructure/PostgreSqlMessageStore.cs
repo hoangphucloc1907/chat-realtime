@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Domain;
@@ -125,7 +124,7 @@ internal sealed class PostgreSqlMessageStore(
         NpgsqlCommand command, Guid conversationId, CancellationToken cancellationToken)
     {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ToMessage(conversationId, reader) : null;
+        return await reader.ReadAsync(cancellationToken) ? MessageRow.Read(reader, conversationId) : null;
     }
 
     private static Membership ToMembership(NpgsqlDataReader row) => new(
@@ -134,27 +133,6 @@ internal sealed class PostgreSqlMessageStore(
         row.GetInt64(2),
         row.GetInt64(3),
         row.GetInt64(4));
-
-    private static Message ToMessage(Guid conversationId, NpgsqlDataReader row) => new(
-        row.GetGuid(0),
-        conversationId,
-        row.GetInt64(1),
-        row.GetInt64(2),
-        row.GetGuid(3),
-        row.IsDBNull(4) ? null : row.GetGuid(4),
-        row.GetString(5),
-        row.IsDBNull(6) ? null : ParseJson(row.GetString(6)),
-        row.IsDBNull(7) ? null : row.GetString(7),
-        ParseJson(row.GetString(8)),
-        new DateTimeOffset(row.GetDateTime(9)),
-        row.IsDBNull(10) ? null : new DateTimeOffset(row.GetDateTime(10)),
-        row.IsDBNull(11) ? null : new DateTimeOffset(row.GetDateTime(11)));
-
-    private static JsonElement ParseJson(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement.Clone();
-    }
 
     public async Task<Message?> FindAsync(
         Guid conversationId, Guid workspaceId, Guid senderId, Guid clientMsgId, CancellationToken cancellationToken)
@@ -210,7 +188,7 @@ internal sealed class PostgreSqlMessageStore(
         var messages = new List<Message>();
         while (await reader.ReadAsync(cancellationToken))
         {
-            messages.Add(ToMessage(conversationId, reader));
+            messages.Add(MessageRow.Read(reader, conversationId));
         }
 
         return messages;

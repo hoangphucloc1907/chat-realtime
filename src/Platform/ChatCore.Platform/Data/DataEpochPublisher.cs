@@ -11,7 +11,7 @@ namespace ChatCore.Platform.Data;
 /// because Valkey may lose the key.
 /// </summary>
 internal sealed partial class DataEpochPublisher(
-    NpgsqlDataSource dataSource,
+    DataEpochSource source,
     IConnectionMultiplexer valkey,
     TimeProvider time,
     ILogger<DataEpochPublisher> logger) : BackgroundService
@@ -26,9 +26,8 @@ internal sealed partial class DataEpochPublisher(
             var wait = _interval;
             try
             {
-                await using var command = dataSource.CreateCommand("SELECT data_epoch FROM platform.system_settings");
-                var epoch = (int)(await command.ExecuteScalarAsync(stoppingToken))!;
-                await valkey.GetDatabase().StringSetAsync(GatewayKeys.DataEpoch, epoch);
+                await valkey.GetDatabase().StringSetAsync(
+                    GatewayKeys.DataEpoch, await source.GetAsync(stoppingToken));
             }
             catch (Exception exception) when (exception is NpgsqlException or RedisException or TimeoutException)
             {

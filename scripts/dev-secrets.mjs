@@ -13,6 +13,7 @@ const secrets = {
   db_app_password: password,
   db_migrator_password: password,
   redis_password: password,
+  cursor_hmac_key: () => hex(32),
   objectstore_rpc_secret: () => hex(32),
   objectstore_admin_token: password,
   // The format Garage requires for a key: "GK" + 12 bytes in hex, and a secret of 32 bytes in hex.

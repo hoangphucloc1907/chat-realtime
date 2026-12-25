@@ -9,7 +9,7 @@ internal sealed class RateLimit
     public int Seconds { get; set; }
 }
 
-/// <summary>RateLimits__{scope}__Permits and __Seconds; the defaults are the values of BR-025.</summary>
+/// <summary>RateLimits__{scope}__Permits and __Seconds; the defaults are the values of BR-025, and an assumption for sync.</summary>
 internal sealed class RateLimitOptions
 {
     public const string Section = "RateLimits";
@@ -17,6 +17,9 @@ internal sealed class RateLimitOptions
     public RateLimit SendPerUser { get; set; } = new() { Permits = 20, Seconds = 10 };
 
     public RateLimit SendPerConversation { get; set; } = new() { Permits = 60, Seconds = 10 };
+
+    /// <summary>All devices of a user together; a full sync of 1,000 conversations takes 20 pages.</summary>
+    public RateLimit SyncPerUser { get; set; } = new() { Permits = 60, Seconds = 10 };
 
     public RateLimit SignInPerAccount { get; set; } = new() { Permits = 10, Seconds = 15 * 60 };
 
@@ -26,6 +29,7 @@ internal sealed class RateLimitOptions
     {
         RateLimitScope.SendPerUser => SendPerUser,
         RateLimitScope.SendPerConversation => SendPerConversation,
+        RateLimitScope.SyncPerUser => SyncPerUser,
         RateLimitScope.SignInPerAccount => SignInPerAccount,
         RateLimitScope.SignInPerAddress => SignInPerAddress,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),

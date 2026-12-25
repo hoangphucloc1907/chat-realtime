@@ -60,7 +60,7 @@ x-api: &api
   environment:
     <<: [*app-environment, *database-environment]
     APP_ROLE: api
-  secrets: &database-role-secrets [redis_password, db_app_password]
+  secrets: [redis_password, db_app_password, cursor_hmac_key]
   depends_on:
     migrate: { condition: service_completed_successfully }
     valkey: { condition: service_healthy }
@@ -138,7 +138,7 @@ services:
     environment:
       <<: [*app-environment, *database-environment]
       APP_ROLE: worker
-    secrets: *database-role-secrets
+    secrets: [redis_password, db_app_password]
     depends_on:
       migrate: { condition: service_completed_successfully }
       valkey: { condition: service_healthy }
@@ -286,6 +286,7 @@ secrets:
   postgres_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/postgres_password" }
   db_app_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/db_app_password" }
   db_migrator_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/db_migrator_password" }
+  cursor_hmac_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/cursor_hmac_key" }
   redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
   objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
   objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }

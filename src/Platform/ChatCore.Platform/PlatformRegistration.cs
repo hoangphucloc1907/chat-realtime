@@ -7,6 +7,7 @@ using ChatCore.Platform.Features;
 using ChatCore.Platform.Health;
 using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
+using ChatCore.Platform.Paging;
 using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
@@ -58,6 +59,7 @@ public static class PlatformRegistration
         if (role is not AppRole.Gateway)
         {
             services.AddPostgreSql();
+            services.AddSingleton<DataEpochSource>();
             services.AddHostedService<DataEpochPublisher>();
             services.AddSingleton<IAuditLog, PostgreSqlAuditLog>();
             services.AddSingleton<OutboxSignal>();
@@ -73,6 +75,9 @@ public static class PlatformRegistration
         if (role is AppRole.Api)
         {
             services.AddRateLimiting();
+            services.AddOptions<CursorOptions>().ValidateOnStart();
+            services.AddSingleton<IValidateOptions<CursorOptions>, CursorOptionsValidator>();
+            services.AddSingleton<CursorProtector>();
         }
 
         services.AddRoleHealthChecks(role);

@@ -214,3 +214,9 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 
 1. Write a **TypeScript client library** for the protocol (connection, backoff, heartbeat, queue, applying events) separate from the UI, with property-based tests; future mobile clients and agents use it as a reference.
 2. Phase 2: frame `message.delta {conversation_id, seq, offset, text}` for `streaming` messages under capability `stream.v1`; deltas batched every 50 ms.
+
+## Open questions
+
+| ID | Question | Impact | Interim value | Decision maker |
+|---|---|---|---|---|
+| `OQ-028` | The 2 s inbox cache (ADR-0009 §7) can return a page that is older than the WebSocket connection of the client: a message sent between the two is in neither, and stays invisible until the next event in that conversation. How is this closed: the client repeats the sync when `server_time` of the page is not later than `hello_ok.server_time` (the clocks of api and gateway differ), the sync after a connection skips the cache, or no cache? | Missed messages after a reconnection (`FR-072`) until the next event | The cache stays as decided; no client uses the endpoint yet | EM/PO; before STORY-0404 |

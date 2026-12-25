@@ -27,6 +27,9 @@ public static class MessagingModule
             services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
             services.AddSendPipeline();
             services.AddSingleton<ReadHistoryHandler>();
+            services.AddSingleton<ReadInboxHandler>();
+            services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
+            services.AddSingleton<IInboxCache, ValkeyInboxCache>();
         }
 
         return services;
@@ -56,6 +59,7 @@ public static class MessagingModule
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapMessages();
+        endpoints.MapInbox();
         return endpoints;
     }
 }

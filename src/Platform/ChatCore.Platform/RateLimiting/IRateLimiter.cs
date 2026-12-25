@@ -5,11 +5,12 @@ using System.Text;
 
 namespace ChatCore.Platform.RateLimiting;
 
-/// <summary>The limits of BR-025 that exist so far. The names are the ones in RateLimits__{name}.</summary>
+/// <summary>The limits of BR-025 that exist so far, and the one for sync (ADR-0009 §7). The names are the ones in RateLimits__{name}.</summary>
 public enum RateLimitScope
 {
     SendPerUser,
     SendPerConversation,
+    SyncPerUser,
     SignInPerAccount,
     SignInPerAddress,
 }

@@ -38,6 +38,7 @@ public sealed class ConfigurationTests
 
     [Theory]
     [InlineData("api", "db_app_password")]
+    [InlineData("api", "cursor_hmac_key")]
     [InlineData("gateway", "redis_password")]
     public void Missing_secret_stops_startup_and_is_named(string role, string secret)
     {

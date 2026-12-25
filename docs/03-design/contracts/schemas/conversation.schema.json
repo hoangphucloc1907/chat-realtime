@@ -7,7 +7,7 @@
     "Role": { "type": "string", "enum": ["owner", "admin", "member"] },
     "RequestState": { "type": "string", "enum": ["none", "pending", "accepted", "declined"] },
     "Head": {
-      "description": "Conversation head used for sync (ADR-0009)",
+      "description": "Conversation head used for sync (ADR-0009). For a former member (me.left_at_seq is set) last_seq stops at the read window, and last_mod_seq and membership_version are 0: not told, do not compare (OQ-029)",
       "type": "object",
       "required": ["last_seq", "last_mod_seq", "membership_version"],
       "properties": {

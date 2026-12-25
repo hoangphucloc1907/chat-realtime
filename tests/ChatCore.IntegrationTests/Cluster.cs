@@ -34,6 +34,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
     {
         await File.WriteAllTextAsync(Path.Combine(_secrets, "db_app_password"), PostgreSqlFixture.Password);
         await File.WriteAllTextAsync(Path.Combine(_secrets, "redis_password"), ValkeyFixture.Password);
+        await File.WriteAllTextAsync(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
         _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
         await MigrationRunner.RunAsync(
             postgreSql.ConnectionString(_database, "app_migrator"),

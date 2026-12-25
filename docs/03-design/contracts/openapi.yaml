@@ -426,6 +426,8 @@ paths:
                   next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
                   server_time: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
                   data_epoch: { type: integer, minimum: 1, description: 'Same as hello_ok.data_epoch; clients without a WebSocket use this value (RB-07)' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- conversations
   /v1/conversations/direct:

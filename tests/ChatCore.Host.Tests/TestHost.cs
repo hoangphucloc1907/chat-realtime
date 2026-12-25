@@ -32,6 +32,7 @@ internal sealed class TestHost : WebApplicationFactory<Program>
         {
             _settings["Database:ConnectionString"] = $"Host={Unreachable};Port=1;Username=app_rw;Database=chatcore;Timeout=1";
             File.WriteAllText(Path.Combine(_secrets, "db_app_password"), "test-only");
+            File.WriteAllText(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
         }
 
         foreach (var (key, value) in overrides)
