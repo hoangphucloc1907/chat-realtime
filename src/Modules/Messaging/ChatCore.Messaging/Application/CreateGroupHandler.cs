@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
@@ -20,6 +21,7 @@ internal sealed record CreateGroupCommand(
 /// differs, because group, members and message are stored together (INV-22).
 /// </summary>
 internal sealed class CreateGroupHandler(
+    IUserDirectory directory,
     BeforePersistPipeline beforePersist,
     IConversationStore store,
     IIdempotencyKeys idempotency,
@@ -49,9 +51,6 @@ internal sealed class CreateGroupHandler(
             return invalid;
         }
 
-        // Whether these people exist and may be added by the caller is not checked yet: STORY-0201 adds
-        // the check, once accounts are complete (STORY-0109); blocks come with STORY-0901. The check belongs here, before
-        // the limit is used up.
         Guid[] others = [.. command.MemberIds!.Where(member => member != owner)];
         IdempotentRequest? request = null;
         if (command.IdempotencyKey is not null)
@@ -76,6 +75,11 @@ internal sealed class CreateGroupHandler(
             {
                 return response;
             }
+        }
+
+        if (await FindRefusedAsync(command, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         var limit = RateLimitKey.For(RateLimitScope.CreateGroupPerUser, owner);
@@ -118,6 +122,28 @@ internal sealed class CreateGroupHandler(
             message.CreatedAt,
             receivedAt));
         return creation.Value.Response;
+    }
+
+    /// <summary>
+    /// Names the first person who cannot be in a group, but not why. The answer to a repeated request is given before, so
+    /// an account that was suspended meanwhile does not change it.
+    /// </summary>
+    private async Task<Failure?> FindRefusedAsync(CreateGroupCommand command, CancellationToken cancellationToken)
+    {
+        var owner = command.Creator.UserId;
+        var members = command.MemberIds!;
+        var people = await directory.FindAsync(command.Creator.WorkspaceId, members, cancellationToken);
+        for (var index = 0; index < members.Count; index++)
+        {
+            // STORY-0901: a block between this person and the owner belongs here as well, with the same answer.
+            if (members[index] != owner && people.GetValueOrDefault(members[index]) is not { IsActive: true })
+            {
+                return new Failure(
+                    FailureKind.RuleViolation, "cannot_add", "This person cannot be added.", $"/member_ids/{index}");
+            }
+        }
+
+        return null;
     }
 
     private async Task<Result<GroupCreation>> CreateAsync(

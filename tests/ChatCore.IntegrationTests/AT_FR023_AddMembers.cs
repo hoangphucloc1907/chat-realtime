@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Results;
@@ -142,12 +143,66 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
     }
 
     [Fact]
+    public async Task People_who_are_not_active_cannot_be_added_and_the_others_are()
+    {
+        var (alice, member, bob) = (User.Create(), User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, member);
+        var hidden = new List<Guid> { Cluster.NewId() };
+        foreach (var status in new[] { "unverified", "locked", "pending_deletion", "deleted" })
+        {
+            var person = User.Create();
+            await cluster.SetStatusAsync(person, status);
+            hidden.Add(person.Id);
+        }
+
+        await cluster.SetStatusAsync(member, "locked");
+
+        using var mixed = await cluster.AddAsync(alice, group, [hidden[0], member.Id, bob.Id, .. hidden[1..]]);
+        using var nobody = await cluster.AddAsync(alice, group, [hidden[1]]);
+
+        Assert.Equal(HttpStatusCode.OK, mixed.StatusCode);
+        var result = await FLOW_F02_SendAcrossGateways.ReadAsync(mixed);
+        Assert.Equal([bob.Id], Groups.Ids(result.GetProperty("added")));
+        Assert.Equal(
+            [(hidden[0], "cannot_add"), (member.Id, "already_member"), .. hidden[1..].Select(id => (id, "cannot_add"))],
+            result.GetProperty("rejected").EnumerateArray().Select(person =>
+                (person.GetProperty("user_id").GetGuid(), person.GetProperty("reason").GetString()!)));
+        Assert.Equal(HttpStatusCode.OK, nobody.StatusCode);
+        Assert.Empty(Groups.Ids((await FLOW_F02_SendAcrossGateways.ReadAsync(nobody)).GetProperty("added")));
+        Assert.Equal(2, await cluster.LastSeqAsync(group)); // One message, about bob only.
+        Assert.Equal("A person was added to the group", (await cluster.HistoryAsync(bob, group))[0].GetProperty("fallback").GetString());
+        await cluster.AssertConsistentAsync(group);
+    }
+
+    [Fact]
+    public async Task Conversation_is_not_locked_while_Identity_is_asked()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice);
+        var asked = 0;
+        await using var api = cluster.Start("api", services => services.AddSingleton<IUserDirectory>(
+            new SlowDirectory(cluster.Api.Services.GetRequiredService<IUserDirectory>(), async () =>
+            {
+                asked++;
+                // Needs the same lock; would not end if the addition held it.
+                await cluster.SentAsync(alice, group, "meanwhile");
+            })));
+
+        using var response = await cluster.AddAsync(alice, group, [bob.Id], api: api);
+
+        Assert.Equal([bob.Id], Groups.Ids((await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("added")));
+        Assert.Equal(1, asked);
+        Assert.Equal([3], await cluster.ReadableSeqsAsync(bob, group));
+        await cluster.AssertConsistentAsync(group);
+    }
+
+    [Fact]
     public async Task BR005_a_group_never_has_more_than_500_members_and_then_nobody_is_added()
     {
         var alice = User.Create();
         var others = Enumerable.Range(0, 497).Select(_ => User.Create()).ToArray();
         var group = await cluster.CreateGroupAsync(alice, others);
-        Guid[] three = [Cluster.NewId(), Cluster.NewId(), Cluster.NewId()];
+        Guid[] three = [User.Create().Id, User.Create().Id, User.Create().Id];
 
         using var tooMany = await cluster.AddAsync(alice, group, three);
         // Somebody who is a member already takes no new place.
@@ -292,7 +347,7 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
         var (alice, bob) = (User.Create(), User.Create());
         var group = await cluster.CreateGroupAsync(alice, bob);
 
-        using var refused = await cluster.AddAsync(alice, group, [Cluster.NewId()], api: api);
+        using var refused = await cluster.AddAsync(alice, group, [User.Create().Id], api: api);
         Assert.Equal("test.refused", await refused.CodeAsync());
         foreach (var type in new[] { "member_added", "member_removed", "member_left" })
         {
@@ -338,7 +393,7 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
         using var add = await cluster.AddAsync(alice, group, [Cluster.NewId()], api: api);
         using var leave = await cluster.RemoveAsync(bob, group, bob.Id, api);
         // What was done before is still reported as done.
-        var (carol, key) = (Cluster.NewId(), Cluster.NewId().ToString());
+        var (carol, key) = (User.Create().Id, Cluster.NewId().ToString());
         using var before = await cluster.AddAsync(alice, group, [carol], key);
         using var repeated = await cluster.AddAsync(alice, group, [carol], key, api);
 
@@ -353,6 +408,16 @@ public sealed class AT_FR023_AddMembers(Cluster cluster) : IClassFixture<Cluster
             SELECT payload::text FROM platform.outbox_events
              WHERE aggregate_id = '{group}' AND type = '{type}' AND payload ->> 'seq' = '{seq}'
             """))!).RootElement;
+
+    private sealed class SlowDirectory(IUserDirectory inner, Func<Task> meanwhile) : IUserDirectory
+    {
+        public async Task<IReadOnlyDictionary<Guid, DirectoryEntry>> FindAsync(
+            Guid workspaceId, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+        {
+            await meanwhile().WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            return await inner.FindAsync(workspaceId, userIds, cancellationToken);
+        }
+    }
 
     /// <summary>Fails at the last event, when everything else has been written.</summary>
     private sealed class BrokenOutbox : IOutboxWriter

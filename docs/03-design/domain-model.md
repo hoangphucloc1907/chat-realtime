@@ -127,7 +127,7 @@ stateDiagram-v2
 | `INV-19` | `(conversation_id, sender_id, client_msg_id)` is unique |
 | `INV-20` | A recalled message keeps its `seq`, loses `content`, `fallback`, `metadata`, and can no longer be edited |
 | `INV-21` | Only the sender's own messages with `type = text` can be edited, within 15 minutes |
-| `INV-22` | Every change to the member set creates exactly one system message in the same transaction |
+| `INV-22` | Every change to the member set of a `group` creates exactly one system message in the same transaction |
 
 ### 4.3. State machines
 

@@ -13,6 +13,7 @@ internal sealed class PostgreSqlConversationStore(
     NpgsqlDataSource dataSource, IIdempotencyKeys idempotency, IOutboxWriter outbox) : IConversationStore
 {
     private const string Group = "group";
+    private const string Direct = "direct";
 
     // The first message is stored in the same transaction, and nobody else can see the group before its commit. So seq 1
     // needs no allocation, and every later message continues from last_seq (INV-10).
@@ -37,6 +38,69 @@ internal sealed class PostgreSqlConversationStore(
          UNION ALL
         SELECT @conversation, member, @workspace, 'member', 0, 0, 0 FROM unnest(@others) AS member
         """;
+
+    // If another transaction is storing the same pair, this waits for its end: committed → no row, rolled back → goes on.
+    private const string InsertDirect = """
+        INSERT INTO messaging.conversations
+          (id, workspace_id, kind, direct_key, created_by, membership_version, member_count)
+        VALUES (@conversation, @workspace, 'direct', @key, @creator, @membership_version, 2)
+        ON CONFLICT (workspace_id, direct_key) WHERE direct_key IS NOT NULL DO NOTHING
+        """;
+
+    // Both have the same rights (INV-15). There is no system message, so nothing has been read or can be.
+    private const string InsertDirectMembers = """
+        INSERT INTO messaging.conversation_members (conversation_id, user_id, workspace_id, joined_at_seq)
+        VALUES (@conversation, @creator, @workspace, 0), (@conversation, @peer, @workspace, 0)
+        """;
+
+    private const string FindDirect =
+        "SELECT id FROM messaging.conversations WHERE workspace_id = @workspace AND direct_key = @key";
+
+    public async Task<Guid?> FindDirectAsync(
+        Guid workspaceId, Guid one, Guid other, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(FindDirect);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("key", DirectKey.For(one, other));
+        return (Guid?)await command.ExecuteScalarAsync(cancellationToken);
+    }
+
+    public async Task<DirectCreation> CreateDirectAsync(NewDirect direct, CancellationToken cancellationToken)
+    {
+        await using (var connection = await dataSource.OpenConnectionAsync(cancellationToken))
+        {
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await using var insert = new NpgsqlCommand(InsertDirect, connection);
+            insert.Parameters.AddWithValue("conversation", direct.Id);
+            insert.Parameters.AddWithValue("workspace", direct.WorkspaceId);
+            insert.Parameters.AddWithValue("key", DirectKey.For(direct.CreatorId, direct.PeerId));
+            insert.Parameters.AddWithValue("creator", direct.CreatorId);
+            insert.Parameters.AddWithValue("membership_version", FirstMembershipVersion);
+            if (await insert.ExecuteNonQueryAsync(cancellationToken) == 1)
+            {
+                await using var members = new NpgsqlCommand(InsertDirectMembers, connection);
+                members.Parameters.AddWithValue("conversation", direct.Id);
+                members.Parameters.AddWithValue("workspace", direct.WorkspaceId);
+                members.Parameters.AddWithValue("creator", direct.CreatorId);
+                members.Parameters.AddWithValue("peer", direct.PeerId);
+                await members.ExecuteNonQueryAsync(cancellationToken);
+                await outbox.AddAsync(
+                    new OutboxEvent(_conversationCreated, direct.Id, direct.WorkspaceId, new ConversationCreatedV1(
+                        direct.Id, Direct, direct.CreatorId, [direct.CreatorId, direct.PeerId])),
+                    transaction,
+                    cancellationToken);
+                // Not the token of the request, as for every message (CG-31).
+                await transaction.CommitAsync(CancellationToken.None);
+                return new DirectCreation(direct.Id, IsCreated: true);
+            }
+        }
+
+        // A new statement, which sees what the other transaction has committed. Conversations are never deleted.
+        var existing = await FindDirectAsync(direct.WorkspaceId, direct.CreatorId, direct.PeerId, cancellationToken);
+        return new DirectCreation(
+            existing ?? throw new InvalidOperationException("The conversation of the pair exists, but was not found."),
+            IsCreated: false);
+    }
 
     public async Task<Result<GroupCreation>> CreateGroupAsync(
         NewGroup group,

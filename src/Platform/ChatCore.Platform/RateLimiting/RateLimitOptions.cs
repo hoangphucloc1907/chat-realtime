@@ -55,6 +55,11 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: enough to try out every setting, too slow to fill the outbox with events.</summary>
     public RateLimit UpdateProfilePerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
 
+    public RateLimit LookupUserPerUser { get; set; } = new() { Permits = 30, Seconds = 60 };
+
+    /// <summary>Only new conversations, not opening one that exists.</summary>
+    public RateLimit CreateDirectPerUser { get; set; } = new() { Permits = 30, Seconds = 60 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -72,6 +77,8 @@ internal sealed class RateLimitOptions
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,
         RateLimitScope.ChangeUsernamePerUser => ChangeUsernamePerUser,
         RateLimitScope.UpdateProfilePerUser => UpdateProfilePerUser,
+        RateLimitScope.LookupUserPerUser => LookupUserPerUser,
+        RateLimitScope.CreateDirectPerUser => CreateDirectPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

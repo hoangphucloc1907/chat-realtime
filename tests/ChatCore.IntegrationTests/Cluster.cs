@@ -17,6 +17,8 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
     public static readonly Guid WorkspaceId = Guid.Parse("00000000-0000-7000-8000-000000000001");
     private readonly string _secrets = Directory.CreateTempSubdirectory("chatcore-secrets-").FullName;
     private readonly List<RoleHost> _hosts = [];
+    private readonly SemaphoreSlim _storing = new(1);
+    private int _people;
     private string _database = "";
     private RoleHost? _gateway1;
     private RoleHost? _gateway2;
@@ -96,7 +98,8 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("BreachedPasswords:BaseUrl", "http://127.0.0.1:1"),
             .. settings,
         ],
-        configure);
+        configure,
+        StorePeopleAsync);
         _hosts.Add(host);
         return host;
     }
@@ -108,6 +111,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             await host.DisposeAsync();
         }
 
+        _storing.Dispose();
         Directory.Delete(_secrets, recursive: true);
         GC.SuppressFinalize(this);
     }
@@ -132,6 +136,40 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         return id;
     }
+
+    /// <summary>
+    /// Stores the accounts of everybody created since the last call. Requests do this by themselves; a test needs it only
+    /// before it changes an account in the database.
+    /// </summary>
+    public async Task StorePeopleAsync()
+    {
+        await _storing.WaitAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            var people = People.After(_people);
+            if (people.Length > 0)
+            {
+                await People.StoreAsync(AdminConnectionString, people);
+                _people += people.Length;
+            }
+        }
+        finally
+        {
+            _storing.Release();
+        }
+    }
+
+    /// <summary>As the stories that suspend and delete accounts will do it (STORY-0905, STORY-1002).</summary>
+    public async Task SetStatusAsync(User person, string status)
+    {
+        await StorePeopleAsync();
+        await ExecuteAsync($"UPDATE identity.users SET status = '{status}' WHERE id = '{person.Id}'");
+    }
+
+    public Task MoveToAnotherWorkspaceAsync(User person) => ExecuteAsync($"""
+        INSERT INTO identity.workspaces (id, slug, name) VALUES ('{person.DeviceId}', '{person.DeviceId}', 'Other');
+        UPDATE identity.users SET workspace_id = '{person.DeviceId}' WHERE id = '{person.Id}'
+        """);
 
     public Task ExecuteAsync(string sql) =>
         PostgreSqlFixture.ExecuteAsync(AdminConnectionString, sql, TestContext.Current.CancellationToken);
@@ -195,10 +233,18 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
     public static Guid NewId() => Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
 }
 
-/// <summary>A person on one device, with the token of the development sign-in.</summary>
+/// <summary>A person on one device, with an account and the token of the development sign-in.</summary>
 public sealed record User(Guid Id, Guid DeviceId)
 {
-    public static User Create() => new(Cluster.NewId(), Cluster.NewId());
+    public static User Create()
+    {
+        var user = new User(Cluster.NewId(), Cluster.NewId());
+        People.Add(user.Id);
+        return user;
+    }
+
+    /// <summary>The username of the account until the person changes it.</summary>
+    public string Username => $"{Id:N}";
 
     public string Token => $"dev.{Id}.{DeviceId}";
 
@@ -211,13 +257,13 @@ public sealed class RoleHost : WebApplicationFactory<Program>
     private readonly Action<IServiceCollection>? _configure;
     private readonly Lazy<HttpClient> _client;
 
-    public RoleHost((string Key, string Value)[] settings, Action<IServiceCollection>? configure = null)
+    public RoleHost((string Key, string Value)[] settings, Action<IServiceCollection>? configure, Func<Task> storePeople)
     {
         _settings = settings;
         _configure = configure;
         UseKestrel(0);
         StartServer();
-        _client = new Lazy<HttpClient>(() => CreateDefaultClient(new ContractHandler()));
+        _client = new Lazy<HttpClient>(() => CreateDefaultClient(new PeopleHandler(storePeople), new ContractHandler()));
     }
 
     public HttpClient Client => _client.Value;

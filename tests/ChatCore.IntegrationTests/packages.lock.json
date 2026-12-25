@@ -771,6 +771,7 @@
       "chatcore.messaging": {
         "type": "Project",
         "dependencies": {
+          "ChatCore.Identity.Contracts": "[1.0.0, )",
           "ChatCore.Messaging.Contracts": "[1.0.0, )",
           "ChatCore.Platform": "[1.0.0, )"
         }

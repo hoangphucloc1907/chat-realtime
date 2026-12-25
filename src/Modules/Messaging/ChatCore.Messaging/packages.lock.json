@@ -53,6 +53,9 @@
         "resolved": "10.0.16",
         "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
       },
+      "chatcore.identity.contracts": {
+        "type": "Project"
+      },
       "chatcore.messaging.contracts": {
         "type": "Project",
         "dependencies": {

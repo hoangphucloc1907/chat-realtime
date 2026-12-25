@@ -19,10 +19,38 @@ internal sealed record CreateGroupRequest(string? Title, IReadOnlyList<Guid>? Me
     public Dictionary<string, JsonElement>? UnknownFields { get; init; }
 }
 
+// As above: a missing field is reported by name.
+internal sealed record OpenDirectRequest(Guid? UserId)
+{
+    /// <summary>Ignored, only counted (ADR-0016).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownFields { get; init; }
+}
+
 internal static class ConversationEndpoints
 {
-    public static void MapConversations(this IEndpointRouteBuilder endpoints) =>
+    public static void MapConversations(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost(OpenDirectHandler.Route, OpenDirectAsync);
         endpoints.MapPost(CreateGroupHandler.Route, CreateGroupAsync);
+    }
+
+    private static async Task<IResult> OpenDirectAsync(
+        OpenDirectRequest request,
+        ClaimsPrincipal user,
+        OpenDirectHandler handler,
+        MessagingMetrics metrics,
+        CancellationToken cancellationToken)
+    {
+        metrics.CountUnknownFields(OpenDirectHandler.Route, request.UnknownFields?.Count ?? 0);
+        var result = await handler.HandleAsync(
+            new OpenDirectCommand(Caller.From(user), request.UserId), cancellationToken);
+        return result.IsSuccess
+            ? TypedResults.Json(
+                result.Value.Conversation,
+                statusCode: result.Value.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK)
+            : result.Failure.ToProblem();
+    }
 
     private static async Task<IResult> CreateGroupAsync(
         CreateGroupRequest request,
