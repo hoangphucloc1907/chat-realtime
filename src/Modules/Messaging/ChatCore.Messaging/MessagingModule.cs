@@ -29,7 +29,6 @@ public static class MessagingModule
             services.AddSingleton<ReadHistoryHandler>();
             services.AddSingleton<ReadInboxHandler>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
-            services.AddSingleton<IInboxCache, ValkeyInboxCache>();
         }
 
         return services;
