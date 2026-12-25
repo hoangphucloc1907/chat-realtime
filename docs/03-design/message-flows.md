@@ -634,16 +634,22 @@ sequenceDiagram
     API-->>O: 201
     API->>R: Fan-out message.new (system, seq 1) to everyone
     O->>API: POST /v1/conversations/{c}/members {user_ids:[N]}
-    API->>PG: Lock the row; check role, ≤ 500, blocks; system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added
+    API->>PG: Without a lock: role, ≤ 500, who is a member already → who will be added
+    API->>API: before_persist hooks for the system message, which names exactly these people
+    API->>PG: Transaction: idempotency key; lock the row; check the same again (other people than planned → roll back and plan again); system.member_added message (seq s); members N (joined_at_seq = s − 1); membership_version + 1; outbox member.added, message.created; answer under the key
     API->>R: Fan-out message.new (system) to everyone; membership.changed {added} to N
     API-->>O: 200 {added, rejected}
     O->>API: PATCH …/members/{N} {role: admin} → tin system.role_changed
     O->>API: DELETE …/members/{N}
-    API->>PG: tin system.member_removed (seq r); left_at_seq = r; membership_version + 1; outbox member.removed
-    API->>R: membership.changed {removed} to N (N can still read up to seq r)
+    API->>PG: Transaction: lock the row; check the role; system.member_removed message (seq r); left_at_seq = r; membership_version + 1; outbox member.removed, message.created; audit conversation.member.removed
+    API-->>O: 204 (also when N is not a member any more; then nothing is stored)
+    API->>R: Fan-out message.new (system) to everyone, also to N; membership.changed {removed} to N (N can still read up to seq r)
+    N->>API: DELETE …/members/{N}: leaving is the same with system.member_left, without audit; the owner gets 422 (BR-007)
 ```
 
-**Do the people exist?** Creating a group (STORY-0202) does not check yet whether `member_ids` are accounts. STORY-0201 connects this check for 1-1 conversations and groups through `IUserDirectory` of Identity; it needs complete accounts (STORY-0109), because an unverified account cannot be in a conversation (`BR-003`).
+**One change after the other:** adding, removing and leaving lock the row of the conversation, like sending a message (F02). A message that a person sends while being removed gets a `seq` before the removal, or `404`; the same person added twice at the same time is added once; and of a removal and a leaving at the same time, only the first one posts a message.
+
+**Do the people exist?** Neither creating a group (STORY-0202) nor adding members (STORY-0203) checks yet whether the IDs are accounts. STORY-0201 connects this check for 1-1 conversations and groups through `IUserDirectory` of Identity; it needs complete accounts (STORY-0109), because an unverified account cannot be in a conversation (`BR-003`).
 
 ## F19. Blocking, reports, rate limits, audit
 

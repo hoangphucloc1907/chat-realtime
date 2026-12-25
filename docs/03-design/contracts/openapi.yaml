@@ -658,6 +658,10 @@ paths:
       tags: [members]
       operationId: addMembers
       summary: Add members (FR-023); owner/admin
+      description: |
+        Everyone who is not a current member is added in one step, with one system message `system.member_added`; they read from that message on (BR-008). Somebody who was a member before gets a new read window that replaces the old one, the role `member`, and keeps their own settings.
+        Current members are listed in `rejected` with `already_member`; if nobody is left to add, nothing happens. `422` `group.too_many_members`: nobody was added, because the group would have more than 500 members (BR-005). `422` `conversation.not_a_group`: a 1-1 conversation has no members to add.
+        Whether the people exist is not checked yet (STORY-0201); `cannot_add` is used from then on.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -675,9 +679,16 @@ paths:
                   rejected:
                     type: array
                     items: { type: object, properties: { user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }, reason: { type: string, enum: [cannot_add, already_member] } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'A request with the same Idempotency-Key is being processed (`request_in_progress`); try again', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /v1/conversations/{conversation_id}/members/{user_id}:
     parameters:
@@ -698,11 +709,17 @@ paths:
       tags: [members]
       operationId: removeMember
       summary: Remove a member, or leave the group if user_id is me (FR-024)
+      description: |
+        The group gets the system message `system.member_removed` or `system.member_left`, the last one the person can read (BR-008). Owner and admins remove members; only the owner removes admins (BR-006).
+        Idempotent: somebody who is not a member any more is already removed, and nothing happens. `422` `group.owner_must_transfer`: the owner cannot leave before transferring the ownership (BR-007). `422` `conversation.not_a_group`: nobody leaves a 1-1 conversation.
       responses:
-        '204': { description: Removed/left }
+        '204': { description: 'Removed/left, or not a member any more' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   # ---------------------------------------------------------------- messages
   /v1/conversations/{conversation_id}/messages:

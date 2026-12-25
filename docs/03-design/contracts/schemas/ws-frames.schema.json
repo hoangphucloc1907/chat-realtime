@@ -126,6 +126,7 @@
       "properties": { "conversation": { "$ref": "conversation.schema.json#/$defs/ConversationSummary" } }
     },
     "MembershipChangedData": {
+      "description": "Sent only to the person it is about. conversation is their current state when the frame was made, which may be newer than change: take the state from conversation (realtime-protocol §7).",
       "type": "object",
       "required": ["conversation_id", "change"],
       "properties": {
