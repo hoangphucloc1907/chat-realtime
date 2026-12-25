@@ -1,6 +1,7 @@
 using ChatCore.Identity.Contracts;
 using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Domain;
 using ChatCore.Platform.Audit;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Identity;
@@ -63,9 +64,16 @@ internal sealed class ChangeRoleHandler(
             return plan.Failure;
         }
 
-        // Before the transaction, which holds the lock, and so that a failure here leaves nothing half done. Whether the
-        // account is active is not checked: the answer would tell the owner about a suspension.
+        // Before the transaction, which holds the lock, and so that a failure here leaves nothing half done.
         var people = await directory.FindAsync(actor.WorkspaceId, [person], cancellationToken);
+        // Nobody could take the ownership back from an account that nobody can use. Like adding such a person, the
+        // refusal does not say why.
+        if (plan.Value is RoleChange.Transfer && people.GetValueOrDefault(person) is not { IsActive: true })
+        {
+            return new Failure(
+                FailureKind.RuleViolation, "group.cannot_be_owner", "This person cannot become the owner.");
+        }
+
         // Also when there seems to be nothing to do, which may be different under the lock.
         var draft = await messages.PrepareAsync(
             actor,

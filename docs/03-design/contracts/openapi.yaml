@@ -796,7 +796,7 @@ paths:
       summary: Change role (FR-025); owner only; role=owner means transferring ownership
       description: |
         `admin` and `member` promote and demote; the group gets the system message `system.role_changed`. `owner` transfers the ownership: in the same step the previous owner becomes `admin`, and the group gets `system.owner_transferred`. The answer is the person after the change.
-        Idempotent: somebody who has the role already keeps it, without another message; the previous owner can repeat the transfer when its answer was lost. `404`: the person is not a current member, also when they left a moment ago; then the owner stays the owner. `422` `group.owner_must_transfer`: the owner gives up the role only by transferring it (BR-007). `422` `conversation.not_a_group`: a 1-1 conversation has no roles.
+        Idempotent: somebody who has the role already keeps it, without another message; the previous owner can repeat the transfer when its answer was lost. `404`: the person is not a current member, also when they left a moment ago; then the owner stays the owner. `422` `group.owner_must_transfer`: the owner gives up the role only by transferring it (BR-007). `422` `group.cannot_be_owner`: the account of the person is not active; the answer does not say why. `422` `conversation.not_a_group`: a 1-1 conversation has no roles.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: './schemas/conversation.schema.json#/$defs/Role' } } } } }

@@ -763,13 +763,14 @@ sequenceDiagram
 
 **An archived group** has no members, never gets any again, and is `404` for everybody, also for people who left earlier and could read their part of the history until then (`BR-007`). They get no frame about it and find out with their next sync (realtime-protocol §7). Its rows are deleted after 90 days (data-model §6). Repeating a message that was acknowledged before still gives its first answer.
 
-**Do the people exist?** Messaging asks `IUserDirectory` of Identity, with one query for everybody in the request, before its own transaction and never while it holds the lock of a conversation. Only `active` accounts can be brought into a conversation (`BR-003`, `BR-024`):
+**Do the people exist?** Messaging asks `IUserDirectory` of Identity, with one query for everybody in the request, before its own transaction and never while it holds the lock of a conversation. Only `active` accounts can be brought into a conversation (`BR-003`, `BR-024`) or become the owner of a group:
 
 | Request | Somebody unknown, unverified, suspended, being deleted or deleted |
 |---|---|
 | `POST …/direct` | `404`. A conversation that exists already is still opened with `200`: it is in the list of the caller anyway |
 | `POST …/groups` | `422`, `errors[0]` = `cannot_add` with a pointer to the first such person; no group, and the limit is not used up |
 | `POST …/members` | In `rejected` with `cannot_add`; the others are added. A current member is `already_member`, whatever the state of the account |
+| `PATCH …/members/{user_id}` with `owner` | `422` `group.cannot_be_owner`: nobody could take the ownership back from an account that nobody can use. `admin` and `member` work, because the owner can change them again |
 
 An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
 

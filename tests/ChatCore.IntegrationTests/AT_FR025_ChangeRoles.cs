@@ -251,6 +251,29 @@ public sealed class AT_FR025_ChangeRoles(Cluster cluster) : IClassFixture<Cluste
         await cluster.AssertConsistentAsync(group);
     }
 
+    [Theory]
+    [InlineData("locked")]
+    [InlineData("pending_deletion")]
+    [InlineData("deleted")]
+    [InlineData(null)] // No row any more.
+    public async Task Nobody_who_cannot_use_their_account_becomes_the_owner(string? status)
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(alice, bob);
+        await (status is null
+            ? cluster.ExecuteAsync($"DELETE FROM identity.users WHERE id = '{bob.Id}'")
+            : cluster.SetStatusAsync(bob, status));
+
+        using var refused = await cluster.ChangeRoleAsync(alice, group, bob.Id, "owner");
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal("group.cannot_be_owner", await refused.CodeAsync());
+        Assert.Equal(1, await cluster.LastSeqAsync(group));
+        // Admins can be changed by the owner at any time, so this is no trap.
+        await cluster.RoleChangedAsync(alice, group, bob, "admin");
+        await cluster.RoleChangedAsync(alice, group, bob, "member");
+    }
+
     [Fact]
     public async Task INV15_a_direct_conversation_has_no_roles()
     {
