@@ -26,6 +26,20 @@ export async function settle<Result extends Answer>(
   }
 }
 
+export type Result<Data> = { data: Data; problem: null } | { data: null; problem: Problem };
+
+/** What the server answered, or why there is nothing. Never throws. */
+export async function resultOf<Data>(
+  request: Promise<Answer & { data?: Data | undefined }>,
+): Promise<Result<Data>> {
+  const answer = await settle(request);
+  const problem = problemIn(answer);
+  if (problem !== null) return { data: null, problem };
+  return answer?.data === undefined
+    ? { data: null, problem: { code: 'unknown' } }
+    : { data: answer.data, problem: null };
+}
+
 /** Null when the request succeeded. Never throws. */
 export const problemOf = async (request: Promise<Answer>) => problemIn(await settle(request));
 

@@ -1,0 +1,41 @@
+import { authorized } from './authorized';
+import type { Schema } from './generated/contract';
+import { resultOf } from './problem';
+
+/** ADR-0008: how long a request waits for its answer. */
+const timeout = () => AbortSignal.timeout(10_000);
+
+/** One page of the conversation list, by latest activity (FR-027). */
+export async function readInbox(cursor: string | null) {
+  const result = await resultOf(
+    authorized.GET('/v1/sync/inbox', {
+      params: { query: cursor === null ? {} : { cursor } },
+      signal: timeout(),
+    }),
+  );
+  // Something in between may answer 200 with a page of its own.
+  return result.data === null || Array.isArray(result.data.items)
+    ? result
+    : { data: null, problem: { code: 'unknown' } };
+}
+
+/** The person with exactly this username (FR-020). */
+export async function findPerson(username: string) {
+  const result = await resultOf<Schema<'UserPublic'>>(
+    authorized.GET('/v1/users/lookup', { params: { query: { username } }, signal: timeout() }),
+  );
+  // Nobody can have a name that is no username, so the user does not need to know the difference.
+  const isNobody =
+    result.problem?.code === 'not_found' || result.problem?.code.startsWith('username.');
+  return isNobody ? { data: null, problem: { code: 'person.not_found' } } : result;
+}
+
+/** The 1-1 with this person, which is created if there is none. Safe to repeat (FR-021). */
+export async function openDirect(userId: string) {
+  const result = await resultOf<Schema<'ConversationSummary'>>(
+    authorized.POST('/v1/conversations/direct', { body: { user_id: userId }, signal: timeout() }),
+  );
+  return result.problem?.code === 'not_found'
+    ? { data: null, problem: { code: 'person.not_found' } }
+    : result;
+}

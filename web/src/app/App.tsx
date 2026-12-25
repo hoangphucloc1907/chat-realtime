@@ -2,9 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { RegisterPage } from '../features/account/RegisterPage';
 import { SignInPage } from '../features/account/SignInPage';
 import { VerifyEmailPage } from '../features/account/VerifyEmailPage';
-import { HomePage } from '../features/home/HomePage';
+import { ChatPage } from '../features/chat/ChatPage';
+import { ConversationPane, NewPane, StartPane } from '../features/chat/ConversationPane';
 import { LocaleProvider } from '../shared/i18n/LocaleProvider';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { SignedIn, SignedOut } from './SessionRoutes';
 
 /** Application shell (CG-42): providers and routes. */
@@ -15,7 +16,11 @@ export function App() {
         <BrowserRouter>
           <Routes>
             <Route element={<SignedIn />}>
-              <Route path="/" element={<HomePage />} />
+              <Route element={<ChatPage />}>
+                <Route path="/" element={<StartPane />} />
+                <Route path="/new" element={<NewPane />} />
+                <Route path="/c/:conversationId" element={<ConversationPane />} />
+              </Route>
             </Route>
             <Route element={<SignedOut />}>
               <Route path="/register" element={<RegisterPage />} />

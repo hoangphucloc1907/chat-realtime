@@ -1,0 +1,76 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(29rem + 2 * var(--space-4));
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+}
+
+.body {
+  color: var(--mute);
+  font-size: var(--text-input);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+/* Beside the input, which has its label above it. */
+.form button {
+  align-self: start;
+  margin-top: calc(var(--text-label) * var(--leading) + var(--space-2));
+}
+
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.person {
+  display: grid;
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.name,
+.username {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name,
+.own strong {
+  font-weight: var(--weight-strong);
+}
+
+.username {
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.own {
+  margin-top: var(--space-1);
+  font-size: var(--text-input);
+  overflow-wrap: anywhere;
+}
+
+.copy {
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -1,8 +1,8 @@
 import { useFormatter, useTranslations } from 'use-intl';
-import type { Problem } from '../../api/problem';
-import type { Messages } from '../../shared/i18n/messages';
+import type { Problem } from '../api/problem';
+import type { Messages } from '../shared/i18n/messages';
 
-/** The codes of the server and of the checks in validate.ts. A code that is not here gets a general text. */
+/** The codes of the server and of the checks before sending. A code that is not here gets a general text. */
 const texts: Record<string, keyof Messages['errors']> = {
   'email.required': 'emailRequired',
   'email.invalid_format': 'emailInvalid',
@@ -26,6 +26,11 @@ const texts: Record<string, keyof Messages['errors']> = {
   // Also when completing the account: too many passwords are being hashed.
   'auth.busy': 'busy',
   'sign_in.closed': 'signInClosed',
+  'person.required': 'personRequired',
+  'person.not_found': 'personNotFound',
+  'person.is_me': 'personIsMe',
+  // The token could not be replaced. If the session had ended, this would be the sign-in page.
+  unauthorized: 'network',
   network: 'network',
 };
 

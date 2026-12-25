@@ -5,10 +5,12 @@ export interface SentRequest {
   body?: unknown;
 }
 
-/** Replaces the network. Every request takes the next answer; the last one repeats. An Error means no connection. */
+/** Replaces the network. Every request takes the next answer; the last one repeats. An Error means no connection.
+ * The conversation list, which opens after signing in, is empty and does not count. */
 export function answerWith(...answers: (Response | Error)[]) {
   const sent: SentRequest[] = [];
   vi.stubGlobal('fetch', async (request: Request) => {
+    if (request.url.includes('/v1/sync/inbox')) return Response.json({ items: [] });
     const text = await request.text();
     sent.push({
       path: new URL(request.url).pathname,
@@ -45,7 +47,31 @@ export const signedIn = (name = 'Ngọc Ánh', expiresIn = 300) =>
     expires_in: expiresIn,
     session_id: '0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e5f',
     device_id: DEVICE,
-    user: { id: '0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e60', status: 'active', display_name: name },
+    user: { id: ME, status: 'active', display_name: name, username: 'ngocanh' },
   });
+export const ME = '0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e60';
 export const DEVICE = '0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e61';
 export const sessionEnded = () => problem(401, { code: 'auth.session_ended' });
+
+type Route = (request: Request, body: unknown) => Response | Promise<Response>;
+
+/** Replaces the network with one function per route, such as `GET /v1/sync/inbox`. The last one given counts. */
+export function serve(routes: Record<string, Route>) {
+  const sent: { route: string; token: string | null; query: string; body: unknown }[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    request.signal.throwIfAborted();
+    const { pathname, search } = new URL(request.url);
+    const route = `${request.method} ${pathname}`;
+    const text = await request.text();
+    const body: unknown = text === '' ? undefined : JSON.parse(text);
+    const token = request.headers.get('Authorization');
+    sent.push({ route, token, query: search, body });
+    const answer = routes[route];
+    if (answer === undefined) throw new Error(`No answer prepared for ${route}`);
+    return answer(request, body);
+  });
+  return sent;
+}
+
+/** The access token is missing, has expired or belongs to a session that has ended: the server does not say which. */
+export const unauthorized = () => problem(401, { code: 'unauthorized' });
