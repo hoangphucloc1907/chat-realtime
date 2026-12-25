@@ -11,12 +11,14 @@
     "dev": "vite",
     "typecheck": "tsc -b",
     "lint": "eslint . --max-warnings 0",
+    "lint:contracts": "redocly lint rest realtime --config ../redocly.yaml",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "tsc -b && eslint . --max-warnings 0 && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -24,6 +26,7 @@
     "@babel/core": "^8.1.8",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@eslint/js": "^10.0.1",
+    "@redocly/cli": "2.99.0",
     "@rolldown/plugin-babel": "^0.3.2",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",

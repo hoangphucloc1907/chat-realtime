@@ -47,7 +47,7 @@ Decisions that are hard to reverse or affect several modules need a new ADR base
 
 ## Running tests
 
-Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors), `dotnet test --solution ChatCore.slnx` (architecture, host and integration tests; the last need Docker), `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Migrations: `node scripts/check-migrations.mjs`, and its tests with `node --test "scripts/tests/*.test.mjs"`. `npm test` is added by a later story.
+Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors), `dotnet test --solution ChatCore.slnx` (architecture, host and integration tests; the last need Docker), `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Migrations: `node scripts/check-migrations.mjs`. Contracts: `npm --prefix web run lint:contracts`, `node scripts/check-contract-changes.mjs` (compares with the commit where the branch left `dev`) and, after every change of a contract, `node scripts/generate-api-types.mjs`. Tests of the scripts: `node --test "scripts/tests/*.test.mjs"`. `npm test` is added by a later story.
 
 When an architecture test fails, the message names the rule, the type and the forbidden dependency. A new module must be referenced by `ChatCore.Host` and added with its schema to `_schemaByModule` in [ModuleBoundaries.cs](tests/ChatCore.ArchitectureTests/ModuleBoundaries.cs).
 

@@ -80,7 +80,7 @@ public interface IMessageTypeHandler
 }
 ```
 
-The interfaces of this section and section 2.2 are in `ChatCore.Messaging.Contracts`. A handler checks its content in code instead of evaluating the JSON Schema at run time: the maintained .NET library for JSON Schema 2020-12 (`JsonSchema.Net` 9) is distributed under its own EULA, which the licence table does not allow (`oss-research` skill). Contract tests compare code and schema (STORY-0006).
+The interfaces of this section and section 2.2 are in `ChatCore.Messaging.Contracts`. A handler checks its content in code instead of evaluating the JSON Schema at run time: the maintained .NET library for JSON Schema 2020-12 (`JsonSchema.Net` 9) is distributed under its own EULA, which the licence table does not allow (`oss-research` skill). The contract tests compare what the server returns with the schemas; as a test dependency they use `LateApexEarlySpeed.Json.Schema` (BSD-3-Clause).
 
 ### 2.2. Hook pipeline
 

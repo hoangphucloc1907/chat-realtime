@@ -15,6 +15,7 @@ const parts = {
       'tests',
       'migrations',
       'deploy/postgres',
+      'docs/03-design/contracts',
       'ChatCore.slnx',
       'Directory.Build.props',
       'Directory.Packages.props',
@@ -33,8 +34,31 @@ const parts = {
     commands: ['npm --prefix web run build', 'npm --prefix web run format:check'],
   },
   migrations: {
-    paths: ['migrations', 'scripts/check-migrations.mjs', 'scripts/tests', 'web/package-lock.json'],
+    paths: [
+      'migrations',
+      'scripts/*.mjs',
+      'scripts/contract-severity.txt',
+      'scripts/tests',
+      'docs/03-design/contracts',
+      'redocly.yaml',
+      'web/package-lock.json',
+    ],
     commands: ['node --test "scripts/tests/*.test.mjs"'],
+  },
+  contracts: {
+    paths: [
+      'docs/03-design/contracts',
+      'redocly.yaml',
+      'scripts/contracts.mjs',
+      'scripts/generate-api-types.mjs',
+      'web/src/api/generated',
+      'web/package-lock.json',
+    ],
+    commands: [
+      'npm --prefix web run lint:contracts',
+      'node scripts/check-contract-changes.mjs',
+      'node scripts/generate-api-types.mjs --check',
+    ],
   },
   docs: {
     paths: ['*.md', 'docs', 'scripts/check-docs.mjs'],

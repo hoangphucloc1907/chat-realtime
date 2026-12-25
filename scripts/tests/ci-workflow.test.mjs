@@ -13,6 +13,7 @@ const { 'ci-ok': summary, ...others } = jobs;
 test('ci-ok waits for every other job and runs even when one fails', () => {
   assert.deepEqual([...summary.needs].sort(), Object.keys(others).sort());
   assert.equal(summary.if, 'always()');
+  assert.ok(summary.steps[0].run.includes(`length == ${summary.needs.length} `));
 });
 test('no job or step may fail silently', () => {
   for (const [name, job] of Object.entries(jobs)) {

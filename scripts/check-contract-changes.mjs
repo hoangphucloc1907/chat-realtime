@@ -1,0 +1,83 @@
+// Blocks changes of docs/03-design/contracts that break clients or consumers of the same major version (ADR-0016): REST,
+// WebSocket frames, internal streams and domain events. A new major version is a new path, channel or event (`/v2/…`,
+// `chatcore.v2`, `…V2`) beside the old one, which the comparison sees as an addition.
+// Usage: node scripts/check-contract-changes.mjs [base commit] [repo root]. Compares the files on disk with the base,
+// which is by default the commit where this branch left `dev`. Needs `npm --prefix web ci`.
+//
+// scripts/contract-severity.txt changes what oasdiff reports where ADR-0016 decides differently:
+// - err: a field, parameter or header may not disappear even if it was optional ("fields are not removed"), a default
+//   may not change ("meanings do not change"), and nobody can tell whether another pattern accepts the old values;
+// - info: clients tolerate unknown enum values and content blocks, so new ones are additions.
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { bundleForComparison, contractsPath, readContracts } from './contracts.mjs';
+import { getOasdiff } from './oasdiff.mjs';
+
+const severity = path.join(import.meta.dirname, 'contract-severity.txt');
+const error = 3; // The levels of oasdiff: 1 info, 2 warning, 3 error.
+
+/** @returns {Promise<string[]>} one line per breaking change */
+export async function findBreakingChanges(base, revision) {
+  const program = await getOasdiff();
+  const folder = mkdtempSync(path.join(tmpdir(), 'contracts-'));
+  try {
+    writeFileSync(path.join(folder, 'base.json'), JSON.stringify(bundleForComparison(base)));
+    writeFileSync(
+      path.join(folder, 'revision.json'),
+      JSON.stringify(bundleForComparison(revision)),
+    );
+    // Without --fail-on the exit code only says whether the comparison worked; execFile throws when it did not.
+    const { stdout } = await promisify(execFile)(
+      program,
+      [
+        ...['breaking', 'base.json', 'revision.json'],
+        ...['--format', 'json', '--flatten-allof', '--severity-levels', severity],
+      ],
+      { cwd: folder, maxBuffer: 64 * 1024 * 1024 },
+    );
+    const changes = JSON.parse(stdout).filter(({ level }) => level >= error);
+    return [
+      ...new Set(
+        changes.map(({ operation, path: place, id, text }) =>
+          `error: ${operation} ${place}: ${text} [${id}]`.replaceAll('`', "'"),
+        ),
+      ),
+    ];
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+export function readFromDisk(root) {
+  const folder = path.join(root, contractsPath);
+  const files = readdirSync(folder, { recursive: true }).map((file) => file.replaceAll('\\', '/'));
+  return readContracts(files, (file) => readFileSync(path.join(folder, file), 'utf8'));
+}
+
+function readFromGit(root, commit) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  const files = git('ls-tree', '-r', '-z', '--name-only', commit, `${contractsPath}/`)
+    .split('\0')
+    .filter(Boolean)
+    .map((file) => file.slice(contractsPath.length + 1));
+  return readContracts(files, (file) => git('show', `${commit}:${contractsPath}/${file}`));
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const root = path.resolve(process.argv[3] ?? path.join(import.meta.dirname, '..'));
+  const base =
+    process.argv[2] ??
+    execFileSync('git', ['merge-base', 'HEAD', 'dev'], { cwd: root, encoding: 'utf8' }).trim();
+  const changes = await findBreakingChanges(readFromGit(root, base), readFromDisk(root));
+  if (changes.length > 0) {
+    console.error(`${changes.length} breaking contract change(s) since ${base} (ADR-0016):`);
+    console.error(changes.join('\n'));
+    process.exitCode = 1;
+  } else {
+    console.log(`Contracts OK: no breaking change since ${base}.`);
+  }
+}

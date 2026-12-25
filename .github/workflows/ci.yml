@@ -110,6 +110,31 @@ jobs:
       - name: Documentation
         run: node scripts/ci-run.mjs node scripts/check-docs.mjs
 
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # The merge commit and its first parent, the branch that receives the change.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: OpenAPI and AsyncAPI lint
+        run: node scripts/ci-run.mjs npm --prefix web run lint:contracts
+      - name: No breaking change
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-run.mjs node scripts/check-contract-changes.mjs HEAD^1
+      - name: Generated TypeScript types are up to date
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-run.mjs node scripts/generate-api-types.mjs --check
+
   licences:
     runs-on: ubuntu-24.04
     timeout-minutes: 13
@@ -229,6 +254,7 @@ jobs:
       - format
       - web
       - migrations-docs
+      - contracts
       - licences
       - rule-samples
       - secrets
@@ -243,7 +269,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           summary=$(jq -r 'to_entries | map("\(.key)=\(.value.result)") | join(" ")' <<< "$RESULTS")
-          if jq -e 'length == 9 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
+          if jq -e 'length == 10 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
             echo "$summary"
           else
             echo "::error title=ci-ok::$summary"

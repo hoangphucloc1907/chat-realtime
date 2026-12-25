@@ -427,6 +427,7 @@ paths:
                   server_time: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
                   data_epoch: { type: integer, minimum: 1, description: 'Same as hello_ok.data_epoch; clients without a WebSocket use this value (RB-07)' }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- conversations
@@ -630,6 +631,7 @@ paths:
         '201': { description: Stored; has a seq, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
         '200': { description: Duplicate client_msg_id; returns the message stored the first time, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
@@ -660,6 +662,7 @@ paths:
                     $ref: './schemas/conversation.schema.json#/$defs/Head'
                     description: Absent for a former member, who does not see how the conversation goes on (BR-008)
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/conversations/{conversation_id}/changes:
