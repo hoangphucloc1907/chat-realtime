@@ -33,7 +33,10 @@ for (const [location, entry] of Object.entries(readJson('web/package-lock.json')
   if (location === '' || entry.link) continue;
   count++;
   const name = entry.name ?? location.split('node_modules/').at(-1);
-  const exception = entry.dev === true && npmDevelopmentOnly[name] === entry.license;
+  const exception =
+    entry.dev === true &&
+    Object.hasOwn(npmDevelopmentOnly, name) &&
+    npmDevelopmentOnly[name] === entry.license;
   if (!exception && !isAllowed(entry.license)) {
     report(
       'npm',

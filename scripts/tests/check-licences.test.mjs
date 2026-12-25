@@ -73,6 +73,7 @@ const blocked = {
     'AGPL-3.0-only',
   ],
   'npm without a licence': [{ npm: { a: {} } }, 'a@1.0.0'],
+  'npm without a licence in development': [{ npm: { a: { dev } } }, 'a@1.0.0'],
   'npm free text': [{ npm: { a: { license: 'SEE LICENSE IN LICENSE' } } }, 'a@1.0.0'],
   'excepted npm package at run time': [
     { npm: { minimatch: { license: 'BlueOak-1.0.0' } } },
