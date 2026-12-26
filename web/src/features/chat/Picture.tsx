@@ -6,15 +6,18 @@ interface PictureProps {
   /** Of the person or the group; decides the colour, so everybody sees the same one (design.md §2). */
   id: string;
   isGroup?: boolean;
+  /** Beside a message. */
+  isSmall?: boolean;
 }
 
 /** Initials in place of a picture. The name is always written beside it, so screen readers skip it. */
-export function Picture({ name, id, isGroup = false }: PictureProps) {
+export function Picture({ name, id, isGroup = false, isSmall = false }: PictureProps) {
   // The end of a UUIDv7 is random; its beginning is the time.
   const colour = (parseInt(id.slice(-2), 16) % 8) + 1;
   return (
     <span
       className={isGroup ? styles.group : styles.person}
+      data-small={isSmall || undefined}
       style={{ background: `var(--person-${String(colour)})` }}
       aria-hidden="true"
     >

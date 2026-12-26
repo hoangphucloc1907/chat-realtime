@@ -4,12 +4,6 @@
   list-style: none;
 }
 
-/* The browser skips the rows that are out of sight. */
-.item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-}
-
 .row {
   display: grid;
   grid-template-rows: auto auto;
@@ -35,7 +29,7 @@ a.row[aria-current] {
   background: var(--selected);
 }
 
-/* content-visibility cuts off what is outside the row. */
+/* The list cuts off what is outside of it. */
 a.row:focus-visible {
   outline-offset: -2px;
 }

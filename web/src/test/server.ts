@@ -55,13 +55,21 @@ export const sessionEnded = () => problem(401, { code: 'auth.session_ended' });
 
 type Route = (request: Request, body: unknown) => Response | Promise<Response>;
 
-/** Replaces the network with one function per route, such as `GET /v1/sync/inbox`. The last one given counts. */
+const MESSAGES = /^GET \/v1\/conversations\/[^/]+\/messages$/;
+
+/**
+ * Replaces the network with one function per route, such as `GET /v1/sync/inbox`. The last one given counts. Messages
+ * that a test does not prepare are an empty page, which does not count.
+ */
 export function serve(routes: Record<string, Route>) {
   const sent: { route: string; token: string | null; query: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', async (request: Request) => {
     request.signal.throwIfAborted();
     const { pathname, search } = new URL(request.url);
     const route = `${request.method} ${pathname}`;
+    if (routes[route] === undefined && MESSAGES.test(route)) {
+      return Response.json({ items: [], has_more_before: false, has_more_after: false });
+    }
     const text = await request.text();
     const body: unknown = text === '' ? undefined : JSON.parse(text);
     const token = request.headers.get('Authorization');

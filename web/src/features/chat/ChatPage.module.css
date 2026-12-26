@@ -8,9 +8,15 @@
   height: 100%;
 }
 
-.page[data-shows='list'] .pane,
-.page[data-shows='pane'] .side {
+.page[data-shows='list'] .pane {
   display: none;
+}
+
+/* Not `display: none`: the browser would forget how far the list was scrolled. */
+.page[data-shows='pane'] .side {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
 }
 
 .side {
@@ -34,7 +40,8 @@
   }
 
   .page[data-shows='pane'] .side {
-    display: grid;
+    position: static;
+    visibility: visible;
   }
 
   .page[data-shows='list'] .pane {

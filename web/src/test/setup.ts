@@ -25,3 +25,7 @@ Object.defineProperty(navigator, 'locks', {
     },
   },
 });
+
+// happy-dom has no layout. Rows of a list are 64 px high here and what scrolls 640 px, so ten rows are on screen.
+Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, value: 64 });
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 640 });

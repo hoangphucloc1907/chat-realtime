@@ -1,0 +1,66 @@
+import type { Message } from '../../api/messages';
+import type { Outgoing } from '../../data/thread';
+
+/** ASSUMPTION: after such a pause the time is shown again, so that it does not speak for messages of hours later. */
+const PAUSE = 10 * 60 * 1000;
+
+interface Place {
+  key: string;
+  at: string;
+  /** Midnight of a new day, which gets a line above; null on the same day. */
+  day: number | null;
+  /** The first message of a group shows name and time, the last one the picture (design.md §3). */
+  isFirst: boolean;
+  isLast: boolean;
+}
+export type MessageRow = Place &
+  ({ message: Message; outgoing?: never } | { outgoing: Outgoing; message?: never });
+
+const midnight = (iso: string) => new Date(iso).setHours(0, 0, 0, 0);
+const isEvent = (message: Message | undefined) => message?.type.startsWith('system.') ?? false;
+
+/** One row for each message, in the order of seq, and after them those that are still on their way. */
+export function toRows(
+  messages: Message[],
+  outgoing: Outgoing[],
+  myId: string,
+  hasOlder: boolean,
+): MessageRow[] {
+  const all = [
+    ...messages.map((message) => ({
+      // The same key before and after the answer of the server, so that the row stays.
+      key: message.client_msg_id ?? message.id,
+      at: message.created_at,
+      sender: message.sender_id,
+      message,
+    })),
+    ...outgoing.map((item) => ({
+      key: item.clientMsgId,
+      at: item.writtenAt,
+      sender: myId,
+      outgoing: item,
+    })),
+  ];
+  type Entry = (typeof all)[number];
+  const messageOf = (entry: Entry) => ('message' in entry ? entry.message : undefined);
+  const belongTogether = (one: Entry | undefined, next: Entry | undefined) =>
+    one !== undefined &&
+    one.sender === next?.sender &&
+    !isEvent(messageOf(one)) &&
+    !isEvent(messageOf(next)) &&
+    midnight(one.at) === midnight(next.at) &&
+    Math.abs(Date.parse(next.at) - Date.parse(one.at)) < PAUSE;
+
+  return all.map((entry, index) => {
+    const before = all[index - 1];
+    const day = midnight(entry.at);
+    // Whether the oldest message here begins a day is not known while there are older ones.
+    const isNewDay = before === undefined ? !hasOlder : midnight(before.at) !== day;
+    return {
+      ...entry,
+      day: isNewDay ? day : null,
+      isFirst: !belongTogether(before, all[index]),
+      isLast: !belongTogether(all[index], all[index + 1]),
+    };
+  });
+}

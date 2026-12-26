@@ -1,117 +1,34 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Schema } from '../api/generated/contract';
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, test, vi } from 'vitest';
 import { session } from '../api/session';
+import {
+  startAsChatUser,
+  stopAll,
+  open,
+  page,
+  direct,
+  group,
+  message,
+  id,
+  NOW,
+  INBOX,
+  LOOKUP,
+  DIRECT,
+  REFRESH,
+  list,
+  rows,
+  rowTexts,
+  waitForRows,
+  button,
+  heading,
+  look,
+  pass,
+  pending,
+  type Conversation,
+} from '../test/chat';
 import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
-import { forgetOpenedOnSignOut } from '../data/openedConversations';
-import { App } from './App';
 
-type Conversation = Schema<'ConversationSummary'>;
-type Message = Schema<'Message'>;
-
-const INBOX = 'GET /v1/sync/inbox';
-const LOOKUP = 'GET /v1/users/lookup';
-const DIRECT = 'POST /v1/conversations/direct';
-const REFRESH = 'POST /v1/auth/refresh';
-const id = (number: number) => `0193b0e4-7c1a-7d32-9f0e-${String(number).padStart(12, '0')}`;
-const NOW = new Date('2026-12-23T10:30:00'); // A Wednesday, in the time zone of the browser.
-
-const message = (text: string, more: Partial<Message> = {}): Message => ({
-  id: id(900),
-  conversation_id: id(1),
-  seq: 1,
-  mod_seq: 0,
-  sender_id: id(501),
-  type: 'text',
-  status: 'completed',
-  content: [{ type: 'text', text }],
-  fallback: text,
-  created_at: NOW.toISOString(),
-  ...more,
-});
-
-function direct(number: number, name: string, last?: Message, at = NOW): Conversation {
-  return {
-    id: id(number),
-    kind: 'direct',
-    title: null,
-    peer: {
-      id: id(500 + number),
-      kind: 'user',
-      username: `user${String(number)}`,
-      display_name: name,
-    },
-    status: 'active',
-    head: { last_seq: last?.seq ?? 0, last_mod_seq: 0, membership_version: 1 },
-    last_activity_at: at.toISOString(),
-    member_count: 2,
-    last_message: last ?? null,
-    me: {
-      role: 'member',
-      member_type: 'user',
-      joined_at_seq: 0,
-      last_read_seq: 0,
-      last_delivered_seq: 0,
-      unread_count: 7,
-      request_state: 'none',
-    },
-  };
-}
-const group = (number: number, title: string, last: Message): Conversation => ({
-  ...direct(number, '', last),
-  kind: 'group',
-  title,
-  peer: null,
-  member_count: 5,
-});
-const page = (items: Conversation[], next: string | null = null) =>
-  Response.json({ items, next_cursor: next });
-
-const stops: (() => void)[] = [];
-async function open(address: string, routes: Parameters<typeof serve>[0]) {
-  serve({ [REFRESH]: () => signedIn() });
-  stops.push(session.start(), forgetOpenedOnSignOut());
-  await session.refresh();
-  const sent = serve({ [REFRESH]: () => signedIn(), ...routes });
-  history.replaceState(null, '', address);
-  const view = render(<App />);
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
-  return { sent, user, view };
-}
-
-const list = () => screen.getByRole('navigation', { name: 'Conversations' });
-const rows = () =>
-  within(list())
-    .queryAllByRole('link')
-    .filter((link) => link.getAttribute('href')?.startsWith('/c/'));
-const rowTexts = () => rows().map((row) => row.textContent);
-const waitForRows = (count: number) =>
-  waitFor(() => {
-    expect(rows()).toHaveLength(count);
-  });
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
-const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
-
-function look(visibility: 'visible' | 'hidden') {
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
-  document.dispatchEvent(new Event('visibilitychange'));
-}
-const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
-
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
-    shouldAdvanceTime: true,
-  });
-  vi.setSystemTime(NOW);
-  localStorage.setItem('chat-core.locale', 'en');
-});
-afterEach(() => {
-  for (const stop of stops.splice(0)) stop();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+startAsChatUser();
 
 describe('the conversation list (FR-027)', () => {
   test('shows name, last message and time in the order of the server, without unread counts', async () => {
@@ -141,7 +58,7 @@ describe('the conversation list (FR-027)', () => {
   test.each([
     ['group_created', { actor_id: ME }, 'You created the group'],
     ['member_added', { actor_id: id(9), target_ids: [ME] }, 'A member added you to the group'],
-    ['member_added', { actor_id: ME, target_ids: [id(9)] }, 'You added somebody to the group'],
+    ['member_added', { actor_id: ME, target_ids: [id(9)] }, 'You added a member to the group'],
     [
       'member_removed',
       { actor_id: id(9), target_ids: [ME] },
@@ -195,7 +112,7 @@ describe('the conversation list (FR-027)', () => {
     expect(rows()).toHaveLength(0);
 
     view.unmount();
-    for (const stop of stops.splice(0)) stop();
+    stopAll();
     localStorage.setItem(`chat-core.opened.${ME}`, JSON.stringify([id(2)]));
     localStorage.setItem('chat-core.opened.somebody-else', JSON.stringify([id(1)]));
     await open('/', { [INBOX]: pages });
@@ -444,21 +361,6 @@ describe('the address of a conversation', () => {
   });
 });
 
-/** An answer that arrives when the test says so. */
-function pending() {
-  let answer: (response: Response) => void = () => undefined;
-  const response = new Promise<Response>((resolve) => {
-    answer = resolve;
-  });
-  return {
-    response,
-    answer: (value: Response) =>
-      act(async () => {
-        answer(value);
-        await response;
-      }),
-  };
-}
 const OPENED = `chat-core.opened.${ME}`;
 const LOGOUT = 'POST /v1/auth/logout';
 

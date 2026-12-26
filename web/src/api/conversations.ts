@@ -39,3 +39,19 @@ export async function openDirect(userId: string) {
     ? { data: null, problem: { code: 'person.not_found' } }
     : result;
 }
+
+/** One page of the current members with their names (FR-024). */
+export async function readMembers(conversationId: string, cursor: string | null) {
+  const result = await resultOf(
+    authorized.GET('/v1/conversations/{conversation_id}/members', {
+      params: {
+        path: { conversation_id: conversationId },
+        query: { limit: 100, ...(cursor !== null && { cursor }) },
+      },
+      signal: timeout(),
+    }),
+  );
+  return result.data === null || Array.isArray(result.data.items)
+    ? result
+    : { data: null, problem: { code: 'unknown' } };
+}

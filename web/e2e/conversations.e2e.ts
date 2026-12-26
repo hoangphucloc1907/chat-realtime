@@ -1,16 +1,8 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { register, signIn, type Account } from './account';
+import { expect, test, type Page } from '@playwright/test';
+import { register, signIn, tokenOf } from './account';
 
 const INBOX = '**/v1/sync/inbox*';
 const list = (page: Page) => page.getByRole('navigation', { name: 'Conversations' });
-
-async function tokenOf(request: APIRequestContext, { email, password }: Account) {
-  const answer = await request.post('/v1/auth/login', {
-    data: { email, password, device: { name: 'Test' } },
-  });
-  const { access_token: token } = (await answer.json()) as { access_token: string };
-  return { Authorization: `Bearer ${token}` };
-}
 
 test('find somebody, open the 1-1; they see it only once it has a message', async ({
   browser,
@@ -88,17 +80,23 @@ test('a long list scrolls beside the page, not with it', async ({ page, request 
           id: `0193b0e4-7c1a-7d32-9f0e-${String(index).padStart(12, '0')}`,
           kind: 'group',
           title: `Group ${String(index)}`,
-          head: { last_seq: 1 },
+          head: { last_seq: 1, last_mod_seq: 0, membership_version: 1 },
+          me: { joined_at_seq: 0 },
           last_activity_at: new Date().toISOString(),
         })),
       },
     }),
   );
   await signIn(page, await register(request));
-  await expect(list(page).getByRole('link')).toHaveCount(50);
+  await expect(list(page).getByRole('link', { name: 'Group 0' })).toBeVisible();
+  // Only the rows in sight and a few around them are in the page (CG-61).
+  expect(await list(page).getByRole('link').count()).toBeLessThan(40);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
   const tooHigh = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   expect(tooHigh).toBe(0);
-  await list(page).getByRole('link', { name: 'Group 49' }).scrollIntoViewIfNeeded();
+  await list(page).evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(list(page).getByRole('link', { name: 'Group 49' })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
 });
