@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using ChatCore.Identity.Contracts;
@@ -15,6 +16,10 @@ internal sealed class ClientConnection : IDisposable
 
     // The connection has to be gone within 5 seconds after the session ended, even if the client does not cooperate (QS-014).
     private static readonly TimeSpan _closeTimeoutOfEndedSession = TimeSpan.FromSeconds(2);
+
+    // A frame of the largest size arrives in a few parts. Without a limit, parts without content would cost work and count
+    // neither towards the size nor towards the rate.
+    private const int MaxParts = 100;
     private readonly WebSocket _socket;
     private readonly Channel<ReadOnlyMemory<byte>> _queue;
     private readonly CancellationTokenSource _abort;
@@ -40,6 +45,9 @@ internal sealed class ClientConnection : IDisposable
     public ConnectionIdentity Identity { get; }
 
     public CloseCode? ClosedWith => _closeCode;
+
+    /// <summary>What both sides understand, since hello (realtime-protocol §4).</summary>
+    public IReadOnlySet<string> Capabilities { get; set; } = FrozenSet<string>.Empty;
 
     private CloseCode DeadlineCode { get; set; }
 
@@ -113,14 +121,14 @@ internal sealed class ClientConnection : IDisposable
     }
 
     /// <summary>
-    /// Reads one text frame into <paramref name="buffer"/>. Null when the connection has ended or a rule was broken; in
+    /// Reads one text frame into <paramref name="buffer"/>, which is one byte longer than a frame may be. Null when the connection has ended or a rule was broken; in
     /// both cases the connection is closing.
     /// </summary>
     public async Task<ReadOnlyMemory<byte>?> ReadAsync(Memory<byte> buffer)
     {
         try
         {
-            var length = 0;
+            var (length, parts) = (0, 0);
             while (true)
             {
                 var part = await _socket.ReceiveAsync(buffer[length..], _abort.Token);
@@ -135,18 +143,18 @@ internal sealed class ClientConnection : IDisposable
                 {
                     length = 0; // Only waiting for the close frame of the client.
                 }
-                else if (part.MessageType != WebSocketMessageType.Text)
+                else if (part.MessageType != WebSocketMessageType.Text || ++parts > MaxParts)
                 {
                     Close(CloseCode.ProtocolViolation);
-                }
-                else if (part.EndOfMessage)
-                {
-                    return buffer[..length];
                 }
                 else if (length == buffer.Length)
                 {
                     Close(CloseCode.TooLarge);
                     length = 0;
+                }
+                else if (part.EndOfMessage)
+                {
+                    return buffer[..length];
                 }
             }
         }

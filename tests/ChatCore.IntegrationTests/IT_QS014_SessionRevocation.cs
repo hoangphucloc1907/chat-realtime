@@ -341,7 +341,9 @@ public sealed class IT_QS014_SessionRevocation(AccountSystem accounts, ITestOutp
         var lifetime = await valkey.GetDatabase().KeyTimeToLiveAsync($"auth:revoked:{ends.SessionId}");
         Assert.InRange(lifetime!.Value, TimeSpan.FromMinutes(6), TimeSpan.FromMinutes(16));
         Assert.Equal(HttpStatusCode.Unauthorized, await accounts.UseAsync(ends.AccessToken));
-        Assert.Empty(await other.DrainAsync());
+        // The other connection only learns that something may be missing.
+        Assert.All(
+            await other.DrainAsync(), frame => Assert.Equal("resync_required", frame.GetProperty("type").GetString()));
         await EventSystem.EventuallyAsync(
             async () => await accounts.UseAsync(stays.AccessToken) == HttpStatusCode.OK, "the other session goes on");
         // The api writes it again within 30 seconds; the next test does not have to wait for that.

@@ -11,5 +11,7 @@ internal enum CloseCode
     Replaced = 4002,
     SessionEnded = 4003,
     SlowConsumer = 4008,
+    UnsupportedVersion = 4009,
+    RateLimited = 4029,
     ProtocolViolation = 4400,
 }

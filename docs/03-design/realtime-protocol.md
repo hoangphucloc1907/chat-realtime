@@ -82,13 +82,13 @@ All other frames are the core of `v1` and always present. Receivers MUST ignore 
 
 | `type` | `data` | Limit | What the gateway does |
 |---|---|---|---|
-| `hello` | `client {name, version}`, `capabilities[]` | Once, first | Returns `hello_ok`; any other frame before `hello` → `error hello_required` |
+| `hello` | `client {name, version}`, `capabilities[]` (≤ 32) | Once, first | Returns `hello_ok`; any other frame before `hello` → `error hello_required`. Data that are not as in the contract, or a second `hello` → `error invalid_frame`; the client may send a correct one within the 10 s. A version older than `Gateway__MinClientVersion`, or one that cannot be read while there is a minimum → close `4009` |
 | `ping` | `{}` | Every 25 s | Returns `pong` (`ref` = the ping's `id`); refreshes the presence and registry TTLs |
 | `activity` | `state: visible \| hidden` | On change | Writes `presence:active:{user_id}` for the device (BR-020) |
 | `ack_delivered` | `items[] {conversation_id, seq}` | ≤ 50 items, ≤ 1/second per conversation | `XADD cmd:receipts` (ADR-0010) |
 | `mark_read` | `conversation_id`, `seq` | ≤ 1/second per conversation | `XADD cmd:receipts` |
 | `typing` | `conversation_id`, `state: start \| stop` | ≤ 1 per 3 s per conversation; groups ≤ 100 people | Checks membership (cache), publishes `ch:typing:{conversation_id}` |
-| `presence_subscribe` | `user_ids[]` (≤ 100) | Replaces the previous list | Filters by permission (BR-016), subscribes to `ch:presence:{user_id}`, sends the current state immediately |
+| `presence_subscribe` | `user_ids[]` (≤ 100) | Replaces the previous list | Without `presence.v1`: `error capability_not_negotiated`. Filters by permission (BR-016), subscribes to `ch:presence:{user_id}`, sends the current state immediately |
 
 The gateway does **not** check read permission for `ack_delivered`/`mark_read`; the worker checks it when applying (ADR-0010). A `seq` beyond `last_seq` is clamped to `last_seq`.
 
@@ -138,7 +138,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
      "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
 
      A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
-4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope.
+4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope. After an interruption between gateway and Valkey the gateway goes on after the last entry it has read, so nothing is lost that was written; but while Valkey was away nobody could write, so it also sends `resync_required` with `broker_reconnected` to every connection, after it has restored its stream, its liveness key and the routes of its devices. The api can find Valkey again a moment after the gateway; what it could not write in between is repaired by STORY-0403.
 
 ## 8. Heartbeat and dead connection detection
 
@@ -188,12 +188,12 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 
 | Limit | Value | When exceeded |
 |---|---|---|
-| Client → server frame size | 4 KiB | Close `1009` |
+| Client → server frame size | 4 KiB, in at most 100 parts | Close `1009`; too many parts: `4400` |
 | Server → client frame size | ≤ 64 KiB (messages ≤ 16 KiB of content) | — |
-| Client → server frame rate | 20/second, burst 40 (`BR-025`) | `error rate_limited`; if sustained for 10 s → close `4029` |
+| Client → server frame rate | 20/second, burst 40 (`BR-025`) | The frame is dropped unread; `error rate_limited` with `retry_after_ms`, at most once per second and without `ref`; if sustained for 10 s → close `4029`. A pause of 2 s (`ASSUMPTION`) without a dropped frame begins anew |
 | Wait for `hello` | 10 s | Close `4400` |
 | Presence subscriptions | 100 people | Truncate the list, `error` |
-| Connections per gateway | Configurable (e.g. 20,000) | The health check reports not ready above 90% |
+| Connections per gateway | `Gateway__MaxConnections` (20,000) | The health check reports not ready above 90%, so the proxy sends new connections to other gateways; the open ones stay |
 
 ## 13. Error codes and close codes
 
@@ -205,6 +205,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 |---|---|---|
 | `1000` | Normal closure | — |
 | `1001` | Server shutting down, idle timeout, or the session has to be checked again with a new ticket (F16) | Reconnect with backoff |
+| `1007` | A text frame that is not UTF-8; closed by the WebSocket itself (RFC 6455 §8.1) | Report an error, reconnect |
 | `1009` | Frame too large | Report an error, reconnect |
 | `1011` | Internal error | Reconnect with backoff |
 | `1012` | Service Restart (end of draining) | Reconnect with backoff |

@@ -67,6 +67,9 @@ public sealed class RealtimeClient : IAsyncDisposable
         _socket.SendAsync(
             Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, TestContext.Current.CancellationToken);
 
+    public Task SendBytesAsync(byte[] bytes, WebSocketMessageType type, bool isEnd = true) =>
+        _socket.SendAsync(bytes, type, isEnd, TestContext.Current.CancellationToken);
+
     public int? CloseCode => (int?)_socket.CloseStatus;
 
     public async Task<JsonElement> ReceiveAsync()

@@ -7,7 +7,7 @@ using StackExchange.Redis;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>STORY-0009: the blocking stream read has its own connection and delays no other command.</summary>
-public sealed class BlockingReadTests(Cluster cluster, ValkeyFixture valkey) : IClassFixture<Cluster>
+public sealed class BlockingReadTests(Cluster cluster, ValkeyFixture valkey, PostgreSqlFixture postgreSql) : IClassFixture<Cluster>
 {
     [Fact]
     public async Task Command_on_the_shared_connection_is_not_delayed_while_the_read_is_blocked()
@@ -59,13 +59,17 @@ public sealed class BlockingReadTests(Cluster cluster, ValkeyFixture valkey) : I
     [Fact]
     public async Task Reading_continues_after_the_last_entry_when_the_connection_was_lost()
     {
-        await using var gateway = cluster.Start("gateway");
-        await using var admin = await valkey.ConnectAsync();
+        // A server of its own: the clients of other tests would be told to sync.
+        await using var server = new ValkeyServer();
+        await server.InitializeAsync();
+        await using var system = new TestSystem(postgreSql, server);
+        await system.InitializeAsync();
+        await using var admin = await server.ConnectAsync();
         var user = User.Create();
-        var conversation = await cluster.CreateConversationAsync(user.Id);
-        await using var client = await RealtimeClient.ConnectAsync(gateway, user);
+        var conversation = await system.CreateConversationAsync(user.Id);
+        await using var client = await RealtimeClient.ConnectAsync(system.Gateway1, user);
         var sender = user.OnAnotherDevice();
-        (await cluster.SendAsync(sender, conversation, "1")).Dispose();
+        (await system.SendAsync(sender, conversation, "1")).Dispose();
         Assert.Equal([1], await FLOW_F02_SendAcrossGateways.ReceiveSeqsAsync(client, 1));
 
         foreach (var reader in (await admin.GetServers().Single().ClientListAsync()).Where(c => c.Name == "gateway-inbox"))
@@ -75,7 +79,7 @@ public sealed class BlockingReadTests(Cluster cluster, ValkeyFixture valkey) : I
 
         for (var text = 2; text <= 10; text++)
         {
-            (await cluster.SendAsync(sender, conversation, $"{text}")).Dispose();
+            (await system.SendAsync(sender, conversation, $"{text}")).Dispose();
         }
 
         Assert.Equal(
