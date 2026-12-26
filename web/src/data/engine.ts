@@ -1,0 +1,106 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
+import { session } from '../api/session';
+import { createEngine, type Engine } from '../sync/engine';
+import { deleteStores } from '../sync/store';
+import { keepFresh } from './keepFresh';
+import { openedConversations } from './openedConversations';
+import { createPeople } from './people';
+
+/** The conversations in the local store and how far down the list was read; undefined while nobody has looked. */
+const readConversations = ({ store, userId }: Engine) =>
+  store.transaction('r', store.conversations, store.inbox, async () => ({
+    conversations: await store.conversations.toArray(),
+    until: (await store.inbox.get('inbox'))?.until,
+    opened: openedConversations(userId),
+  }));
+
+/** What the store cannot answer (it is closed after signing out, or the browser blocks it) is not there. */
+export const orNothing = <Data>(query: () => Promise<Data>) => {
+  return async () => {
+    try {
+      return await query();
+    } catch {
+      return undefined;
+    }
+  };
+};
+
+/** The sync engine of this user, running while the component is on screen, and what all screens read of it. */
+export function useLiveEngine(userId: string) {
+  const [{ engine, people }] = useState(() => {
+    const created = createEngine(userId);
+    return { engine: created, people: createPeople(created.isActive) };
+  });
+  useEffect(() => {
+    const stop = engine.start();
+    const stopAsking = keepFresh(
+      async () => {
+        void engine.connect(); // When it fails, again with the next load. STORY-0404 decides better.
+        await engine.refresh();
+      },
+      () => !engine.isCurrent(),
+    );
+    return () => {
+      stopAsking();
+      stop();
+    };
+  }, [engine]);
+  const stored = useLiveQuery(
+    orNothing(() => readConversations(engine)),
+    [engine],
+  );
+  return { engine, people, stored };
+}
+
+export const EngineContext = createContext<ReturnType<typeof useLiveEngine> | null>(null);
+
+export function useEngine() {
+  const live = use(EngineContext);
+  if (live === null) throw new Error('useEngine() needs an EngineContext');
+  const status = useSyncExternalStore(live.engine.subscribe, live.engine.current);
+  return { ...live, status };
+}
+
+/** Names the visit between signing in and signing out, the same in all tabs. It is a random number. */
+const VISIT = 'chat-core.visit';
+const currentVisit = () => {
+  try {
+    return localStorage.getItem(VISIT);
+  } catch {
+    return null; // The browser blocks storage.
+  }
+};
+const setVisit = (visit: string | null) => {
+  try {
+    if (visit === null) localStorage.removeItem(VISIT);
+    else localStorage.setItem(VISIT, visit);
+  } catch {
+    // See above.
+  }
+};
+
+/**
+ * Without a session no message of anybody stays in this browser: after signing out, on whichever page and in whichever
+ * tab (FR-004), and after the server has ended the session (F16). Returns how to stop.
+ *
+ * A tab that was asleep may learn of the end only when somebody has signed in again in another one. The data belong to
+ * the new visit by then, and stay.
+ */
+export function deleteStoresWithoutSession() {
+  let mine: string | null = null;
+  return session.subscribe(() => {
+    const { status } = session.current();
+    if (status === 'signedIn' && mine === null) {
+      mine = currentVisit() ?? crypto.randomUUID();
+      setVisit(mine);
+    }
+    if (status !== 'signedOut') return;
+    const now = currentVisit();
+    if (now === null || mine === null || now === mine) {
+      setVisit(null);
+      void deleteStores().catch(() => undefined);
+    }
+    mine = null;
+  });
+}

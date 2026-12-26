@@ -3,9 +3,8 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { session } from '../../api/session';
-import { InboxContext, useLiveInbox } from '../../data/inbox';
+import { EngineContext, useLiveEngine } from '../../data/engine';
 import { useSession } from '../../data/session';
-import { ThreadsContext, useLiveThreads } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import { DisplayOptions } from '../../shared/ui/DisplayOptions';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
@@ -25,45 +24,42 @@ export function ChatPage() {
 
 function Chat({ me }: { me: Schema<'Me'> }) {
   const t = useTranslations('chat');
-  const inbox = useLiveInbox(me.id);
-  const threads = useLiveThreads(me.id, () => void inbox.load());
+  const engine = useLiveEngine(me.id);
   const { pathname } = useLocation();
   const isList = pathname === '/';
   const isWide = useIsWide();
   const [list, setList] = useState<HTMLElement | null>(null);
 
   return (
-    <InboxContext value={inbox}>
-      <ThreadsContext value={threads}>
-        <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
-          <div className={styles.side}>
-            {isList && !isWide && (
-              <div className={styles.heading}>
-                <ScreenTitle>{t('title')}</ScreenTitle>
-              </div>
-            )}
-            <header className={styles.header}>
-              <Logo />
-              <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
-                <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
-                  <path d="M10 3.5v13M3.5 10h13" />
-                </svg>
-              </Link>
-            </header>
-            <nav ref={setList} className={styles.list} aria-label={t('title')}>
-              <ErrorBoundary>
-                <ConversationList scroller={list} />
-              </ErrorBoundary>
-            </nav>
-            <Account me={me} />
-          </div>
-          <main className={styles.pane}>
-            {/* Another address gets another chance after a failure. */}
-            <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
-          </main>
+    <EngineContext value={engine}>
+      <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
+        <div className={styles.side}>
+          {isList && !isWide && (
+            <div className={styles.heading}>
+              <ScreenTitle>{t('title')}</ScreenTitle>
+            </div>
+          )}
+          <header className={styles.header}>
+            <Logo />
+            <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
+              <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M10 3.5v13M3.5 10h13" />
+              </svg>
+            </Link>
+          </header>
+          <nav ref={setList} className={styles.list} aria-label={t('title')}>
+            <ErrorBoundary>
+              <ConversationList scroller={list} />
+            </ErrorBoundary>
+          </nav>
+          <Account me={me} />
         </div>
-      </ThreadsContext>
-    </InboxContext>
+        <main className={styles.pane}>
+          {/* Another address gets another chance after a failure. */}
+          <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
+        </main>
+      </div>
+    </EngineContext>
   );
 }
 

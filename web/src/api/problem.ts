@@ -7,6 +7,8 @@ export interface Problem {
    * codes of business rules have anyway (`password.too_short`). `network`: no answer arrived.
    */
   code: string;
+  /** The HTTP status; undefined when there was no answer, or one that cannot be read. */
+  status?: number | undefined;
   retryAfterSeconds?: number | undefined;
 }
 
@@ -55,6 +57,7 @@ export function problemIn(answer: Answer | null): Problem | null {
       field?.pointer === undefined
         ? (body.code ?? 'unknown')
         : `${field.pointer.slice(1)}.${field.code ?? 'invalid_format'}`,
+    status: answer.response.status,
     retryAfterSeconds: body.retry_after_seconds,
   };
 }

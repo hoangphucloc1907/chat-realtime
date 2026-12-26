@@ -129,6 +129,7 @@
 }
 
 .row .bubble[data-state='sending'],
+.row .bubble[data-state='waiting'],
 .row .bubble[data-state='recalled'] {
   border: 1px dashed var(--control);
   background: transparent;

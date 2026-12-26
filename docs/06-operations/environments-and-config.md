@@ -64,7 +64,7 @@ The file is [compose.yaml](../../compose.yaml); `deploy/` holds the configuratio
 | Grafana | 3000 | `CHATCORE_GRAFANA_PORT` |
 | OTLP (gRPC), for an application outside the containers | 14317 | `CHATCORE_OTLP_PORT` |
 
-**The web client is not in Compose yet** (STORY-0010). `npm --prefix web run dev` (port 5173) and `npm --prefix web run preview` (port 4173, the production build with the CSP of TH-05) forward `/v1` to `CHATCORE_API_URL`, by default `http://localhost:18080`. For links in emails that open it, start Compose with `CHATCORE_APP_URL=http://localhost:5173`.
+**The web client is not in Compose yet** (STORY-0010). `npm --prefix web run dev` (port 5173) and `npm --prefix web run preview` (port 4173, the production build with the CSP of TH-05) forward `/v1` to `CHATCORE_API_URL`, by default `http://localhost:18080`. The WebSocket does not go through them: the browser opens the address in the ticket (`Public__RealtimeUrl`), which is another origin, so the CSP of `preview` allows the same host and port with `ws` and nothing else. If the address of the api and of the gateway differ, the client works without a WebSocket and asks every 15 s. For links in emails that open it, start Compose with `CHATCORE_APP_URL=http://localhost:5173`.
 
 **Several checkouts or worktrees** on one machine share the project name `chat-core`, and therefore the containers and volumes, while each has its own `.secrets/`. PostgreSQL keeps the password of the first start. Either point them to the same secrets with `CHATCORE_SECRETS_DIR` (absolute path), or give each its own `COMPOSE_PROJECT_NAME` and ports.
 

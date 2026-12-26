@@ -26,6 +26,7 @@ import {
   pending,
   type Conversation,
 } from '../test/chat';
+import { LocalStore } from '../sync/store';
 import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
 
 startAsChatUser();
@@ -36,8 +37,8 @@ describe('the conversation list (FR-027)', () => {
       [INBOX]: () =>
         page([
           direct(1, 'Quốc Huy', message('Ok để mình xem lại', { sender_id: ME })),
-          direct(2, 'Mẹ', message('Cuối tuần con có về không?'), new Date('2026-12-22T23:59:00')),
           group(3, 'Đà Lạt', message('Mình hỏi thuê xe rồi')),
+          direct(2, 'Mẹ', message('Cuối tuần con có về không?'), new Date('2026-12-22T23:59:00')),
           direct(4, 'Khoa', message('Cảm ơn'), new Date('2026-12-21T08:00:00')),
           direct(5, 'Phương', message('Chào'), new Date('2025-02-03T08:00:00')),
         ]),
@@ -46,9 +47,9 @@ describe('the conversation list (FR-027)', () => {
 
     expect(rowTexts()).toEqual([
       expect.stringMatching(/Quốc Huy.*10:30.*You: Ok để mình xem lại/),
-      expect.stringMatching(/Mẹ.*Yesterday.*Cuối tuần con có về không\?/),
       // The names of the members of a group come with STORY-0204.
       expect.stringMatching(/Đà Lạt.*10:30.*A member: Mình hỏi thuê xe rồi/),
+      expect.stringMatching(/Mẹ.*Yesterday.*Cuối tuần con có về không\?/),
       expect.stringMatching(/Khoa.*Monday.*Cảm ơn/),
       expect.stringMatching(/Phương.*2025.*Chào/),
     ]);
@@ -353,6 +354,21 @@ describe('the address of a conversation', () => {
           : page([direct(1, 'One', message('1'))], 'cursor-2'),
     });
     await heading('Two');
+  });
+
+  test('one that another tab has deleted says so', async () => {
+    await open(`/c/${id(2)}`, {
+      [INBOX]: ({ url }) =>
+        url.includes('cursor-2')
+          ? page([direct(2, 'Two', message('2'))])
+          : page([direct(1, 'One', message('1'))], 'cursor-2'),
+    });
+    await heading('Two');
+    serve({ [INBOX]: () => page([]) });
+    const otherTab = new LocalStore(ME);
+    await otherTab.forget(id(2));
+    await heading('This conversation is not here');
+    otherTab.close();
   });
 
   test('one that this user does not have says so', async () => {

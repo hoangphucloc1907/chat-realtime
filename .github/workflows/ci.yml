@@ -113,13 +113,13 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps --only-shell chromium
       - run: node scripts/dev-secrets.mjs
-      - name: Start api, worker, proxy and mailbox
-        run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker traefik mailpit
+      - name: Start api, worker, gateways, proxy and mailbox
+        run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit
       - name: Browser tests
         run: node scripts/ci-run.mjs npm --prefix web run test:e2e
-      - name: Logs of api and worker
+      - name: Logs of api, worker and gateways
         if: ${{ failure() }}
-        run: docker compose --profile local logs --tail 200 api worker
+        run: docker compose --profile local logs --tail 200 api worker gateway-1 gateway-2
 
   migrations-docs:
     runs-on: ubuntu-24.04

@@ -137,7 +137,7 @@ Why: ADR-0030. An unknown token, an expired or revoked session and a suspended a
 - Signing in while somebody is signed in, as after completing the registration of another account, first ends that session on the server. Otherwise its cookie would be replaced, and nobody could end it from this browser.
 - Signing out without an answer of the server leaves the user signed in and says so: only the server can delete the cookie.
 - Every request of a signed-in user carries the access token. A `401` with the code `unauthorized` leads to one refresh, shared by all requests that are waiting, and each of them is sent once more; the server refused the first one before doing anything, so this is safe also for a `POST`. It is not repeated when the refresh gets no answer or when somebody else has signed in meanwhile. Any other `401`, such as `auth.invalid_credentials` for a wrong current password, is an answer and causes neither (STORY-0315).
-- Until the web client opens a WebSocket, which is closed with `4003` (F16), it notices a session that ended elsewhere at the next refresh, after at most 4.5 minutes in a visible tab.
+- A session that ended elsewhere closes the WebSocket with `4003` (F16). The client then asks for a new token at once, and the `401` signs the tab out. A tab without a WebSocket notices it at its next refresh, after at most 4.5 minutes while it is visible.
 
 **`device_id` is in `localStorage`** (`chat-core.device`) and stays after signing out, so that the next sign-in belongs to the same device (`BR-026`) and has its own limit of attempts. This is acceptable because it is a random number that opens nothing: without the password it is no proof, the server replaces one that does not belong to the account, and it is in no address and no log. Whoever can run a script in the page could read it and use up the attempts of this device, but could do more harm with the open session (TH-04). If the browser blocks storage, every sign-in is a new device.
 
@@ -215,6 +215,14 @@ sequenceDiagram
 ```
 
 The number of `XADD` commands is proportional to the number of gateways (2), not devices (150). Push for the 349 offline people goes through F10.
+
+**The web client** ([sync/](../../web/src/sync/), STORY-0305, ADR-0018):
+
+- One IndexedDB per account, `chat-core.data.<user id>`, with the tables `conversations`, `messages`, `sync_state` (the pointers of a conversation), `pending_messages` and `inbox` (how far down the list was read). The database is deleted in every tab when nobody is signed in any more: after signing out (`FR-004`) and after the server has ended the session (F16). A tab that still has it open closes it and does not open it again. When somebody signs in, the databases of other accounts are deleted. `chat-core.visit` in `localStorage`, a random number, tells a tab that learns late of a sign-out that somebody has signed in again; it then leaves the new data alone.
+- Every change is one transaction that reads and then writes, by the rules of [realtime-protocol §7](./realtime-protocol.md). So it does not matter how often, in which order or in which tab something arrives.
+- A message is stored in `pending_messages` before it is shown, and it stays there until the server has it. It leaves in the same transaction that stores the confirmed message. Per conversation one tab sends, the one with the Web Lock, one message after the other in the order in which they were written.
+- No answer, `5xx` and `429` are tried again by themselves after `random(0, min(30 s, 1 s × 2^n))`, never earlier than `Retry-After`, and at once when the network is back. The status decides, not the code. Any other refusal waits for the user and does not hold up the messages after it (`FR-050`). A message that may have arrived cannot be deleted until the server refuses it.
+- With a WebSocket nothing asks every 15 s. A tab whose connection was replaced by another one (`4002`) does not take it back: it goes on over REST and sees at once what the other tab stores. One connection for all tabs comes with STORY-0405, backoff and draining with STORY-0404; until then a lost connection is tried again with the next poll.
 
 ## F04. Retry after a lost ACK
 

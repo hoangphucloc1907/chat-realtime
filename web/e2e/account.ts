@@ -66,3 +66,29 @@ export async function tokenOf(request: APIRequestContext, { email, password }: A
   const { access_token: token } = (await answer.json()) as { access_token: string };
   return { Authorization: `Bearer ${token}` };
 }
+
+/** Two people with an open 1-1, each in a browser of their own. */
+export async function meet(request: APIRequestContext) {
+  const [anh, thu] = [await register(request), await register(request)];
+  const [token, tokenOfThu] = [await tokenOf(request, anh), await tokenOf(request, thu)];
+  const found = await request.get(`/v1/users/lookup?username=${thu.username}`, { headers: token });
+  const { id: thuId } = (await found.json()) as { id: string };
+  const opened = await request.post('/v1/conversations/direct', {
+    headers: token,
+    data: { user_id: thuId },
+  });
+  const { id } = (await opened.json()) as { id: string };
+  const say = async (text: string, headers = tokenOfThu) => {
+    const sent = await request.post(`/v1/conversations/${id}/messages`, {
+      headers,
+      data: { client_msg_id: crypto.randomUUID(), type: 'text', content: [{ type: 'text', text }] },
+    });
+    expect(sent.status()).toBe(201);
+  };
+  const openAs = async (target: Page, who: typeof anh) => {
+    await signIn(target, who);
+    await target.goto(`/c/${id}`);
+    await expect(target.getByRole('textbox')).toBeVisible();
+  };
+  return { id, anh, thu, say, openAs };
+}

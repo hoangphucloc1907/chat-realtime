@@ -48,6 +48,8 @@ test('a token that the server no longer accepts is replaced without anybody noti
   page,
   request,
 }) => {
+  // Without a WebSocket, or its first load would come at any moment.
+  await page.route('**/v1/realtime/tickets', (route) => route.abort());
   await signIn(page, await register(request));
   // The first load is done.
   await expect(page.getByRole('heading', { name: 'Write to somebody first' })).toBeVisible();
@@ -82,7 +84,7 @@ test('a long list scrolls beside the page, not with it', async ({ page, request 
           title: `Group ${String(index)}`,
           head: { last_seq: 1, last_mod_seq: 0, membership_version: 1 },
           me: { joined_at_seq: 0 },
-          last_activity_at: new Date().toISOString(),
+          last_activity_at: new Date(Date.now() - index * 60_000).toISOString(),
         })),
       },
     }),

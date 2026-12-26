@@ -1,5 +1,12 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 
 export interface RowProps {
   ref: (element: HTMLElement | null) => void;
@@ -54,6 +61,14 @@ function Rows<Row>({
   children,
 }: VirtualRowsProps<Row> & { scroller: HTMLElement }) {
   const isAtEnd = useRef(fromEnd);
+  const lastTop = useRef(0);
+  const look = useCallback(() => {
+    const top = scroller.scrollTop;
+    const isThere = scroller.scrollHeight - top - scroller.clientHeight <= END;
+    // On the way down the rows turn out to be higher than estimated, so the end moves away. Only going up leaves it.
+    if (isThere || top < lastTop.current) isAtEnd.current = isThere;
+    lastTop.current = top;
+  }, [scroller]);
   // eslint-disable-next-line react-hooks/incompatible-library -- CG-61: this component exists to keep the call apart.
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -67,7 +82,9 @@ function Rows<Row>({
     paddingStart,
     anchorTo: fromEnd ? 'end' : 'start',
     ...(fromEnd && { initialOffset: () => rows.length * estimate + paddingStart }),
-    onChange: (instance) => {
+    onChange: (instance, isScrolling) => {
+      // Before anything is drawn because of it, or rows that arrive now would take the reader back to the end.
+      if (isScrolling) look();
       onMove?.({ firstRow: instance.range?.startIndex ?? 0, isAtEnd: isAtEnd.current });
     },
   });
@@ -85,9 +102,6 @@ function Rows<Row>({
     if (!fromEnd) return;
     // Rows that arrive and a composer that grows move the end away without a scroll event, so only the reader can leave
     // it.
-    const look = () => {
-      isAtEnd.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= END;
-    };
     const resized = new ResizeObserver(() => {
       if (isAtEnd.current) virtualizer.scrollToEnd();
     });
@@ -97,7 +111,7 @@ function Rows<Row>({
       scroller.removeEventListener('scroll', look);
       resized.disconnect();
     };
-  }, [fromEnd, virtualizer, scroller]);
+  }, [fromEnd, virtualizer, scroller, look]);
 
   useLayoutEffect(() => {
     if (fromEnd && isAtEnd.current) virtualizer.scrollToEnd();
