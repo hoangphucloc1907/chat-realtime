@@ -2696,7 +2696,7 @@ export interface Schemas {
     "device_name": string;
     /** Of the last sign-in or refresh; absent when the client did not send one */
     "user_agent"?: string;
-    /** Country/city derived from the IP. Absent until OQ-036 is decided */
+    /** Country/city derived from the IP. Absent until there are real users (OQ-036) */
     "approx_location"?: string | null;
     "created_at": Schemas["Timestamp"];
     /** The last sign-in or refresh. A client that is in use refreshes about every 4.5 minutes */

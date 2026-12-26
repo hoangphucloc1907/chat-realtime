@@ -1325,7 +1325,7 @@ components:
         id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
         device_name: { type: string }
         user_agent: { type: string, description: 'Of the last sign-in or refresh; absent when the client did not send one' }
-        approx_location: { type: ['string', 'null'], description: 'Country/city derived from the IP. Absent until OQ-036 is decided' }
+        approx_location: { type: ['string', 'null'], description: 'Country/city derived from the IP. Absent until there are real users (OQ-036)' }
         created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
         last_seen_at: { allOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }], description: 'The last sign-in or refresh. A client that is in use refreshes about every 4.5 minutes' }
         current: { type: boolean }
