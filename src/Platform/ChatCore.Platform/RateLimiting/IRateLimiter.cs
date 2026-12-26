@@ -24,6 +24,7 @@ public enum RateLimitScope
     ChangeUsernamePerUser,
     UpdateProfilePerUser,
     RealtimeTicketPerSession,
+    ManageSessionsPerSession,
     LookupUserPerUser,
     CreateDirectPerUser,
     CheckPeoplePerUser,

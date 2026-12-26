@@ -112,7 +112,11 @@ public sealed partial class Contract
     /// <summary>The differences between an answer and openapi.yaml.</summary>
     public IReadOnlyList<string> FindInResponse(string method, string path, int status, string? mediaType, string body)
     {
-        var item = _openApi["paths"]!.AsObject().FirstOrDefault(entry => Matches(entry.Key, path)).Value;
+        // A path without parameters comes before one with them, as OpenAPI says: /sessions/revoke-others is no session_id.
+        var item = _openApi["paths"]!.AsObject()
+            .Where(entry => Matches(entry.Key, path))
+            .OrderBy(entry => entry.Key.Count(character => character == '{'))
+            .FirstOrDefault().Value;
         if (item?[method.ToLowerInvariant()] is not { } operation)
         {
             return status is 404 or 405 ? [] : [$"{method} {path} is not in openapi.yaml"];

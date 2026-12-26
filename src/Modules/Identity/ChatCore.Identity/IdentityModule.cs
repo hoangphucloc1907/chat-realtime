@@ -116,6 +116,10 @@ public static class IdentityModule
         services.AddSingleton<RefreshHandler>();
         services.AddSingleton<SignOutHandler>();
         services.AddSingleton<PublicKeysHandler>();
+        services.AddSingleton<ISessionList>(provider => provider.GetRequiredService<PostgreSqlSessionStore>());
+        services.AddSingleton<SessionListAccess>();
+        services.AddSingleton<ListSessionsHandler>();
+        services.AddSingleton<RemoteSignOutHandler>();
     }
 
     private static void AddPasswords(this IServiceCollection services)
@@ -192,6 +196,7 @@ public static class IdentityModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapAccounts();
         endpoints.MapSessions();
+        endpoints.MapSessionList();
         endpoints.MapPasswords();
         endpoints.MapProfile();
         endpoints.MapRealtimeTickets();

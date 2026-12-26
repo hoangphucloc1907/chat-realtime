@@ -205,7 +205,7 @@ public sealed class FR005_FR009_ConcurrentPasswordTests(AccountSystem accounts)
             $"SELECT 1 FROM identity.users WHERE id = '{session.UserId}' FOR UPDATE", connection, transaction);
         await command.ExecuteNonQueryAsync(token);
         var waiting = accounts.ChangeAsync(session, AccountSystem.Password, NewPassword);
-        await WaitingAsync(1);
+        await accounts.WaitingAsync(1);
 
         // Locks only the session, so it does not wait for the account.
         using var signedOut = await accounts.PostSessionAsync("logout", session.Cookie, session.AccessToken);
@@ -238,23 +238,9 @@ public sealed class FR005_FR009_ConcurrentPasswordTests(AccountSystem accounts)
     private async Task<(HttpResponseMessage Reset, HttpResponseMessage Other)> InOrderAsync(
         string rowLock, Func<Task<HttpResponseMessage>> reset, Func<Task<HttpResponseMessage>> other, bool isResetFirst)
     {
-        var token = TestContext.Current.CancellationToken;
-        await using var connection = new NpgsqlConnection(accounts.System.AdminConnectionString);
-        await connection.OpenAsync(token);
-        await using var transaction = await connection.BeginTransactionAsync(token);
-        await using var command = new NpgsqlCommand(rowLock, connection, transaction);
-        await command.ExecuteNonQueryAsync(token);
-
-        var first = isResetFirst ? reset() : other();
-        await WaitingAsync(1);
-        var second = isResetFirst ? other() : reset();
-        await WaitingAsync(2);
-        await transaction.CommitAsync(token);
-        return isResetFirst ? (await first, await second) : (await second, await first);
+        var (first, second) = isResetFirst
+            ? await accounts.InOrderAsync(rowLock, reset, other)
+            : await accounts.InOrderAsync(rowLock, other, reset);
+        return isResetFirst ? (first, second) : (second, first);
     }
-
-    private Task WaitingAsync(int count) => EventSystem.EventuallyAsync(
-        async () => await accounts.QueryAsync<long>(
-            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()") == count,
-        $"{count} requests wait for the row");
 }
