@@ -908,7 +908,10 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
                   has_more: { type: boolean }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/conversations/{conversation_id}/messages/{message_id}:
     parameters:

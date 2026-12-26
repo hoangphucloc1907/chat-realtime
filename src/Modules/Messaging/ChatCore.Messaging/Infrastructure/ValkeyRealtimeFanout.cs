@@ -6,7 +6,7 @@ using StackExchange.Redis;
 namespace ChatCore.Messaging.Infrastructure;
 
 /// <summary>Per-gateway streams: one XADD per gateway and frame, not one per device (ADR-0005 §2).</summary>
-internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, TimeProvider time) : IRealtimeFanout
+internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, MessageStoreMetrics metrics, TimeProvider time) : IRealtimeFanout
 {
     private static readonly TimeSpan _doneLifetime = TimeSpan.FromSeconds(60);
 
@@ -23,7 +23,8 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, TimePr
             .WaitAsync(cancellationToken);
         var living = gateways.Where((_, index) => alive[index]).ToHashSet();
 
-        await Task.WhenAll(targets.Where(target => living.Contains(target.GatewayId)).Select(target =>
+        var entries = targets.Where(target => living.Contains(target.GatewayId)).ToArray();
+        await Task.WhenAll(entries.Select(target =>
             // NOMKSTREAM: the stream belongs to the gateway. When it is gone, so is the gateway.
             database.ExecuteAsync(
                 "XADD", (RedisKey)GatewayKeys.Stream(target.GatewayId),
@@ -33,6 +34,7 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, TimePr
                 GatewayKeys.TraceParentField, Activity.Current?.Id ?? "",
                 GatewayKeys.ReceivedAtField, receivedAt.ToUnixTimeMilliseconds())))
             .WaitAsync(cancellationToken);
+        metrics.CountEntries(entries.Length, living.Count);
         return;
 
         async Task<IEnumerable<Target>> FindTargetsAsync(Delivery delivery)

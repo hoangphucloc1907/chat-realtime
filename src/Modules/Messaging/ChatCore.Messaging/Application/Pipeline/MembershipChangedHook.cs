@@ -1,10 +1,6 @@
-using System.Diagnostics;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Contracts;
-using ChatCore.Platform.Identity;
-using ChatCore.Platform.Json;
 
 namespace ChatCore.Messaging.Application.Pipeline;
 
@@ -35,25 +31,13 @@ internal sealed class MembershipChangedHook(IInboxStore inbox, IRealtimeFanout r
 
         var entries = await inbox.FindAsync(message.ConversationId, people, cancellationToken);
         await realtime.PublishAsync(
-            [.. people.Select(person => new Delivery([person], ExceptDeviceId: null, CreateFrame(new Change(
+            [.. people.Select(person => new Delivery([person], ExceptDeviceId: null, RealtimeFrame.Create(time, "membership.changed", new Change(
                 message.ConversationId,
                 change,
                 entries.TryGetValue(person, out var entry) ? ReadInboxHandler.ToView(person, entry) : null))))],
             message.ReceivedAt,
             cancellationToken);
     }
-
-    private byte[] CreateFrame(Change change) => JsonSerializer.SerializeToUtf8Bytes(
-        new
-        {
-            V = 1,
-            Type = "membership.changed",
-            Id = UuidV7.Create(time),
-            Ts = time.GetUtcNow().UtcDateTime,
-            Traceparent = Activity.Current?.Id,
-            Data = change,
-        },
-        WireJson.Options);
 
     /// <summary>MembershipChangedData in ws-frames.schema.json.</summary>
     private sealed record Change(
