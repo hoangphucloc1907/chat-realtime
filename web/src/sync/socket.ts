@@ -11,6 +11,9 @@ const FINAL = new Set([4002, 4009]);
 /** realtime-protocol §8: without an answer to this many pings the connection is dead. */
 const MISSED_PONGS = 2;
 const DEFAULT_HEARTBEAT = 25_000;
+/** What the gateway can be set to (Gateway__HeartbeatSeconds). Anything else would send pings without a pause. */
+const SHORTEST_HEARTBEAT = 1_000;
+const LONGEST_HEARTBEAT = 3_600_000;
 
 interface SocketOptions {
   isActive: () => boolean;
@@ -63,7 +66,9 @@ export function createSocket({ isActive, onFrame, onOpen, onSessionEnd }: Socket
         return;
       }
       isOpen = true;
-      const interval = Number(frame.data.heartbeat_interval_ms) || DEFAULT_HEARTBEAT;
+      const asked = Number(frame.data.heartbeat_interval_ms);
+      const interval =
+        asked >= SHORTEST_HEARTBEAT && asked <= LONGEST_HEARTBEAT ? asked : DEFAULT_HEARTBEAT;
       heartbeat = setInterval(() => {
         if (unanswered >= MISSED_PONGS) {
           detach();

@@ -567,6 +567,27 @@ describe('events (realtime-protocol §7)', () => {
     });
   });
 
+  test.each([undefined, 'often', 0, -1, 1, 1e12])(
+    'a heartbeat of %s ms is not used, but the usual one',
+    async (interval) => {
+      await signIn({ ...createServer().routes, ...TICKETS });
+      const { engine } = openTab();
+      await engine.connect();
+      const [socket] = FakeSocket.all;
+      const pings = () => socket?.sent.filter(({ type }) => type === 'ping').length;
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        socket?.say('hello_ok', { heartbeat_interval_ms: interval });
+        vi.advanceTimersByTime(24_999);
+        expect(pings()).toBe(0);
+        vi.advanceTimersByTime(1);
+        expect(pings()).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   test('a connection without answers to two pings is dead', async () => {
     const server = createServer();
     await signIn({ ...server.routes, ...TICKETS });
