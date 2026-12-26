@@ -57,3 +57,12 @@ export const expectSignedIn = (page: Page) =>
 
 export const expectSignedOut = (page: Page) =>
   expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+/** A session of its own, next to the one of the browser. */
+export async function tokenOf(request: APIRequestContext, { email, password }: Account) {
+  const answer = await request.post('/v1/auth/login', {
+    data: { email, password, device: { name: 'Test' } },
+  });
+  const { access_token: token } = (await answer.json()) as { access_token: string };
+  return { Authorization: `Bearer ${token}` };
+}

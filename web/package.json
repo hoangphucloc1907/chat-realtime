@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.3.1",
+    "@tanstack/react-virtual": "3.15.4",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

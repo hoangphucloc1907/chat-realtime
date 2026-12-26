@@ -1,0 +1,92 @@
+import { useLocale, useTranslations } from 'use-intl';
+import type { Schema } from '../../api/generated/contract';
+import type { Message } from '../../api/messages';
+import type { Conversation } from '../../data/inbox';
+import type { Messages } from '../../shared/i18n/messages';
+import { useMyId, useSenderName } from './names';
+
+type SystemText = keyof Messages['system'];
+interface EventText {
+  text: SystemText;
+  /** When it happened to the user themselves. */
+  toMe?: SystemText;
+}
+
+/** The events of SystemBlock in message.schema.json. */
+const eventTexts: Record<string, EventText> = {
+  group_created: { text: 'groupCreated' },
+  member_added: { text: 'memberAdded', toMe: 'addedYou' },
+  member_removed: { text: 'memberRemoved', toMe: 'removedYou' },
+  member_left: { text: 'memberLeft' },
+  owner_transferred: { text: 'ownerTransferred', toMe: 'ownerTransferredToYou' },
+};
+/** `role_changed` by the new role. */
+const roleTexts: Record<string, EventText> = {
+  admin: { text: 'madeAdmin', toMe: 'madeYouAdmin' },
+  member: { text: 'madeMember', toMe: 'madeYouMember' },
+};
+/** So many people are named, the others are counted. */
+const MOST_NAMES = 3;
+
+const find = (texts: Record<string, EventText>, key: unknown) =>
+  typeof key === 'string' && Object.hasOwn(texts, key) ? texts[key] : undefined;
+
+export interface MessageText {
+  /** `event`: something that happened in the group, not what somebody wrote. */
+  kind: 'text' | 'event' | 'recalled';
+  text: string;
+}
+
+/** What a message says, in the language of the user. A type that is not known here shows its fallback (FR-049). */
+export function useMessageText(conversation: Conversation) {
+  const t = useTranslations('chat');
+  const tSystem = useTranslations('system');
+  const locale = useLocale();
+  const senderName = useSenderName(conversation);
+  const myId = useMyId();
+
+  function names(ids: string[]) {
+    const named = ids.slice(0, ids.length > MOST_NAMES ? MOST_NAMES - 1 : MOST_NAMES);
+    const others = ids.length - named.length;
+    return new Intl.ListFormat(locale, { type: 'conjunction' }).format([
+      ...named.map((id) => senderName(id, true)),
+      ...(others > 0 ? [tSystem('others', { count: others })] : []),
+    ]);
+  }
+
+  return (message: Message): MessageText => {
+    if (message.deleted_at) return { kind: 'recalled', text: t('recalled') };
+    const fallback = message.fallback ?? '';
+    const block = message.content?.[0];
+    if (block?.type === 'system') {
+      const { event, actor_id, target_ids = [], data } = block as Schema<'SystemBlock'>;
+      const known =
+        event === 'role_changed'
+          ? find(roleTexts, (data as { role?: unknown } | undefined)?.role)
+          : find(eventTexts, event);
+      if (known === undefined) return { kind: 'event', text: fallback };
+      const key = (target_ids.includes(myId) ? known.toMe : undefined) ?? known.text;
+      const text = tSystem(key, { who: senderName(actor_id), whom: names(target_ids) });
+      return { kind: 'event', text };
+    }
+    const text =
+      message.type === 'text' && block?.type === 'text'
+        ? (block as Schema<'TextBlock'>).text
+        : fallback;
+    return { kind: message.type.startsWith('system.') ? 'event' : 'text', text };
+  };
+}
+
+/** The last message in one line for the list. */
+export function usePreview(conversation: Conversation) {
+  const t = useTranslations('chat');
+  const senderName = useSenderName(conversation);
+  const textOf = useMessageText(conversation);
+  const myId = useMyId();
+  const { kind: conversationKind, last_message: message } = conversation;
+
+  if (!message) return '';
+  const { kind, text } = textOf(message);
+  const isClear = kind !== 'text' || (conversationKind === 'direct' && message.sender_id !== myId);
+  return isClear ? text : t('preview', { who: senderName(message.sender_id), text });
+}

@@ -54,7 +54,37 @@
   stroke-linejoin: round;
 }
 
+.conversation {
+  display: grid;
+  /* The messages scroll between the name and the composer. */
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+
+.status,
+.left {
+  max-width: calc(820px + 2 * var(--space-4));
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-4);
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.status:empty {
+  padding: 0;
+}
+
+.left {
+  padding: var(--space-4);
+  text-align: center;
+}
+
 .searching {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  justify-items: start;
   padding: var(--space-4);
   color: var(--mute);
 }

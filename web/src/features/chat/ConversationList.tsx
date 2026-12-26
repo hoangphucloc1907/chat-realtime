@@ -2,9 +2,10 @@ import { Link, NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
 import { Button } from '../../shared/ui/Button';
+import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { useToday } from '../../shared/useToday';
 import styles from './ConversationList.module.css';
-import { useLastMessage } from './lastMessage';
+import { usePreview } from './messageText';
 import { useConversationName } from './names';
 import { ConversationPicture } from './Picture';
 import { timeLabel } from './timeLabel';
@@ -12,7 +13,7 @@ import { timeLabel } from './timeLabel';
 /**
  * Without unread counts: until STORY-0501 the server does not learn what was read, so they would only grow.
  */
-export function ConversationList() {
+export function ConversationList({ scroller }: { scroller: HTMLElement | null }) {
   const t = useTranslations('chat');
   const { all, listed, next, problem, isLoadingMore, load, loadMore } = useInbox();
 
@@ -35,11 +36,25 @@ export function ConversationList() {
           </Link>
         </div>
       )}
-      <ul className={styles.rows}>
-        {listed.map((conversation) => (
-          <Row key={conversation.id} conversation={conversation} today={today} />
-        ))}
-      </ul>
+      <VirtualRows
+        as="ul"
+        className={styles.rows}
+        rows={listed}
+        keyOf={({ id }) => id}
+        scroller={scroller}
+        estimate={66}
+      >
+        {(conversation, props, index) => (
+          <Row
+            key={conversation.id}
+            conversation={conversation}
+            today={today}
+            props={props}
+            position={index + 1}
+            count={next === null ? listed.length : -1}
+          />
+        )}
+      </VirtualRows>
       {next !== null && (
         <div className={styles.more}>
           <Button
@@ -56,15 +71,24 @@ export function ConversationList() {
   );
 }
 
-function Row({ conversation, today }: { conversation: Conversation; today: number }) {
+interface RowInfo {
+  conversation: Conversation;
+  today: number;
+  props: RowProps;
+  /** For screen readers, because only a part of the list is in the page; -1 when the length is not known. */
+  position: number;
+  count: number;
+}
+
+function Row({ conversation, today, props, position, count }: RowInfo) {
   const t = useTranslations('chat');
   const locale = useLocale();
   const name = useConversationName()(conversation);
-  const preview = useLastMessage()(conversation);
+  const preview = usePreview(conversation);
   const { id, last_activity_at: at } = conversation;
 
   return (
-    <li className={styles.item}>
+    <li {...props} aria-posinset={position} aria-setsize={count}>
       <NavLink to={`/c/${id}`} className={styles.row ?? ''}>
         <ConversationPicture of={conversation} name={name} />
         <span className={styles.name} dir="auto">
