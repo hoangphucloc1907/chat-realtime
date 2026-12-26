@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net.WebSockets;
 
 namespace ChatCore.IntegrationTests;
 
@@ -65,6 +66,31 @@ public sealed class GatewayProtocolTests(Cluster cluster) : IClassFixture<Cluste
         await using var client = await RealtimeClient.OpenAsync(gateway, User.Create().Token);
 
         Assert.Equal(4400, await client.WaitForCloseAsync());
+    }
+
+    [Fact]
+    public async Task TH14_frames_before_hello_do_not_extend_the_time_for_it()
+    {
+        await using var gateway = cluster.Start("gateway", ("Gateway:HelloTimeoutSeconds", "1"));
+        await using var client = await RealtimeClient.OpenAsync(gateway, User.Create().Token);
+
+        var closed = client.WaitForCloseAsync(TimeSpan.FromSeconds(5));
+        // Three times as long as the client has, and not for ever.
+        for (var sent = 0; sent < 30 && !closed.IsCompleted; sent++)
+        {
+            try
+            {
+                await client.SendAsync("ping", new { });
+            }
+            catch (WebSocketException)
+            {
+                break; // Closed between the check and the frame.
+            }
+
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(4400, await closed);
     }
 
     [Fact]

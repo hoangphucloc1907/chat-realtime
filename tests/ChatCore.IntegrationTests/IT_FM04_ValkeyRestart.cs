@@ -39,10 +39,11 @@ public sealed class IT_FM04_ValkeyRestart(PostgreSqlFixture postgreSql)
         await valkey.StartAgainAsync();
         await EventSystem.EventuallyAsync(
             () => Task.FromResult(received.All(client => client.Resyncs > 0)), "both clients were told to sync");
-        // The api finds Valkey again a moment later than the gateway; from then on everything arrives.
+        // The api finds Valkey again a moment later than the gateway; from then on everything arrives. More than the 50
+        // entries asked for below, because a killed server can lose those from before.
         var before = received.Select(client => client.Seqs.Count).ToArray();
         await EventSystem.EventuallyAsync(
-            () => Task.FromResult(received.Zip(before).All(pair => pair.First.Seqs.Count > pair.Second + 20)),
+            () => Task.FromResult(received.Zip(before).All(pair => pair.First.Seqs.Count > pair.Second + 60)),
             "messages arrive again");
         await load.CancelAsync();
         await Task.WhenAll(sending);
