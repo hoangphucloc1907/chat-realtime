@@ -191,7 +191,7 @@ Details in [ADR-0016](../04-decisions/ADR-0016-protocol-api-versioning.md).
 
 | Commit | Types | Lines changed in the core |
 |---|---|---|
-| `9b6e3f9` (STORY-0204) | `system.role_changed`, `system.owner_transferred` | **0**: this is the proof |
+| `9b6e3f9` (STORY-0204) | `system.role_changed`, `system.owner_transferred` | **0**: this is the proof. `MembershipChangedHook` changed, too: it is an `IAfterPersistHook`, so it uses the extension point and does not belong to the core |
 | `56c920e` (STORY-0203) | `system.member_added`, `system.member_removed`, `system.member_left` | 0 in the send pipeline, `PostgreSqlMessageStore` and the fan-out. Once, the way of system messages was made reusable: the `INSERT` moved from `PostgreSqlConversationStore` into the new `SystemMessageRows`, and `SystemMessages` was added |
 | `4999aa7` (STORY-0202), the first one | `system.group_created` | 2, in `SendHooks`: `PersistedMessage.ClientMsgId` became optional, because system messages have none (ADR-0028). It brought the first `INSERT` for system messages, in `PostgreSqlConversationStore` |
 
