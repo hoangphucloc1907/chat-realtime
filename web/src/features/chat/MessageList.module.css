@@ -113,6 +113,21 @@
   color: var(--on-bubble-out);
 }
 
+.bubble a {
+  text-decoration: underline;
+  /* Not turned around by what is written before it. */
+  unicode-bidi: isolate;
+}
+
+.row[data-mine] .bubble a {
+  color: inherit;
+}
+
+/* The outline of the page is too close to the colour of the bubble. */
+.row[data-mine] .bubble a:focus-visible {
+  outline-color: currentcolor;
+}
+
 .row .bubble[data-state='sending'],
 .row .bubble[data-state='recalled'] {
   border: 1px dashed var(--control);

@@ -229,6 +229,99 @@ describe('reading (FR-042)', () => {
   });
 });
 
+describe('safe rendering (FR-040, FR-049, TH-05)', () => {
+  const openWith = async (...messages: Partial<Message>[]) => {
+    const store = createStore(friend);
+    for (const more of messages) store.add('', more);
+    const opened = await open(`/c/${friend.id}`, {
+      [INBOX]: () => page([friend]),
+      ...store.routes,
+    });
+    await screen.findByRole('log');
+    return { store, ...opened };
+  };
+  const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
+
+  test('an address becomes a link that gives the page neither access nor a referrer', async () => {
+    await openWith(text('Xem https://example.com/đường?q=1. Nhé'));
+    const link = await screen.findByRole<HTMLAnchorElement>('link', { name: /example\.com/ });
+    expect(link.textContent).toBe('https://example.com/đường?q=1');
+    expect(link.getAttribute('href')).toBe('https://example.com/%C4%91%C6%B0%E1%BB%9Dng?q=1');
+    expect(link.target).toBe('_blank');
+    expect(link.rel.split(' ').sort()).toEqual(['noopener', 'noreferrer']);
+    expect(link.referrerPolicy).toBe('no-referrer');
+    expect(link.dir).toBe('ltr');
+    expect(link.closest('p')?.textContent).toBe('Xem https://example.com/đường?q=1. Nhé');
+  });
+
+  test('other schemes, HTML and disguised addresses stay text', async () => {
+    const texts = [
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      '<a href="https://x.example" onclick="alert(1)">x</a>'.replace(
+        'https://x.example',
+        'javascript:x',
+      ),
+      'https://bank.example@evil.example',
+      'https://example.com/\u202Egnp.exe',
+    ];
+    await openWith(...texts.map(text));
+    await waitForBubbles(texts);
+    expect(log().querySelector('a, script')).toBeNull();
+  });
+
+  test('a fallback is plain text, also when it contains an address', async () => {
+    await openWith({ type: 'poll', content: [{ type: 'poll' }], fallback: 'https://example.com' });
+    await waitForBubbles(['https://example.com']);
+    expect(log().querySelector('a')).toBeNull();
+  });
+
+  test('a message whose fallback is broken, too, says so, and new ones still arrive', async () => {
+    const { store } = await openWith(
+      { type: 'poll', content: [{ type: 'poll' }], fallback: { evil: 1 } as unknown as string },
+      { created_at: 'nonsense', fallback: '' },
+      { created_at: 'nonsense', fallback: { evil: 1 } as unknown as string },
+      text('After'),
+    );
+    const cannot = 'This message cannot be shown in this version. Reload the page to update it.';
+    await waitForBubbles([cannot, cannot, cannot, 'After']);
+    expect(screen.queryByText('This page ran into a problem')).toBeNull();
+    store.add('Later');
+    await pass(15_000);
+    await waitForBubbles([cannot, cannot, cannot, 'After', 'Later']);
+  });
+
+  test('a message that is not as in the contract shows its fallback or says so, and the others stay', async () => {
+    const broken = (more: object) => more as Partial<Message>;
+    await openWith(
+      text('Before'),
+      broken({ content: [{ type: 'text', text: { evil: true } }], fallback: 'Fallback' }),
+      broken({ type: 'poll', content: [{ type: 'poll' }], fallback: null }),
+      broken({ type: 'text', content: 'text', fallback: 'No list' }),
+      broken({
+        type: 'system.x',
+        content: [{ type: 'system', event: 'member_added', target_ids: 7 }],
+        fallback: 'Somebody came',
+      }),
+      // Nothing that is drawn can use it; the boundary of the row does.
+      broken({ created_at: 'nonsense', ...text('No time'), fallback: 'No time' }),
+      text('After'),
+    );
+    await waitFor(() => {
+      expect(bubbles()).toHaveLength(7);
+    });
+    expect(bubbles().slice(0, 4)).toEqual([
+      'Before',
+      'Fallback',
+      'This message cannot be shown in this version. Reload the page to update it.',
+      'No list',
+    ]);
+    expect(bubbles()[4]).toBe('Somebody came');
+    expect(bubbles()[5]).toBe('No time');
+    expect(bubbles()[6]).toBe('After');
+  });
+});
+
 describe('writing (FR-040)', () => {
   test('Enter sends once, Shift+Enter starts a new line, and the focus stays', async () => {
     const { user, sent, store } = await openFriend(['Hi']);

@@ -41,6 +41,7 @@ export const en: Messages = {
     deletedUser: 'Deleted user',
     preview: '{who}: {text}',
     recalled: 'This message was recalled',
+    unsupported: 'This message cannot be shown in this version. Reload the page to update it.',
     memberCount: '{count, plural, one {# member} other {# members}}',
     notHereTitle: 'This conversation is not here',
     notHere: 'The address may be wrong, or you are using another account.',

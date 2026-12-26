@@ -25,6 +25,12 @@ const roleTexts: Record<string, EventText> = {
   admin: { text: 'madeAdmin', toMe: 'madeYouAdmin' },
   member: { text: 'madeMember', toMe: 'madeYouMember' },
 };
+/** The plain text that every message brings (ADR-0015); null when it is missing or not as in the contract. */
+export function fallbackOf({ fallback }: Message): string | null {
+  const given: unknown = fallback;
+  return typeof given === 'string' && given !== '' ? given : null;
+}
+
 /** So many people are named, the others are counted. */
 const MOST_NAMES = 3;
 
@@ -34,10 +40,15 @@ const find = (texts: Record<string, EventText>, key: unknown) =>
 export interface MessageText {
   /** `event`: something that happened in the group, not what somebody wrote. */
   kind: 'text' | 'event' | 'recalled';
+  /** What somebody wrote, so addresses in it become links. Not the fallback, which is plain text (FR-049). */
+  hasLinks?: boolean;
   text: string;
 }
 
-/** What a message says, in the language of the user. A type that is not known here shows its fallback (FR-049). */
+/**
+ * What a message says, in the language of the user. A type or block that is not known here, or that is not as in the
+ * contract, shows the fallback (FR-049): never an error and never nothing.
+ */
 export function useMessageText(conversation: Conversation) {
   const t = useTranslations('chat');
   const tSystem = useTranslations('system');
@@ -56,24 +67,27 @@ export function useMessageText(conversation: Conversation) {
 
   return (message: Message): MessageText => {
     if (message.deleted_at) return { kind: 'recalled', text: t('recalled') };
-    const fallback = message.fallback ?? '';
+    const fallback = fallbackOf(message) ?? t('unsupported');
     const block = message.content?.[0];
     if (block?.type === 'system') {
-      const { event, actor_id, target_ids = [], data } = block as Schema<'SystemBlock'>;
+      const { event, actor_id, target_ids, data } = block as Schema<'SystemBlock'>;
+      const targets = Array.isArray(target_ids) ? target_ids : [];
       const known =
         event === 'role_changed'
           ? find(roleTexts, (data as { role?: unknown } | undefined)?.role)
           : find(eventTexts, event);
-      if (known === undefined) return { kind: 'event', text: fallback };
-      const key = (target_ids.includes(myId) ? known.toMe : undefined) ?? known.text;
-      const text = tSystem(key, { who: senderName(actor_id), whom: names(target_ids) });
+      // Those with a text about the user are about people, so they need somebody to name.
+      if (known === undefined || (known.toMe !== undefined && targets.length === 0))
+        return { kind: 'event', text: fallback };
+      const key = (targets.includes(myId) ? known.toMe : undefined) ?? known.text;
+      const text = tSystem(key, { who: senderName(actor_id), whom: names(targets) });
       return { kind: 'event', text };
     }
-    const text =
-      message.type === 'text' && block?.type === 'text'
-        ? (block as Schema<'TextBlock'>).text
-        : fallback;
-    return { kind: message.type.startsWith('system.') ? 'event' : 'text', text };
+    if (message.type === 'text' && block?.type === 'text') {
+      const { text } = block as { text?: unknown };
+      if (typeof text === 'string') return { kind: 'text', text, hasLinks: true };
+    }
+    return { kind: message.type.startsWith('system.') ? 'event' : 'text', text: fallback };
   };
 }
 
