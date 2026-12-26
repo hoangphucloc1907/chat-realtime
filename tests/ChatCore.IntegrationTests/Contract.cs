@@ -60,6 +60,14 @@ public sealed partial class Contract
         where operation.Key != "parameters"
         select $"{operation.Key.ToUpperInvariant()} {path.Key}";
 
+    /// <summary>Whether the operation, for example "GET /v1/me", needs an access token and accepts nothing in its place.</summary>
+    public bool NeedsAccessToken(string operation)
+    {
+        var parts = operation.Split(' ');
+        var security = (_openApi["paths"]![parts[1]]![parts[0].ToLowerInvariant()]!["security"] ?? _openApi["security"])!.AsArray();
+        return security.Count > 0 && security.All(way => way!.AsObject().ContainsKey("bearerAuth"));
+    }
+
     /// <summary>
     /// Checks what a client sends more strictly than the server does (api-guidelines §1): a field that the contract does
     /// not have is an error, because it is probably misspelled.
