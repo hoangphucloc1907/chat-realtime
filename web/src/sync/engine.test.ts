@@ -505,6 +505,16 @@ describe('events (realtime-protocol §7)', () => {
     const server = createServer();
     server.add('Secret');
     const { engine, socket } = await connected(server);
+    await engine.store.pending_messages.add({
+      client_msg_id: 'refused',
+      conversation_id: 'c1',
+      text: 'Not sent',
+      written_at: at(1),
+      attempts: 1,
+      problem: { code: 'content.invalid' },
+      mayBeStored: false,
+      isRefused: true,
+    });
     server.isGone = true;
     socket.say('membership.changed', { conversation_id: 'c1', change: 'removed' });
     await until(async () => {
@@ -512,6 +522,7 @@ describe('events (realtime-protocol §7)', () => {
     });
     expect(await engine.store.messages.count()).toBe(0);
     expect(await engine.store.sync_state.count()).toBe(0);
+    expect(await engine.store.pending_messages.count()).toBe(0);
   });
 
   test('frames that are unknown or broken are ignored', async () => {
