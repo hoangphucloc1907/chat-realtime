@@ -14,6 +14,20 @@
         "resolved": "18.13.4",
         "contentHash": "R/EkzNp9FRxDC5m81PVtytvlXgy04CKEv6YL4gvcooK1/UcfFfMyN6dec27O4kcmRc7dhooZZ2jkRsE2Ajv9uw=="
       },
+      "AWSSDK.Core": {
+        "type": "Transitive",
+        "resolved": "4.1.100.2",
+        "contentHash": "RFr59X/zFZuhAVDdUOY3O/WKTobh0DYDGwm4XTQojYEMbXKkkdAfIWBXYC60TIRsFJp7GS1cLKErPpRwB/86SQ==",
+        "dependencies": {
+          "AWSSDK.Extensions.Numerics": "[4.1.100, 5.0.0)",
+          "System.IO.Hashing": "11.0.0"
+        }
+      },
+      "AWSSDK.Extensions.Numerics": {
+        "type": "Transitive",
+        "resolved": "4.1.100",
+        "contentHash": "NrBfkUSdDNYI3HmFqPiK0RDVbEnTaXiu29JIPUCqftLhLxaFAy1DaZCzSMQeMSYPI22u+C6mUW6GVOSp7L+lRA=="
+      },
       "libsodium": {
         "type": "Transitive",
         "resolved": "1.0.22",
@@ -106,8 +120,8 @@
       },
       "System.IO.Hashing": {
         "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "bu1jJucgnXHL1SYdQhNoIc996eWpeq8VibqDpXvd2k31/jpSpBCJHk+ABh78tI0OuUcPtMv0ZX9apZS0h70P8w=="
+        "resolved": "11.0.0",
+        "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
       },
       "chatcore.analytics": {
         "type": "Project",
@@ -137,7 +151,9 @@
       "chatcore.media": {
         "type": "Project",
         "dependencies": {
-          "ChatCore.Media.Contracts": "[1.0.0, )"
+          "AWSSDK.S3": "[4.1.100.2, )",
+          "ChatCore.Media.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )"
         }
       },
       "chatcore.media.contracts": {
@@ -205,6 +221,15 @@
       },
       "chatcore.trustsafety.contracts": {
         "type": "Project"
+      },
+      "AWSSDK.S3": {
+        "type": "CentralTransitive",
+        "requested": "[4.1.100.2, )",
+        "resolved": "4.1.100.2",
+        "contentHash": "taRPmS9MAKsL7mbwaeWDq/VHVcSQOUEqC7G7FgztEJP0Ihfc9DTGFUXfRmlYZRo8e1Wo53U0y/KR8WoTR4RLpQ==",
+        "dependencies": {
+          "AWSSDK.Core": "[4.1.100.2, 5.0.0)"
+        }
       },
       "MailKit": {
         "type": "CentralTransitive",

@@ -78,12 +78,12 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `ASPNETCORE_ENVIRONMENT` | all | `Development` | `Demo` | Detailed error pages only in `Development` |
 | `Public__AppUrl` | api, worker | `http://localhost:18080` | `https://{demo-host}` | Mandatory. Links in emails (worker); the only `Origin` that may refresh a session or sign out (api), so a web client on another port, such as the one of `npm run dev`, needs it to be set to its own address |
 | `Public__RealtimeUrl` | api | `ws://localhost:18080/rt/v1` | `wss://{demo-host}/rt/v1` | Mandatory; `ws` or `wss`, without a query. Returned with the ticket. In Compose: `CHATCORE_REALTIME_URL` |
-| `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Separate file domain (ADR-0012) |
+| `Public__FilesUrl` | api | `http://localhost:9000` | `https://{files-host}` | Mandatory. Where browsers send and get files (ADR-0012): another origin than `Public__AppUrl`, or the application does not start; outside `local` another host as well. In Compose: `CHATCORE_FILES_URL` |
 | `Secrets__Path` | all | `/run/secrets` (default) | same as left | Folder with one file per secret |
 | `Proxy__TrustedNetworks` | all | private address ranges | same as left | CIDR ranges from which the reverse proxy connects. Only from there `X-Forwarded-For` names the client, for the audit log and IP rate limits; empty: the address of the connection counts. With Cloudflare Tunnel in front (STORY-0010), Traefik MUST also trust the address of `cloudflared` (`entryPoints.web.forwardedHeaders.trustedIPs`), or every client has the address of the tunnel |
 | `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=app_rw;Maximum Pool Size=25` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it. `Maximum Pool Size` × number of `api` and `worker` processes MUST stay below `max_connections` of PostgreSQL (100) |
 | `Redis__Configuration` | all | `valkey:6379` | same as left | Mandatory, without the password (secret `redis_password`) |
-| `ObjectStorage__Endpoint`, `__Region`, `__Buckets__*` | api, worker | `http://objectstore:9000` | same as left | |
+| `ObjectStorage__Endpoint`, `__Region`, `__Buckets__Uploads` | api (worker from STORY-0702) | `http://objectstore:9000` | same as left | |
 | `Auth__Issuer`, `Auth__Audience` | api | `chat-core-local` | `chat-core-demo` | Mandatory; `iss` and `aud` of the access tokens. Different per environment, so a token of one is worth nothing in another |
 | `Auth__DevTokens` | api, gateway | `true` | `false` | For tests and development, next to the real sign-in: the token `dev.{user_id}.{device_id}` is accepted without proof. It also opens a WebSocket in place of a ticket. The process refuses to start with it outside `Development` |
 | `Auth__AccessTokenMinutes` | api | `5` (default) | `5` | ADR-0013 |
@@ -123,7 +123,8 @@ Per ADR-0021: GitHub Environment `demo` → files in `/etc/chat-core/secrets/` (
 |---|---|---|
 | `db_app_password`, `db_migrator_password` | api, worker / migration pipeline | 180 days |
 | `redis_password` | all roles | 180 days |
-| `objectstore_access_key`, `objectstore_secret_key` | api, worker (one shared key until STORY-0701, which gives each role its own key with only the permissions it needs) | 180 days |
+| `objectstore_api_access_key`, `objectstore_api_secret_key` | api: reads and writes `uploads` | 180 days |
+| `objectstore_worker_access_key`, `objectstore_worker_secret_key` | worker: reads `uploads`, writes `media`. `objectstore-init` gives each key exactly these permissions and deletes the key that both shared before STORY-0701 | 180 days |
 | `postgres_password` (superuser), `objectstore_rpc_secret`, `objectstore_admin_token` | postgres / objectstore only, never the application | 180 days |
 | `jwt_signing_keys` (private JWK Set, EC P-256; the one key with `sign` in `key_ops` signs, all verify) | api only: the gateway checks tickets, not access tokens (ADR-0013 §7). Made and changed with [scripts/jwt-keys.mjs](../../scripts/jwt-keys.mjs) | 90 days (RB-11) |
 | `vapid_private_key` | worker | When leaked |

@@ -319,7 +319,7 @@ CREATE TABLE media.attachments (
   detected_mime          text,
   size_bytes             bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 26214400),   -- 25 MB
   sha256                 bytea,
-  object_key             text NOT NULL UNIQUE,      -- uploads/{workspace}/{random}
+  object_key             text NOT NULL UNIQUE,      -- incoming/{workspace}/{random}, after the check {workspace}/{random} (F09)
   processed_object_key   text,
   thumbnail_object_key   text,
   width                  int,

@@ -36,6 +36,9 @@ public sealed class ConfigurationTests
     [InlineData("api", "Auth:Issuer", "Auth__Issuer")]
     [InlineData("api", "Auth:Audience", "Auth__Audience")]
     [InlineData("api", "Public:RealtimeUrl", "Public__RealtimeUrl")]
+    [InlineData("api", "Public:FilesUrl", "Public__FilesUrl")]
+    [InlineData("api", "ObjectStorage:Endpoint", "ObjectStorage__Endpoint")]
+    [InlineData("api", "ObjectStorage:Region", "ObjectStorage__Region")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "Gateway__AllowedOrigins")]
     public void Missing_setting_stops_startup_and_is_named(string role, string key, string expected)
     {
@@ -116,6 +119,9 @@ public sealed class ConfigurationTests
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example/", "Gateway__AllowedOrigins")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example, chat.example", "Gateway__AllowedOrigins")]
     [InlineData("api", "Public:RealtimeUrl", "https://chat.example/rt/v1", "Public__RealtimeUrl")]
+    [InlineData("api", "Public:FilesUrl", "https://files.example/uploads", "Public__FilesUrl")]
+    [InlineData("api", "Public:FilesUrl", "http://localhost:80", "Public__FilesUrl")] // The origin of the application.
+    [InlineData("api", "ObjectStorage:Endpoint", "objectstore:9000", "ObjectStorage__Endpoint")]
     [InlineData("api", "Public:RealtimeUrl", "wss://chat.example/rt/v1?x=1", "Public__RealtimeUrl")]
     public void Malformed_setting_stops_startup_and_is_named(string role, string key, string value, string expected)
     {

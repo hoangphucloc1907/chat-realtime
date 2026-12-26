@@ -23,6 +23,12 @@ public enum FailureKind
     /// <summary>410: it was valid once, such as an expired or used link.</summary>
     Gone,
 
+    /// <summary>413: a file that is larger than allowed.</summary>
+    TooLarge,
+
+    /// <summary>415: a file of a type that is not allowed.</summary>
+    UnsupportedType,
+
     /// <summary>422: a business rule forbids it.</summary>
     RuleViolation,
 

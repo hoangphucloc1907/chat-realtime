@@ -41,6 +41,8 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         await File.WriteAllTextAsync(Path.Combine(_secrets, "redis_password"), ValkeyFixture.Password);
         await File.WriteAllTextAsync(Path.Combine(_secrets, "cursor_hmac_key"), new string('t', 32));
         await WriteSecretAsync("jwt_signing_keys", TestKey.SetOf(SigningKey));
+        await WriteSecretAsync("objectstore_api_access_key", ObjectStorageFixture.Api.AccessKey);
+        await WriteSecretAsync("objectstore_api_secret_key", ObjectStorageFixture.Api.SecretKey);
         _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
         await MigrationRunner.RunAsync(
             postgreSql.ConnectionString(_database, "app_migrator"),
@@ -97,6 +99,10 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("Email:From", "chat-core <no-reply@chat-core.test>"),
             ("Public:AppUrl", "http://localhost"),
             ("Public:RealtimeUrl", "ws://localhost/rt/v1"),
+            // Nothing listens there; the tests with files name their own storage.
+            ("Public:FilesUrl", "http://files.localhost"),
+            ("ObjectStorage:Endpoint", "http://127.0.0.1:1"),
+            ("ObjectStorage:Region", "garage"),
             ("Gateway:AllowedOrigins", "http://localhost"),
             ("BreachedPasswords:BaseUrl", "http://127.0.0.1:1"),
             .. settings,
