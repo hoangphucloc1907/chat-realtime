@@ -165,7 +165,8 @@ for (const first of ['the messages', 'the confirmation']) {
       dispatchEvent(new Event('online'));
     });
     if (first === 'the messages') await expect(bubble(page, 'Tin 60')).toBeAttached();
-    else await expect(page.getByText('Waiting for the network')).toBeHidden();
+    // Only the confirmation takes it off the screen while the messages are held back.
+    else await expect(bubble(page, 'Stored long ago')).toHaveCount(0);
     release();
     await expect(bubble(page, 'Tin 60')).toBeInViewport();
     await expect(page.getByText('Waiting for the network')).toBeHidden();
