@@ -11,6 +11,7 @@ import { deleteStores } from './store';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
+type Routes = Parameters<typeof serve>[0];
 
 const HOUR = 3_600_000;
 const START = Date.parse('2026-12-27T00:00:00Z');
@@ -133,7 +134,7 @@ function createServer() {
 type Server = ReturnType<typeof createServer>;
 
 const routesOf = (server: Server) =>
-  new Proxy(
+  new Proxy<Routes>(
     {},
     {
       get: (_, route: string) => {
@@ -294,6 +295,38 @@ describe('connecting again (§9)', () => {
     await vi.waitFor(() => {
       expect(sockets()).toHaveLength(3);
     });
+  });
+
+  test.each([
+    ['after too many frames (4029)', 4029],
+    ['after a ticket that was refused with 429', null],
+  ])('nobody shortens the pause that the server asks for: %s', async (_, code) => {
+    const server = createServer();
+    await signIn(server);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      if (code === null) {
+        let isFirst = true;
+        const ticket = () => {
+          if (!isFirst) return Response.json({ ticket: 't', url: 'ws://host/rt/v1' });
+          isFirst = false;
+          return problem(429, { code: 'rate_limited', retry_after_seconds: 30 });
+        };
+        serve({ 'POST /v1/auth/refresh': () => signedIn(), [TICKET]: ticket });
+      }
+      await openTab().connect();
+      if (code !== null) sockets()[0]?.onclose?.({ code });
+      const before = sockets().length;
+      await vi.advanceTimersByTimeAsync(29_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(sockets()).toHaveLength(before);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sockets()).toHaveLength(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('a handshake without an answer counts as a failure', async () => {
@@ -460,6 +493,9 @@ describe('the full sync (ADR-0009)', () => {
     }
     left = Infinity;
     await engine.refresh();
+    await until(async () => {
+      expect(await engine.store.behind()).toEqual([]);
+    });
     const last = server.all.get('a')?.messages.length ?? 0;
     expect(last).toBeGreaterThan(253);
     expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, last));
@@ -505,6 +541,9 @@ describe('the full sync (ADR-0009)', () => {
     server.add('a', 240);
     server.edit('a', 2, 'edited');
     await Promise.all([engine.refresh(), second.refresh()]);
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toHaveLength(243);
+    });
     const expected = texts('a', 1, 243).with(1, 'edited');
     expect(await textsOf(engine, 'a')).toEqual(expected);
     expect(await second.store.messages.count()).toBe(243);
@@ -538,6 +577,171 @@ describe('the full sync (ADR-0009)', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, 3));
     expect(engine.isActive()).toBe(false);
+  });
+});
+
+describe('a sync that does not go smoothly', () => {
+  const quietly = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+  test('a change to a message that is not here yet fills the gap', async () => {
+    const server = createServer();
+    server.add('a', 4);
+    const { engine, socket } = await online(server, ['a']);
+    engine.openThread('a');
+    await quietly();
+    server.add('a', 2); // Their events are lost.
+    const message = server.edit('a', 6, 'edited');
+    socket?.say('message.updated', { conversation_id: 'a', seq: 6, mod_seq: 1, message });
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual([...texts('a', 1, 5), 'edited']);
+    });
+  });
+
+  test('a conversation that always fails does not hold up the others', async () => {
+    const server = createServer();
+    for (const id of ['a', 'b', 'c']) server.add(id, 2);
+    const { engine, socket } = await online(server, ['a', 'b', 'c']);
+    socket?.onclose?.({ code: 1006 });
+    server.now = HOUR;
+    for (const id of ['a', 'b', 'c']) server.add(id);
+    const original = server.answer.bind(server);
+    server.answer = (request) =>
+      request.url.includes('/a/') ? problem(500, { code: 'internal_error' }) : original(request);
+    await welcome(2);
+    await until(async () => {
+      expect(await textsOf(engine, 'b')).toEqual(texts('b', 1, 3));
+      expect(await textsOf(engine, 'c')).toEqual(texts('c', 1, 3));
+    });
+    expect(engine.isCurrent()).toBe(false); // So it is asked for again.
+  });
+
+  test('somebody who comes back does not wait for the conversations in the background', async () => {
+    const server = createServer();
+    const ids = Array.from({ length: 10 }, (_, index) => `b${String(index)}`);
+    for (const id of ['a', ...ids]) server.add(id, 2);
+    const { engine } = await online(server, ['a', ...ids]);
+    engine.openThread('a');
+    await quietly();
+    server.now = HOUR;
+    for (const id of ids) server.add(id);
+    // The first of them takes its time.
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const routes = routesOf(server);
+    serve(
+      new Proxy(routes, {
+        get: (all, route: string) =>
+          /conversations\/b\d\/messages/.test(route)
+            ? async (request: Request) => {
+                await gate;
+                return server.answer(request);
+              }
+            : all[route],
+      }),
+    );
+    await engine.refresh(); // Does not wait for them.
+    server.add('a');
+    await engine.refresh();
+    expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, 3));
+    expect(engine.isCurrent()).toBe(false);
+    release();
+    await until(async () => {
+      for (const id of ids) expect(await textsOf(engine, id)).toEqual(texts(id, 1, 3));
+      expect(engine.isCurrent()).toBe(true);
+    });
+  });
+
+  test('when the newest page does not arrive, the old messages stay', async () => {
+    const server = createServer();
+    server.add('a', 3);
+    const { engine } = await online(server, ['a']);
+    server.now = HOUR;
+    server.add('a', 1_500);
+    const original = server.answer.bind(server);
+    server.answer = (request) =>
+      request.url.includes('before_seq') ? problem(503, { code: 'x' }) : original(request);
+    await engine.refresh();
+    await quietly();
+    expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, 3));
+    server.answer = original;
+    await engine.refresh();
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual(texts('a', 1_454, 1_503));
+    });
+  });
+
+  test('the limit counts for somebody who was removed as well', async () => {
+    const server = createServer();
+    server.add('a', 3);
+    const { engine } = await online(server, ['a']);
+    server.now = HOUR;
+    server.add('a', 1_500);
+    const it = server.all.get('a');
+    if (it) it.left = 1_503;
+    // The api names no head to former members.
+    const original = server.answer.bind(server);
+    const answer = async (request: Request) => {
+      const body = (await original(request).json()) as object;
+      return Response.json({ ...body, head: undefined });
+    };
+    serve(
+      new Proxy(routesOf(server), {
+        get: (all, route: string) => (route.endsWith('/a/messages') ? answer : all[route]),
+      }),
+    );
+    await engine.refresh();
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual(texts('a', 1_454, 1_503));
+    });
+  });
+
+  test('what an earlier version has stored is caught up, wherever it is in the list', async () => {
+    const server = createServer();
+    server.add('old', 3);
+    for (let number = 0; number < 120; number++) {
+      server.now = (number + 1) * 60_000;
+      server.add(`c${String(number)}`);
+    }
+    const { engine } = await online(server, ['old']);
+    // It did not know when it has synced.
+    await engine.store.inbox.update('inbox', { syncedAt: undefined });
+    server.now = 60 * 60_000 + 1; // In the middle of the list.
+    server.add('old', 2);
+    server.now = 10 * HOUR;
+    await engine.refresh();
+    await until(async () => {
+      expect(await textsOf(engine, 'old')).toEqual(texts('old', 1, 5));
+    });
+  });
+
+  test('changes of the old data do not count for the restored ones', async () => {
+    const server = createServer();
+    server.add('a', 5);
+    for (let change = 0; change < 50; change++) server.edit('a', 1, 'x');
+    const { engine } = await online(server, ['a']);
+    engine.openThread('a');
+    await quietly();
+    server.epoch = 2;
+    const it = server.all.get('a');
+    if (it) it.mods = 3;
+    // Both questions are on their way at once, and the messages answer last.
+    serve(
+      new Proxy(routesOf(server), {
+        get: (all, route: string) =>
+          route.endsWith('/a/messages')
+            ? async (request: Request) => {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+                return server.answer(request);
+              }
+            : all[route],
+      }),
+    );
+    await engine.refresh();
+    await until(async () => {
+      expect((await engine.store.sync_state.get('a'))?.lastModSeq).toBe(3);
+    });
+    await quietly();
+    expect((await engine.store.sync_state.get('a'))?.lastModSeq).toBe(3);
   });
 });
 

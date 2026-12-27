@@ -437,7 +437,9 @@ describe('events (realtime-protocol §7)', () => {
           ? (server.routes['GET /v1/sync/inbox']?.(request, undefined) ?? Response.error())
           : problem(503, { code: 'unavailable' }),
     });
-    expect(engine.isCurrent()).toBe(true);
+    await until(() => {
+      expect(engine.isCurrent()).toBe(true);
+    });
     works = false;
     await engine.loadInbox();
     expect(engine.isLive()).toBe(true);

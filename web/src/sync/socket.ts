@@ -13,6 +13,9 @@ const REPLACED = 4002; // Another tab has taken over.
 const TICKET_REFUSED = 4001;
 const SESSION_ENDED = 4003;
 const OUTDATED = 4009;
+const TOO_MANY_FRAMES = 4029;
+/** §13: the least time to stay away after that. */
+const PENALTY_SECONDS = 30;
 
 /** realtime-protocol §8: without an answer to this many pings the connection is dead. */
 const MISSED_PONGS = 2;
@@ -49,6 +52,8 @@ export function createSocket(options: SocketOptions) {
   let isOpen = false;
   let isFinal = false;
   let failures = 0;
+  /** The server does not want to see this client before. */
+  let notBefore = 0;
   let wasTicketRefused = false;
   let unanswered = 0;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -81,6 +86,7 @@ export function createSocket(options: SocketOptions) {
   function connectLater(problem: Problem = { code: 'network' }) {
     if (isFinal || !canGoOn()) return;
     failures++;
+    notBefore = Date.now() + (problem.retryAfterSeconds ?? 0) * 1_000;
     clearTimeout(retry);
     retry = setTimeout(() => void connect(), pauseBefore(failures, problem, Math.random()));
   }
@@ -137,7 +143,11 @@ export function createSocket(options: SocketOptions) {
         void connect();
         return;
       }
-      connectLater();
+      connectLater(
+        code === TOO_MANY_FRAMES
+          ? { code: 'rate_limited', retryAfterSeconds: PENALTY_SECONDS }
+          : undefined,
+      );
     };
   }
 
@@ -153,7 +163,7 @@ export function createSocket(options: SocketOptions) {
     connect,
     /** There may be a network again, or somebody looks at the page: an attempt that waits comes now. */
     hurry() {
-      if (retry !== undefined) void connect();
+      if (retry !== undefined && Date.now() >= notBefore) void connect();
     },
     isOpen: () => isOpen,
     close() {

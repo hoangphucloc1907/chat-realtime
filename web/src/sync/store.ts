@@ -184,9 +184,20 @@ export class LocalStore extends Dexie {
     });
   }
 
-  /** So many are missing that the newest ones are read instead, as if nothing were here (FR-072). */
-  startOver(id: string) {
-    return this.transaction('rw', this.messages, this.sync_state, () => this.dropMessages(id));
+  /** So many are missing that the newest ones take the place of all that are here (FR-072). */
+  startOver(id: string, newest: Page) {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        await this.dropMessages(id);
+        return this.putNewest(id, newest);
+      },
+    );
   }
 
   /**
@@ -214,8 +225,8 @@ export class LocalStore extends Dexie {
     );
   }
 
-  /** One change from an event. False when changes before it are missing. */
-  putChange(id: string, message: Message): Promise<boolean> {
+  /** One change from an event. `isNext`: no changes before it are missing. */
+  putChange(id: string, message: Message): Promise<{ missing: Missing; isNext: boolean }> {
     const { conversations, sync_state, messages, pending_messages } = this;
     return this.transaction(
       'rw',
@@ -224,13 +235,14 @@ export class LocalStore extends Dexie {
       messages,
       pending_messages,
       async () => {
-        await this.putMessages(id, [message]);
+        const missing = await this.putMessages(id, [message]);
         const held = await this.sync_state.get(id);
         const known = held?.lastModSeq ?? 0;
-        if (held === undefined || message.mod_seq <= known) return true;
-        if (message.mod_seq > known + 1) return false;
-        await this.sync_state.put({ ...held, lastModSeq: message.mod_seq });
-        return true;
+        const isNext = held === undefined || message.mod_seq <= known + 1;
+        if (held !== undefined && message.mod_seq === known + 1) {
+          await this.sync_state.put({ ...held, lastModSeq: message.mod_seq });
+        }
+        return { missing, isNext };
       },
     );
   }
