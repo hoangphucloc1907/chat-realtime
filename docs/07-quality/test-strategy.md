@@ -66,12 +66,16 @@ The full mapping FR → flow → story → test is in [traceability-matrix.md](.
 
 ## 4. Message reconciliation tool (`RV-023`)
 
-Verifies `KPI-13`, `KPI-18`, `KPI-19` (0 lost, 0 duplicated, 0 out of order) in load and chaos tests:
+Verifies `KPI-13`, `KPI-18`, `KPI-19` (0 lost, 0 duplicated, 0 out of order) in load and chaos tests. Built in STORY-0307: [reconcile.mjs](../../scripts/reconcile.mjs) starts the clients ([chat.js](../../tests/Load/chat.js), k6 in its container) against a running `local` environment and compares with [reconciliation.mjs](../../scripts/reconciliation.mjs); `node scripts/reconcile.mjs run`, options at the top of the file. While it runs, break what you want to test.
 
 1. The k6 client writes every ACK received `(conversation_id, seq, client_msg_id, message_id)` to a results file.
-2. The receiving k6 client writes every `message.new` in display order `(conversation_id, seq)` after applying the sync engine rules (shared client library).
+2. The receiving k6 client writes every `message.new` in display order `(conversation_id, seq)` after applying the sync engine rules (the function `applyMessages` of the web client itself, [core/messages.ts](../../web/src/sync/core/messages.ts), which k6 imports).
 3. After the test, the reconciliation script checks: (a) every ACK is present in `GET …/messages` (lost?); (b) no `seq` is displayed twice (duplicated?); (c) each conversation's display sequence is increasing and contiguous (ordering?); (d) for chaos tests with deliberate data loss (QS-008b), it lists exactly the messages within the RPO interval.
-4. The result is a pass/fail condition of the test.
+4. The result is a pass/fail condition of the test: exit code 1 for any finding, and also when nothing was sent, or when a receiver did not get to its end. `node scripts/reconcile.mjs check <folder>` compares an earlier run again, for (d) after the restore; it names the lost messages and the first and last time of their confirmation.
+
+**Does it find anything?** `scripts/tests/reconciliation.test.mjs` injects ten kinds of faults into recorded results on every PR. With `--fault duplicate`, `reorder` or `drop` the clients themselves are broken in a real run. Tried on 2026-12-27 on the development machine (AMD Ryzen 7 PRO 7840HS, 32 GB, everything on one machine): each of the three was reported, and so were messages deleted from the database after their confirmation. A run of 40 s with 40 messages per second and 8 receivers, during which an api and a gateway were killed and Valkey was restarted, reported nothing: 1,527 messages confirmed and 12,216 shown.
+
+**Limits:** it signs in with development tokens, so it runs only in `local`; it does not test edits and recalls, which do not exist before STORY-0310; and its receivers use the apply function of the web client, but not its local store or its reconnection, which have tests of their own. The load of `QS-001` and its numbers are STORY-1202.
 
 ## 5. Test data
 
