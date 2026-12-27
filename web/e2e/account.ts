@@ -14,17 +14,24 @@ export function invent() {
 }
 export type Account = ReturnType<typeof invent>;
 
-/** The link of the verification email. It arrives a moment after the registration. */
-export async function linkFor(request: APIRequestContext, email: string) {
+/** The newest link to this page in an email. It arrives a moment after the request for it. */
+export async function linkFor(
+  request: APIRequestContext,
+  email: string,
+  page: 'verify-email' | 'reset-password' = 'verify-email',
+) {
   let link = '';
   await expect(async () => {
     const found = (await (
       await request.get(`${mailpit}/api/v1/search?query=to:${email}`)
     ).json()) as { messages: { ID: string }[] };
-    const mail = (await (
-      await request.get(`${mailpit}/api/v1/message/${found.messages[0]?.ID ?? 'none'}`)
-    ).json()) as { Text: string };
-    link = /\S+\/verify-email#token=\S+/.exec(mail.Text)?.[0] ?? '';
+    link = '';
+    for (const { ID } of found.messages) {
+      const mail = (await (await request.get(`${mailpit}/api/v1/message/${ID}`)).json()) as {
+        Text: string;
+      };
+      link ||= new RegExp(`\\S+/${page}#token=\\S+`).exec(mail.Text)?.[0] ?? '';
+    }
     expect(link).not.toBe('');
   }).toPass({ timeout: 15_000 });
   return link;

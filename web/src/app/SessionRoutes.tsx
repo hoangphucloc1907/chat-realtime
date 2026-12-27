@@ -18,12 +18,15 @@ export function SignedIn() {
 
 /**
  * Registration and sign-in are of no use to somebody who is signed in, also in another tab. Except after completing the
- * registration of another account: they have to learn that it is ready, and can change to it.
+ * registration or resetting the password of another account: they have to learn that it is ready, and can change to it.
  */
 export function SignedOut() {
-  const { state } = useLocation() as { state: { accountReady?: boolean } | null };
+  const { state } = useLocation() as {
+    state: { accountReady?: boolean; passwordReset?: boolean } | null;
+  };
   const isSignedIn = useSession().status === 'signedIn';
-  return isSignedIn && !state?.accountReady ? <Navigate to="/" replace /> : <Outlet />;
+  const isAboutAnother = state?.accountReady === true || state?.passwordReset === true;
+  return isSignedIn && !isAboutAnother ? <Navigate to="/" replace /> : <Outlet />;
 }
 
 function Opening() {
