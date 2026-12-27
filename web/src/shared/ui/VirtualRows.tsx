@@ -114,8 +114,11 @@ function Rows<Row>({
   }, [fromEnd, virtualizer, scroller, look]);
 
   useLayoutEffect(() => {
-    if (fromEnd && isAtEnd.current) virtualizer.scrollToEnd();
-  }, [fromEnd, virtualizer, rows]);
+    if (!fromEnd) return;
+    // The reader may have gone up a moment ago, and the browser tells it only with the next frame.
+    look();
+    if (isAtEnd.current) virtualizer.scrollToEnd();
+  }, [fromEnd, virtualizer, look, rows]);
 
   useLayoutEffect(() => {
     if (!fromEnd) return;

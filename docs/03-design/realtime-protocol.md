@@ -174,7 +174,7 @@ The client runs a full sync after every reconnection; during the sync, new realt
 - A ticket that cannot be had, and a handshake or `hello` without an answer for 12 s (`ASSUMPTION`), count as a failure like a closed connection. After `429` it waits at least as long as `Retry-After` says.
 - `4001` leads to a new ticket at once, but only once in a row: a second one waits like any other end.
 - When the browser reports a network again, or somebody looks at the page, an attempt that waits comes at once, unless the server has asked for a longer pause (`429`, `4029`).
-- A tab that was opened in the background connects when somebody looks at it for the first time. Otherwise it would take the connection from the tab that is being read (`4002`).
+- A tab in the background neither connects nor comes back before somebody looks at it. Otherwise it would take the connection from the tab that is being read (`4002`). STORY-0405 replaces this with one connection for all tabs.
 - After `4002` (another tab has the connection, until STORY-0405) and `4009` it does not come back and asks over REST every 15 s. After `4009` a bar says that there is a new version. The client names the version of `web/package.json` in `hello`; a release has to raise it, or `Gateway__MinClientVersion` locks out the wrong clients.
 - The `reconnect` frame is ignored until STORY-0406, whose gateways are the first to send it. Without it a client comes back when its connection is closed.
 
