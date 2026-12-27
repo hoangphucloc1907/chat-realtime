@@ -12,6 +12,7 @@ internal sealed class MessagingMetrics
     private readonly Counter<long> _sends;
     private readonly Counter<long> _dropped;
     private readonly Counter<long> _unknownFields;
+    private readonly Counter<long> _repairs;
     private readonly Histogram<double> _fanoutDuration;
 
     public MessagingMetrics(IMeterFactory meters)
@@ -20,6 +21,7 @@ internal sealed class MessagingMetrics
         _sends = meter.CreateCounter<long>("chat_send_total");
         _dropped = meter.CreateCounter<long>("chat_after_persist_failed_total");
         _unknownFields = meter.CreateCounter<long>("chat_api_unknown_fields_total");
+        _repairs = meter.CreateCounter<long>("chat_fanout_repair_total");
         _fanoutDuration = meter.CreateHistogram(
             "chat_fanout_duration_seconds", "s", description: null, tags: null, LatencyBuckets.Advice);
     }
@@ -29,6 +31,9 @@ internal sealed class MessagingMetrics
     /// <summary>A stored message for which an after_persist hook did not do its work.</summary>
     public void CountDropped(string hook, string reason) => _dropped.Add(
         1, new KeyValuePair<string, object?>("hook", hook), new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>What the repair has done about a message: a value of <c>FanoutRepair</c>.</summary>
+    public void CountRepair(string result) => _repairs.Add(1, new KeyValuePair<string, object?>("result", result));
 
     public void CountUnknownFields(string route, int count)
     {

@@ -13,4 +13,7 @@ internal interface IRealtimeFanout
     /// Leaves a mark for a minute. A consumer of message.created delivers messages without one again (ADR-0005 §6).
     /// </summary>
     Task MarkDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken);
+
+    /// <summary>Whether the mark is there. A minute after the delivery it is not any more.</summary>
+    Task<bool> IsDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken);
 }

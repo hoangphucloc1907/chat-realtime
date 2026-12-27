@@ -33,8 +33,8 @@ internal sealed class InboxDispatcher(
                     }
 
                     break;
-                case InterruptedEntry:
-                    sessions.RecoverSoon();
+                case InterruptedEntry interrupted:
+                    sessions.RecoverSoon(interrupted.Reason);
                     break;
                 default:
                     break;

@@ -149,6 +149,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `conversations.add_members` | on (`appsettings.json`) | FR-023; off: `POST …/members` answers `404`. Removing and leaving have no flag: people must always be able to get out. Switch off when groups are used for unwanted invitations (until blocking, STORY-0901) |
 | `conversations.change_roles` | on (`appsettings.json`) | FR-025; off: `PATCH …/members/{user_id}` answers `404` for `admin` and `member`. The ownership can still be transferred, because an owner with other members cannot leave without it (`BR-007`) |
 | `conversations.create_direct` | on (`appsettings.json`) | FR-021; off: `POST /v1/conversations/direct` answers `404` for a new conversation and still opens those that exist. Switch off when strangers are bothered (until blocking, STORY-0901) |
+| `messaging.fanout_repair` | on (`appsettings.json`) | FM-04; read at startup of the worker. Off: a message that the api could not hand to the gateways is seen only with the next one or the next sync; its event waits on the stream |
 | `users.lookup` | on (`appsettings.json`) | FR-020; off: `GET /v1/users/lookup` answers `404` for everybody. Switch off when usernames are being tried out (TH-11) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
 | `conversations.message_requests` | off until M3 | FR-031 |
