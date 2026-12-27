@@ -30,6 +30,8 @@ const STABLE = 60_000;
 
 interface SocketOptions {
   isActive: () => boolean;
+  /** Whether somebody looks at the page. */
+  isSeen: () => boolean;
   onFrame: (frame: ServerFrame) => void;
   /** From now on every new message arrives; what came before has to be read. `data` is that of `hello_ok`. */
   onOpen: (data: ServerFrame['data']) => void;
@@ -45,7 +47,7 @@ interface SocketOptions {
  * at once (FM-01). Everything also works without it, only later.
  */
 export function createSocket(options: SocketOptions) {
-  const { isActive, onFrame, onOpen, onSessionEnd, onOutdated } = options;
+  const { isActive, isSeen, onFrame, onOpen, onSessionEnd, onOutdated } = options;
   let socket: WebSocket | null = null;
   let isWanted = false;
   let isConnecting = false;
@@ -88,7 +90,14 @@ export function createSocket(options: SocketOptions) {
     failures++;
     notBefore = Date.now() + (problem.retryAfterSeconds ?? 0) * 1_000;
     clearTimeout(retry);
-    retry = setTimeout(() => void connect(), pauseBefore(failures, problem, Math.random()));
+    // A tab in the background waits until somebody looks at it: a device has one connection, and coming back now would take
+    // it from the tab that is being read (4002). One connection for all of them comes with STORY-0405.
+    retry = setTimeout(
+      () => {
+        if (isSeen()) void connect();
+      },
+      pauseBefore(failures, problem, Math.random()),
+    );
   }
 
   function attach(opened: WebSocket) {

@@ -34,6 +34,16 @@ const cases = Object.entries(files).map(([path, recorded]) => ({
 const answers = (state: State) =>
   Object.fromEntries([
     ['GET /v1/sync/inbox', () => Response.json({ items: state.conversations })],
+    ...state.conversations.map(({ id }) => [
+      `GET /v1/conversations/${id}/changes`,
+      ({ url }: Request) => {
+        const after = Number(new URL(url).searchParams.get('after_mod_seq'));
+        const items = (state.messages[id] ?? [])
+          .filter(({ mod_seq: version }) => version > after)
+          .sort((a, b) => a.mod_seq - b.mod_seq);
+        return Response.json({ items, has_more: false });
+      },
+    ]),
     ...state.conversations.map(({ id, head }) => [
       `GET /v1/conversations/${id}/messages`,
       ({ url }: Request) => {
@@ -93,6 +103,9 @@ async function start({ user_id: userId, before }: Case) {
     await engine.readThread(id);
   }
   await engine.refresh();
+  await vi.waitFor(() => {
+    expect(engine.isCurrent()).toBe(true);
+  });
   expect(byId(await stateOf(engine))).toEqual(byId(before));
   return { engine, routes, socket: FakeSocket.all[0] };
 }

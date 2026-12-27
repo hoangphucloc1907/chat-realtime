@@ -745,6 +745,173 @@ describe('a sync that does not go smoothly', () => {
   });
 });
 
+describe('several things at once', () => {
+  const quietly = () => new Promise((resolve) => setTimeout(resolve, 400));
+  /** The answers of these routes wait until release(). */
+  function hold(server: Server, route: RegExp) {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    serve(
+      new Proxy<Routes>(routesOf(server), {
+        get: (all, name: string) =>
+          route.test(name)
+            ? async (request: Request) => {
+                const answer = server.answer(request); // As it was when the question came.
+                await gate;
+                return answer;
+              }
+            : all[name],
+      }),
+    );
+    return () => {
+      release();
+    };
+  }
+
+  test('a recall while an older page is loading is not undone by that page', async () => {
+    const server = createServer();
+    server.add('a', 80);
+    const { engine, socket } = await online(server, ['a']);
+    engine.openThread('a');
+    await quietly();
+    const release = hold(server, /a\/messages$/);
+    const older = engine.loadOlder('a', 31);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const message = server.edit('a', 20, 'recalled');
+    socket?.say('message.updated', { conversation_id: 'a', seq: 20, mod_seq: 1, message });
+    await quietly();
+    release();
+    await older;
+    await until(async () => {
+      expect((await textsOf(engine, 'a'))[19]).toBe('recalled');
+    });
+    expect(engine.current().threads.get('a')?.older).toBe('idle');
+  });
+
+  test('both tabs show the restored messages, whichever has noticed the restore first', async () => {
+    const server = createServer();
+    server.add('a', 5);
+    const { engine } = await online(server, ['a']);
+    const second = openTab();
+    await second.refresh();
+    for (const tab of [engine, second]) tab.openThread('a');
+    await quietly();
+    server.epoch = 2;
+    const it = server.all.get('a');
+    if (it) it.messages.length = 3;
+    await engine.store.adoptEpoch(2); // As the first tab does it, before it reads.
+    // The messages answer before the list.
+    const release = hold(server, /inbox$/);
+    const refreshing = second.refresh();
+    await quietly();
+    release();
+    await refreshing;
+    await until(async () => {
+      expect(await textsOf(second, 'a')).toEqual(texts('a', 1, 3));
+    });
+  });
+
+  test('somebody who was removed learns of the last recalls before that', async () => {
+    const server = createServer();
+    server.add('a', 5);
+    server.add('b', 1);
+    const { engine, socket } = await online(server, ['a']);
+    socket?.onclose?.({ code: 1006 });
+    server.now = HOUR;
+    server.edit('a', 2, 'recalled');
+    server.add('a');
+    const it = server.all.get('a');
+    if (it) it.left = 6;
+    await welcome(2);
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, 6).with(1, 'recalled'));
+      expect(engine.isCurrent()).toBe(true);
+    });
+    // Once is enough while nobody looks at it.
+    server.asked.length = 0;
+    await engine.refresh();
+    await quietly();
+    expect(server.asked.filter((path) => path.includes('changes'))).toEqual([]);
+  });
+
+  test('a tab that nobody looks at does not take the connection back', async () => {
+    const { socket } = await online(createServer(), []);
+    const look = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    socket?.onclose?.({ code: 1006 });
+    await quietly();
+    expect(sockets()).toHaveLength(1);
+    look.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => {
+      expect(sockets()).toHaveLength(2);
+    });
+  });
+
+  test('a changed message that is newer than what was read brings what is before it', async () => {
+    const server = createServer();
+    server.add('a', 3);
+    const { engine } = await online(server, ['a']);
+    server.edit('a', 1, 'edited');
+    const release = hold(server, /a\/messages$/);
+    const reading = engine.readThread('a');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    server.add('a', 2);
+    server.edit('a', 5, 'new and edited');
+    release();
+    await reading;
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual(['edited', ...texts('a', 2, 4), 'new and edited']);
+    });
+    // The list was asked for again, because message 4 may have changed the members.
+    expect(server.asked).toContain('sync/inbox');
+  });
+
+  test('a conversation far down the list that is gone is deleted, and nobody asks for ever', async () => {
+    const server = createServer();
+    server.add('gone', 3);
+    for (let number = 0; number < 120; number++) {
+      server.now = (number + 1) * 60_000;
+      server.add(`c${String(number)}`);
+    }
+    const { engine } = await online(server, ['gone']);
+    server.now = 10 * HOUR;
+    // The list has said that there is more, but it was not read before everybody had left (BR-007).
+    const known = await engine.store.conversations.get('gone');
+    if (known) known.head.last_seq = 5;
+    if (known) await engine.store.conversations.put(known);
+    server.all.delete('gone');
+    await engine.refresh();
+    await until(async () => {
+      expect(await engine.store.conversations.get('gone')).toBeUndefined();
+      expect(
+        await engine.store.messages
+          .where('[conversation_id+seq]')
+          .between(['gone', 0], ['gone', 99])
+          .count(),
+      ).toBe(0);
+      expect(engine.isCurrent()).toBe(true);
+    });
+  });
+
+  test('a conversation that never answers in time does not stop the others', async () => {
+    const server = createServer();
+    for (const id of ['a', 'b', 'c']) server.add(id, 2);
+    const { engine } = await online(server, ['a', 'b', 'c']);
+    server.now = HOUR;
+    for (const id of ['a', 'b', 'c']) server.add(id);
+    const original = server.answer.bind(server);
+    server.answer = (request) => {
+      if (request.url.includes('/a/')) throw new DOMException('Too late', 'TimeoutError');
+      return original(request);
+    };
+    await engine.refresh();
+    await until(async () => {
+      expect(await textsOf(engine, 'b')).toEqual(texts('b', 1, 3));
+      expect(await textsOf(engine, 'c')).toEqual(texts('c', 1, 3));
+    });
+  });
+});
+
 describe('a server that was restored from a backup (data_epoch, RB-07)', () => {
   async function restored() {
     const server = createServer();

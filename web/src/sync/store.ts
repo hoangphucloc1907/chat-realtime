@@ -23,6 +23,11 @@ interface StoredThread extends Held {
   membershipVersion: number;
   /** All changes up to this mod_seq are applied; `M` in realtime-protocol §7. Missing in what earlier versions stored. */
   lastModSeq?: number;
+  /**
+   * The membership is over, and all changes until then were read. The server names no number of changes to former members,
+   * so nothing else says that there is nothing left to ask for.
+   */
+  isClosed?: boolean;
 }
 
 /** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
@@ -176,9 +181,13 @@ export class LocalStore extends Dexie {
   behind(): Promise<string[]> {
     return this.transaction('r', this.conversations, this.sync_state, async () => {
       const ids: string[] = [];
-      for (const { conversation_id: id, last, lastModSeq = 0 } of await this.sync_state.toArray()) {
-        const head = (await this.conversations.get(id))?.head;
-        if (head && (head.last_seq > last || head.last_mod_seq > lastModSeq)) ids.push(id);
+      for (const held of await this.sync_state.toArray()) {
+        const conversation = await this.conversations.get(held.conversation_id);
+        if (conversation === undefined) continue;
+        const { head, me } = conversation;
+        const isBehind = head.last_seq > held.last || head.last_mod_seq > (held.lastModSeq ?? 0);
+        const isUnread = me.left_at_seq != null && held.isClosed !== true;
+        if (isBehind || isUnread) ids.push(held.conversation_id);
       }
       return ids;
     });
@@ -202,9 +211,13 @@ export class LocalStore extends Dexie {
 
   /**
    * Applies messages that were changed after `after`, the oldest change first. `until`: everything up to there is in this
-   * answer, also when the last changes are not for this user. Without an effect when somebody else was faster.
+   * answer, also when the last changes are not for this user; `isClosed`: there will be no more.
    */
-  putChanges(id: string, received: Message[], after: number, until: number | null) {
+  putChanges(
+    id: string,
+    received: Message[],
+    { after, until, isClosed }: { after: number; until: number; isClosed: boolean },
+  ): Promise<Missing> {
     const { conversations, sync_state, messages, pending_messages } = this;
     return this.transaction(
       'rw',
@@ -213,14 +226,17 @@ export class LocalStore extends Dexie {
       messages,
       pending_messages,
       async () => {
-        await this.putMessages(id, received);
+        const missing = await this.putMessages(id, received);
         const held = await this.sync_state.get(id);
-        if (held === undefined || (held.lastModSeq ?? 0) < after) return;
-        const newest = Math.max(until ?? 0, ...received.map(({ mod_seq: version }) => version));
+        // Something else has taken the place of what was here; the changes before `after` may be missing.
+        if (held === undefined || (held.lastModSeq ?? 0) < after) return missing;
+        const newest = Math.max(until, ...received.map(({ mod_seq: version }) => version));
         await this.sync_state.put({
           ...held,
           lastModSeq: Math.max(held.lastModSeq ?? 0, newest),
+          ...(isClosed && { isClosed }),
         });
+        return missing;
       },
     );
   }
@@ -358,8 +374,11 @@ export class LocalStore extends Dexie {
     );
   }
 
-  /** The page before the stored messages. False when it does not fit any more. */
-  putOlder(id: string, page: Page) {
+  /**
+   * The page before the stored messages. False when it does not fit any more, or when changes were applied since
+   * `lastModSeq`, when the page was asked for: one of its messages may have been recalled meanwhile.
+   */
+  putOlder(id: string, page: Page, lastModSeq: number) {
     return this.transaction(
       'rw',
       this.sync_state,
@@ -367,6 +386,7 @@ export class LocalStore extends Dexie {
       this.pending_messages,
       async () => {
         const held = await this.sync_state.get(id);
+        if ((held?.lastModSeq ?? 0) !== lastModSeq) return false;
         const joined = held && applyOlder(held, page.items, page.has_more_before);
         if (!held || !joined) return false;
         await this.messages.bulkPut(page.items);
