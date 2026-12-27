@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Platform.Realtime;
+using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using static ChatCore.IntegrationTests.Repairs;
@@ -261,6 +262,12 @@ public sealed class IT_FM04_RepairBacklog(PostgreSqlFixture postgreSql)
         system.Start("worker");
 
         Assert.Equal([30], await SeqsAsync(ofCarol, 1));
+        // It may have arrived in time: the age of the message must not count as a slow delivery (SLO-03).
+        await using var admin = await valkey.ConnectAsync();
+        var stream = GatewayKeys.Stream(system.Gateway1.Services.GetRequiredService<GatewayIdentity>().Id);
+        Assert.All(
+            await admin.GetDatabase().StreamRangeAsync(stream),
+            entry => Assert.Equal("", entry[GatewayKeys.ReceivedAtField]));
         Assert.Equal([12], await SeqsAsync(ofBob, 1));
         await Task.Delay(1_000, TestContext.Current.CancellationToken);
         Assert.Empty(await ofCarol.DrainAsync());

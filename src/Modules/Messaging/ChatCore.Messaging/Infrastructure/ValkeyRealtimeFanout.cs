@@ -30,7 +30,7 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
                 GatewayKeys.TargetsField, string.Join(',', target.DeviceIds),
                 GatewayKeys.PayloadField, (RedisValue)target.Frame,
                 GatewayKeys.TraceParentField, Activity.Current?.Id ?? "",
-                GatewayKeys.ReceivedAtField, receivedAt.ToUnixTimeMilliseconds())))
+                GatewayKeys.ReceivedAtField, receivedAt == default ? "" : receivedAt.ToUnixTimeMilliseconds())))
             .WaitAsync(cancellationToken);
         metrics.CountEntries(entries.Length, living.Count);
         return;

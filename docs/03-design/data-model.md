@@ -524,7 +524,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | Key | Type | TTL | Written by | Read by | Contents |
 |---|---|---|---|---|---|
 | `rt:ticket:{sha256(ticket)}` | string | 30 s | api | gateway (`GETDEL`) | `user_id|session_id|device_id|workspace_id|session_expires_at` (Unix s). Hashed, because names of keys appear in errors and in the slow log |
-| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000`; 10 minutes, refreshed by its gateway, so the stream of a dead one disappears without a cleanup job (ADR-0005 §8) | api, worker | gateway | Delivery entry: `targets` (device IDs), `payload` (frame), `traceparent`, `received_at` (Unix ms). Control entry (F16): `control` = `close_session`, `session_id`, `traceparent` |
+| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000`; 10 minutes, refreshed by its gateway, so the stream of a dead one disappears without a cleanup job (ADR-0005 §8) | api, worker | gateway | Delivery entry: `targets` (device IDs), `payload` (frame), `traceparent`, `received_at` (Unix ms; empty when an old message is delivered again). Control entry (F16): `control` = `close_session`, `session_id`, `traceparent` |
 | `rt:gw:{gateway_id}:alive` | string | 30 s | gateway | api, worker | Liveness key (ADR-0005 §8) |
 | `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|connection_id|expires_epoch` |
 | `rt:session:{session_id}` | set | 120 s, refreshed every 20 s | gateway | worker (`realtime-control`) | IDs of the gateways with a connection of the session (F16) |

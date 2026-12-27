@@ -62,7 +62,8 @@ internal sealed class FanoutRepair(
         // By read window, never from the cache: the list of the version after a removal lacks the person whose last message
         // is that removal (BR-008).
         var people = await recipients.FindAsync(conversation, seq, membershipVersion: null, cancellationToken);
-        if (age >= GatewayKeys.FanoutDoneLifetime && found is [_, var next])
+        var isMarkExpired = age >= GatewayKeys.FanoutDoneLifetime;
+        if (isMarkExpired && found is [_, var next])
         {
             // The mark would have expired by now, so probably this one was delivered. Whoever gets the next message, which
             // has an event of its own, finds a missing one by its seq. That keeps a long backlog from sending everything
@@ -71,7 +72,9 @@ internal sealed class FanoutRepair(
                 conversation, next.Seq, membershipVersion: null, cancellationToken))];
         }
 
-        var persisted = ToPersisted(message);
+        // It may have arrived in time, so its age must not count as a slow delivery (SLO-03).
+        var receivedAt = isMarkExpired ? default : message.CreatedAt;
+        var persisted = ToPersisted(message, receivedAt);
         var plan = new DeliveryPlan(people);
         foreach (var hook in _beforeDeliver)
         {
@@ -84,7 +87,7 @@ internal sealed class FanoutRepair(
                 .GroupBy(person => person == message.SenderId)
                 .Select(group => new Delivery([.. group], ExceptDeviceId: null, RealtimeFrame.Create(
                     time, "message.new", new { Message = MessageView.For(group.First(), message) })))],
-            message.CreatedAt,
+            receivedAt,
             cancellationToken);
         // It waited in the same process, so it is missing as well. Does nothing for other types of messages.
         await membershipChanged.OnAfterPersistAsync(persisted, cancellationToken);
@@ -92,7 +95,7 @@ internal sealed class FanoutRepair(
         metrics.CountRepair(plan.Recipients.Count > 0 ? "delivered" : "superseded");
     }
 
-    private static PersistedMessage ToPersisted(Message message) => new(
+    private static PersistedMessage ToPersisted(Message message, DateTimeOffset receivedAt) => new(
         message.Id,
         message.ConversationId,
         message.Seq,
@@ -104,5 +107,5 @@ internal sealed class FanoutRepair(
         message.Metadata,
         message.Fallback ?? "",
         message.CreatedAt,
-        ReceivedAt: message.CreatedAt);
+        receivedAt);
 }
