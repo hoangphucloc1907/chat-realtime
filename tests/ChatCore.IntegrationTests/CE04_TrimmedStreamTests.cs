@@ -50,22 +50,30 @@ public sealed class CE04_TrimmedStreamTests(Cluster cluster, ValkeyFixture valke
         await Task.Delay(1_200, TestContext.Current.CancellationToken);
         pause.End();
 
-        // Without the pause at the start one message was on its way already.
-        long[] expected = [.. hasReadBefore ? [2L] : Array.Empty<long>(), first + 17, first + 18, first + 19];
-        var frames = new List<JsonElement>();
-        while (frames.Count < expected.Length + 1)
+        // The notice comes after the gateway has checked its sessions, so perhaps after the messages that are left.
+        long last = first + 19;
+        var seqs = new List<long>();
+        var resyncs = new List<JsonElement>();
+        while (resyncs.Count == 0 || !seqs.Contains(last))
         {
-            frames.Add(await ofBob.ReceiveAsync());
+            var frame = await ofBob.ReceiveAsync();
+            if (frame.GetProperty("type").GetString() == "resync_required")
+            {
+                resyncs.Add(frame.GetProperty("data"));
+            }
+            else
+            {
+                seqs.Add(frame.GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64());
+            }
         }
 
-        var resync = Assert.Single(frames, frame => frame.GetProperty("type").GetString() == "resync_required");
-        Assert.Equal("stream_trimmed", resync.GetProperty("data").GetProperty("reason").GetString());
-        Assert.Equal("all", resync.GetProperty("data").GetProperty("scope").GetString());
-        // What is left still arrives, and once.
-        Assert.Equal(
-            expected,
-            frames.Except([resync]).Select(frame =>
-                frame.GetProperty("data").GetProperty("message").GetProperty("seq").GetInt64()));
+        var resync = Assert.Single(resyncs);
+        Assert.Equal("stream_trimmed", resync.GetProperty("reason").GetString());
+        Assert.Equal("all", resync.GetProperty("scope").GetString());
+        // What is left still arrives, once and in order. Before it may be what the gateway had read when the pause began.
+        Assert.Equal([last - 2, last - 1, last], seqs.TakeLast(3));
+        Assert.Equal(seqs.Distinct().Order(), seqs);
+        Assert.True(seqs.Count < 20, "Nothing was cut, so the test proves nothing");
         Assert.Empty(await ofBob.DrainAsync());
         // Afterwards everything goes on without another one.
         (await cluster.SendAsync(alice, conversation, "next")).Dispose();

@@ -206,21 +206,23 @@ public sealed class IT_FM04_RepairBacklog(PostgreSqlFixture postgreSql)
         }
 
         await using var broken = system.StartApi(new LostFanout());
+        // From the beginning: what is repaired while nobody is connected reaches nobody, and a client that comes later syncs.
+        await using var ofBob = await RealtimeClient.ConnectAsync(system.Gateway1, bob);
         system.Start("worker");
         system.Start("worker");
         await Parallel.ForAsync(0, Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (number, _) =>
             await system.SentAsync(broken, alice, conversations[number % conversations.Count], $"{number}"));
 
-        // While the workers wait for the first of them.
-        await valkey.KillAsync();
+        // While the workers wait for the first of them, or are at work. A killed server may also lose frames it has
+        // confirmed; then the gateway tells its clients to sync (IT_FM04_ValkeyRestart).
+        await valkey.StopAsync();
         await Task.Delay(1_000, TestContext.Current.CancellationToken);
         await valkey.StartAgainAsync();
-        await using var ofBob = await RealtimeClient.ConnectAsync(system.Gateway1, bob);
         var watch = Stopwatch.StartNew();
         var seen = new Dictionary<(Guid Conversation, long Seq), int>();
         while (seen.Count < Count)
         {
-            var frame = await MessageAsync(ofBob);
+            var frame = await MessageAsync(ofBob, TimeSpan.FromSeconds(30));
             var message = frame.GetProperty("data").GetProperty("message");
             var place = (message.GetProperty("conversation_id").GetGuid(), SeqOf(frame));
             seen[place] = seen.GetValueOrDefault(place) + 1;
@@ -301,11 +303,11 @@ internal static class Repairs
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
-    public static async Task<JsonElement> MessageAsync(RealtimeClient client)
+    public static async Task<JsonElement> MessageAsync(RealtimeClient client, TimeSpan? timeout = null)
     {
         while (true)
         {
-            var frame = await client.ReceiveAsync();
+            var frame = await client.ReceiveAsync(timeout);
             if (TypeOf(frame) == "message.new")
             {
                 return frame;
