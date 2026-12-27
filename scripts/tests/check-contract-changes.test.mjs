@@ -176,25 +176,26 @@ const additions = {
   },
 };
 
-// What the base already deprecates, the days until its sunset, and whether it may be removed now.
+// What the base already deprecates, the days until its sunset, and whether it may be removed now. Two days, because the
+// dates here are those of UTC and oasdiff takes the local one, which can be a day earlier or later.
 const sessions = endpoint('/v1/me/sessions', 'get');
 const removeSessions = ({ openapi }) => delete openapi.paths['/v1/me/sessions'];
 const removals = [
-  ['endpoint before its sunset', 1, false, sessions, removeSessions],
-  ['endpoint after its sunset', -1, true, sessions, removeSessions],
+  ['endpoint before its sunset', 2, false, sessions, removeSessions],
+  ['endpoint after its sunset', -2, true, sessions, removeSessions],
   [
     'field after its sunset',
-    ...[-1, false, (c) => message(c).properties.fallback],
+    ...[-2, false, (c) => message(c).properties.fallback],
     (c) => delete message(c).properties.fallback,
   ],
   [
     'field of a request after its sunset',
-    ...[-1, false, (c) => draft(c).properties.metadata],
+    ...[-2, false, (c) => draft(c).properties.metadata],
     (c) => delete draft(c).properties.metadata,
   ],
   [
     'parameter after its sunset',
-    ...[-1, false, (c) => inbox(c).parameters[2]],
+    ...[-2, false, (c) => inbox(c).parameters[2]],
     (c) => inbox(c).parameters.pop(),
   ],
 ];
