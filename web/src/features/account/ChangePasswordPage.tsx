@@ -72,6 +72,7 @@ export function ChangePasswordPage() {
               () => send(values),
               () => {
                 setDone({ count: done.count + 1, others: endOthers });
+                setEndOthers(true); // The safe choice again, for the next time.
               },
             );
           }}

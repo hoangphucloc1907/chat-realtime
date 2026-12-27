@@ -64,7 +64,11 @@ export function AccountForm<Name extends string>({
   }, [mistakes, problem]);
 
   useEffect(() => {
-    if (emptied > 0) form.current?.reset();
+    if (emptied === 0) return;
+    // Not reset(): it would also change what the caller has put into the form, without the caller noticing.
+    for (const input of form.current?.querySelectorAll('input') ?? []) {
+      if (input.type !== 'checkbox') input.value = '';
+    }
   }, [emptied]);
 
   function submit(target: HTMLFormElement) {

@@ -290,9 +290,20 @@ describe('changing the password (FR-009)', () => {
     await user.clear(field('New password'));
     await fill(user, NEW);
     await screen.findByText('Password changed.');
+
+    // The next change signs them out again, as the box says.
+    const box = field('Sign out my other devices');
+    expect(box.checked).toBe(true);
+    await user.clear(field('Current password'));
+    await user.clear(field('New password'));
+    await fill(user, NEW);
+    await screen.findByText('Password changed. Your other devices have been signed out.');
+    await user.click(box);
+    expect(box.checked).toBe(false);
     expect(sent.filter(({ route }) => route === CHANGE).map(({ body }) => body)).toEqual([
       { current_password: 'the old sentence', new_password: NEW, revoke_other_sessions: true },
       { current_password: NEW, new_password: NEW, revoke_other_sessions: false },
+      { current_password: NEW, new_password: NEW, revoke_other_sessions: true },
     ]);
   });
 
