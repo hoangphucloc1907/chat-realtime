@@ -13,11 +13,19 @@ export function applyToConversation(
   myId: string,
 ): Conversation {
   const { head, me, last_message: last } = conversation;
-  if (last?.seq === message.seq && last.id === message.id && message.mod_seq > last.mod_seq) {
-    return { ...conversation, last_message: message }; // Changed or recalled.
+  if (message.seq <= head.last_seq) {
+    // Changed or recalled. A former member gets no number of changes from the server (BR-008).
+    const isLast = last?.seq === message.seq && last.id === message.id;
+    const isNewer = message.mod_seq > head.last_mod_seq && me.left_at_seq == null;
+    if (!isNewer && !(isLast && message.mod_seq > last.mod_seq)) return conversation;
+    return {
+      ...conversation,
+      ...(isNewer && { head: { ...head, last_mod_seq: message.mod_seq } }),
+      ...(isLast && message.mod_seq > last.mod_seq && { last_message: message }),
+    };
   }
   // A former member does not see how it goes on (BR-008).
-  if (message.seq <= head.last_seq || me.left_at_seq != null) return conversation;
+  if (me.left_at_seq != null) return conversation;
   // Whoever writes has read everything before (BR-013).
   const lastRead = message.sender_id === myId ? message.seq : me.last_read_seq;
   const { versions, members, role } = membersChangedBy(message, myId);
@@ -26,6 +34,7 @@ export function applyToConversation(
     head: {
       ...head,
       last_seq: message.seq,
+      last_mod_seq: Math.max(head.last_mod_seq, message.mod_seq),
       membership_version: head.membership_version + versions,
     },
     ...(conversation.member_count !== undefined && {
@@ -60,7 +69,37 @@ export function newerConversation(
   // A membership ends once.
   if (has.left_at_seq != null) return received;
   if (had.left_at_seq != null) return stored;
-  return last >= stored.head.last_seq ? received : stored;
+  if (last !== stored.head.last_seq) return last > stored.head.last_seq ? received : stored;
+  return received.head.last_mod_seq >= stored.head.last_mod_seq ? received : stored;
+}
+
+/** Whether the server says the same about what is in the conversation (ADR-0009). */
+export const isSameHead = (a: Conversation, b: Conversation) =>
+  a.head.last_seq === b.head.last_seq &&
+  a.head.last_mod_seq === b.head.last_mod_seq &&
+  a.head.membership_version === b.head.membership_version &&
+  a.me.joined_at_seq === b.me.joined_at_seq &&
+  a.me.left_at_seq == b.me.left_at_seq;
+
+/**
+ * Whether nothing further down the list can have changed since the last sync: this page reaches back to before it, and
+ * everything on it is as stored. One that is not stored has never been read, and needs nothing while it is quiet. Pinned
+ * conversations are first whenever they were active, so they do not say how far back the page reaches.
+ *
+ * @param since When the last sync began, by the clock of the server, with a margin (ADR-0009 §1).
+ */
+export function isPageOld(
+  page: readonly Conversation[],
+  stored: ReadonlyMap<string, Conversation>,
+  since: string,
+): boolean {
+  const isQuiet = ({ last_activity_at: at }: Conversation) => compare(at, since) < 0;
+  const oldest = page.findLast(({ me }) => me.pinned_at == null);
+  if (oldest === undefined || !isQuiet(oldest)) return false;
+  return page.every((item) => {
+    const known = stored.get(item.id);
+    return known === undefined ? isQuiet(item) : isSameHead(known, item);
+  });
 }
 
 /** Members who stay get no other frame about these changes. */

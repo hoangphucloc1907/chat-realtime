@@ -44,6 +44,8 @@ export const vi = {
     memberCount: '{count} thành viên',
     notHereTitle: 'Không có cuộc trò chuyện này',
     notHere: 'Có thể đường dẫn chưa đúng, hoặc bạn đang dùng tài khoản khác.',
+    outdated: 'Có phiên bản mới. Trang này nhận tin chậm hơn cho đến khi tải lại.',
+    reload: 'Tải lại trang',
     signOut: 'Đăng xuất',
     signingOut: 'Đang đăng xuất…',
     signOutFailed:

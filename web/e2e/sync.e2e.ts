@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectSignedOut, meet } from './account';
+import { expectSignedOut, meet, tokenOf } from './account';
 
 const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
 const composer = (page: Page) => page.getByRole('textbox');
@@ -150,4 +150,96 @@ test('signing out in one tab deletes the messages for all of them (FR-004)', asy
   await expect(async () => {
     expect(await stored()).toEqual([]);
   }).toPass();
+});
+
+test('after an interruption everything that was missed is there, also in conversations that are not open', async ({
+  page,
+  request,
+}) => {
+  const { id, anh, thu, say, openAs } = await meet(request);
+  await say('Before');
+  // The connection of the page goes through the test, which can cut it.
+  const cuts: (() => void)[] = [];
+  let isBlocked = false;
+  await page.routeWebSocket(/\/rt\/v1/, (socket) => {
+    if (isBlocked) {
+      void socket.close({ code: 1012 });
+      return;
+    }
+    const server = socket.connectToServer();
+    cuts.push(() => {
+      void server.close();
+      void socket.close({ code: 1012 });
+    });
+  });
+  const live = page.waitForEvent('websocket');
+  await openAs(page, anh);
+  await live;
+  await expect(bubble(page, 'Before')).toBeVisible();
+  // A second conversation: read once, then left.
+  const token = await tokenOf(request, thu);
+  const me = await request.get('/v1/me', { headers: await tokenOf(request, anh) });
+  const { id: anhId } = (await me.json()) as { id: string };
+  const group = await request.post('/v1/conversations/groups', {
+    headers: { ...token, 'Idempotency-Key': crypto.randomUUID() },
+    data: { title: 'Đà Lạt', member_ids: [anhId] },
+  });
+  const { id: groupId } = (await group.json()) as { id: string };
+  const sayInGroup = (text: string) =>
+    request.post(`/v1/conversations/${groupId}/messages`, {
+      headers: token,
+      data: { client_msg_id: crypto.randomUUID(), type: 'text', content: [{ type: 'text', text }] },
+    });
+  await sayInGroup('Nhóm 1');
+  await page.goto(`/c/${groupId}`);
+  await expect(bubble(page, 'Nhóm 1')).toBeVisible();
+  await page.goto(`/c/${id}`);
+  await expect(bubble(page, 'Before')).toBeVisible();
+
+  isBlocked = true;
+  for (const cut of cuts.splice(0)) cut();
+  for (let number = 1; number <= 5; number++) {
+    await say(`Missed ${String(number)}`);
+    await sayInGroup(`Nhóm missed ${String(number)}`);
+  }
+  isBlocked = false;
+  await expect(bubble(page, 'Missed 5')).toBeInViewport({ timeout: 30_000 });
+  await expect(log(page).locator('p[dir]')).toHaveText([
+    'Before',
+    ...[1, 2, 3, 4, 5].map((number) => `Missed ${String(number)}`),
+  ]);
+  // Live again: faster than the poll.
+  await expect.poll(() => cuts.length, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  await say('Live');
+  await expect(bubble(page, 'Live')).toBeVisible(LIVE);
+  // The group was caught up in the background: it is complete without any request for its messages.
+  await page.route(`**/v1/conversations/${groupId}/messages*`, (route) => route.abort());
+  await page.getByRole('link', { name: /Đà Lạt/ }).click();
+  await expect(bubble(page, 'Nhóm missed 5')).toBeVisible();
+  await expect(bubble(page, 'Nhóm missed 1')).toBeVisible();
+});
+
+test('without a WebSocket new messages come with the poll', async ({ page, request }) => {
+  const { anh, say, openAs } = await meet(request);
+  await page.routeWebSocket(/\/rt\/v1/, (socket) => {
+    void socket.close({ code: 1011 });
+  });
+  await openAs(page, anh);
+  await say('Late, but there');
+  await expect(bubble(page, 'Late, but there')).toBeVisible({ timeout: 20_000 });
+});
+
+test('a version that is too old says so and goes on', async ({ page, request }) => {
+  const { anh, say, openAs } = await meet(request);
+  await page.routeWebSocket(/\/rt\/v1/, (socket) => {
+    void socket.close({ code: 4009 });
+  });
+  await openAs(page, anh);
+  await expect(page.getByText('There is a new version.')).toBeVisible();
+  await say('Still here');
+  await expect(bubble(page, 'Still here')).toBeVisible({ timeout: 20_000 });
+  await page.unrouteAll();
+  await page.getByRole('button', { name: 'Reload the page' }).click();
+  await expect(bubble(page, 'Still here')).toBeVisible();
 });

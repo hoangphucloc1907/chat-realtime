@@ -131,6 +131,22 @@ describe.each(cases)('$name', ({ recorded }) => {
     if (isKnown) expect(sent).toEqual([]);
   });
 
+  test('after an interruption the full sync leads to it by itself', async () => {
+    const { engine, routes, socket } = await start(recorded);
+    socket?.onclose?.({ code: 1006 });
+    serve({ ...routes, ...answers(after) });
+    await engine.connect();
+    FakeSocket.all[1]?.say('hello_ok');
+    await vi.waitFor(async () => {
+      expect(await engine.store.conversations.count()).toBe(after.conversations.length);
+    });
+    const isNew = ({ id }: Conversation) => before.conversations.every((each) => each.id !== id);
+    for (const { id } of after.conversations.filter(isNew)) engine.openThread(id);
+    await vi.waitFor(async () => {
+      expect(byId(await stateOf(engine))).toEqual(byId(after));
+    });
+  });
+
   test('without the frames the next load leads to it as well', async () => {
     const { engine, routes } = await start(recorded);
     serve({ ...routes, ...answers(after) });

@@ -21,6 +21,8 @@ interface StoredThread extends Held {
   conversation_id: string;
   /** Of the member list when messages were read last; 0 when the server does not tell (BR-008). */
   membershipVersion: number;
+  /** All changes up to this mod_seq are applied; `M` in realtime-protocol §7. Missing in what earlier versions stored. */
+  lastModSeq?: number;
 }
 
 /** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
@@ -42,11 +44,15 @@ export interface Pending {
   isRefused: boolean;
 }
 
-/** How far down the list of conversations was read. */
+/** How far down the list of conversations was read, and when. */
 interface StoredInbox {
   id: 'inbox';
-  /** The last place that was read; null when there are no others. */
-  until: Place | null;
+  /** The last place that was read; null when there are no others, missing when nothing was read. */
+  until?: Place | null;
+  /** When the last complete sync began, by the clock of the server (ADR-0009). */
+  syncedAt?: string | undefined;
+  /** Another one means that the server was restored from a backup, and what is stored here may be wrong (RB-07). */
+  epoch?: number;
 }
 
 /** What an answer or an event has left open. */
@@ -61,7 +67,7 @@ export interface Page {
   items: Message[];
   has_more_before: boolean;
   has_more_after: boolean;
-  head?: { last_seq: number; membership_version: number } | undefined;
+  head?: { last_seq: number; last_mod_seq: number; membership_version: number } | undefined;
 }
 
 /**
@@ -122,8 +128,109 @@ export class LocalStore extends Dexie {
       this.messages,
       this.inbox,
       async () => {
-        await this.inbox.put({ id: 'inbox', until: until && placeOf(until) });
+        await this.inbox.put({
+          ...(await this.inbox.get('inbox')),
+          id: 'inbox',
+          until: until && placeOf(until),
+        });
         return this.putConversations(items);
+      },
+    );
+  }
+
+  /** The whole list up to what the last sync had is here now, as it was at that time. */
+  async setSynced(syncedAt: string) {
+    await this.transaction('rw', this.inbox, async () => {
+      const stored = await this.inbox.get('inbox');
+      if (stored !== undefined) await this.inbox.put({ ...stored, syncedAt });
+    });
+  }
+
+  /**
+   * Deletes what the server has said when it has another epoch than before: a seq may belong to another message now. What
+   * is on its way to the server stays (realtime-protocol §2). Returns whether anything was deleted.
+   */
+  adoptEpoch(epoch: number): Promise<boolean> {
+    return this.transaction(
+      'rw',
+      this.conversations,
+      this.sync_state,
+      this.messages,
+      this.inbox,
+      async () => {
+        const stored = await this.inbox.get('inbox');
+        if (stored?.epoch === epoch) return false;
+        const isOther = stored?.epoch !== undefined;
+        if (isOther) {
+          await this.conversations.clear();
+          await this.sync_state.clear();
+          await this.messages.clear();
+        }
+        await this.inbox.put({ ...(isOther ? {} : stored), id: 'inbox', epoch });
+        return isOther;
+      },
+    );
+  }
+
+  /** The conversations with messages here of which the server has more or newer ones. */
+  behind(): Promise<string[]> {
+    return this.transaction('r', this.conversations, this.sync_state, async () => {
+      const ids: string[] = [];
+      for (const { conversation_id: id, last, lastModSeq = 0 } of await this.sync_state.toArray()) {
+        const head = (await this.conversations.get(id))?.head;
+        if (head && (head.last_seq > last || head.last_mod_seq > lastModSeq)) ids.push(id);
+      }
+      return ids;
+    });
+  }
+
+  /** So many are missing that the newest ones are read instead, as if nothing were here (FR-072). */
+  startOver(id: string) {
+    return this.transaction('rw', this.messages, this.sync_state, () => this.dropMessages(id));
+  }
+
+  /**
+   * Applies messages that were changed after `after`, the oldest change first. `until`: everything up to there is in this
+   * answer, also when the last changes are not for this user. Without an effect when somebody else was faster.
+   */
+  putChanges(id: string, received: Message[], after: number, until: number | null) {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        await this.putMessages(id, received);
+        const held = await this.sync_state.get(id);
+        if (held === undefined || (held.lastModSeq ?? 0) < after) return;
+        const newest = Math.max(until ?? 0, ...received.map(({ mod_seq: version }) => version));
+        await this.sync_state.put({
+          ...held,
+          lastModSeq: Math.max(held.lastModSeq ?? 0, newest),
+        });
+      },
+    );
+  }
+
+  /** One change from an event. False when changes before it are missing. */
+  putChange(id: string, message: Message): Promise<boolean> {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        await this.putMessages(id, [message]);
+        const held = await this.sync_state.get(id);
+        const known = held?.lastModSeq ?? 0;
+        if (held === undefined || message.mod_seq <= known) return true;
+        if (message.mod_seq > known + 1) return false;
+        await this.sync_state.put({ ...held, lastModSeq: message.mod_seq });
+        return true;
       },
     );
   }
@@ -230,6 +337,8 @@ export class LocalStore extends Dexie {
           last,
           hasOlder: page.has_more_before,
           membershipVersion: page.head?.membership_version ?? 0,
+          // The head is of a moment before the messages, so none of them is older than it says.
+          lastModSeq: page.head?.last_mod_seq ?? 0,
         });
         // An event may have come while the page was on its way.
         return { ...nothing, after: conversation.head.last_seq > last ? last : null };

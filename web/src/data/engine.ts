@@ -34,13 +34,9 @@ export function useLiveEngine(userId: string) {
   });
   useEffect(() => {
     const stop = engine.start();
-    const stopAsking = keepFresh(
-      async () => {
-        void engine.connect(); // When it fails, again with the next load. STORY-0404 decides better.
-        await engine.refresh();
-      },
-      () => !engine.isCurrent(),
-    );
+    void engine.connect();
+    // Every 15 s while there is no WebSocket, or while something could not be read (realtime-protocol §9).
+    const stopAsking = keepFresh(engine.refresh, () => !engine.isCurrent());
     return () => {
       stopAsking();
       stop();

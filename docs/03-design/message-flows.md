@@ -226,7 +226,10 @@ The number of `XADD` commands is proportional to the number of gateways (2), not
 - Every change is one transaction that reads and then writes, by the rules of [realtime-protocol §7](./realtime-protocol.md). So it does not matter how often, in which order or in which tab something arrives.
 - A message is stored in `pending_messages` before it is shown, and it stays there until the server has it. It leaves in the same transaction that stores the confirmed message. Per conversation one tab sends, the one with the Web Lock, one message after the other in the order in which they were written.
 - No answer, `5xx` and `429` are tried again by themselves after `random(0, min(30 s, 1 s × 2^n))`, never earlier than `Retry-After`, and at once when the network is back. The status decides, not the code. Any other refusal waits for the user and does not hold up the messages after it (`FR-050`). A message that may have arrived cannot be deleted until the server refuses it.
-- With a WebSocket nothing asks every 15 s. A tab whose connection was replaced by another one (`4002`) does not take it back: it goes on over REST and sees at once what the other tab stores. One connection for all tabs comes with STORY-0405, backoff and draining with STORY-0404; until then a lost connection is tried again with the next poll.
+- With a WebSocket nothing asks every 15 s. A tab whose connection was replaced by another one (`4002`) does not take it back: it goes on over REST and sees at once what the other tab stores. One connection for all tabs comes with STORY-0405.
+- **After an interruption** (STORY-0404, F05) the client reads the list with the heads of all conversations, then the messages and changes of the open conversations, then one after the other those of every other conversation of which it has messages. It goes down the list until a page has nothing new and reaches back to 5 minutes before the last sync, by `server_time`; conversations that were never read here do not count while they are quiet. Every page is stored with its pointers, so the next sync goes on where an interrupted one has stopped. When more than 1,000 messages are missing, the stored ones are dropped and the newest page is read.
+- `sync_state` holds `last` (`L`) and `lastModSeq` (`M`). `M` moves with `GET …/changes`, or with a `message.updated` that follows directly; one that does not leads to `…/changes`.
+- **Another `data_epoch`** in `hello_ok` or in the list deletes conversations, messages and pointers in one transaction. What waits in the send queue stays.
 
 ## F04. Retry after a lost ACK
 
@@ -450,7 +453,7 @@ sequenceDiagram
     C->>API: POST /v1/realtime/tickets
     C->>G2: WSS + hello → hello_ok; route updated to gateway-2
     C->>API: Sync (F05): recover messages missed while disconnected
-    WK->>R: After 10 minutes: DEL rt:gw:gateway-1 (stream cleanup)
+    Note over R: 10 minutes after its last refresh the stream rt:gw:gateway-1 expires
 ```
 
 ## F12. Deploy with draining
