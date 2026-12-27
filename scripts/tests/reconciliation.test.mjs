@@ -12,9 +12,14 @@ function createRun() {
   for (const conversation of ['c1', 'c2']) {
     history.set(
       conversation,
-      Array.from({ length: 20 }, (_, index) => ({ seq: index + 1, id: id(conversation, index + 1) })),
+      Array.from({ length: 20 }, (_, index) => ({
+        seq: index + 1,
+        id: id(conversation, index + 1),
+        text: `${conversation} ${index + 1}`,
+      })),
     );
     for (const { seq } of history.get(conversation)) {
+      events.push({ event: 'try', client_msg_id: `k${conversation}${seq}` });
       events.push({
         event: 'ack',
         conversation,
@@ -30,10 +35,11 @@ function createRun() {
     ['r2', 5],
   ]) {
     let n = 0;
+    events.push({ event: 'open', receiver });
     for (const conversation of ['c1', 'c2']) {
       events.push({ event: 'join', receiver, conversation, after });
       for (let seq = after + 1; seq <= 20; seq++) {
-        events.push({ event: 'show', receiver, n: ++n, conversation, seq, id: id(conversation, seq) });
+        events.push({ event: 'show', receiver, n: ++n, conversation, seq, id: id(conversation, seq), live: seq > 10 });
       }
     }
     events.push({ event: 'end', receiver });
@@ -59,17 +65,24 @@ test('a clean run reports nothing, in whatever order the lines were written', ()
     const result = reconcile(order, history);
     assert.deepEqual(found(result), {});
     assert.ok(isClean(result));
-    assert.deepEqual(result.counts, { acknowledged: 40, stored: 40, shown: 70, receivers: 2, conversations: 2 });
+    assert.deepEqual(result.counts, {
+      tried: 40,
+      acknowledged: 40,
+      stored: 40,
+      shown: 70,
+      receivers: 2,
+      conversations: 2,
+    });
   }
 });
 
 const faults = {
   'lost: confirmed, but not in the history': [
-    { lost: 1, gapsInHistory: 1 },
+    { lost: 1, gapsInHistory: 1, shownOnly: 2 },
     ({ history }) => history.get('c1').splice(9, 1),
   ],
   'lost: the last ones, as after a restore from a backup': [
-    { lost: 3 },
+    { lost: 3, shownOnly: 6 },
     ({ history }) => history.get('c2').splice(17, 3),
   ],
   'lost: another message has its seq': [
@@ -80,6 +93,44 @@ const faults = {
     { storedTwice: 1 },
     ({ events }) => (events.find(({ event, seq }) => event === 'ack' && seq === 7).client_msg_id = 'kc18'),
   ],
+  // As it really happens: the first answer never arrives, so nobody but the history knows of the first one.
+  'duplicated: repeated and stored twice, with one confirmation': [
+    { storedTwice: 1 },
+    ({ history, events }) => {
+      history.get('c1')[8].text = 'c1 10';
+      events.splice(
+        events.findIndex(({ event, conversation, seq }) => event === 'ack' && conversation === 'c1' && seq === 9),
+        1,
+      );
+    },
+  ],
+  'shown, but the server does not have it': [
+    { shownOnly: 2 },
+    ({ history, events }) => {
+      history.get('c1').pop();
+      events.splice(
+        events.findIndex(({ event, conversation, seq }) => event === 'ack' && conversation === 'c1' && seq === 20),
+        1,
+      );
+    },
+  ],
+  'nothing came over the WebSocket, everything over REST in the end': [
+    { notLive: 2 },
+    ({ events }) => events.filter(({ event }) => event === 'show').forEach((each) => (each.live = false)),
+  ],
+  'a receiver that was never connected': [
+    { notLive: 1 },
+    ({ events }) =>
+      events.splice(
+        events.findIndex(({ event }) => event === 'open'),
+        1,
+      ),
+  ],
+  'refused by the server': [
+    { refused: 1 },
+    ({ events }) => events.push({ event: 'refuse', client_msg_id: 'k', status: 403 }),
+  ],
+  'a conversation that is gone': [{ lost: 20, shownOnly: 35 }, ({ history }) => history.set('c1', [])],
   'duplicated: shown twice': [
     { shownTwice: 1 },
     ({ events }) => events.push({ ...show(events, 'r1', 'c1', 4), n: 999 }),
@@ -131,6 +182,14 @@ describe('faults', () => {
 
 test('a run in which nothing happened proves nothing', () => {
   assert.equal(isClean(reconcile([], new Map())), false);
+});
+
+test('a message that was never confirmed is mentioned, but is no failure', () => {
+  const { history, events } = createRun();
+  events.push({ event: 'try', client_msg_id: 'open' });
+  const result = reconcile(events, history);
+  assert.ok(isClean(result));
+  assert.match(describeResult(result), /^note 1 never confirmed/m);
 });
 
 test('the lost ones are named with the time of their confirmation', () => {

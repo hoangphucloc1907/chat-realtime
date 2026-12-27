@@ -26,6 +26,8 @@ const api = process.env.CHATCORE_API_URL ?? 'http://localhost:18080';
 const mailpit = process.env.CHATCORE_MAILPIT_URL ?? 'http://localhost:8025';
 const origin = process.env.CHATCORE_APP_URL ?? api;
 
+const GROUPS_PER_PERSON = 10;
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -59,17 +61,21 @@ async function run() {
   chmodSync(out, 0o777); // k6 runs as another user in its container.
   rmSync(path.join(out, 'events.jsonl'), { force: true }); // k6 would add to it.
 
+  if (number('conversations') > number('senders') * GROUPS_PER_PERSON) {
+    throw new Error(`One person may create ${GROUPS_PER_PERSON} groups per hour (BR-025): take more senders`);
+  }
   const people = [];
   for (let index = 0; index < number('senders'); index++) people.push(await createPerson());
   const onDevice = (user) => ({ user, device: randomUUID() });
   const senders = people.map(onDevice);
   const conversations = [];
   for (let index = 0; index < number('conversations'); index++) {
-    const answer = await call(senders[0], '/v1/conversations/groups', {
+    const owner = senders[index % senders.length];
+    const { id } = await call(owner, '/v1/conversations/groups', {
       title: 'Reconciliation',
-      member_ids: people.slice(1),
+      member_ids: people.filter((each) => each !== owner.user),
     });
-    conversations.push(answer.id);
+    conversations.push(id);
   }
   // Devices of their own, so everybody who sends also has a device that receives.
   const receivers = Array.from({ length: number('receivers') }, (_, index) => onDevice(people[index % people.length]));
@@ -84,7 +90,6 @@ async function run() {
     API: inContainer(api),
     REALTIME: realtime,
     ORIGIN: origin,
-    PLAN: JSON.stringify(plan),
     SECONDS: number('seconds'),
     RATE: number('rate'),
     SETTLE_SECONDS: number('settle'),
@@ -121,14 +126,17 @@ async function check(out) {
   if (!isClean(result)) process.exitCode = 1;
 }
 
+/** Empty when the conversation does not exist (any more), as after a restore to a time before it. */
 async function readHistory(reader, conversation) {
   const messages = [];
   for (;;) {
-    const page = await call(
-      reader,
-      `/v1/conversations/${conversation}/messages?after_seq=${messages.at(-1)?.seq ?? 0}&limit=100`,
-    );
-    messages.push(...page.items.map(({ seq, id }) => ({ seq, id })));
+    const route = `/v1/conversations/${conversation}/messages?after_seq=${messages.at(-1)?.seq ?? 0}&limit=100`;
+    const answer = await send(reader, route);
+    if (answer.status === 404) return [];
+    if (!answer.ok) throw new Error(`The history answered ${answer.status}`);
+    const page = await answer.json();
+    // The texts of a run are its own numbers. System messages have none.
+    messages.push(...page.items.map(({ seq, id, content }) => ({ seq, id, text: content?.[0]?.text })));
     if (!page.has_more_after || page.items.length === 0) return messages;
   }
 }

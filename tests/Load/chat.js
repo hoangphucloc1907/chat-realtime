@@ -11,11 +11,16 @@ import { WebSocket } from 'k6/websockets';
 import { applyMessages } from '../../web/src/sync/core/messages.ts';
 
 const { API, REALTIME, ORIGIN, FAULT } = __ENV;
-const plan = JSON.parse(__ENV.PLAN); // conversations, senders, receivers: { user, device }
+// conversations, senders, receivers: { user, device }. From a file, because a command line would be too short for many.
+const plan = JSON.parse(open('/out/plan.json'));
 const SECONDS = Number(__ENV.SECONDS);
 const RATE = Number(__ENV.RATE);
 /** After the last message: time for retries, repairs (ADR-0005 §6: 5 s) and the last look. */
 const SETTLE_SECONDS = Number(__ENV.SETTLE_SECONDS);
+
+/** Longer than any request, so that the receivers look for the last time after the last message was stored. */
+const LAST_REQUEST_SECONDS = 12;
+const END_SECONDS = 5 + SECONDS + SETTLE_SECONDS + LAST_REQUEST_SECONDS;
 
 const resent = new Counter('messages_resent');
 const delay = new Trend('stored_to_shown_ms', true);
@@ -27,7 +32,7 @@ export const options = {
       exec: 'receive',
       vus: plan.receivers.length,
       iterations: 1,
-      maxDuration: `${SECONDS + SETTLE_SECONDS + 60}s`,
+      maxDuration: `${END_SECONDS + 60}s`,
     },
     send: {
       executor: 'constant-arrival-rate',
@@ -51,8 +56,10 @@ const uuid = () => crypto.randomUUID();
 export function send() {
   const number = exec.scenario.iterationInTest;
   const sender = plan.senders[number % plan.senders.length];
-  const conversation = plan.conversations[number % plan.conversations.length];
+  // All senders write into the same conversation before the next one has its turn, so that they meet there.
+  const conversation = plan.conversations[Math.floor(number / plan.senders.length) % plan.conversations.length];
   const client_msg_id = uuid();
+  write({ event: 'try', client_msg_id });
   const body = JSON.stringify({ client_msg_id, type: 'text', content: [{ type: 'text', text: String(number) }] });
   // As the send queue of the web client: the same message again until the server has it (ADR-0008).
   for (let attempt = 1; attempt <= 30; attempt++) {
@@ -63,6 +70,12 @@ export function send() {
     if (answer.status === 200 || answer.status === 201) {
       const { seq, id } = answer.json();
       write({ event: 'ack', conversation, seq, client_msg_id, id, at: Date.now() });
+      return;
+    }
+    // Only the api itself can refuse a message. While no api is there, the proxy answers 404 with a page of its own.
+    const isRefusal = answer.status >= 400 && answer.status < 500 && ![401, 408, 429].includes(answer.status);
+    if (isRefusal && String(answer.headers['Content-Type']).startsWith('application/problem+json')) {
+      write({ event: 'refuse', client_msg_id, status: answer.status });
       return;
     }
     resent.add(1);
@@ -88,8 +101,9 @@ export function receive() {
     return answer.status === 200 ? answer.json() : null;
   };
 
+  let isLive = false;
   function show(conversation, message) {
-    write({ event: 'show', receiver, n: ++n, conversation, seq: message.seq, id: message.id });
+    write({ event: 'show', receiver, n: ++n, conversation, seq: message.seq, id: message.id, live: isLive });
     delay.add(Date.now() - Date.parse(message.created_at));
   }
 
@@ -121,11 +135,14 @@ export function receive() {
   }
 
   function catchUp(conversation) {
+    let after = threads.get(conversation).held.last;
     for (;;) {
-      const page = read(conversation, threads.get(conversation).held.last);
+      const page = read(conversation, after);
       if (page === null) return false;
       apply(conversation, page.items);
       if (!page.has_more_after || page.items.length === 0) return true;
+      // Not from held.last: it cannot get over a gap in the history, and this would never end.
+      after = page.items[page.items.length - 1].seq;
     }
   }
 
@@ -145,6 +162,7 @@ export function receive() {
       if (frame.type === 'hello_ok' || frame.type === 'resync_required') {
         if (frame.type === 'hello_ok') {
           failures = 0;
+          write({ event: 'open', receiver });
           ping = setInterval(() => say('ping', {}), 20_000);
         }
         for (const conversation of threads.keys()) catchUp(conversation);
@@ -152,7 +170,10 @@ export function receive() {
         const { message } = frame.data;
         const conversation = message.conversation_id;
         if (!threads.has(conversation)) return;
-        if (apply(conversation, [message])) setTimeout(() => catchUp(conversation), 300);
+        isLive = true;
+        const isMissing = apply(conversation, [message]);
+        isLive = false;
+        if (isMissing) setTimeout(() => catchUp(conversation), 300);
       }
     };
     opened.onclose = () => {
@@ -189,5 +210,5 @@ export function receive() {
     write({ event: 'end', receiver });
     socket?.close(1000);
   };
-  setTimeout(finish, (5 + SECONDS + SETTLE_SECONDS) * 1_000);
+  setTimeout(finish, END_SECONDS * 1_000);
 }

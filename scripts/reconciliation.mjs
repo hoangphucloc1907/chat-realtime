@@ -3,9 +3,12 @@
 
 /**
  * What the clients of a run have written, one JSON object per line:
+ * - `try`: a sender begins with a message: client_msg_id; `refuse`: the server does not want it: client_msg_id, status
  * - `ack`: the server has confirmed a message: conversation, seq, client_msg_id, id, at (ms)
  * - `join`: a receiver shows this conversation from after this seq on: receiver, conversation, after
- * - `show`: it shows a message, in the order in which it does: receiver, n (counts up), conversation, seq, id
+ * - `open`: the gateway has welcomed a receiver: receiver
+ * - `show`: it shows a message, in the order in which it does: receiver, n (counts up), conversation, seq, id, and whether
+ *   it came as an event of the WebSocket (`live`) or was read over REST
  * - `end`: it has read to the end after the last message was sent: receiver
  *
  * @typedef {{ conversation: string, seq: number, client_msg_id: string, id: string, at: number }} Ack
@@ -27,7 +30,8 @@ export function readEvents(text) {
 
 /**
  * @param events of readEvents()
- * @param {Map<string, { seq: number, id: string }[]>} history all messages of every conversation, read after the run
+ * @param {Map<string, { seq: number, id: string, text?: string }[]>} history all messages of every conversation, read
+ * after the run. Every message of a run has a text of its own.
  */
 export function reconcile(events, history) {
   const acks = events.filter(({ event }) => event === 'ack');
@@ -54,10 +58,21 @@ export function reconcile(events, history) {
     });
   }
 
+  // The same at the server, when the first answer never arrived: nobody but the history knows of the first one.
+  for (const [conversation, messages] of history) {
+    const seqOf = new Map();
+    for (const { seq, text } of messages) {
+      if (text === undefined) continue;
+      if (seqOf.has(text)) storedTwice.push({ conversation, seq: seqOf.get(text), again: seq });
+      else seqOf.set(text, seq);
+    }
+  }
+
   const shownTwice = []; // KPI-18
   const outOfOrder = []; // KPI-19
   const notShown = []; // KPI-19: a hole in what somebody sees, or the end is missing.
   const wrongContent = [];
+  const shownOnly = [];
   const shows = events.filter(({ event }) => event === 'show').sort((a, b) => a.n - b.n);
   const byReader = Map.groupBy(shows, ({ receiver, conversation }) => `${receiver} ${conversation}`);
   const joins = events.filter(({ event }) => event === 'join');
@@ -71,7 +86,8 @@ export function reconcile(events, history) {
       seen.add(seq);
       last = Math.max(last, seq);
       const real = stored.get(`${conversation} ${seq}`);
-      if (real !== undefined && real !== id) wrongContent.push(what);
+      if (real === undefined) shownOnly.push(what);
+      else if (real !== id) wrongContent.push(what);
     }
     for (const { seq } of history.get(conversation) ?? []) {
       if (seq > after && !seen.has(seq)) notShown.push({ receiver, conversation, seq });
@@ -80,13 +96,22 @@ export function reconcile(events, history) {
 
   // Without these nothing would be proven, however good the other numbers look.
   const ended = new Set(events.filter(({ event }) => event === 'end').map(({ receiver }) => receiver));
-  const unfinished = [...new Set(joins.map(({ receiver }) => receiver))]
-    .filter((receiver) => !ended.has(receiver))
-    .map((receiver) => ({ receiver }));
+  const receivers = [...new Set(joins.map(({ receiver }) => receiver))];
+  const opened = new Set(events.filter(({ event }) => event === 'open').map(({ receiver }) => receiver));
+  const live = new Set(shows.filter((show) => show.live).map(({ receiver }) => receiver));
+  // They have read everything over REST in the end, so all the other numbers would look good.
+  const notLive = receivers
+    .filter((receiver) => !opened.has(receiver) || !live.has(receiver))
+    .map((receiver) => ({ receiver, connected: opened.has(receiver) }));
+  const unfinished = receivers.filter((receiver) => !ended.has(receiver)).map((receiver) => ({ receiver }));
+  const refused = events
+    .filter(({ event }) => event === 'refuse')
+    .map(({ client_msg_id, status }) => ({ client_msg_id, status }));
   const nothing = acks.length === 0 || shows.length === 0 ? [{ acks: acks.length, shown: shows.length }] : [];
 
   return {
     counts: {
+      tried: events.filter(({ event }) => event === 'try').length,
       acknowledged: acks.length,
       stored: stored.size,
       shown: shows.length,
@@ -101,6 +126,9 @@ export function reconcile(events, history) {
       outOfOrder,
       notShown,
       wrongContent,
+      shownOnly,
+      notLive,
+      refused,
       unfinished,
       nothing,
     },
@@ -120,6 +148,9 @@ export function describeResult(result) {
     notShown: 'KPI-19 in the history, but never shown',
     gapsInHistory: 'INV-10 gap in the history',
     wrongContent: 'another message shown than the one stored',
+    shownOnly: 'shown, but not in the history',
+    notLive: 'receiver without a single message over the WebSocket',
+    refused: 'refused by the server',
     unfinished: 'receiver did not get to its end',
     nothing: 'nothing was sent or shown',
   };
@@ -127,6 +158,9 @@ export function describeResult(result) {
     `${counts.acknowledged} confirmed, ${counts.stored} stored in ${counts.conversations} conversations, ` +
       `${counts.shown} shown by ${counts.receivers} receivers`,
   ];
+  // Not lost: the sender was never told that they are there, and would try again.
+  const open = counts.tried - counts.acknowledged - problems.refused.length;
+  if (open > 0) lines.push(`note ${open} never confirmed until the end of the run`);
   for (const [kind, name] of Object.entries(names)) {
     lines.push(`${problems[kind].length === 0 ? 'ok  ' : 'FAIL'} ${problems[kind].length} ${name}`);
     for (const item of problems[kind].slice(0, 5)) lines.push(`       ${JSON.stringify(item)}`);
