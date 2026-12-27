@@ -40,6 +40,9 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: far more than people open links; beyond it the page shows the form without the check.</summary>
     public RateLimit CheckVerificationLinkPerAddress { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
 
+    /// <summary>ASSUMPTION, as for the other link. A client that is refused shows the form without the check.</summary>
+    public RateLimit CheckPasswordResetLinkPerAddress { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
+
     /// <summary>E-mails with a link, which anybody can cause; beyond it they are left out.</summary>
     public RateLimit VerificationEmailPerUser { get; set; } = new() { Permits = 5, Seconds = 60 * 60 };
 
@@ -100,6 +103,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.SignInPerAddress => SignInPerAddress,
         RateLimitScope.RegisterPerAddress => RegisterPerAddress,
         RateLimitScope.CheckVerificationLinkPerAddress => CheckVerificationLinkPerAddress,
+        RateLimitScope.CheckPasswordResetLinkPerAddress => CheckPasswordResetLinkPerAddress,
         RateLimitScope.VerificationEmailPerUser => VerificationEmailPerUser,
         RateLimitScope.CompleteRegistrationPerUser => CompleteRegistrationPerUser,
         RateLimitScope.RegistrationNoticePerUser => RegistrationNoticePerUser,

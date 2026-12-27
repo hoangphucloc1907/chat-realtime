@@ -310,6 +310,33 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /v1/auth/password/reset/check:
+    post:
+      tags: [auth]
+      operationId: checkPasswordResetLink
+      summary: Check the token of a link for a new password without using it up (FR-005)
+      description: >-
+        For the page behind the link, when it is opened: a used or expired link is reported before somebody types a new
+        password. The token stays valid, and the check does not count towards the attempts of `password/reset`. The token
+        is only in the body, never in the URL.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        '204': { description: The link can be used now }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /v1/auth/password/change:
     post:
       tags: [auth]
