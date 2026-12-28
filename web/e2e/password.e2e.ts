@@ -6,6 +6,8 @@ const NEW = 'another long sentence 2026';
 async function askForLink(page: Page, request: APIRequestContext, email: string) {
   await page.goto('/sign-in');
   await page.getByRole('link', { name: 'Forgot password?' }).click();
+  // The sign-in page has a field with the same label.
+  await expect(page.getByRole('heading', { name: 'Forgotten password' })).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Send link' }).click();
   await expect(
