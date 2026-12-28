@@ -1,4 +1,6 @@
 import { requestTicket } from '../api/realtime';
+import type { Problem } from '../api/problem';
+import { pauseBefore } from './core/retry';
 
 /** The part of a server frame that every type has; `data` belongs to the type (realtime-protocol §3). */
 export interface ServerFrame {
@@ -6,47 +8,96 @@ export interface ServerFrame {
   data: Record<string, unknown>;
 }
 
-/** After these the server does not want this client back: another tab has taken over, or the version is too old. */
-const FINAL = new Set([4002, 4009]);
+/** What the gateway closes with (realtime-protocol §13). */
+const REPLACED = 4002; // Another tab has taken over.
+const TICKET_REFUSED = 4001;
+const SESSION_ENDED = 4003;
+const OUTDATED = 4009;
+const TOO_MANY_FRAMES = 4029;
+/** §13: the least time to stay away after that. */
+const PENALTY_SECONDS = 30;
+
 /** realtime-protocol §8: without an answer to this many pings the connection is dead. */
 const MISSED_PONGS = 2;
 const DEFAULT_HEARTBEAT = 25_000;
 /** What the gateway can be set to (Gateway__HeartbeatSeconds). Anything else would send pings without a pause. */
 const SHORTEST_HEARTBEAT = 1_000;
 const LONGEST_HEARTBEAT = 3_600_000;
+/** ASSUMPTION: a little longer than the gateway waits for `hello` (10 s). A proxy may never answer the handshake. */
+const HANDSHAKE_TIMEOUT = 12_000;
+/** realtime-protocol §9: a connection that lasted this long was a good one, so the next pauses begin small again. */
+const STABLE = 60_000;
 
 interface SocketOptions {
   isActive: () => boolean;
+  /** Whether somebody looks at the page. */
+  isSeen: () => boolean;
   onFrame: (frame: ServerFrame) => void;
-  /** From now on every new message arrives; what came before has to be read. */
-  onOpen: () => void;
-  /** The session has ended (4003). */
+  /** From now on every new message arrives; what came before has to be read. `data` is that of `hello_ok`. */
+  onOpen: (data: ServerFrame['data']) => void;
+  /** The server says that the session has ended (4003). */
   onSessionEnd: () => void;
+  /** The server no longer speaks with this version (4009). */
+  onOutdated: () => void;
 }
 
 /**
- * The WebSocket of this tab (realtime-protocol §2). connect() tries once; whoever calls it decides when to try again
- * (backoff and draining come with STORY-0404). Everything also works without it.
+ * The WebSocket of this tab (realtime-protocol §2, §9). After connect() it keeps itself connected: after every end it
+ * waits for a random time that grows with every failure, so that the clients of a gateway that died do not all come back
+ * at once (FM-01). Everything also works without it, only later.
  */
-export function createSocket({ isActive, onFrame, onOpen, onSessionEnd }: SocketOptions) {
+export function createSocket(options: SocketOptions) {
+  const { isActive, isSeen, onFrame, onOpen, onSessionEnd, onOutdated } = options;
   let socket: WebSocket | null = null;
+  let isWanted = false;
   let isConnecting = false;
   let isOpen = false;
   let isFinal = false;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let failures = 0;
+  /** The server does not want to see this client before. */
+  let notBefore = 0;
+  let wasTicketRefused = false;
   let unanswered = 0;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
 
+  /** Connects, and again whenever the connection ends. At once also when it is waiting for the next attempt. */
   async function connect() {
+    isWanted = true;
+    clearTimeout(retry);
+    retry = undefined;
     if (socket !== null || isConnecting || isFinal || !isActive()) return;
     isConnecting = true;
-    const { data } = await requestTicket();
+    const { data, problem } = await requestTicket();
     isConnecting = false;
-    if (data === null || !isActive()) return;
+    if (!canGoOn()) return;
+    if (data === null) {
+      connectLater(problem);
+      return;
+    }
     try {
       attach(new WebSocket(`${data.url}?ticket=${encodeURIComponent(data.ticket)}`, 'chatcore.v1'));
     } catch {
-      // The address is no address, or the browser does not allow it.
+      connectLater(); // The address is no address, or the browser does not allow it.
     }
+  }
+
+  const canGoOn = () => isWanted && isActive();
+
+  function connectLater(problem: Problem = { code: 'network' }) {
+    if (isFinal || !canGoOn()) return;
+    failures++;
+    notBefore = Date.now() + (problem.retryAfterSeconds ?? 0) * 1_000;
+    clearTimeout(retry);
+    // A tab in the background waits until somebody looks at it: a device has one connection, and coming back now would take
+    // it from the tab that is being read (4002). One connection for all of them comes with STORY-0405.
+    retry = setTimeout(
+      () => {
+        if (isSeen()) void connect();
+      },
+      pauseBefore(failures, problem, Math.random()),
+    );
   }
 
   function attach(opened: WebSocket) {
@@ -54,8 +105,14 @@ export function createSocket({ isActive, onFrame, onOpen, onSessionEnd }: Socket
     const send = (type: string, data: object) => {
       opened.send(JSON.stringify({ v: 1, type, id: crypto.randomUUID(), data }));
     };
+    const giveUp = () => {
+      detach();
+      opened.close();
+      connectLater();
+    };
+    deadline = setTimeout(giveUp, HANDSHAKE_TIMEOUT);
     opened.onopen = () => {
-      send('hello', { client: { name: 'web', version: '0.0.0' }, capabilities: [] });
+      send('hello', { client: { name: 'web', version: __APP_VERSION__ }, capabilities: [] });
     };
     opened.onmessage = ({ data }: MessageEvent<unknown>) => {
       const frame = read(data);
@@ -65,31 +122,47 @@ export function createSocket({ isActive, onFrame, onOpen, onSessionEnd }: Socket
         onFrame(frame);
         return;
       }
+      if (isOpen) return;
       isOpen = true;
+      wasTicketRefused = false;
+      clearTimeout(deadline);
+      deadline = setTimeout(() => (failures = 0), STABLE);
       const asked = Number(frame.data.heartbeat_interval_ms);
       const interval =
         asked >= SHORTEST_HEARTBEAT && asked <= LONGEST_HEARTBEAT ? asked : DEFAULT_HEARTBEAT;
       heartbeat = setInterval(() => {
         if (unanswered >= MISSED_PONGS) {
-          detach();
-          opened.close();
+          giveUp();
           return;
         }
         unanswered++;
         send('ping', {});
       }, interval);
-      onOpen();
+      onOpen(frame.data);
     };
     opened.onclose = ({ code }) => {
       if (socket !== opened) return;
       detach();
-      if (FINAL.has(code)) isFinal = true;
-      if (code === 4003) onSessionEnd();
+      if (code === REPLACED || code === OUTDATED) isFinal = true;
+      if (code === OUTDATED) onOutdated();
+      if (code === SESSION_ENDED) onSessionEnd();
+      if (code === TICKET_REFUSED && !wasTicketRefused) {
+        // It was too old, for example because the computer was asleep. A new one helps; if not, it is something else.
+        wasTicketRefused = true;
+        void connect();
+        return;
+      }
+      connectLater(
+        code === TOO_MANY_FRAMES
+          ? { code: 'rate_limited', retryAfterSeconds: PENALTY_SECONDS }
+          : undefined,
+      );
     };
   }
 
   function detach() {
     clearInterval(heartbeat);
+    clearTimeout(deadline);
     socket = null;
     isOpen = false;
     unanswered = 0;
@@ -97,8 +170,15 @@ export function createSocket({ isActive, onFrame, onOpen, onSessionEnd }: Socket
 
   return {
     connect,
+    /** There may be a network again, or somebody looks at the page: an attempt that waits comes now. */
+    hurry() {
+      if (retry !== undefined && Date.now() >= notBefore) void connect();
+    },
     isOpen: () => isOpen,
     close() {
+      isWanted = false;
+      clearTimeout(retry);
+      retry = undefined;
       const opened = socket;
       detach();
       opened?.close(1000);

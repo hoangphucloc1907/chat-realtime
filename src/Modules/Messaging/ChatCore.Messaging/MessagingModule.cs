@@ -5,6 +5,7 @@ using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Endpoints;
 using ChatCore.Messaging.Infrastructure;
 using ChatCore.Platform.Configuration;
+using ChatCore.Platform.Events;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,12 @@ namespace ChatCore.Messaging;
 /// <summary>Composition point of the Messaging module in the host (CG-34).</summary>
 public static class MessagingModule
 {
+    /// <summary>
+    /// Read once at startup: an event that the handler skipped would count as processed. Without the consumer the events
+    /// wait on the stream.
+    /// </summary>
+    private const string RepairFlag = "Features:messaging.fanout_repair";
+
     public static IServiceCollection AddMessagingModule(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -42,7 +49,28 @@ public static class MessagingModule
             services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();
         }
 
+        if (configuration.GetAppRole() is AppRole.Worker && configuration.GetValue<bool>(RepairFlag))
+        {
+            services.AddFanoutRepair();
+        }
+
         return services;
+    }
+
+    private static void AddFanoutRepair(this IServiceCollection services)
+    {
+        services.AddSingleton<MessagingMetrics>();
+        services.AddSingleton<MessageStoreMetrics>();
+        services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
+        services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+        services.AddSingleton<IRecipients, CachedRecipients>();
+        services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
+        services.AddSingleton<MembershipChangedHook>();
+        services.AddSingleton<FanoutRepair>();
+        services.AddEventConsumer(
+            FanoutRepair.Name,
+            provider => provider.GetRequiredService<FanoutRepair>(),
+            events => events.On<MessageCreatedV1>(MessageCreatedV1.EventType));
     }
 
     private static void AddSendPipeline(this IServiceCollection services)

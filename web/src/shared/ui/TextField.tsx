@@ -11,10 +11,12 @@ interface TextFieldProps extends Omit<
   error?: string | undefined;
   /** A button inside the input, at its end. */
   action?: ReactNode;
+  /** Beside the label, but after the input for the keyboard. */
+  aside?: ReactNode;
 }
 
 /** An input with its label above, and hint and error below (design.md §3, forms). */
-export function TextField({ label, hint, error, action, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, action, aside, ...input }: TextFieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -35,6 +37,7 @@ export function TextField({ label, hint, error, action, ...input }: TextFieldPro
         />
         {action}
       </div>
+      {aside && <div className={styles.aside}>{aside}</div>}
       {error && (
         <p id={errorId} className={styles.error}>
           {error}

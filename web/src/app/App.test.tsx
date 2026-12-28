@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { session } from '../api/session';
-import { takeTokenFromAddress } from '../features/account/verificationToken';
+import { takeTokenFromAddress } from '../features/account/linkToken';
 import {
   accepted,
   answerWith,

@@ -20,12 +20,16 @@ internal sealed partial class ValkeyGatewayInbox(
     TimeProvider time,
     ILogger<ValkeyGatewayInbox> logger) : IGatewayInbox
 {
+    private const string NothingRead = "0-0";
     private const int BatchSize = 100;
 
     // Shorter than the timeout of the client, so that a quiet stream is not taken for a dead connection.
     private const int BlockMilliseconds = 2_000;
     private const int CommandTimeoutMilliseconds = 10_000;
     private static readonly TimeSpan _retry = TimeSpan.FromMilliseconds(500);
+
+    // A gateway that keeps up is far below it. What is cut off is at least MaxStreamLength entries old.
+    private static readonly TimeSpan _behind = TimeSpan.FromSeconds(1);
 
     public async IAsyncEnumerable<InboxEntry> ReadAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -38,20 +42,28 @@ internal sealed partial class ValkeyGatewayInbox(
             options.Protocol = RedisProtocol.Resp2;
         });
         // The ID of the gateway is new, so its stream starts empty: from the beginning means nothing is missed.
-        var lastId = "0-0";
+        var lastId = NothingRead;
         var isInterrupted = false;
         while (!cancellationToken.IsCancellationRequested)
         {
-            RedisResult reply;
+            List<(string Id, InboxEntry? Entry)> entries;
+            TimeSpan lag;
+            bool isTrimmed;
             try
             {
-                reply = await connection.GetDatabase()
+                var reply = await connection.GetDatabase()
                     .ExecuteAsync(
                         "XREAD", "COUNT", BatchSize,
                         // After an interruption the first answer tells that Valkey is back, so it must not wait.
                         "BLOCK", isInterrupted ? 1 : BlockMilliseconds,
                         "STREAMS", GatewayKeys.Stream(gateway.Id), lastId)
                     .WaitAsync(cancellationToken);
+                entries = [.. Parse(reply)];
+                lag = entries is [var oldest, ..] ? time.GetUtcNow() - TimeOf(oldest.Id) : TimeSpan.Zero;
+                // Only somebody who is behind can miss entries, so nobody else pays for the question.
+                isTrimmed = !isInterrupted
+                    && (entries.Count == BatchSize || lag > _behind)
+                    && await IsTrimmedAsync(connection.GetDatabase(), lastId).WaitAsync(cancellationToken);
             }
             catch (Exception exception) when (exception is RedisException or TimeoutException)
             {
@@ -64,11 +76,14 @@ internal sealed partial class ValkeyGatewayInbox(
             if (isInterrupted)
             {
                 isInterrupted = false;
-                yield return new InterruptedEntry();
+                yield return new InterruptedEntry(InterruptedEntry.BrokerReconnected);
+            }
+            else if (isTrimmed)
+            {
+                yield return new InterruptedEntry(InterruptedEntry.StreamTrimmed);
             }
 
-            var entries = Parse(reply).ToList();
-            streamLag.Set(entries is [var oldest, ..] ? time.GetUtcNow() - TimeOf(oldest.Id) : TimeSpan.Zero);
+            streamLag.Set(lag);
             foreach (var (id, entry) in entries)
             {
                 lastId = id;
@@ -77,6 +92,41 @@ internal sealed partial class ValkeyGatewayInbox(
                     yield return entry;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether entries after <paramref name="lastId"/> were cut off before this gateway has read them. The stream is cut only
+    /// at its beginning, so as long as the last entry that was read is still there, nothing after it is missing.
+    /// </summary>
+    /// <remarks>
+    /// Asked after the reading: a cut in between counts as well. If exactly the entries up to the last one were cut, nothing
+    /// is missing, and the clients sync for nothing.
+    /// </remarks>
+    private async Task<bool> IsTrimmedAsync(IDatabase database, string lastId)
+    {
+        var reply = await database.ExecuteAsync("XINFO", "STREAM", (RedisKey)GatewayKeys.Stream(gateway.Id));
+        var items = (RedisResult[])reply!;
+        var fields = items.Chunk(2).ToDictionary(pair => pair[0].ToString(), pair => pair[1]);
+        if (lastId == NothingRead)
+        {
+            return (long)fields["entries-added"] > (long)fields["length"];
+        }
+
+        return fields["first-entry"] is { IsNull: false } first && IsAfter(first[0].ToString(), lastId);
+    }
+
+    private static bool IsAfter(string id, string other)
+    {
+        var (left, right) = (Split(id), Split(other));
+        return left.Time != right.Time ? left.Time > right.Time : left.Number > right.Number;
+
+        static (ulong Time, ulong Number) Split(string id)
+        {
+            var separator = id.IndexOf('-');
+            return (
+                ulong.Parse(id.AsSpan(0, separator), CultureInfo.InvariantCulture),
+                ulong.Parse(id.AsSpan(separator + 1), CultureInfo.InvariantCulture));
         }
     }
 

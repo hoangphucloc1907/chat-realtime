@@ -14,15 +14,19 @@ import { useRequest } from '../../data/useRequest';
 
 export function SignInPage() {
   const t = useTranslations('signIn');
-  const { state } = useLocation() as { state: { accountReady?: boolean } | null };
+  const { state } = useLocation() as {
+    state: { accountReady?: boolean; passwordReset?: boolean } | null;
+  };
   const navigate = useNavigate();
   const current = useSession();
   const { busy, problem, run } = useRequest();
   const textOf = useProblemText();
   const hasEnded = current.status === 'signedOut' && current.ended;
-  const news = state?.accountReady
-    ? t('accountReady')
-    : hasEnded && textOf({ code: 'auth.session_ended' });
+  const news = state?.passwordReset
+    ? t('passwordReset')
+    : state?.accountReady
+      ? t('accountReady')
+      : hasEnded && textOf({ code: 'auth.session_ended' });
 
   return (
     <div className={styles.split}>

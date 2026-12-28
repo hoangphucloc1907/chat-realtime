@@ -138,7 +138,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
      "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
 
      A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
-4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope. After an interruption between gateway and Valkey the gateway goes on after the last entry it has read, so nothing is lost that was written; but while Valkey was away nobody could write, so it also sends `resync_required` with `broker_reconnected` to every connection, after it has restored its stream, its liveness key and the routes of its devices. The api can find Valkey again a moment after the gateway; what it could not write in between is repaired by STORY-0403.
+4. **`resync_required`:** the client runs a full sync (ADR-0009) for the indicated scope. After an interruption between gateway and Valkey the gateway goes on after the last entry it has read, so nothing is lost that was written; but while Valkey was away nobody could write, so it also sends `resync_required` with `broker_reconnected` to every connection, after it has restored its stream, its liveness key and the routes of its devices. The api can find Valkey again a moment after the gateway; what it could not write in between is delivered by the repair (`fanout-repair`, message-flows F03). A gateway that was so far behind that its stream was cut before it has read everything sends `resync_required` with `stream_trimmed`, after the same steps: an entry that closes a session may have been cut as well.
 
 ## 8. Heartbeat and dead connection detection
 
@@ -167,9 +167,18 @@ on reconnect frame {after_ms}:
   after after_ms: open a NEW connection; once hello_ok arrives on the new connection → close the old one (1000)
 ```
 
-The client runs a full sync after every reconnection; during the sync, new realtime events are buffered and applied afterwards (deduplicated by `seq`).
+The client runs a full sync after every reconnection; during the sync, new realtime events are buffered and applied afterwards (deduplicated by `seq`). The web client needs no buffer of its own: what arrives goes into the local store by the rules of §7, where a message after a gap waits until the gap is filled.
 
-**When the WebSocket cannot be opened** (blocked by a proxy, Redis/Valkey down, FM-13): the client keeps sending over REST and polls `GET /v1/sync/inbox` every 15 s until it can reconnect. Until STORY-0305 the web client has no WebSocket at all and always works like this, while the page is visible and also when the user comes back to it ([keepFresh.ts](../../web/src/data/keepFresh.ts)).
+**In the web client** ([socket.ts](../../web/src/sync/socket.ts), STORY-0404):
+
+- A ticket that cannot be had, and a handshake or `hello` without an answer for 12 s (`ASSUMPTION`), count as a failure like a closed connection. After `429` it waits at least as long as `Retry-After` says.
+- `4001` leads to a new ticket at once, but only once in a row: a second one waits like any other end.
+- When the browser reports a network again, or somebody looks at the page, an attempt that waits comes at once, unless the server has asked for a longer pause (`429`, `4029`).
+- A tab in the background neither connects nor comes back before somebody looks at it. Otherwise it would take the connection from the tab that is being read (`4002`). STORY-0405 replaces this with one connection for all tabs.
+- After `4002` (another tab has the connection, until STORY-0405) and `4009` it does not come back and asks over REST every 15 s. After `4009` a bar says that there is a new version. The client names the version of `web/package.json` in `hello`; a release has to raise it, or `Gateway__MinClientVersion` locks out the wrong clients.
+- The `reconnect` frame is ignored until STORY-0406, whose gateways are the first to send it. Without it a client comes back when its connection is closed.
+
+**When the WebSocket cannot be opened** (blocked by a proxy, Redis/Valkey down, FM-13): the client keeps sending over REST and polls `GET /v1/sync/inbox` every 15 s until it can reconnect. The web client does so while the page is visible, and also when the user comes back to it ([keepFresh.ts](../../web/src/data/keepFresh.ts)).
 
 ## 10. Draining (deploy)
 

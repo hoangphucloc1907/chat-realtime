@@ -48,3 +48,19 @@ export const readMessagesBefore = (conversationId: string, seq = NEWEST) =>
 /** At most 100 messages after this seq, the oldest ones first. */
 export const readMessagesAfter = (conversationId: string, seq: number) =>
   readPage(conversationId, { after_seq: seq, limit: 100 });
+
+/** At most 100 messages that were changed after this mod_seq, in the order of mod_seq, as they are now (ADR-0009). */
+export async function readChanges(conversationId: string, modSeq: number) {
+  const result = await resultOf(
+    authorized.GET('/v1/conversations/{conversation_id}/changes', {
+      params: {
+        path: { conversation_id: conversationId },
+        query: { after_mod_seq: modSeq, limit: 100 },
+      },
+      signal: timeout(),
+    }),
+  );
+  return result.data === null || Array.isArray(result.data.items)
+    ? result
+    : { data: null, problem: { code: 'unknown' } };
+}

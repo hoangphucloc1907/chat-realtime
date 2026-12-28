@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { checkVerificationLink, completeRegistration, type LinkCheck } from '../../api/account';
-import type { Problem } from '../../api/problem';
 import { session } from '../../api/session';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
@@ -11,21 +10,16 @@ import { AccountFrame } from './AccountFrame';
 import { LinkRequest } from './LinkRequest';
 import { useRequest } from '../../data/useRequest';
 import { checkDisplayName, checkNewPassword, checkUsername } from './validate';
-import { refuseLink, useVerificationLink, type Refusal } from './verificationToken';
+import { isLinkRefused, mayBeStored, refuseLink, useEmailLink, type Refusal } from './linkToken';
 
 /** The page behind the link of the verification email (FR-002). */
 export function VerifyEmailPage() {
-  const link = useVerificationLink();
+  const link = useEmailLink('/verify-email');
   if (link === null) return <NewLink reason="missing" />;
   // The key gives a second link its own screen.
   if (link.refused !== null) return <NewLink key={link.token} reason={link.refused} />;
   return <OpenedLink key={link.token} token={link.token} />;
 }
-
-// Used, expired or not a token at all: only a new link helps.
-const isRefused = (problem: Problem | null) =>
-  problem !== null &&
-  (problem.code === 'email_verification.invalid_link' || problem.code.startsWith('token.'));
 
 /** Asks first whether the link still works, so that nobody fills in the form for nothing (OQ-034). */
 function OpenedLink({ token }: { token: string }) {
@@ -36,7 +30,7 @@ function OpenedLink({ token }: { token: string }) {
     let isCurrent = true;
     void checkVerificationLink(token).then((result) => {
       if (!isCurrent) return;
-      if (isRefused(result.problem)) refuseLink(token, 'expired');
+      if (isLinkRefused(result.problem)) refuseLink(token, 'expired');
       else setCheck(result);
     });
     return () => {
@@ -54,12 +48,6 @@ function OpenedLink({ token }: { token: string }) {
   );
 }
 
-/**
- * After these the account may be active all the same: the connection, a proxy or the server failed at an unknown point.
- * `password.check_unavailable` is not one of them: the server answers it before it stores anything.
- */
-const MAYBE_STORED = new Set(['network', 'unknown', 'internal_error']);
-
 function CompleteAccount({ token, email }: { token: string; email: string | null }) {
   const t = useTranslations('complete');
   const navigate = useNavigate();
@@ -68,10 +56,10 @@ function CompleteAccount({ token, email }: { token: string; email: string | null
 
   async function send(values: Record<'password' | 'display_name' | 'username', string>) {
     const result = await completeRegistration({ token, ...values });
-    if (isRefused(result)) {
+    if (isLinkRefused(result)) {
       refuseLink(token, answerLost.current ? 'uncertain' : 'expired');
     }
-    if (result !== null && MAYBE_STORED.has(result.code)) answerLost.current = true;
+    if (mayBeStored(result)) answerLost.current = true;
     return result;
   }
 
@@ -142,7 +130,7 @@ function NewLink({ reason }: { reason: Refusal | 'missing' }) {
   const t = useTranslations('link');
   const register = useTranslations('register');
   return (
-    <LinkRequest>
+    <LinkRequest kind="registration">
       <ScreenTitle>{t(`${reason}Title`)}</ScreenTitle>
       <p className={styles.subtitle}>{t(reason)}</p>
       <p className={styles.subtitle}>

@@ -25,8 +25,8 @@ public sealed class EventSystem(PostgreSqlFixture postgreSql, ValkeyServer valke
     }
 
     /// <summary>
-    /// A worker whose consumers write to <see cref="Recorder"/>; retries wait 10 ms instead of 1 s. Without the consumer of
-    /// Analytics, because most events of these tests are not real messages.
+    /// A worker whose consumers write to <see cref="Recorder"/>; retries wait 10 ms instead of 1 s. Without the consumers of
+    /// Analytics and Messaging, because most events of these tests are not real messages.
     /// </summary>
     public RoleHost StartWorker(string[] consumers, params (string Key, string Value)[] settings) =>
         _system.Start(
@@ -41,7 +41,7 @@ public sealed class EventSystem(PostgreSqlFixture postgreSql, ValkeyServer valke
                         events => events.On<JsonElement>(MessageCreated));
                 }
             },
-            [("Events:RetryBaseMilliseconds", "10"), ("Features:analytics.consumer", "false"), .. settings]);
+            [("Events:RetryBaseMilliseconds", "10"), ("Features:analytics.consumer", "false"), ("Features:messaging.fanout_repair", "false"), .. settings]);
 
     public async Task<IReadOnlyList<Guid>> OutboxIdsAsync()
     {

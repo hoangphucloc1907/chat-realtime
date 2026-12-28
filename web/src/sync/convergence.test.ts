@@ -34,6 +34,16 @@ const cases = Object.entries(files).map(([path, recorded]) => ({
 const answers = (state: State) =>
   Object.fromEntries([
     ['GET /v1/sync/inbox', () => Response.json({ items: state.conversations })],
+    ...state.conversations.map(({ id }) => [
+      `GET /v1/conversations/${id}/changes`,
+      ({ url }: Request) => {
+        const after = Number(new URL(url).searchParams.get('after_mod_seq'));
+        const items = (state.messages[id] ?? [])
+          .filter(({ mod_seq: version }) => version > after)
+          .sort((a, b) => a.mod_seq - b.mod_seq);
+        return Response.json({ items, has_more: false });
+      },
+    ]),
     ...state.conversations.map(({ id, head }) => [
       `GET /v1/conversations/${id}/messages`,
       ({ url }: Request) => {
@@ -93,6 +103,9 @@ async function start({ user_id: userId, before }: Case) {
     await engine.readThread(id);
   }
   await engine.refresh();
+  await vi.waitFor(() => {
+    expect(engine.isCurrent()).toBe(true);
+  });
   expect(byId(await stateOf(engine))).toEqual(byId(before));
   return { engine, routes, socket: FakeSocket.all[0] };
 }
@@ -129,6 +142,22 @@ describe.each(cases)('$name', ({ recorded }) => {
       ),
     );
     if (isKnown) expect(sent).toEqual([]);
+  });
+
+  test('after an interruption the full sync leads to it by itself', async () => {
+    const { engine, routes, socket } = await start(recorded);
+    socket?.onclose?.({ code: 1006 });
+    serve({ ...routes, ...answers(after) });
+    await engine.connect();
+    FakeSocket.all[1]?.say('hello_ok');
+    await vi.waitFor(async () => {
+      expect(await engine.store.conversations.count()).toBe(after.conversations.length);
+    });
+    const isNew = ({ id }: Conversation) => before.conversations.every((each) => each.id !== id);
+    for (const { id } of after.conversations.filter(isNew)) engine.openThread(id);
+    await vi.waitFor(async () => {
+      expect(byId(await stateOf(engine))).toEqual(byId(after));
+    });
   });
 
   test('without the frames the next load leads to it as well', async () => {

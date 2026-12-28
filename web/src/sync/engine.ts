@@ -1,12 +1,12 @@
 import { openDirect, readInbox } from '../api/conversations';
 import type { Schema } from '../api/generated/contract';
-import { readMessagesAfter, readMessagesBefore, sendMessage } from '../api/messages';
+import { readChanges, readMessagesAfter, readMessagesBefore, sendMessage } from '../api/messages';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
-import type { Place } from './core/conversations';
+import { isPageOld, type Place } from './core/conversations';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
 import { createSocket, type ServerFrame } from './socket';
-import { deleteStores, isListed, LocalStore, type Pending } from './store';
+import { deleteStores, isListed, LocalStore, type Page, type Pending } from './store';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -37,12 +37,18 @@ export interface EngineStatus {
    */
   unlisted: ReadonlyMap<string, number>;
   threads: ReadonlyMap<string, ThreadStatus>;
+  /** The server no longer speaks with this version of the client; loading the page again brings the new one (4009). */
+  isOutdated: boolean;
 }
 
 const IDLE: ThreadStatus = { problem: null, older: 'idle', openedAt: null };
 
 /** ASSUMPTION (realtime-protocol §7): messages that overtake each other arrive within this time. */
 const GAP_PAUSE = 300;
+/** ADR-0009 §1, ASSUMPTION: far longer than any transaction takes that was open during the last sync. */
+const MARGIN = 5 * 60_000;
+/** FR-072: of more missing messages only the newest are read, and the others when somebody scrolls up to them. */
+const MOST_MISSING = 1_000;
 
 /**
  * The sync engine of one account in one tab (ADR-0018): the only place that writes to the local store. It reads over REST,
@@ -59,6 +65,7 @@ export function createEngine(userId: string) {
     next: null,
     searches: new Map(),
     threads: new Map(),
+    isOutdated: false,
   };
   let isStopped = false;
   let pages = 1;
@@ -75,6 +82,14 @@ export function createEngine(userId: string) {
   /** The other tabs of this account. */
   let tabs: BroadcastChannel | null = null;
   let queuedLoad: Promise<void> | null = null;
+  let lastSync = 0;
+  /** Everything was deleted: the open conversations are read as soon as the list has brought them back. */
+  let mustReadOpen = false;
+  /** A conversation answers 404. Only the whole list tells whether it is gone (BR-007). */
+  let mustReadAll = false;
+  let epochSeen: number | undefined;
+  /** There may be something that is not here yet: no sync has got to its end since the last question. */
+  let isBehind = true;
   /** How to end each pause, and whether the server has asked for it. */
   const pauses = new Map<() => void, boolean>();
 
@@ -131,29 +146,62 @@ export function createEngine(userId: string) {
 
   async function readList() {
     queuedLoad = null;
-    const before = new Map(
-      (await store.conversations.toArray()).map(({ id, head }) => [id, head.last_seq]),
-    );
+    let before = await readKnown();
+    const held = await store.sync_state.toCollection().primaryKeys();
+    const isAllAsked = mustReadAll;
+    mustReadAll = false;
+    const syncedAt = (await store.inbox.get('inbox'))?.syncedAt;
+    const since = syncedAt && new Date(Date.parse(syncedAt) - MARGIN).toISOString();
     if (!isActive()) return;
     const stillThere = beforeRequest();
     const found = new Map<string, Conversation>();
+    /** Below the pages on screen: only read as far as something may have changed since the last sync. */
+    const below = new Map<string, Conversation>();
     let next: string | null = null;
+    let cursor: string | null = null;
     let until: Conversation | undefined;
-    for (let page = 0; page < pages; page++) {
-      const { data, problem }: Result<InboxPage> = await readInbox(next);
+    let startedAt: string | undefined;
+    for (let page = 0; ; page++) {
+      const { data, problem }: Result<InboxPage> = await readInbox(cursor);
       if (!isActive()) return;
       if (problem !== null) {
         change({ inboxProblem: problem });
         return;
       }
+      if (page === 0) {
+        startedAt = data.server_time;
+        if (await adoptEpoch(data.data_epoch)) before = new Map();
+        if (!isActive()) return;
+      }
+      cursor = data.next_cursor ?? null;
       // One that moves up between two requests comes twice.
-      for (const item of data.items) if (!found.has(item.id)) found.set(item.id, item);
-      until = data.items.at(-1) ?? until;
-      next = data.next_cursor ?? null;
-      if (next === null) break;
+      const isOnScreen = page < pages;
+      const read = found.size + below.size;
+      for (const item of data.items) {
+        if (!found.has(item.id) && !below.has(item.id))
+          (isOnScreen ? found : below).set(item.id, item);
+      }
+      if (isOnScreen) {
+        until = data.items.at(-1) ?? until;
+        next = cursor;
+      }
+      // A page below that brings nothing would be followed by others like it.
+      if (cursor === null || (!isOnScreen && found.size + below.size === read)) break;
+      // An earlier version of this client did not note when it has synced. Then all whose messages are here are looked for,
+      // once: without the time of the server it would be every time.
+      const isDone = since
+        ? isPageOld(data.items, before, since)
+        : startedAt === undefined || held.every((id) => found.has(id) || below.has(id));
+      if (page + 1 >= pages && isDone && !isAllAsked) break;
     }
     const end = next === null ? null : (until ?? null);
     readDropped(await store.putInbox(stillThere([...found.values()]), end));
+    readDropped(await store.putConversations(stillThere([...below.values()])));
+    if (startedAt !== undefined) await store.setSynced(startedAt);
+    if (mustReadOpen) {
+      mustReadOpen = false;
+      readDropped([...openThreads.keys()]);
+    }
     const hadProblem = status.inboxProblem !== null;
     // The server answers again, so searches that failed may start again. Not after every load: a page that always fails
     // would be asked for with every poll.
@@ -165,9 +213,29 @@ export function createEngine(userId: string) {
 
     const missing = (await store.conversations.toArray()).filter(
       (each) =>
-        !found.has(each.id) && isListed(each, end) && before.get(each.id) === each.head.last_seq,
+        !found.has(each.id) &&
+        !below.has(each.id) &&
+        // After the whole list also those below what is on screen.
+        (cursor === null || isListed(each, end)) &&
+        before.get(each.id)?.head.last_seq === each.head.last_seq,
     );
     await checkMissing(missing);
+  }
+
+  const readKnown = async () =>
+    new Map((await store.conversations.toArray()).map((each) => [each.id, each]));
+
+  /** True when the server was restored from a backup and everything has to be read again. */
+  async function adoptEpoch(epoch: unknown) {
+    if (typeof epoch !== 'number') return false;
+    const wasEmptied = await store.adoptEpoch(epoch);
+    // Another tab may have done it. What this one knows is just as old.
+    const isOther = epochSeen !== undefined && epochSeen !== epoch;
+    epochSeen = epoch;
+    if (!wasEmptied && !isOther) return false;
+    change({ unlisted: new Map(), searches: new Map(), threads: new Map() });
+    mustReadOpen = true;
+    return true;
   }
 
   /**
@@ -266,6 +334,7 @@ export function createEngine(userId: string) {
     inTurn(
       id,
       async () => {
+        let changedUntil: number;
         let isRepeated = false;
         for (;;) {
           const held = await store.sync_state.get(id);
@@ -277,8 +346,23 @@ export function createEngine(userId: string) {
           if (problem !== null) {
             changeThread(id, { problem });
             // The list knows whether there is really no access any more. Only then is anything deleted.
-            if (problem.code === 'not_found') void loadInbox();
+            if (problem.code === 'not_found') {
+              mustReadAll = true;
+              void loadInbox();
+            }
             return;
+          }
+          // Not the largest of all answers: after a restore from a backup the number may be smaller (RB-07).
+          changedUntil = data.head?.last_mod_seq ?? 0;
+          if (held !== undefined && (await lastSeqOf(id, data)) - held.last > MOST_MISSING) {
+            const newest = await readMessagesBefore(id);
+            if (!isActive()) return;
+            if (newest.problem !== null) {
+              changeThread(id, { problem: newest.problem });
+              return;
+            }
+            await store.startOver(id, newest.data);
+            continue;
           }
           const missing =
             held === undefined
@@ -293,6 +377,17 @@ export function createEngine(userId: string) {
           const isStuck = held !== undefined && now?.last === held.last;
           if (isStuck || (missing.after === null && !(held && data.has_more_after))) break;
         }
+        // Before the question, so that nothing is skipped that comes in between.
+        const conversation = await store.conversations.get(id);
+        const known = conversation?.head.last_mod_seq ?? 0;
+        // Former members are not told how many changes there are: they ask until there are no more (BR-008).
+        const isClosed = conversation?.me.left_at_seq != null;
+        const failure = await readChangesUntil(id, Math.max(changedUntil, known), isClosed);
+        if (!isActive()) return;
+        if (failure !== null) {
+          changeThread(id, { problem: failure });
+          return;
+        }
         const { openedAt } = status.threads.get(id) ?? IDLE;
         const last = (await store.sync_state.get(id))?.last ?? null;
         changeThread(id, { problem: null, openedAt: openedAt ?? last });
@@ -302,17 +397,53 @@ export function createEngine(userId: string) {
       },
     );
 
+  /** The server names no head to former members; the list has it. */
+  const lastSeqOf = async (id: string, { head }: Page) =>
+    head?.last_seq ?? (await store.conversations.get(id))?.head.last_seq ?? 0;
+
+  /** Edits, recalls and reactions of messages that are here already. Returns why it could not read them all. */
+  async function readChangesUntil(
+    id: string,
+    until: number,
+    isClosed: boolean,
+  ): Promise<Problem | null> {
+    for (;;) {
+      const held = await store.sync_state.get(id);
+      const after = held?.lastModSeq ?? 0;
+      if (held === undefined || !isActive() || (after >= until && !isClosed)) return null;
+      const { data, problem } = await readChanges(id, after);
+      if (problem !== null || !isActive()) return problem;
+      // An answer that brings nothing must not be asked for again and again.
+      const isLast = !data.has_more || data.items.length === 0;
+      const missing = await store.putChanges(id, data.items, {
+        after,
+        until: isLast ? until : 0,
+        isClosed: isLast && isClosed,
+      });
+      // One of them may be newer than the messages that were read before.
+      if (missing.isSummaryUnsure) soon('the list', loadInbox);
+      if (missing.after !== null) soon(id, () => readThread(id));
+      if (isLast) return null;
+    }
+  }
+
   /** Reads the page before `first`, unless there is one already. */
   async function loadOlder(id: string, first: number) {
     if ((status.threads.get(id) ?? IDLE).older === 'loading') return;
     changeThread(id, { older: 'loading' });
     let isRead = false;
     try {
-      if ((await store.sync_state.get(id))?.first !== first) {
-        isRead = true;
-      } else if (isActive()) {
+      // Again when a change came in between, but not for ever.
+      for (let attempt = 0; attempt < 3 && !isRead; attempt++) {
+        const held = await store.sync_state.get(id);
+        if (held?.first !== first) {
+          isRead = true;
+          break;
+        }
+        if (!isActive()) break;
         const { data } = await readMessagesBefore(id, first);
-        isRead = data !== null && isActive() && (await store.putOlder(id, data));
+        if (data === null) break;
+        isRead = isActive() && (await store.putOlder(id, data, held.lastModSeq ?? 0));
       }
     } catch {
       // The answer cannot be read.
@@ -471,11 +602,19 @@ export function createEngine(userId: string) {
 
   // Events (realtime-protocol §6, §7)
 
+  const isSeen = () => document.visibilityState === 'visible';
   const socket = createSocket({
     isActive,
-    onOpen: () => {
+    isSeen,
+    onOpen: ({ data_epoch: epoch }) => {
       wake();
-      void refresh(); // Whatever came before the connection is not an event.
+      // Whatever came before the connection is not an event.
+      void adoptEpoch(epoch)
+        .catch(() => undefined)
+        .then(refresh);
+    },
+    onOutdated: () => {
+      change({ isOutdated: true });
     },
     onFrame: (frame) => {
       apply(frame).catch(() => {
@@ -490,8 +629,17 @@ export function createEngine(userId: string) {
   async function apply({ type, data }: ServerFrame) {
     if (!isActive()) return;
     switch (type) {
-      case 'message.new':
       case 'message.updated': {
+        const message = data.message as Message;
+        const id = message.conversation_id;
+        const isKnown = (await store.conversations.get(id)) !== undefined;
+        const { missing, isNext } = await store.putChange(id, message);
+        if (!isKnown) await loadInbox();
+        if (missing.isSummaryUnsure) soon('the list', loadInbox);
+        if (missing.after !== null || !isNext) soon(id, () => readThread(id));
+        break;
+      }
+      case 'message.new': {
         const message = data.message as Message;
         const id = message.conversation_id;
         const isKnown = (await store.conversations.get(id)) !== undefined;
@@ -528,13 +676,46 @@ export function createEngine(userId: string) {
     gaps.set(key, timer);
   }
 
-  /** Everything on screen, as the server has it now. */
+  /**
+   * The full sync (ADR-0009): the list with the heads of all conversations, the open ones, and then one after the other
+   * those of which something is here that is no longer complete. Events may arrive during all of this: every change to the
+   * store is safe in any order, so nothing has to wait for the end (realtime-protocol §7).
+   */
   const refresh = async () => {
+    const sync = ++lastSync;
+    isBehind = true;
     await Promise.all([loadInbox(), ...[...openThreads.keys()].map(readThread)]);
+    // Nobody waits for the rest: what is on screen can be asked for again meanwhile.
+    void catchUp(sync).catch(() => undefined); // The store is closed. After signing out that is on purpose.
   };
+
+  /** Ends when there is a newer sync: that one has read what is on screen and goes on with what is left. */
+  async function catchUp(sync: number) {
+    const isLast = () => sync === lastSync && isActive();
+    if (!isLast() || status.inboxProblem !== null) return;
+    let isComplete = true;
+    let unanswered = 0;
+    for (const id of await store.behind()) {
+      await readThread(id);
+      if (!isLast()) return;
+      const problem = status.threads.get(id)?.problem ?? null;
+      unanswered = problem?.code === 'network' ? unanswered + 1 : 0;
+      // The list is read because of it, and that decides what becomes of it.
+      if (problem === null || problem.code === 'not_found') continue;
+      // These are the same for every conversation. One that cannot be read alone does not hold up the others, also when it
+      // is only this one that never answers in time.
+      if (unanswered > 1 || problem.status === 401 || problem.status === 429) return;
+      isComplete = false;
+    }
+    if (isComplete) isBehind = false;
+  }
 
   const onOnline = () => {
     wake();
+    socket.hurry();
+  };
+  const onVisible = () => {
+    if (isSeen()) socket.hurry();
   };
 
   return {
@@ -564,6 +745,7 @@ export function createEngine(userId: string) {
     /** Whether everything arrives by itself, so that nobody has to ask every 15 s. */
     isCurrent: () =>
       socket.isOpen() &&
+      !isBehind &&
       status.inboxProblem === null &&
       [...openThreads.keys()].every((id) => (status.threads.get(id) ?? IDLE).problem === null),
     isLive: socket.isOpen,
@@ -578,9 +760,11 @@ export function createEngine(userId: string) {
         wake(true);
       };
       addEventListener('online', onOnline);
+      document.addEventListener('visibilitychange', onVisible);
       return () => {
         isStopped = true;
         removeEventListener('online', onOnline);
+        document.removeEventListener('visibilitychange', onVisible);
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
         socket.close();

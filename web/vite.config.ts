@@ -29,8 +29,14 @@ const fontLicence: Plugin = {
   },
 };
 
+const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
 // CG-62: React Compiler memoises automatically; use the Babel version (stable) instead of the Rust version (experimental).
 export default defineConfig({
+  // What the client calls itself in `hello` (ADR-0016). Raise it in package.json with every release.
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [react(), babel({ presets: [reactCompilerPreset()] }), fontLicence],
   // Files built into the CSS as data: URLs would need an exception in the CSP.
   build: { assetsInlineLimit: 0 },

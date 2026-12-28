@@ -14,6 +14,8 @@ export const en: Messages = {
     submit: 'Sign in',
     submitting: 'Signing in…',
     accountReady: 'Your account is ready. Sign in with the password you just set.',
+    forgot: 'Forgot password?',
+    passwordReset: 'Your new password is set. Sign in with it.',
   },
   session: {
     opening: 'Opening your conversations…',
@@ -45,6 +47,9 @@ export const en: Messages = {
     memberCount: '{count, plural, one {# member} other {# members}}',
     notHereTitle: 'This conversation is not here',
     notHere: 'The address may be wrong, or you are using another account.',
+    outdated: 'There is a new version. Until you reload, messages arrive later on this page.',
+    reload: 'Reload the page',
+    changePassword: 'Change password',
     signOut: 'Sign out',
     signingOut: 'Signing out…',
     signOutFailed:
@@ -159,6 +164,38 @@ export const en: Messages = {
     missing:
       'This page needs the verification link from your email. Open that link again, or enter your email to get a new one.',
   },
+  forgotPassword: {
+    title: 'Forgotten password',
+    subtitle: 'Enter the email of your account. You will receive a link to set a new password.',
+    submit: 'Send link',
+    remembered: 'Remembered your password?',
+    openTitle: 'Open your email to set a new password',
+    openBody:
+      'If <strong>{email}</strong> has an account, you will receive a link in a few minutes. The link works once, for 1 hour.',
+    uncertainTitle: 'Your password may have been changed',
+    uncertain:
+      'Your earlier attempt may have worked although no answer arrived. Try to sign in with the new password you just set. If that fails, enter your email again to get a new link.',
+    missing:
+      'This page needs the link for a new password from your email. Open that link again, or enter your email to get a new one.',
+  },
+  resetPassword: {
+    title: 'Set a new password',
+    subtitle: 'After that you sign in again on every device.',
+    password: 'New password',
+    submit: 'Set new password',
+    submitting: 'Setting the password…',
+  },
+  changePassword: {
+    title: 'Change password',
+    current: 'Current password',
+    others: 'Sign out my other devices',
+    othersHint: 'Keep this on if you think somebody knows your old password.',
+    submit: 'Change password',
+    submitting: 'Changing the password…',
+    back: 'Go back',
+    done: 'Password changed.',
+    doneOthers: 'Password changed. Your other devices have been signed out.',
+  },
   crash: {
     title: 'This page ran into a problem',
     body: 'Reload the page to continue.',
@@ -174,6 +211,12 @@ export const en: Messages = {
     passwordBreached: 'This password appears in a known data leak. Choose another one.',
     passwordCheckUnavailable:
       'The password cannot be checked at the moment. Try again in a few minutes.',
+    currentPasswordRequired: 'Enter your current password.',
+    currentPasswordWrong: 'The current password is wrong. Check it and try again.',
+    currentPasswordMaybeChanged:
+      'The current password is wrong. It may have been changed already although no answer arrived: then the current password is the new one you just set.',
+    passwordResetClosed: 'Resetting a password is switched off at the moment. Try again later.',
+    passwordChangeClosed: 'Changing the password is switched off at the moment. Try again later.',
     displayNameRequired: 'Enter the name others should see.',
     displayNameTooLong: 'Use at most 64 characters.',
     displayNameInvalid: 'The name contains a character that cannot be used. Enter it again.',

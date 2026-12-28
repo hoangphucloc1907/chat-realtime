@@ -135,6 +135,46 @@ test('an answer that is lost does not make two messages', async ({ page, request
   await expect(bubble(page, 'Một lần thôi')).toHaveCount(1);
 });
 
+for (const first of ['the messages', 'the confirmation']) {
+  test(`a message that was stored above the loaded page: the list is at its end, ${first} first`, async ({
+    page,
+    request,
+  }) => {
+    const { id, anh, say, openAs } = await meet(request);
+    await say('Hi');
+    // Without events, so that only the two answers decide what happens when.
+    await page.routeWebSocket(/\/rt\/v1/, (socket) => socket.close());
+    let works = false;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route(new RegExp(`/${id}/messages`), async (route) => {
+      const isSending = route.request().method() === 'POST';
+      if (!works && isSending) await route.fetch(); // Stored, but the answer is lost.
+      if (!works) return route.abort();
+      if (isSending !== (first === 'the confirmation')) await gate;
+      return route.continue();
+    });
+    await openAs(page, anh);
+    await composer(page).fill('Stored long ago');
+    await composer(page).press('Enter');
+    await expect(page.getByText('Waiting for the network')).toBeVisible();
+    for (let number = 1; number <= 60; number++) await say(`Tin ${String(number)}`);
+    works = true;
+    // Coming back asks for the messages and sends what waits, both at once.
+    await page.evaluate(() => {
+      dispatchEvent(new Event('online'));
+    });
+    if (first === 'the messages') await expect(bubble(page, 'Tin 60')).toBeAttached();
+    // Only the confirmation takes it off the screen while the messages are held back.
+    else await expect(bubble(page, 'Stored long ago')).toHaveCount(0);
+    release();
+    await expect(bubble(page, 'Tin 60')).toBeInViewport();
+    await expect(page.getByText('Waiting for the network')).toBeHidden();
+    await expect(bubble(page, 'Stored long ago')).toHaveCount(0);
+    await expect.poll(() => isAtEnd(page)).toBe(true);
+  });
+}
+
 test('Enter that ends a composition does not send, the next one does', async ({
   page,
   request,

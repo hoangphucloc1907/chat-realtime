@@ -9,6 +9,8 @@ public static class GatewayKeys
     /// <summary>Longer than any interruption after which a gateway still reads on from its last ID (ADR-0005 §4).</summary>
     public const int MaxStreamLength = 100_000;
 
+    public static readonly TimeSpan FanoutDoneLifetime = TimeSpan.FromSeconds(60);
+
     public const string DataEpoch = "system:data_epoch";
 
     /// <summary>Comma-separated device IDs.</summary>
@@ -33,7 +35,7 @@ public static class GatewayKeys
 
     public static string Alive(Guid gatewayId) => $"rt:gw:{gatewayId}:alive";
 
-    /// <summary>Exists for a minute after a message was handed to the gateways.</summary>
+    /// <summary>Exists for <see cref="FanoutDoneLifetime"/> after a message was handed to the gateways.</summary>
     public static string FanoutDone(Guid conversationId, long seq) => $"fanout:done:{conversationId}:{seq}";
 
     /// <summary>Set of the gateways that have, or had a moment ago, a connection of the session.</summary>
