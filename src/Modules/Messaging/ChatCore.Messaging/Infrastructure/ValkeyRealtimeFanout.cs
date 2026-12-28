@@ -8,8 +8,6 @@ namespace ChatCore.Messaging.Infrastructure;
 /// <summary>Per-gateway streams: one XADD per gateway and frame, not one per device (ADR-0005 §2).</summary>
 internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, MessageStoreMetrics metrics, TimeProvider time) : IRealtimeFanout
 {
-    private static readonly TimeSpan _doneLifetime = TimeSpan.FromSeconds(60);
-
     public async Task PublishAsync(
         IReadOnlyCollection<Delivery> deliveries, DateTimeOffset receivedAt, CancellationToken cancellationToken)
     {
@@ -32,7 +30,7 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
                 GatewayKeys.TargetsField, string.Join(',', target.DeviceIds),
                 GatewayKeys.PayloadField, (RedisValue)target.Frame,
                 GatewayKeys.TraceParentField, Activity.Current?.Id ?? "",
-                GatewayKeys.ReceivedAtField, receivedAt.ToUnixTimeMilliseconds())))
+                GatewayKeys.ReceivedAtField, receivedAt == default ? "" : receivedAt.ToUnixTimeMilliseconds())))
             .WaitAsync(cancellationToken);
         metrics.CountEntries(entries.Length, living.Count);
         return;
@@ -55,8 +53,11 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
 
     public Task MarkDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken) =>
         valkey.GetDatabase()
-            .StringSetAsync(GatewayKeys.FanoutDone(conversationId, seq), "1", _doneLifetime)
+            .StringSetAsync(GatewayKeys.FanoutDone(conversationId, seq), "1", GatewayKeys.FanoutDoneLifetime)
             .WaitAsync(cancellationToken);
+
+    public Task<bool> IsDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken) =>
+        valkey.GetDatabase().KeyExistsAsync(GatewayKeys.FanoutDone(conversationId, seq)).WaitAsync(cancellationToken);
 
     private sealed record Target(Guid GatewayId, IReadOnlyList<Guid> DeviceIds, ReadOnlyMemory<byte> Frame);
 }

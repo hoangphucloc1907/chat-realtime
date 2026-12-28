@@ -72,16 +72,16 @@ public sealed class RealtimeClient : IAsyncDisposable
 
     public int? CloseCode => (int?)_socket.CloseStatus;
 
-    public async Task<JsonElement> ReceiveAsync()
+    public async Task<JsonElement> ReceiveAsync(TimeSpan? timeout = null)
     {
-        var frame = await TryReceiveAsync();
+        var frame = await TryReceiveAsync(timeout);
         Assert.True(frame is not null, $"The connection was closed: {_socket.CloseStatus}");
         return frame.Value;
     }
 
     /// <summary>Null when the connection was closed.</summary>
-    public async Task<JsonElement?> TryReceiveAsync() =>
-        await ReceiveTextAsync(_timeout) is { } text ? JsonDocument.Parse(text).RootElement : null;
+    public async Task<JsonElement?> TryReceiveAsync(TimeSpan? timeout = null) =>
+        await ReceiveTextAsync(timeout ?? _timeout) is { } text ? JsonDocument.Parse(text).RootElement : null;
 
     /// <summary>Sends a ping and returns the frames that arrive before its pong: proves that nothing else was sent.</summary>
     public async Task<IReadOnlyList<JsonElement>> DrainAsync()
