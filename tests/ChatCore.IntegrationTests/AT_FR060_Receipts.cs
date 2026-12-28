@@ -110,6 +110,51 @@ public sealed class AT_FR060_Receipts(RepairSystem servers) : IClassFixture<Repa
         Assert.DoesNotContain(await other.DrainAsync(), frame => TypeOf(frame) == "read_marker");
     }
 
+    [Fact]
+    public async Task Former_member_is_not_told_what_the_others_read()
+    {
+        var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
+        var group = await System.CreateGroupAsync(alice, bob, carol); // 1
+        await System.RemovedAsync(alice, group, carol); // 2
+        await using var ofAlice = await RealtimeClient.ConnectAsync(System.Gateway1, alice, Capability);
+        await using var ofCarol = await RealtimeClient.ConnectAsync(System.Gateway1, carol, Capability);
+        // What was sent before may still be on its way.
+        await System.AppliedAsync();
+        await ofAlice.DrainAsync();
+        await ofCarol.DrainAsync();
+
+        using var read = await System.ReportAsync(bob, group, new { read_seq = 2 });
+
+        Assert.Equal(Receipt(group, bob, "2/2"), await ofAlice.NextAsync());
+        Assert.Empty(await ofCarol.DrainAsync());
+    }
+
+    [Fact]
+    public async Task Former_members_of_a_large_group_are_not_counted_and_get_no_numbers()
+    {
+        var people = Enumerable.Range(0, 53).Select(_ => User.Create()).ToArray();
+        var (author, formerAuthor, formerReader, reader) = (people[0], people[1], people[2], people[3]);
+        var group = await System.CreateConversationAsync([.. people.Select(person => person.Id)]);
+        await System.FillAsync(group, author, 2);
+        await System.ExecuteAsync($"""
+            UPDATE messaging.messages SET sender_id = '{formerAuthor.Id}' WHERE conversation_id = '{group}' AND seq = 2;
+            UPDATE messaging.conversation_members SET left_at_seq = 2, left_at = now(), last_delivered_seq = 2, last_read_seq = 2
+             WHERE conversation_id = '{group}' AND user_id IN ('{formerAuthor.Id}', '{formerReader.Id}');
+            UPDATE messaging.conversations SET member_count = 51 WHERE id = '{group}'
+            """);
+        await using var ofAuthor = await RealtimeClient.ConnectAsync(System.Gateway1, author, Capability);
+        await using var ofFormerAuthor = await RealtimeClient.ConnectAsync(System.Gateway1, formerAuthor, Capability);
+
+        using var read = await System.ReportAsync(reader, group, new { read_seq = 2 });
+
+        var frame = await ofAuthor.ReceiveAsync();
+        Assert.Equal("receipt.summary", TypeOf(frame));
+        var item = Assert.Single(frame.GetProperty("data").GetProperty("items").EnumerateArray());
+        Assert.Equal(1, item.GetProperty("delivered_count").GetInt32());
+        Assert.Equal(1, item.GetProperty("read_count").GetInt32());
+        Assert.Empty(await ofFormerAuthor.DrainAsync());
+    }
+
     [Theory]
     [InlineData("pending", false)]
     [InlineData("declined", false)]

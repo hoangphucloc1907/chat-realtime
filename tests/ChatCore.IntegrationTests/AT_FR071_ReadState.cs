@@ -201,6 +201,39 @@ public sealed class AT_FR071_ReadState(RepairSystem servers) : IClassFixture<Rep
     }
 
     [Fact]
+    public async Task Frame_about_an_archived_group_changes_nothing()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var group = await System.CreateGroupAsync(alice, bob); // 1
+        await System.RemovedAsync(alice, group, bob); // 2
+        await System.RemovedAsync(alice, group, alice); // 3, nobody is left
+        var before = await System.PointersAsync(group, bob);
+        await using var laptop = await RealtimeClient.ConnectAsync(System.Gateway1, bob);
+
+        await laptop.ReadAsync(group, 2); // The gateway does not check, so the worker has to.
+        await laptop.DrainAsync(); // Its answer to a ping shows that the gateway has handled the report.
+        await System.AppliedAsync();
+
+        Assert.NotEqual("2/2", before);
+        Assert.Equal(before, await System.PointersAsync(group, bob));
+    }
+
+    [Fact]
+    public async Task Reporting_counts_like_a_sync()
+    {
+        await using var api = System.Start(
+            "api", ("RateLimits:SyncPerUser:Permits", "1"), ("RateLimits:SyncPerUser:Seconds", "3600"));
+        var bob = User.Create();
+        var conversation = await System.CreateConversationAsync(bob.Id);
+
+        using var first = await System.ReportAsync(bob, conversation, new { read_seq = 0 }, api);
+        using var second = await System.ReportAsync(bob, conversation, new { read_seq = 0 }, api);
+
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+    }
+
+    [Fact]
     public async Task While_the_feature_is_off_reports_are_ignored()
     {
         const string Off = "Features:messaging.receipts";
