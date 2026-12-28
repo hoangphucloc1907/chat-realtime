@@ -86,6 +86,8 @@ export const vi = {
     sending: 'Đang gửi…',
     sent: 'Đã gửi',
     waiting: 'Đang chờ mạng',
+    waitingForServer: 'Máy chủ tạm thời chưa phản hồi. Đang tự gửi lại…',
+    waitingTooFast: 'Bạn đang gửi quá nhanh. Tin này sẽ tự gửi lại.',
     offline: 'Đang mất mạng. Tin bạn viết sẽ tự gửi khi có lại.',
     notStored: 'Trình duyệt chưa lưu được tin nhắn. Giải phóng dung lượng rồi gửi lại.',
     failed: 'Chưa gửi được.',

@@ -479,7 +479,6 @@ describe('writing (FR-040)', () => {
 
   test.each([
     [problem(404, { code: 'not_found' }), 'You can no longer write in this conversation.'],
-    [problem(429, { code: 'rate_limited', retry_after_seconds: 5 }), 'Wait 5 seconds'],
     [problem(415, { code: 'unsupported_media_type' }), 'Something went wrong'],
   ])('a refused message stays, says why and can be deleted', async (answer, reason) => {
     const { user } = await openFriend(['Hi'], {
@@ -506,12 +505,36 @@ describe('writing (FR-040)', () => {
     });
     await waitForBubbles(['Hi']);
     await user.type(input(), 'Maybe{Enter}');
-    await screen.findByText(/Not sent\. Something/);
+    await screen.findByText(/^The server is not responding/);
     expect(screen.queryByText('Sent')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     isBroken = false;
     await user.click(button('Try again'));
     await screen.findByText('Sent');
+  });
+
+  test.each([
+    [
+      'no api runs behind the proxy',
+      () => new Response('404 page not found\n', { status: 404 }),
+      /^The server is not responding/,
+    ],
+    [
+      'the user sends too fast',
+      () => problem(429, { code: 'rate_limited', retry_after_seconds: 30 }),
+      /^You are sending too fast/,
+    ],
+  ])('while %s the message is waiting, not failed, and can be deleted', async (_, answer, text) => {
+    const { user } = await openFriend(['Hi'], {
+      [`POST /v1/conversations/${friend.id}/messages`]: answer,
+    });
+    await waitForBubbles(['Hi']);
+    await user.type(input(), 'Later{Enter}');
+    await screen.findByText(text);
+    expect(screen.queryByText(/Not sent/)).toBeNull();
+    expect(button('Try again')).toBeDefined();
+    await user.click(button('Delete'));
+    await waitForBubbles(['Hi']);
   });
 
   test('messages behind one that got no answer wait for it, so the order stays (FR-050)', async () => {
@@ -682,7 +705,7 @@ describe('several conversations and accounts', () => {
     });
     await waitForBubbles(['Secret message']);
     await user.type(input(), 'Secret failure{Enter}');
-    await screen.findByText(/Not sent\. Something/);
+    await screen.findByText(/^The server is not responding/);
     await user.type(input(), 'Secret draft');
 
     const other = (await signedIn('Somebody else').json()) as { user: object };

@@ -251,7 +251,14 @@ function NotSent({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
   return (
     <p className={state === 'failed' ? styles.failed : styles.state}>
       <span>
-        {t('failed')} {problem?.code === 'not_found' ? t('noAccess') : problem && textOf(problem)}
+        {state === 'waiting' ? (
+          t(problem?.code === 'rate_limited' ? 'waitingTooFast' : 'waitingForServer')
+        ) : (
+          <>
+            {t('failed')}{' '}
+            {problem?.code === 'not_found' ? t('noAccess') : problem && textOf(problem)}
+          </>
+        )}
       </span>{' '}
       <button
         type="button"

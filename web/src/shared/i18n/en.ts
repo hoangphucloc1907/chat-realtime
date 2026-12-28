@@ -87,6 +87,8 @@ export const en: Messages = {
     sending: 'Sending…',
     sent: 'Sent',
     waiting: 'Waiting for the network',
+    waitingForServer: 'The server is not responding right now. Sending again by itself…',
+    waitingTooFast: 'You are sending too fast. This message will be sent by itself.',
     offline: 'You are offline. Your messages will be sent when you are back.',
     notStored: 'Your browser did not store the message. Free some space, then send it again.',
     failed: 'Not sent.',
