@@ -190,7 +190,8 @@ internal sealed partial class ValkeyGatewayInbox(
             fields.TryGetValue(GatewayKeys.ReceivedAtField, out var received)
                 && long.TryParse(received.ToString(), CultureInfo.InvariantCulture, out var milliseconds)
                 ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
-                : null);
+                : null,
+            fields.TryGetValue(GatewayKeys.CapabilityField, out var capability) ? capability.ToString() : null);
     }
 
     [LoggerMessage(LogLevel.Warning, "The gateway stream could not be read; continuing from the last entry")]

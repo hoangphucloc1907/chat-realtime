@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -102,6 +103,16 @@ public sealed partial class Contract
     /// <summary>The same for an entry that tells the gateway to do something.</summary>
     public IReadOnlyList<string> FindInGatewayControl(IReadOnlyDictionary<string, string> fields) =>
         Find("GatewayControl", JsonSerializer.Serialize(fields), isClosed: true);
+
+    /// <summary>The same for an entry of <c>cmd:receipts</c>, whose numbers are text on the stream.</summary>
+    public IReadOnlyList<string> FindInReceiptCommand(IReadOnlyDictionary<string, string> fields) =>
+        Find(
+            "ReceiptCommand",
+            JsonSerializer.Serialize(fields.ToDictionary(
+                field => field.Key,
+                field => field.Key.EndsWith("_seq", StringComparison.Ordinal)
+                    ? (object)long.Parse(field.Value, CultureInfo.InvariantCulture) : field.Value)),
+            isClosed: true);
 
     /// <summary>The differences between a published event and the contract, envelope and data.</summary>
     public IReadOnlyList<string> FindInEvent(string text)

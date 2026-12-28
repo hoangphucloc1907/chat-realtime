@@ -27,12 +27,38 @@ internal sealed record OpenDirectRequest(Guid? UserId)
     public Dictionary<string, JsonElement>? UnknownFields { get; init; }
 }
 
+// As above. Without both the request is refused, because it would do nothing.
+internal sealed record AdvanceReceiptsRequest(long? DeliveredSeq, long? ReadSeq)
+{
+    /// <summary>Ignored, only counted (ADR-0016).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownFields { get; init; }
+}
+
 internal static class ConversationEndpoints
 {
+    private const string ReadRoute = "/v1/conversations/{conversation_id:guid}/read";
+
     public static void MapConversations(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(OpenDirectHandler.Route, OpenDirectAsync);
         endpoints.MapPost(CreateGroupHandler.Route, CreateGroupAsync);
+        endpoints.MapPost(ReadRoute, AdvanceReceiptsAsync);
+    }
+
+    private static async Task<IResult> AdvanceReceiptsAsync(
+        Guid conversation_id,
+        AdvanceReceiptsRequest request,
+        ClaimsPrincipal user,
+        AdvanceReceiptsHandler handler,
+        MessagingMetrics metrics,
+        CancellationToken cancellationToken)
+    {
+        metrics.CountUnknownFields(ReadRoute, request.UnknownFields?.Count ?? 0);
+        var failure = await handler.HandleAsync(
+            new AdvanceReceiptsCommand(Caller.From(user), conversation_id, request.DeliveredSeq, request.ReadSeq),
+            cancellationToken);
+        return failure is null ? TypedResults.StatusCode(StatusCodes.Status202Accepted) : failure.ToProblem();
     }
 
     private static async Task<IResult> OpenDirectAsync(

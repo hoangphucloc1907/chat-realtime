@@ -305,13 +305,18 @@ sequenceDiagram
     G1->>R: XADD cmd:receipts {user, c, read: 57}
     WK->>R: XREADGROUP cmd:receipts (batch ≤ 500 or 200 ms)
     WK->>WK: Merge by (c, user), keep the max
-    WK->>PG: UPDATE conversation_members SET last_read_seq = GREATEST(…, 57), last_delivered_seq = GREATEST(…) WHERE the window is valid
+    WK->>PG: UPDATE conversation_members SET last_read_seq = GREATEST(…, 57), last_delivered_seq = GREATEST(…), at most up to the end of the window
     WK->>R: Look up rt:route:{user} → D2 on gateway-2
     WK->>R: XADD rt:gw:gateway-2 {targets:[D2], payload: read_marker {c, 57}}
+    WK->>R: XACK and XDEL cmd:receipts
     G2->>D2: read_marker
     D2->>D2: unread = last_seq − 57 (≤ 2 s, QS-019)
     Note over D1,D2: Messages sent from D1 reach D2 through message.new (F02, "my other devices")
 ```
+
+**Failures.** The worker acknowledges a batch only after the pointers are stored **and** told. If it fails in between, the batch comes again, and then every device is told, also when nothing moved any more; a worker that finds entries which another one has held for 30 s takes them over. Applying a report twice or in another order changes nothing (`INV-18`). The first report after a pause is applied at once, further ones are collected for 200 ms. A batch waits at most 0.5 s for a row that somebody else has locked and then comes again, so that PostgreSQL never has to end the transaction of a sender because of a deadlock. An entry that cannot be read is dropped. Reports are lost only with Valkey (`FM-23`).
+
+**Without a WebSocket:** `POST /v1/conversations/{id}/read` writes the same entry and answers `202`; `404` without access, `503` `receipts.unavailable` when Valkey is away. It counts towards `SyncPerUser`.
 
 ## F07. Read receipts
 
@@ -327,8 +332,8 @@ sequenceDiagram
     Note over B,WK: mark_read travels to the worker as in F06
     WK->>PG: Update B's pointer (only increases)
     alt 1-1 or group ≤ 50 people
-        WK->>R: XADD rt:gw:* {targets: devices of online members with receipts.v1, payload: receipt {B, delivered, read}}
-        R-->>A: receipt
+        WK->>R: XADD rt:gw:* {targets: devices of online members, capability: receipts.v1, payload: receipt {B, delivered, read}}
+        R-->>A: receipt (the gateway leaves out connections without receipts.v1)
         A->>A: Messages with seq ≤ everyone else's read → "read"
     else Group > 50 people
         WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
@@ -336,6 +341,10 @@ sequenceDiagram
     end
     Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
 ```
+
+Nobody is told about the reading of a former member, or of somebody who has not accepted the conversation (`BR-008`, `BR-019`); their own devices are. Whoever writes a message has read the ones before it. In a 1-1 and a group of up to 50 people the others see that from `message.new`; for larger groups the `after_persist` hook `SenderReceiptHook` of the api puts a report of the sender into `cmd:receipts`, and the worker counts again.
+
+What waits for the 2 s round is only in the memory of the worker: if it is lost, the next reader brings the right numbers, because they are counted and not added up.
 
 ## F08. Presence
 

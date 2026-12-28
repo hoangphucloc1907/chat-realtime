@@ -316,7 +316,7 @@ SEV4: no data loss (clients resend pointers at the next read), only delay.
 
 ### Diagnosis
 
-1. `XINFO GROUPS cmd:receipts`: pending, lag; is the worker running the `receipts` consumer?
+1. `XLEN cmd:receipts`: a worker deletes what it has applied, so it is close to 0. `XINFO GROUPS cmd:receipts`: pending, lag; is the worker running the consumer group `receipts` (flag `messaging.receipts`)? "Receipts could not be applied" in its log names the reason.
 2. Duration of `UPDATE conversation_members` in `pg_stat_statements`; locking against message-sending transactions (hot group)?
 
 ### Resolution

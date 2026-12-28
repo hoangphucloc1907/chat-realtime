@@ -10,6 +10,7 @@ using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
 using ChatCore.Platform.Paging;
 using ChatCore.Platform.RateLimiting;
+using ChatCore.Platform.Realtime;
 using ChatCore.Platform.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -56,6 +57,7 @@ public static class PlatformRegistration
         services.AddSingleton<IFeatureFlags, ConfigurationFeatureFlags>();
 
         services.AddValkey();
+        services.AddSingleton<IReceiptCommands, ValkeyReceiptCommands>();
         // The gateway gets neither the data source nor the settings, so it cannot reach the database (ADR-0004).
         if (role is not AppRole.Gateway)
         {

@@ -95,7 +95,7 @@ channels:
   receiptCommands:
     address: 'cmd:receipts'
     servers: [{ $ref: '#/servers/redis' }]
-    title: Receipt commands from the gateway to the worker (Redis Stream)
+    title: Receipt commands from the gateway and the API to the worker (Redis Stream)
     messages:
       receiptCommand: { $ref: '#/components/messages/receiptCommand' }
 
@@ -384,6 +384,9 @@ components:
           type: string
           pattern: '^[0-9]+$'
           description: When the API received the request, in Unix milliseconds (chat_delivery_latency_seconds)
+        capability:
+          type: string
+          description: 'Only for connections that negotiated this capability in hello, such as receipts.v1. Absent: for every target'
     GatewayControl:
       type: object
       description: |
@@ -401,11 +404,15 @@ components:
           description: W3C Trace Context of the event; empty when there is none
     ReceiptCommand:
       type: object
+      description: |
+        Fields of the Redis Stream entry (string values, numbers as decimal text). At least one of the two pointers is there.
+        Nobody has checked yet whether the person may read the conversation: the worker does (ADR-0010). It deletes the
+        entry after it was applied.
       required: [user_id, conversation_id]
       properties:
         user_id: { type: string, format: uuid }
-        device_id: { type: string, format: uuid }
+        device_id: { type: string, format: uuid, description: 'The device that reports. It knows its own pointers, so read_marker goes to the other devices of the person' }
         conversation_id: { type: string, format: uuid }
         delivered_seq: { type: integer }
         read_seq: { type: integer }
-        at: { type: string, format: date-time }
+        at: { type: string, format: date-time, description: When the gateway or the API received the report (chat_receipts_apply_lag_seconds) }

@@ -2,6 +2,7 @@ using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Configuration;
 using ChatCore.Platform.Events;
 using ChatCore.Platform.Identity;
+using ChatCore.Platform.Realtime;
 using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using ChatCore.Realtime.Endpoints;
@@ -40,6 +41,11 @@ public static class RealtimeModule
             services.AddSingleton<RealtimeMetrics>();
             services.AddSingleton<IStreamLag>(provider => provider.GetRequiredService<RealtimeMetrics>());
             services.AddSingleton<ConnectionHandler>();
+            if (configuration.GetValue<bool>(ReceiptCommands.FlagKey))
+            {
+                services.AddSingleton(new GatewayCapability(GatewayCapability.Receipts));
+            }
+
             services.AddSingleton<IConnectionRegistry, ValkeyConnectionRegistry>();
             services.AddSingleton<IGatewayInbox, ValkeyGatewayInbox>();
             services.AddHostedService<GatewayPresence>();

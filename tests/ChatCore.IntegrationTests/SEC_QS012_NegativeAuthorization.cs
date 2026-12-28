@@ -76,6 +76,8 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             nameof(AT_FR008_RemoteSignOut.All_others_end_and_neither_the_current_one_nor_other_people_do),
         ["POST /v1/attachments/{attachment_id}/complete"] =
             nameof(AT_FR043_Uploads.Upload_of_somebody_else_looks_like_one_that_does_not_exist),
+        [$"POST {Conversation}/read"] =
+            nameof(AT_FR071_ReadState.Report_of_an_outsider_changes_nothing_and_looks_like_one_about_nothing),
         ["POST /v1/realtime/tickets"] = nameof(Ticket_belongs_to_the_caller_whoever_the_body_names),
         ["POST /v1/auth/password/change"] = nameof(SEC_QS012_OtherPeoplesPasswords.Change_concerns_only_the_caller),
     };
@@ -111,7 +113,6 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "PATCH /v1/conversations/{conversation_id}",
         "PATCH /v1/conversations/{conversation_id}/me",
         "POST /v1/conversations/{conversation_id}/request",
-        "POST /v1/conversations/{conversation_id}/read",
         "GET /v1/conversations/{conversation_id}/messages/{message_id}",
         "PATCH /v1/conversations/{conversation_id}/messages/{message_id}",
         "POST /v1/conversations/{conversation_id}/messages/{message_id}/recall",

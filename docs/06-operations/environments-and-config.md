@@ -105,6 +105,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Otel__Endpoint` | all | `http://lgtm:4317` | same as left | ADR-0017; empty: nothing is exported |
 | `Otel__TraceSampleRatio` | all | `1.0` (default) | `1.0` | Decided when a request starts, so a lower value also drops traces of errors. ADR-0017 samples in the Collector instead (10%, errors and slow traces always kept); `otel-lgtm` keeps everything (100%) until STORY-1201 configures that |
 | `Messaging__HookTimeoutMilliseconds` | api | `1000` (default) | same as left | Limit for each `before_persist` hook; after it the send fails with a retryable `503` |
+| `Receipts__BatchSize`, `__BatchWindowMs` | worker | `500`, `200` (defaults) | same as left | Reports about delivered and read messages per write, and the time in which they are collected (ADR-0010, `ASSUMPTION`; RB-08) |
 | `Outbox__Replicas` | worker | `0` (default) | same as left | Replicas that must confirm events with `WAIT`; `0`: local fsync with `WAITAOF` |
 | `Outbox__ConfirmTimeoutMilliseconds` | worker | `5000` (default) | same as left | Not confirmed in time → the batch is published again |
 | `Events__RetryBaseMilliseconds`, `__HandlerTimeoutSeconds` | worker | `1000`, `30` (defaults) | same as left | Retries of event consumers: the pause doubles up to 5 minutes; 10 attempts |
@@ -150,6 +151,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `conversations.change_roles` | on (`appsettings.json`) | FR-025; off: `PATCH …/members/{user_id}` answers `404` for `admin` and `member`. The ownership can still be transferred, because an owner with other members cannot leave without it (`BR-007`) |
 | `conversations.create_direct` | on (`appsettings.json`) | FR-021; off: `POST /v1/conversations/direct` answers `404` for a new conversation and still opens those that exist. Switch off when strangers are bothered (until blocking, STORY-0901) |
 | `messaging.fanout_repair` | on (`appsettings.json`) | FM-04; read at startup of the worker. Off: a message that the api could not hand to the gateways is seen only with the next one or the next sync; its event waits on the stream |
+| `messaging.receipts` | on (`appsettings.json`) | FR-060, FR-071; read at startup, so all roles have to restart. Off: `POST …/read` answers `404`, the gateway ignores `ack_delivered` and `mark_read` and does not offer `receipts.v1`, and the worker leaves the reports on the stream. Pointers then move only by sending, so unread counts grow |
 | `users.lookup` | on (`appsettings.json`) | FR-020; off: `GET /v1/users/lookup` answers `404` for everybody. Switch off when usernames are being tried out (TH-11) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
 | `conversations.message_requests` | off until M3 | FR-031 |

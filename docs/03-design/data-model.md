@@ -302,6 +302,8 @@ COMMIT;
 
 **Changing the members (F18)** takes the same lock: `SELECT … FROM messaging.conversations … FOR NO KEY UPDATE`, then a second statement reads the members, so it sees what the previous holder of the lock has committed. The same `UPDATE` as above allocates the `seq` of the system message and also changes `membership_version` and `member_count`. Somebody who is added gets `joined_at_seq = seq − 1` and the same value for both read pointers; somebody who goes gets `left_at_seq = seq` and, in `left_title` and `left_avatar_attachment_id`, a copy of the name and picture at that moment, which the inbox and `membership.changed` show them from then on (`BR-008`). A person has one row per conversation: being added again opens a new window in it, clears that copy, resets `role` to `member` and keeps `muted_until`, `pinned_at` and `archived_at`. When `member_count` becomes 0, the same `UPDATE` sets `status` to `archived` (`BR-007`); whoever waits for the lock looks for `status = 'active'` and finds nothing. A change of roles takes the same lock and allocation with an unchanged `member_count`; for a transfer one `UPDATE` changes both rows, so no moment has two owners or none.
 
+**Read pointers (F06):** the worker writes a batch of reports with one `UPDATE`. A CTE first locks the rows of the members in the order of `(conversation_id, user_id)` and limits each `seq` with `LEAST(seq, last_seq, left_at_seq)`; the `UPDATE` takes `GREATEST` of old and new and touches only rows that move. It does not lock the conversation, so it never holds up the allocation of a `seq`; sending and changes of the members lock the same rows of members for a moment. `lock_timeout` is 500 ms, below `deadlock_timeout`.
+
 A duplicate resend is detected with `ON CONFLICT DO NOTHING` followed by `ROLLBACK`, so the `last_seq` counter rolls back: no gaps (`INV-10`). Duplicates can be checked beforehand with a `SELECT` on the unique index to avoid locking the conversation row for resends (an optional optimisation).
 
 ### 2.3. `media`, `notification`, `trust`, `presence`, `search`
@@ -524,7 +526,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | Key | Type | TTL | Written by | Read by | Contents |
 |---|---|---|---|---|---|
 | `rt:ticket:{sha256(ticket)}` | string | 30 s | api | gateway (`GETDEL`) | `user_id|session_id|device_id|workspace_id|session_expires_at` (Unix s). Hashed, because names of keys appear in errors and in the slow log |
-| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000`; 10 minutes, refreshed by its gateway, so the stream of a dead one disappears without a cleanup job (ADR-0005 §8) | api, worker | gateway | Delivery entry: `targets` (device IDs), `payload` (frame), `traceparent`, `received_at` (Unix ms; empty when an old message is delivered again). Control entry (F16): `control` = `close_session`, `session_id`, `traceparent` |
+| `rt:gw:{gateway_id}` | stream | `MAXLEN ~ 100000`; 10 minutes, refreshed by its gateway, so the stream of a dead one disappears without a cleanup job (ADR-0005 §8) | api, worker | gateway | Delivery entry: `targets` (device IDs), `payload` (frame), `traceparent`, `received_at` (Unix ms; empty when an old message is delivered again, and for receipts), optionally `capability` (only for connections that have it). Control entry (F16): `control` = `close_session`, `session_id`, `traceparent` |
 | `rt:gw:{gateway_id}:alive` | string | 30 s | gateway | api, worker | Liveness key (ADR-0005 §8) |
 | `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|connection_id|expires_epoch` |
 | `rt:session:{session_id}` | set | 120 s, refreshed every 20 s | gateway | worker (`realtime-control`) | IDs of the gateways with a connection of the session (F16) |
@@ -538,7 +540,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name (also with a device ID or an address after it), or an IP address (IPv6: the /64 network) |
 | `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |
 | `events:dlq:{consumer}` | stream | 30 days | worker | operator | Failed events: `event`, `stream`, `entry_id`, `attempts`, `error` (exception type only) |
-| `cmd:receipts` | stream | `MAXLEN ~ 1000000` | gateway, api | worker | `user_id`, `conversation_id`, `delivered_seq`, `read_seq` |
+| `cmd:receipts` | stream | Until applied: the worker deletes an entry together with its acknowledgement; `MAXLEN ~ 1000000` while no worker runs | gateway, api | worker (consumer group `receipts`) | `user_id`, `device_id`, `conversation_id`, `delivered_seq`, `read_seq`, `at` (when it was received); at least one of the two pointers |
 | `fanout:done:{conversation_id}:{seq}` | string | 60 s | api, worker (FanoutRepair) | worker (FanoutRepair) | "Fanned out" mark |
 | `system:data_epoch` | string | none | api (at startup, read from `platform.system_settings`) | gateway | `data_epoch` for `hello_ok` (the gateway does not access the DB) |
 

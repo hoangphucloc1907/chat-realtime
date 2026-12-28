@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace ChatCore.Realtime.Application;
 
 /// <summary>A capability that this gateway offers (realtime-protocol §4). Each story that adds one registers it.</summary>
-internal sealed record GatewayCapability(string Name);
+internal sealed record GatewayCapability(string Name)
+{
+    /// <summary>Receipts of other people. Offered while the feature is on, which also decides about the reports.</summary>
+    public const string Receipts = "receipts.v1";
+}
 
 /// <summary>What the client says about itself in its first frame (HelloData in ws-frames.schema.json).</summary>
 internal sealed record Hello(string ClientName, string ClientVersion, IReadOnlyList<string> Capabilities)
