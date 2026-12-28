@@ -149,6 +149,34 @@ public sealed class INV18_ReceiptTests(PostgreSqlFixture postgreSql) : IAsyncLif
     }
 
     [Fact]
+    public async Task Device_whose_report_comes_again_together_with_a_stored_one_is_told_about_that()
+    {
+        var (alice, laptop) = (User.Create(), User.Create());
+        var phone = laptop.OnAnotherDevice();
+        var conversation = await _system.CreateConversationAsync(alice.Id, laptop.Id);
+        await _system.FillAsync(conversation, alice, 8);
+        await using var onLaptop = await RealtimeClient.ConnectAsync(_system.Gateway1, laptop);
+        // One worker has stored what the phone has read and died before it told anybody, another one died with the report of
+        // the laptop. Both reports come to the next worker at once.
+        await _system.ExecuteAsync(
+            $"UPDATE messaging.conversation_members SET last_read_seq = 5, last_delivered_seq = 5 WHERE conversation_id = '{conversation}' AND user_id = '{laptop.Id}'");
+        using var read = await _system.ReportAsync(phone, conversation, new { read_seq = 5 });
+        using var delivered = await _system.ReportAsync(laptop, conversation, new { delivered_seq = 8 });
+        await using var valkey = await _valkey.ConnectAsync();
+        var database = valkey.GetDatabase();
+        await database.StreamCreateConsumerGroupAsync(ReceiptCommands.Stream, "receipts", "0-0");
+        foreach (var entry in await database.StreamReadGroupAsync(ReceiptCommands.Stream, "receipts", "gone", ">"))
+        {
+            await database.ExecuteAsync(
+                "XCLAIM", ReceiptCommands.Stream, "receipts", "gone", "0", entry.Id.ToString(), "IDLE", "60000");
+        }
+
+        _system.Start("worker");
+
+        Assert.Equal(Marker(conversation, "8/5"), await onLaptop.NextAsync());
+    }
+
+    [Fact]
     public async Task Worker_goes_on_after_Valkey_has_lost_everything_and_after_an_entry_it_cannot_read()
     {
         var (alice, bob) = (User.Create(), User.Create());

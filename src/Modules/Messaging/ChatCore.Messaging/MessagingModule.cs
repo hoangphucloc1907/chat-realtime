@@ -37,6 +37,11 @@ public static class MessagingModule
             services.AddSingleton<IRecipients, CachedRecipients>();
             services.AddSingleton<RealtimeUpdates>();
             services.AddSendPipeline();
+            if (configuration.GetValue<bool>(ReceiptCommands.FlagKey))
+            {
+                services.AddSingleton<IAfterPersistHook, SenderReceiptHook>();
+            }
+
             services.AddSingleton<ReadHistoryHandler>();
             services.AddSingleton<ListChangesHandler>();
             services.AddSingleton<ReadInboxHandler>();

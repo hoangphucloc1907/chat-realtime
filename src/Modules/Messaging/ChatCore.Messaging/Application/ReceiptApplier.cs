@@ -83,8 +83,20 @@ internal sealed partial class ReceiptApplier(
         var deliveries = new List<Delivery>();
         foreach (var (stored, others, isCounted) in advanced)
         {
-            var report = merged[(stored.ConversationId, stored.UserId)];
-            deliveries.Add(new Delivery([stored.UserId], stored.FindInformedDevice(report), RealtimeFrame.Create(
+            if (isCounted)
+            {
+                summaries.Add(stored);
+            }
+
+            if (!batch.IsRepeated && !stored.HasMoved)
+            {
+                continue;
+            }
+
+            // What a repeated batch had stored before is not known any more, so then every device is told.
+            var informed = batch.IsRepeated
+                ? null : stored.FindInformedDevice(merged[(stored.ConversationId, stored.UserId)]);
+            deliveries.Add(new Delivery([stored.UserId], informed, RealtimeFrame.Create(
                 time,
                 "read_marker",
                 new { stored.ConversationId, LastReadSeq = stored.ReadSeq, LastDeliveredSeq = stored.DeliveredSeq })));
@@ -107,10 +119,6 @@ internal sealed partial class ReceiptApplier(
                             },
                         }),
                     Capability));
-            }
-            else if (isCounted)
-            {
-                summaries.Add(stored, batch.IsRepeated);
             }
         }
 

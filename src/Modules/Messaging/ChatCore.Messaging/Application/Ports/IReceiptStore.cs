@@ -23,6 +23,8 @@ internal interface IReceiptStore
     /// <param name="receipts">One per person and conversation.</param>
     /// <param name="includeUnchanged">
     /// Returns also those that had nothing to move, because an earlier attempt may have stored them without telling anybody.
+    /// Without it that happens only in large groups, for somebody who is exactly where they were reported: they have written a
+    /// message, and nobody has counted them yet.
     /// </param>
     /// <param name="cancellationToken">Ends the write.</param>
     Task<IReadOnlyList<AdvancedReceipt>> AdvanceAsync(

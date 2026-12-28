@@ -24,13 +24,13 @@ internal sealed partial class ReceiptSummaries(
     private const int MaxItems = 50; // ReceiptSummaryData in ws-frames.schema.json.
     private readonly ConcurrentDictionary<Guid, long> _changedAfter = new();
 
-    /// <param name="receipt">The pointers that have moved.</param>
-    /// <param name="isRepeated">Where they were before is not known any more.</param>
-    public void Add(StoredReceipt receipt, bool isRepeated)
+    public void Add(StoredReceipt receipt)
     {
-        var delivered = receipt.DeliveredSeq > receipt.DeliveredBefore ? receipt.DeliveredBefore : long.MaxValue;
-        var read = receipt.ReadSeq > receipt.ReadBefore ? receipt.ReadBefore : long.MaxValue;
-        Add(receipt.ConversationId, isRepeated ? 0 : Math.Min(delivered, read));
+        var (delivered, read) = (
+            receipt.DeliveredSeq > receipt.DeliveredBefore ? receipt.DeliveredBefore : long.MaxValue,
+            receipt.ReadSeq > receipt.ReadBefore ? receipt.ReadBefore : long.MaxValue);
+        // When nothing has moved, it did before, and nobody knows any more from where.
+        Add(receipt.ConversationId, receipt.HasMoved ? Math.Min(delivered, read) : 0);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

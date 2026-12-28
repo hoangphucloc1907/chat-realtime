@@ -92,6 +92,24 @@ public sealed class AT_FR060_Receipts(RepairSystem servers) : IClassFixture<Repa
         Assert.Empty(await ofReader.DrainAsync());
     }
 
+    [Fact]
+    public async Task Whoever_answers_in_a_large_group_counts_as_a_reader_without_reporting()
+    {
+        var people = Enumerable.Range(0, 51).Select(_ => User.Create()).ToArray();
+        var group = await System.CreateConversationAsync([.. people.Select(person => person.Id)]);
+        await System.FillAsync(group, people[0], 1);
+        await using var ofAuthor = await RealtimeClient.ConnectAsync(System.Gateway1, people[0], Capability);
+        await using var other = await RealtimeClient.ConnectAsync(System.Gateway1, people[1].OnAnotherDevice(), Capability);
+
+        await System.SentAsync(people[1], group, "Answer");
+
+        Assert.Equal("message.new", TypeOf(await ofAuthor.ReceiveAsync()));
+        Assert.Equal((1, 1, 1), await LastCountAsync(ofAuthor, seq: 1, delivered: 1, read: 1));
+        // The other device moves its pointers with the message itself (F06).
+        Assert.Equal("message.new", TypeOf(await other.ReceiveAsync()));
+        Assert.DoesNotContain(await other.DrainAsync(), frame => TypeOf(frame) == "read_marker");
+    }
+
     [Theory]
     [InlineData("pending", false)]
     [InlineData("declined", false)]

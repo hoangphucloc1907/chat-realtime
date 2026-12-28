@@ -342,7 +342,9 @@ sequenceDiagram
     Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
 ```
 
-Nobody is told about the reading of a former member, or of somebody who has not accepted the conversation (`BR-008`, `BR-019`); their own devices are. What waits for the 2 s round is only in the memory of the worker: if it is lost, the next reader brings the right numbers, because they are counted and not added up.
+Nobody is told about the reading of a former member, or of somebody who has not accepted the conversation (`BR-008`, `BR-019`); their own devices are. Whoever writes a message has read the ones before it. In a 1-1 and a group of up to 50 people the others see that from `message.new`; for larger groups the `after_persist` hook `SenderReceiptHook` of the api puts a report of the sender into `cmd:receipts`, and the worker counts again.
+
+What waits for the 2 s round is only in the memory of the worker: if it is lost, the next reader brings the right numbers, because they are counted and not added up.
 
 ## F08. Presence
 

@@ -37,7 +37,8 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
                last_read_seq = GREATEST(m.last_read_seq, member.read_seq)
           FROM member
          WHERE m.conversation_id = member.conversation_id AND m.user_id = member.user_id
-           AND (@all OR member.delivered_seq > m.last_delivered_seq OR member.read_seq > m.last_read_seq)
+           AND (@all OR member.delivered_seq > m.last_delivered_seq OR member.read_seq > m.last_read_seq
+                OR member.is_told AND member.member_count > @largest AND member.read_seq = m.last_read_seq)
         RETURNING m.conversation_id, m.user_id, new.last_delivered_seq, new.last_read_seq,
                   old.last_delivered_seq, old.last_read_seq,
                   CASE WHEN member.is_told AND member.member_count <= @largest THEN ARRAY(

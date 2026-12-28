@@ -32,6 +32,8 @@ internal sealed record MergedReceipt(
 internal sealed record StoredReceipt(
     Guid ConversationId, Guid UserId, long DeliveredSeq, long ReadSeq, long DeliveredBefore, long ReadBefore)
 {
+    public bool HasMoved => DeliveredSeq != DeliveredBefore || ReadSeq != ReadBefore;
+
     /// <summary>
     /// The device that has reported exactly what changed, so that it need not be told. Null when several devices did, or
     /// when something else was stored than was reported: then every device is told.
