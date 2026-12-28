@@ -7,7 +7,7 @@ import { LinkRequest } from './LinkRequest';
 export function RegisterPage() {
   const t = useTranslations('register');
   return (
-    <LinkRequest hint={t('hint')}>
+    <LinkRequest kind="registration" hint={t('hint')}>
       <ScreenTitle>{t('title')}</ScreenTitle>
       <p className={styles.subtitle}>
         {t('haveAccount')} <Link to="/sign-in">{t('signIn')}</Link>

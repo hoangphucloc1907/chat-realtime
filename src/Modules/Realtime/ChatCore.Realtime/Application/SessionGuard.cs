@@ -38,7 +38,7 @@ internal sealed partial class SessionGuard(
     private static readonly TimeSpan _longestGap = TimeSpan.FromMinutes(10);
     private long _lastCheck = time.GetTimestamp();
     private TaskCompletionSource _asked = NewSignal();
-    private bool _wasInterrupted;
+    private string? _interruption;
 
     /// <summary>
     /// False when the session has ended. The connection must be in <see cref="LocalConnections"/> already, or an entry of
@@ -54,12 +54,14 @@ internal sealed partial class SessionGuard(
     public void CheckSoon() => Volatile.Read(ref _asked).TrySetResult();
 
     /// <summary>
-    /// After an interruption between this gateway and Valkey. Reading goes on after the last entry, but nobody could write
-    /// any meanwhile: what was sent then is only in the database, and the clients have to fetch it. Returns at once.
+    /// After this gateway has missed something: Valkey was away, so nobody could write, or entries were cut off before they
+    /// were read. What was sent then is only in the database, and the clients have to fetch it; a session may have ended.
+    /// Returns at once.
     /// </summary>
-    public void RecoverSoon()
+    /// <param name="reason">For the clients: a value of <c>ResyncRequiredData.reason</c>.</param>
+    public void RecoverSoon(string reason)
     {
-        Volatile.Write(ref _wasInterrupted, true);
+        Volatile.Write(ref _interruption, reason);
         CheckSoon();
     }
 
@@ -81,7 +83,7 @@ internal sealed partial class SessionGuard(
     private async Task<bool> TryCheckAllAsync(CancellationToken cancellationToken)
     {
         // Taken before the work: an interruption during it asks for another round.
-        var isRecovery = Interlocked.Exchange(ref _wasInterrupted, false);
+        var interruption = Interlocked.Exchange(ref _interruption, null);
         try
         {
             var now = time.GetTimestamp();
@@ -94,7 +96,7 @@ internal sealed partial class SessionGuard(
                 connections.ReconnectAll();
             }
 
-            if (isRecovery)
+            if (interruption is not null)
             {
                 await RestoreRoutesAsync();
             }
@@ -111,11 +113,11 @@ internal sealed partial class SessionGuard(
             }
 
             _lastCheck = now;
-            if (isRecovery)
+            if (interruption is not null)
             {
-                metrics.CountResync("broker_reconnected");
+                metrics.CountResync(interruption);
                 connections.SendToAll(Frames.Write(
-                    "resync_required", new { Scope = "all", Reason = "broker_reconnected" }, time));
+                    "resync_required", new { Scope = "all", Reason = interruption }, time));
             }
 
             return true;
@@ -129,9 +131,10 @@ internal sealed partial class SessionGuard(
                 LogFailed(logger, exception);
             }
 
-            if (isRecovery)
+            if (interruption is not null)
             {
-                Volatile.Write(ref _wasInterrupted, true);
+                // Unless there has been another one, which has a reason of its own.
+                Interlocked.CompareExchange(ref _interruption, interruption, null);
             }
 
             return false;

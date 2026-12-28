@@ -4,7 +4,7 @@ import { session } from './api/session';
 import { App } from './app/App';
 import { deleteStoresWithoutSession } from './data/engine';
 import { forgetOpenedOnSignOut } from './data/openedConversations';
-import { watchAddressForToken } from './features/account/verificationToken';
+import { watchAddressForToken } from './features/account/linkToken';
 import './shared/styles/tokens.css';
 import './shared/styles/fonts.css';
 import './shared/styles/base.css';

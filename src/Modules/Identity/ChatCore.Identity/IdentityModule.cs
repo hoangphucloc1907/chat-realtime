@@ -127,6 +127,7 @@ public static class IdentityModule
         services.AddSingleton<IPasswordStore>(provider => provider.GetRequiredService<PostgreSqlSessionStore>());
         services.AddSingleton<ForgotPasswordHandler>();
         services.AddSingleton<ResetPasswordHandler>();
+        services.AddSingleton<CheckPasswordResetLinkHandler>();
         services.AddSingleton<ChangePasswordHandler>();
     }
 

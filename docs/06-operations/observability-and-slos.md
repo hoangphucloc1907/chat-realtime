@@ -56,7 +56,7 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 |---|---|---|---|
 | HTTP | `http.server.request.duration` (route, method, status) | histogram | api |
 | Sending | `chat_send_total` (result), `chat_seq_lock_wait_seconds` | counter, histogram | api |
-| Fan-out | `chat_fanout_xadd_total` (gateway count bucket), `chat_fanout_member_lists_total` (`source`: `cache` or `database`), `chat_fanout_duration_seconds`, `chat_after_persist_failed_total` (hook, reason), `chat_fanout_repair_total` | counter, histogram | api, worker |
+| Fan-out | `chat_fanout_xadd_total` (gateway count bucket), `chat_fanout_member_lists_total` (`source`: `cache` or `database`), `chat_fanout_duration_seconds`, `chat_after_persist_failed_total` (hook, reason), `chat_fanout_repair_total` (result: `not_needed`, `delivered`, `superseded`, `gone`) | counter, histogram | api, worker |
 | Files | `chat_media_uploads_total` (`result`: `requested`, `refused`, `uploaded`, `rejected`) | counter | api |
 | Delivery | `chat_delivery_latency_seconds`, `chat_frames_sent_total` (type) | histogram, counter | gateway |
 | Connections | `chat_ws_connections` (gauge), `chat_ws_connect_total` (result: `ok`, `invalid_ticket`, `session_ended`, `origin_not_allowed`, `unsupported_version`, `unavailable`), `chat_ws_close_total` (code), `chat_ws_frames_refused_total` (frames above the rate limit) | gauge, counter | gateway |

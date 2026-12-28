@@ -117,7 +117,12 @@ function Account({ me }: { me: Schema<'Me'> }) {
           {signingOut === 'running' ? t('signingOut') : t('signOut')}
         </Button>
       </div>
-      <DisplayOptions />
+      <div className={styles.accountRow}>
+        <Link to="/password" className={styles.password}>
+          {t('changePassword')}
+        </Link>
+        <DisplayOptions />
+      </div>
     </footer>
   );
 }

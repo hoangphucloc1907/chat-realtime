@@ -218,6 +218,13 @@ The number of `XADD` commands is proportional to the number of gateways (2), not
 
 **Why the cached list is safe** (STORY-0402, `RV-006`): letting somebody in or out raises `membership_version` while the transaction holds the row of the conversation, and a message gets its `seq` and reads the version under the same lock. Between two transactions with the same version nobody came or went. So a list that was read together with version 9 is exactly the list of recipients for every message with version 9, no matter how old the entry is or when the message is delivered. Any other version means reading PostgreSQL, by read window, and writing the list again with the version of that moment. The system messages about members have no version and always read PostgreSQL. A slower process may put an older list over a newer one; then the next message reads it again.
 
+**When the api does not get that far** (STORY-0403, ADR-0005 §6, `FM-04`): it dies after the commit, stops while messages are still in its queue, or Valkey is away. The event of the message was committed together with it, so the consumer `fanout-repair` in the worker always sees it. It looks for the mark `fanout:done` that the api sets after its last `XADD`; if the mark is still missing 5 s after the message (`ASSUMPTION`), the worker reads the message again and delivers it itself, also `membership.changed` where the message is about members.
+
+- It never decides who is right: a message may arrive twice, and clients show it once by `seq`.
+- The recipients come from the read windows in PostgreSQL. Somebody removed before the repair gets what was sent before the removal and the removal itself, and nothing after it.
+- After 60 s the marks have expired, and nobody knows any more what was delivered. Then only the newest message of a conversation is sent, and to people who have left their last one: clients find everything before it by `seq`, and a long backlog does not send everything again.
+- Measured on 2026-12-27 in the `local` profile on the development machine, with 100 messages per second, bursts of 300 and the api killed in the middle of each: 3,860 messages in two runs, about 1,000 of them delivered by the repair, none missing, the slowest after 6.4 s. Far above the planned load (about 600 per second, `W-LOAD` is 100) nothing was missing either, but the slowest took 16 s, because events are handled one after the other.
+
 **What else is sent:** `message.updated` goes to everybody whose read window contains the message, also to people who have left (`BR-008`, `OQ-029`); `conversation.updated` goes to all devices of the people it concerns. The use cases that send them come with STORY-0206, STORY-0207, STORY-0310, STORY-0311 and STORY-0313: they call `RealtimeUpdates` after their commit. Whoever missed a change finds it with `GET …/changes` (ADR-0009).
 
 **The web client** ([sync/](../../web/src/sync/), STORY-0305, ADR-0018):
@@ -616,6 +623,10 @@ sequenceDiagram
         WK->>M: Email with the link, in the language of the account (timeout 5 s)
         WK->>PG: Use up the earlier reset tokens
     end
+    C->>API: POST /v1/auth/password/reset/check {token}, when the link is opened
+    API->>API: Rate limit per address
+    API->>PG: Token unused and valid, account active?
+    API-->>C: 204, or 410: the page asks for the email again
     C->>API: POST /v1/auth/password/reset {token, new_password, device?}
     API->>PG: Token unused and valid, account active? Otherwise 410, before anything else is done
     API->>API: Rate limit per account; BR-002: length, breached password list; Argon2id
@@ -652,7 +663,11 @@ sequenceDiagram
 
 **A wrong current password writes the audit entry** `auth.password.change_failed` (`FR-095`; EM/PO, 2026-12-25), also when the client does not wait for the answer. It names the account as the target and not as the actor, because the session may be stolen, and has the ID of the session, never the input. There is none for `429`, `422` and `503`, nor when the password was right but it changed, or the session ended, before the change got the lock.
 
-**The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page behind it comes with part 2 of STORY-0104.
+**The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page takes it out of the address before anything renders and keeps it only in memory.
+
+**Checking the link** (`OQ-037`) follows the rules of the other link (F14): it does not use the link up, does not count as an attempt and is limited to 60 per hour and address (`CheckPasswordResetLinkPerAddress`, `ASSUMPTION`); without an answer, or with any error other than `410`, the page shows the form. It answers `204` and does not name the email: after a reset the user signs in anyway.
+
+**In the web client** a reset asks for the session once more, so a browser that was signed in to this account shows the sign-in page, and one that is signed in to another account keeps that session. When the answer to a reset is lost and the next attempt gets `410`, the page says that the password may have been changed. The same happens under the field for the current password when the answer to a change was lost. A wrong current password (`auth.invalid_credentials`) starts no refresh; only `unauthorized` does.
 
 ## F16. Session list, sign-out, remote sign-out
 

@@ -13,6 +13,8 @@ export const vi = {
     submit: 'Đăng nhập',
     submitting: 'Đang đăng nhập…',
     accountReady: 'Tài khoản của bạn đã sẵn sàng. Đăng nhập bằng mật khẩu bạn vừa đặt.',
+    forgot: 'Quên mật khẩu?',
+    passwordReset: 'Mật khẩu mới đã được đặt. Đăng nhập bằng mật khẩu đó.',
   },
   session: {
     opening: 'Đang mở các cuộc trò chuyện…',
@@ -46,6 +48,7 @@ export const vi = {
     notHere: 'Có thể đường dẫn chưa đúng, hoặc bạn đang dùng tài khoản khác.',
     outdated: 'Có phiên bản mới. Trang này nhận tin chậm hơn cho đến khi tải lại.',
     reload: 'Tải lại trang',
+    changePassword: 'Đổi mật khẩu',
     signOut: 'Đăng xuất',
     signingOut: 'Đang đăng xuất…',
     signOutFailed:
@@ -159,6 +162,38 @@ export const vi = {
     missing:
       'Trang này cần đường dẫn xác minh trong email. Mở lại đường dẫn đó, hoặc nhập email để nhận đường dẫn mới.',
   },
+  forgotPassword: {
+    title: 'Quên mật khẩu',
+    subtitle: 'Nhập email của tài khoản. Bạn sẽ nhận một đường dẫn để đặt mật khẩu mới.',
+    submit: 'Gửi đường dẫn',
+    remembered: 'Nhớ ra mật khẩu rồi?',
+    openTitle: 'Mở email để đặt mật khẩu mới',
+    openBody:
+      'Nếu <strong>{email}</strong> có tài khoản, bạn sẽ nhận một đường dẫn trong ít phút. Đường dẫn dùng được một lần, trong 1 giờ.',
+    uncertainTitle: 'Mật khẩu có thể đã được đổi',
+    uncertain:
+      'Lần gửi trước có thể đã thành công dù bạn chưa nhận được trả lời. Thử đăng nhập bằng mật khẩu mới vừa đặt. Nếu không được, nhập lại email để nhận đường dẫn mới.',
+    missing:
+      'Trang này cần đường dẫn đặt mật khẩu mới trong email. Mở lại đường dẫn đó, hoặc nhập email để nhận đường dẫn mới.',
+  },
+  resetPassword: {
+    title: 'Đặt mật khẩu mới',
+    subtitle: 'Sau đó bạn đăng nhập lại trên mọi thiết bị.',
+    password: 'Mật khẩu mới',
+    submit: 'Đặt mật khẩu mới',
+    submitting: 'Đang đặt mật khẩu…',
+  },
+  changePassword: {
+    title: 'Đổi mật khẩu',
+    current: 'Mật khẩu hiện tại',
+    others: 'Đăng xuất khỏi các thiết bị khác',
+    othersHint: 'Nên bật nếu bạn nghĩ có người biết mật khẩu cũ.',
+    submit: 'Đổi mật khẩu',
+    submitting: 'Đang đổi mật khẩu…',
+    back: 'Quay lại',
+    done: 'Đã đổi mật khẩu.',
+    doneOthers: 'Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.',
+  },
   crash: {
     title: 'Trang này gặp lỗi',
     body: 'Tải lại trang để tiếp tục.',
@@ -173,6 +208,12 @@ export const vi = {
     passwordInvalid: 'Mật khẩu có ký tự không dùng được. Chọn mật khẩu khác.',
     passwordBreached: 'Mật khẩu này có trong một vụ lộ dữ liệu đã biết. Chọn mật khẩu khác.',
     passwordCheckUnavailable: 'Chưa kiểm tra được mật khẩu lúc này. Thử lại sau ít phút.',
+    currentPasswordRequired: 'Nhập mật khẩu hiện tại.',
+    currentPasswordWrong: 'Mật khẩu hiện tại chưa đúng. Kiểm tra lại rồi thử lần nữa.',
+    currentPasswordMaybeChanged:
+      'Mật khẩu hiện tại chưa đúng. Có thể lần trước đã đổi xong dù bạn chưa nhận được trả lời: khi đó mật khẩu hiện tại là mật khẩu mới bạn vừa đặt.',
+    passwordResetClosed: 'Hiện chưa đặt lại được mật khẩu. Thử lại sau.',
+    passwordChangeClosed: 'Hiện chưa đổi được mật khẩu. Thử lại sau.',
     displayNameRequired: 'Nhập tên bạn muốn mọi người thấy.',
     displayNameTooLong: 'Dùng nhiều nhất 64 ký tự.',
     displayNameInvalid: 'Tên có ký tự không dùng được. Nhập lại tên.',

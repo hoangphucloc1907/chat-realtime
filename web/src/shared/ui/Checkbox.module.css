@@ -1,0 +1,23 @@
+.field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.box {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field label {
+  cursor: pointer;
+}
+
+.hint {
+  grid-column: 2;
+  color: var(--mute);
+  font-size: var(--text-label);
+}
