@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { deviceName } from '../api/device';
 import { session } from '../api/session';
 import { takeTokenFromAddress } from '../features/account/linkToken';
 import {
@@ -156,7 +157,7 @@ describe('the page behind the link (FR-005, OQ-037)', () => {
       { path: CHECK, body: { token: 't1' } },
       {
         path: RESET,
-        body: { token: 't1', new_password: NEW, device: { name: 'Browser', id: other } },
+        body: { token: 't1', new_password: NEW, device: { name: deviceName(), id: other } },
       },
     ]);
     // The one that the server knows now, so that the sign-in counts as from a known device.
