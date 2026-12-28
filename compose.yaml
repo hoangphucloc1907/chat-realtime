@@ -66,6 +66,7 @@ x-api: &api
     APP_ROLE: api
     # Relaxed on a development machine, like the limits for sending.
     RateLimits__RegisterPerAddress__Permits: ${CHATCORE_REGISTER_LIMIT_ADDRESS:-10000}
+    RateLimits__ForgotPasswordPerAddress__Permits: ${CHATCORE_FORGOT_LIMIT_ADDRESS:-10000}
     Auth__Issuer: ${CHATCORE_AUTH_NAME:-chat-core-local}
     Auth__Audience: ${CHATCORE_AUTH_NAME:-chat-core-local}
     # The only origin that may refresh a session or sign out.

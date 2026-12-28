@@ -91,6 +91,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         ["POST /v1/auth/logout"] = "Also with an expired access token, or with the cookie alone (FR-004)",
         ["POST /v1/auth/password/forgot"] = "The person cannot sign in",
         ["POST /v1/auth/password/reset"] = "The token of the link is the proof",
+        ["POST /v1/auth/password/reset/check"] = "The token of the link is the proof",
     };
 
     /// <summary>In the contract, but not built: not covered. Building one moves it into one of the lists above.</summary>

@@ -25,6 +25,13 @@ internal sealed record ResetPasswordRequest(string? Token, string? NewPassword, 
     public Dictionary<string, JsonElement>? UnknownFields { get; init; }
 }
 
+internal sealed record CheckPasswordResetLinkRequest(string? Token)
+{
+    /// <summary>Ignored, only counted (ADR-0016).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownFields { get; init; }
+}
+
 internal sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword, bool? RevokeOtherSessions)
 {
     /// <summary>Ignored, only counted (ADR-0016).</summary>
@@ -36,12 +43,14 @@ internal static class PasswordEndpoints
 {
     private const string ForgotRoute = "/v1/auth/password/forgot";
     private const string ResetRoute = "/v1/auth/password/reset";
+    private const string CheckRoute = "/v1/auth/password/reset/check";
     private const string ChangeRoute = "/v1/auth/password/change";
 
     public static void MapPasswords(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(ForgotRoute, ForgotAsync).AllowAnonymous();
         endpoints.MapPost(ResetRoute, ResetAsync).AllowAnonymous();
+        endpoints.MapPost(CheckRoute, CheckAsync).AllowAnonymous();
         // Always the account of the access token: no field names another one.
         endpoints.MapPost(ChangeRoute, ChangeAsync).RequireAuthorization();
     }
@@ -82,6 +91,18 @@ internal static class PasswordEndpoints
         }
 
         return result.Value.DeviceId is null ? TypedResults.NoContent() : TypedResults.Ok(result.Value);
+    }
+
+    private static async Task<IResult> CheckAsync(
+        CheckPasswordResetLinkRequest request,
+        HttpContext http,
+        CheckPasswordResetLinkHandler handler,
+        IdentityMetrics metrics,
+        CancellationToken cancellationToken)
+    {
+        metrics.CountUnknownFields(CheckRoute, request.UnknownFields?.Count ?? 0);
+        var failure = await handler.HandleAsync(request.Token, http.Connection.RemoteIpAddress, cancellationToken);
+        return failure is null ? TypedResults.NoContent() : failure.ToProblem();
     }
 
     private static async Task<IResult> ChangeAsync(
