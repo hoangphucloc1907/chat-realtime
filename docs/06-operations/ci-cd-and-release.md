@@ -56,6 +56,7 @@ Target duration of the PR stage ≤ 15 minutes (`NFR-044`); measured on 2026-12-
 ## 3. Versioning and release
 
 - **SemVer** for releases: `MAJOR` for a new API/protocol version (`/v2`, `chatcore.v2`), `MINOR` for features, `PATCH` for fixes.
+- `web/package.json` has the version that the web client names in `hello`; a release raises it together with the tag, because `Gateway__MinClientVersion` compares it (STORY-0404).
 - Contract versions (`openapi.yaml`, `asyncapi.yaml`) are separate from the application version: `info.version` increases when the contract changes.
 - `CHANGELOG.md` follows Keep a Changelog, generated from Conventional Commits and then edited by hand.
 - Cadence: release when a valuable group of stories is done (usually 1–2 weeks); the prompt asks for "weekly production releases after launch", which for the demo profile means "a weekly release if there are changes".

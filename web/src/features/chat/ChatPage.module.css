@@ -1,6 +1,35 @@
 /* One of the two at a time, until both fit (design.md §3). */
 .page {
+  flex: 1;
+  min-height: 0;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
+}
+
+.outdated {
+  padding: var(--space-2) var(--space-4);
+  background: var(--warning);
+  color: var(--on-warning);
+  font-size: var(--text-label);
+}
+
+.outdated:empty {
+  padding: 0;
+}
+
+.outdated button {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .side,

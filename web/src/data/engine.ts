@@ -34,14 +34,19 @@ export function useLiveEngine(userId: string) {
   });
   useEffect(() => {
     const stop = engine.start();
-    const stopAsking = keepFresh(
-      async () => {
-        void engine.connect(); // When it fails, again with the next load. STORY-0404 decides better.
-        await engine.refresh();
-      },
-      () => !engine.isCurrent(),
-    );
+    // Not for a tab that was opened in the background: it would take the connection from the one that somebody reads,
+    // because a device has only one (4002).
+    const connectOnceSeen = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', connectOnceSeen);
+      void engine.connect();
+    };
+    document.addEventListener('visibilitychange', connectOnceSeen);
+    connectOnceSeen();
+    // Every 15 s while there is no WebSocket, or while something could not be read (realtime-protocol §9).
+    const stopAsking = keepFresh(engine.refresh, () => !engine.isCurrent());
     return () => {
+      document.removeEventListener('visibilitychange', connectOnceSeen);
       stopAsking();
       stop();
     };

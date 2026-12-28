@@ -21,6 +21,13 @@ interface StoredThread extends Held {
   conversation_id: string;
   /** Of the member list when messages were read last; 0 when the server does not tell (BR-008). */
   membershipVersion: number;
+  /** All changes up to this mod_seq are applied; `M` in realtime-protocol §7. Missing in what earlier versions stored. */
+  lastModSeq?: number;
+  /**
+   * The membership is over, and all changes until then were read. The server names no number of changes to former members,
+   * so nothing else says that there is nothing left to ask for.
+   */
+  isClosed?: boolean;
 }
 
 /** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
@@ -42,11 +49,15 @@ export interface Pending {
   isRefused: boolean;
 }
 
-/** How far down the list of conversations was read. */
+/** How far down the list of conversations was read, and when. */
 interface StoredInbox {
   id: 'inbox';
-  /** The last place that was read; null when there are no others. */
-  until: Place | null;
+  /** The last place that was read; null when there are no others, missing when nothing was read. */
+  until?: Place | null;
+  /** When the last complete sync began, by the clock of the server (ADR-0009). */
+  syncedAt?: string | undefined;
+  /** Another one means that the server was restored from a backup, and what is stored here may be wrong (RB-07). */
+  epoch?: number;
 }
 
 /** What an answer or an event has left open. */
@@ -61,7 +72,7 @@ export interface Page {
   items: Message[];
   has_more_before: boolean;
   has_more_after: boolean;
-  head?: { last_seq: number; membership_version: number } | undefined;
+  head?: { last_seq: number; last_mod_seq: number; membership_version: number } | undefined;
 }
 
 /**
@@ -122,8 +133,132 @@ export class LocalStore extends Dexie {
       this.messages,
       this.inbox,
       async () => {
-        await this.inbox.put({ id: 'inbox', until: until && placeOf(until) });
+        await this.inbox.put({
+          ...(await this.inbox.get('inbox')),
+          id: 'inbox',
+          until: until && placeOf(until),
+        });
         return this.putConversations(items);
+      },
+    );
+  }
+
+  /** The whole list up to what the last sync had is here now, as it was at that time. */
+  async setSynced(syncedAt: string) {
+    await this.transaction('rw', this.inbox, async () => {
+      const stored = await this.inbox.get('inbox');
+      if (stored !== undefined) await this.inbox.put({ ...stored, syncedAt });
+    });
+  }
+
+  /**
+   * Deletes what the server has said when it has another epoch than before: a seq may belong to another message now. What
+   * is on its way to the server stays (realtime-protocol §2). Returns whether anything was deleted.
+   */
+  adoptEpoch(epoch: number): Promise<boolean> {
+    return this.transaction(
+      'rw',
+      this.conversations,
+      this.sync_state,
+      this.messages,
+      this.inbox,
+      async () => {
+        const stored = await this.inbox.get('inbox');
+        if (stored?.epoch === epoch) return false;
+        const isOther = stored?.epoch !== undefined;
+        if (isOther) {
+          await this.conversations.clear();
+          await this.sync_state.clear();
+          await this.messages.clear();
+        }
+        await this.inbox.put({ ...(isOther ? {} : stored), id: 'inbox', epoch });
+        return isOther;
+      },
+    );
+  }
+
+  /** The conversations with messages here of which the server has more or newer ones. */
+  behind(): Promise<string[]> {
+    return this.transaction('r', this.conversations, this.sync_state, async () => {
+      const ids: string[] = [];
+      for (const held of await this.sync_state.toArray()) {
+        const conversation = await this.conversations.get(held.conversation_id);
+        if (conversation === undefined) continue;
+        const { head, me } = conversation;
+        const isBehind = head.last_seq > held.last || head.last_mod_seq > (held.lastModSeq ?? 0);
+        const isUnread = me.left_at_seq != null && held.isClosed !== true;
+        if (isBehind || isUnread) ids.push(held.conversation_id);
+      }
+      return ids;
+    });
+  }
+
+  /** So many are missing that the newest ones take the place of all that are here (FR-072). */
+  startOver(id: string, newest: Page) {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        await this.dropMessages(id);
+        return this.putNewest(id, newest);
+      },
+    );
+  }
+
+  /**
+   * Applies messages that were changed after `after`, the oldest change first. `until`: everything up to there is in this
+   * answer, also when the last changes are not for this user; `isClosed`: there will be no more.
+   */
+  putChanges(
+    id: string,
+    received: Message[],
+    { after, until, isClosed }: { after: number; until: number; isClosed: boolean },
+  ): Promise<Missing> {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        const missing = await this.putMessages(id, received);
+        const held = await this.sync_state.get(id);
+        // Something else has taken the place of what was here; the changes before `after` may be missing.
+        if (held === undefined || (held.lastModSeq ?? 0) < after) return missing;
+        const newest = Math.max(until, ...received.map(({ mod_seq: version }) => version));
+        await this.sync_state.put({
+          ...held,
+          lastModSeq: Math.max(held.lastModSeq ?? 0, newest),
+          ...(isClosed && { isClosed }),
+        });
+        return missing;
+      },
+    );
+  }
+
+  /** One change from an event. `isNext`: no changes before it are missing. */
+  putChange(id: string, message: Message): Promise<{ missing: Missing; isNext: boolean }> {
+    const { conversations, sync_state, messages, pending_messages } = this;
+    return this.transaction(
+      'rw',
+      conversations,
+      sync_state,
+      messages,
+      pending_messages,
+      async () => {
+        const missing = await this.putMessages(id, [message]);
+        const held = await this.sync_state.get(id);
+        const known = held?.lastModSeq ?? 0;
+        const isNext = held === undefined || message.mod_seq <= known + 1;
+        if (held !== undefined && message.mod_seq === known + 1) {
+          await this.sync_state.put({ ...held, lastModSeq: message.mod_seq });
+        }
+        return { missing, isNext };
       },
     );
   }
@@ -230,6 +365,8 @@ export class LocalStore extends Dexie {
           last,
           hasOlder: page.has_more_before,
           membershipVersion: page.head?.membership_version ?? 0,
+          // The head is of a moment before the messages, so none of them is older than it says.
+          lastModSeq: page.head?.last_mod_seq ?? 0,
         });
         // An event may have come while the page was on its way.
         return { ...nothing, after: conversation.head.last_seq > last ? last : null };
@@ -237,8 +374,11 @@ export class LocalStore extends Dexie {
     );
   }
 
-  /** The page before the stored messages. False when it does not fit any more. */
-  putOlder(id: string, page: Page) {
+  /**
+   * The page before the stored messages. False when it does not fit any more, or when changes were applied since
+   * `lastModSeq`, when the page was asked for: one of its messages may have been recalled meanwhile.
+   */
+  putOlder(id: string, page: Page, lastModSeq: number) {
     return this.transaction(
       'rw',
       this.sync_state,
@@ -246,6 +386,7 @@ export class LocalStore extends Dexie {
       this.pending_messages,
       async () => {
         const held = await this.sync_state.get(id);
+        if ((held?.lastModSeq ?? 0) !== lastModSeq) return false;
         const joined = held && applyOlder(held, page.items, page.has_more_before);
         if (!held || !joined) return false;
         await this.messages.bulkPut(page.items);

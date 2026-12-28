@@ -199,10 +199,16 @@ describe('the summary of a conversation', () => {
     expect(apply(left, message(1))).toBe(left);
   });
 
-  test('a recalled last message changes the preview only', () => {
+  test('a recalled last message changes the preview and the number of changes only', () => {
     const before = apply(conversation(), message(1), message(2));
     const after = apply(before, message(2, 1, { content: null }));
-    expect(after).toEqual({ ...before, last_message: message(2, 1, { content: null }) });
+    expect(after).toEqual({
+      ...before,
+      head: { ...before.head, last_mod_seq: 1 },
+      last_message: message(2, 1, { content: null }),
+    });
+    // An answer of the server from before the change does not take it back.
+    expect(newerConversation(after, before)).toBe(after);
   });
 
   test('changes of the members count once, also when they arrive again', () => {

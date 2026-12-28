@@ -47,6 +47,8 @@ export const en: Messages = {
     memberCount: '{count, plural, one {# member} other {# members}}',
     notHereTitle: 'This conversation is not here',
     notHere: 'The address may be wrong, or you are using another account.',
+    outdated: 'There is a new version. Until you reload, messages arrive later on this page.',
+    reload: 'Reload the page',
     changePassword: 'Change password',
     signOut: 'Sign out',
     signingOut: 'Signing out…',

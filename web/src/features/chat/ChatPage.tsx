@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { session } from '../../api/session';
-import { EngineContext, useLiveEngine } from '../../data/engine';
+import { EngineContext, useEngine, useLiveEngine } from '../../data/engine';
 import { useSession } from '../../data/session';
 import { Button } from '../../shared/ui/Button';
 import { DisplayOptions } from '../../shared/ui/DisplayOptions';
@@ -32,34 +32,61 @@ function Chat({ me }: { me: Schema<'Me'> }) {
 
   return (
     <EngineContext value={engine}>
-      <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
-        <div className={styles.side}>
-          {isList && !isWide && (
-            <div className={styles.heading}>
-              <ScreenTitle>{t('title')}</ScreenTitle>
-            </div>
-          )}
-          <header className={styles.header}>
-            <Logo />
-            <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
-              <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M10 3.5v13M3.5 10h13" />
-              </svg>
-            </Link>
-          </header>
-          <nav ref={setList} className={styles.list} aria-label={t('title')}>
-            <ErrorBoundary>
-              <ConversationList scroller={list} />
-            </ErrorBoundary>
-          </nav>
-          <Account me={me} />
+      <div className={styles.app}>
+        <Outdated />
+        <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
+          <div className={styles.side}>
+            {isList && !isWide && (
+              <div className={styles.heading}>
+                <ScreenTitle>{t('title')}</ScreenTitle>
+              </div>
+            )}
+            <header className={styles.header}>
+              <Logo />
+              <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
+                <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 3.5v13M3.5 10h13" />
+                </svg>
+              </Link>
+            </header>
+            <nav ref={setList} className={styles.list} aria-label={t('title')}>
+              <ErrorBoundary>
+                <ConversationList scroller={list} />
+              </ErrorBoundary>
+            </nav>
+            <Account me={me} />
+          </div>
+          <main className={styles.pane}>
+            {/* Another address gets another chance after a failure. */}
+            <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
+          </main>
         </div>
-        <main className={styles.pane}>
-          {/* Another address gets another chance after a failure. */}
-          <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
-        </main>
       </div>
     </EngineContext>
+  );
+}
+
+/** The server refuses the WebSocket of this version (4009). Everything goes on, but new messages come late. */
+function Outdated() {
+  const t = useTranslations('chat');
+  const { status } = useEngine();
+  // There from the beginning, so that a screen reader reads what comes into it.
+  return (
+    <p className={styles.outdated} role="status">
+      {status.isOutdated && (
+        <>
+          {t('outdated')}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              location.reload();
+            }}
+          >
+            {t('reload')}
+          </button>
+        </>
+      )}
+    </p>
   );
 }
 
