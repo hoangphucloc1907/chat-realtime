@@ -97,6 +97,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Fonts under OFL-1.1 are allowed (`OQ-032`); `scripts/check-licences.mjs` accepts them only for Fontsource packages.
 
 ### Fixed
+- STORY-0404: a message that is sent while no api runs is tried again by itself. Before, the web client took the plain-text `404` of Traefik for a refusal, and the message waited for the user. A message that is tried again by itself, also after `5xx` or `429`, now says so instead of "Not sent".
 - A list of messages no longer jumps back to its end when something arrives in the same moment in which somebody scrolls up.
 - At 320 px a long display name no longer pushes the sign-out button out of the page.
 - STORY-0401: a WebSocket frame of 4,097 bytes, one more than allowed, is refused with `1009` like every longer one.

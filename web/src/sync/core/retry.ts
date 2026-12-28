@@ -8,9 +8,18 @@ interface Problem {
 export const isUncertain = ({ status }: Problem) =>
   status === undefined || status >= 500 || status === 408;
 
+/**
+ * Traefik answers 404 as plain text while no api runs. Every 404 of the api has a code of its own (api-guidelines §4).
+ * The message has not got to the api, so this is not uncertain.
+ */
+const isWithoutServer = ({ code, status }: Problem) => status === 404 && code === 'unknown';
+
 /** Trying again by itself can help. Everything else is a refusal, and only the user can decide about it (ADR-0008). */
 export const isTemporary = (problem: Problem) =>
-  isUncertain(problem) || problem.status === 429 || problem.status === 401;
+  isUncertain(problem) ||
+  isWithoutServer(problem) ||
+  problem.status === 429 ||
+  problem.status === 401;
 
 /** ASSUMPTION, as for reconnecting (realtime-protocol §9): 1 s, 2 s, 4 s … at most 30 s. */
 const FIRST = 1_000;

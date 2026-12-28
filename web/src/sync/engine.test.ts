@@ -218,6 +218,31 @@ describe('the send queue (FR-050)', () => {
     expect(await engine.store.pending_messages.count()).toBe(0);
   });
 
+  test('while no api runs the proxy answers 404: the message is sent when there is one again', async () => {
+    const server = createServer();
+    let isRunning = false;
+    const sent = await signIn({
+      ...server.routes,
+      [server.SEND]: (request, body) =>
+        isRunning
+          ? (server.routes[server.SEND]?.(request, body) ?? Response.error())
+          : new Response('404 page not found\n', {
+              status: 404,
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            }),
+    });
+    const { engine } = openTab();
+    await engine.loadInbox();
+    engine.openThread('c1');
+    await engine.send('c1', 'Hi');
+    await until(() => {
+      expect(sent.filter(({ route }) => route === server.SEND).length).toBeGreaterThan(1);
+    });
+    isRunning = true;
+    await waitForTexts(engine, ['Hi']);
+    expect(await engine.store.pending_messages.count()).toBe(0);
+  });
+
   test('one that may be stored already cannot be deleted', async () => {
     const server = createServer();
     vi.mocked(Math.random).mockReturnValue(1);
