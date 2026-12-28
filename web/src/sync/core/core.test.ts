@@ -291,6 +291,7 @@ describe('trying again (ADR-0008)', () => {
     ['a server error with a code of its own', { code: 'hook_timeout', status: 503 }, true],
     ['too many requests', { code: 'rate_limited', status: 429 }, true],
     ['an expired token', { code: 'unauthorized', status: 401 }, true],
+    ['the 404 of the proxy while no api runs', { code: 'unknown', status: 404 }, true],
     ['a refusal', { code: 'not_found', status: 404 }, false],
     ['a page of a firewall', { code: 'unknown', status: 403 }, false],
   ])('%s: tried again by itself %j %s', (_, answer, expected) => {

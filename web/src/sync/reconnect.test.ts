@@ -434,6 +434,28 @@ describe('the full sync (ADR-0009)', () => {
     expect(server.asked).toEqual(['sync/inbox']);
   });
 
+  test('finds a message whose transaction was still open during the last sync (ADR-0009 §1)', async () => {
+    const MINUTE = 60_000;
+    const server = createServer();
+    server.add('late');
+    // One full page of conversations, all active after the late message.
+    for (let number = 0; number < 50; number++) {
+      server.now = HOUR - 3 * MINUTE + number * 1_000;
+      server.add(`c${String(number)}`);
+    }
+    server.now = HOUR;
+    const { engine } = await online(server, ['late']);
+
+    // Committed only now, but its time is from before the last sync, and nothing on the first page has changed.
+    server.now = HOUR - 4 * MINUTE;
+    server.add('late');
+    server.now = HOUR + 1_000;
+    await engine.refresh();
+    await until(async () => {
+      expect(await textsOf(engine, 'late')).toEqual(texts('late', 1, 2));
+    });
+  });
+
   test('of more than 1,000 missing messages only the newest are read, and older ones on demand', async () => {
     const server = createServer();
     server.add('a', 3);
