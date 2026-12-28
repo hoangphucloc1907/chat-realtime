@@ -12,10 +12,13 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
         IReadOnlyCollection<Delivery> deliveries, DateTimeOffset receivedAt, CancellationToken cancellationToken)
     {
         var database = valkey.GetDatabase();
+        // A batch of receipts names the same members again and again.
+        var users = deliveries.SelectMany(delivery => delivery.UserIds).Distinct().ToArray();
         // The commands of one step are sent together, without waiting for each answer (CG-56).
-        var targets = (await Task.WhenAll(deliveries.Select(FindTargetsAsync)).WaitAsync(cancellationToken))
-            .SelectMany(group => group)
-            .ToArray();
+        var found = await Task.WhenAll(users.Select(user => database.HashGetAllAsync(GatewayKeys.Routes(user))))
+            .WaitAsync(cancellationToken);
+        var routes = users.Zip(found).ToDictionary(pair => pair.First, pair => pair.Second);
+        var targets = deliveries.SelectMany(FindTargets).ToArray();
         var gateways = targets.Select(target => target.GatewayId).Distinct().ToArray();
         var alive = await Task.WhenAll(gateways.Select(gateway => database.KeyExistsAsync(GatewayKeys.Alive(gateway))))
             .WaitAsync(cancellationToken);
@@ -25,29 +28,31 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
         await Task.WhenAll(entries.Select(target =>
             // NOMKSTREAM: the stream belongs to the gateway. When it is gone, so is the gateway.
             database.ExecuteAsync(
-                "XADD", (RedisKey)GatewayKeys.Stream(target.GatewayId),
-                "NOMKSTREAM", "MAXLEN", "~", GatewayKeys.MaxStreamLength, "*",
-                GatewayKeys.TargetsField, string.Join(',', target.DeviceIds),
-                GatewayKeys.PayloadField, (RedisValue)target.Frame,
-                GatewayKeys.TraceParentField, Activity.Current?.Id ?? "",
-                GatewayKeys.ReceivedAtField, receivedAt == default ? "" : receivedAt.ToUnixTimeMilliseconds())))
+                "XADD",
+                [
+                    (RedisKey)GatewayKeys.Stream(target.GatewayId),
+                    "NOMKSTREAM", "MAXLEN", "~", GatewayKeys.MaxStreamLength, "*",
+                    GatewayKeys.TargetsField, string.Join(',', target.DeviceIds),
+                    GatewayKeys.PayloadField, (RedisValue)target.Frame,
+                    GatewayKeys.TraceParentField, Activity.Current?.Id ?? "",
+                    GatewayKeys.ReceivedAtField, receivedAt == default ? "" : receivedAt.ToUnixTimeMilliseconds(),
+                    .. target.Capability is null ? (object[])[] : [GatewayKeys.CapabilityField, target.Capability],
+                ])))
             .WaitAsync(cancellationToken);
         metrics.CountEntries(entries.Length, living.Count);
         return;
 
-        async Task<IEnumerable<Target>> FindTargetsAsync(Delivery delivery)
+        IEnumerable<Target> FindTargets(Delivery delivery)
         {
             var now = time.GetUtcNow();
-            var routes = await Task.WhenAll(
-                delivery.UserIds.Select(user => database.HashGetAllAsync(GatewayKeys.Routes(user))));
             return
-                from entry in routes.SelectMany(devices => devices)
+                from entry in delivery.UserIds.SelectMany(user => routes[user])
                 let route = Route.Parse(entry.Value)
                 where route is not null && route.Value.ExpiresAt > now
                 let device = Guid.Parse(entry.Name.ToString())
                 where device != delivery.ExceptDeviceId
                 group device by route.Value.GatewayId into devices
-                select new Target(devices.Key, [.. devices], delivery.Frame);
+                select new Target(devices.Key, [.. devices], delivery.Frame, delivery.Capability);
         }
     }
 
@@ -59,5 +64,5 @@ internal sealed class ValkeyRealtimeFanout(IConnectionMultiplexer valkey, Messag
     public Task<bool> IsDeliveredAsync(Guid conversationId, long seq, CancellationToken cancellationToken) =>
         valkey.GetDatabase().KeyExistsAsync(GatewayKeys.FanoutDone(conversationId, seq)).WaitAsync(cancellationToken);
 
-    private sealed record Target(Guid GatewayId, IReadOnlyList<Guid> DeviceIds, ReadOnlyMemory<byte> Frame);
+    private sealed record Target(Guid GatewayId, IReadOnlyList<Guid> DeviceIds, ReadOnlyMemory<byte> Frame, string? Capability);
 }

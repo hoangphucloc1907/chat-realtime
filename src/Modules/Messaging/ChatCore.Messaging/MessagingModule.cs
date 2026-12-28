@@ -6,9 +6,11 @@ using ChatCore.Messaging.Endpoints;
 using ChatCore.Messaging.Infrastructure;
 using ChatCore.Platform.Configuration;
 using ChatCore.Platform.Events;
+using ChatCore.Platform.Realtime;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace ChatCore.Messaging;
@@ -38,6 +40,7 @@ public static class MessagingModule
             services.AddSingleton<ReadHistoryHandler>();
             services.AddSingleton<ListChangesHandler>();
             services.AddSingleton<ReadInboxHandler>();
+            services.AddSingleton<AdvanceReceiptsHandler>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
             services.AddSingleton<OpenDirectHandler>();
             services.AddSingleton<CreateGroupHandler>();
@@ -54,15 +57,20 @@ public static class MessagingModule
             services.AddFanoutRepair();
         }
 
+        if (configuration.GetAppRole() is AppRole.Worker && configuration.GetValue<bool>(ReceiptCommands.FlagKey))
+        {
+            services.AddReceipts();
+        }
+
         return services;
     }
 
     private static void AddFanoutRepair(this IServiceCollection services)
     {
         services.AddSingleton<MessagingMetrics>();
-        services.AddSingleton<MessageStoreMetrics>();
+        services.TryAddSingleton<MessageStoreMetrics>();
         services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
-        services.AddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+        services.TryAddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
         services.AddSingleton<IRecipients, CachedRecipients>();
         services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
         services.AddSingleton<MembershipChangedHook>();
@@ -71,6 +79,23 @@ public static class MessagingModule
             FanoutRepair.Name,
             provider => provider.GetRequiredService<FanoutRepair>(),
             events => events.On<MessageCreatedV1>(MessageCreatedV1.EventType));
+    }
+
+    private static void AddReceipts(this IServiceCollection services)
+    {
+        services.AddOptions<ReceiptOptions>()
+            .BindConfiguration(ReceiptOptions.Section)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<ReceiptOptions>>().Value);
+        services.TryAddSingleton<MessageStoreMetrics>();
+        services.TryAddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+        services.AddSingleton<ReceiptMetrics>();
+        services.AddSingleton<IReceiptInbox, ValkeyReceiptInbox>();
+        services.AddSingleton<IReceiptStore, PostgreSqlReceiptStore>();
+        services.AddSingleton<ReceiptSummaries>();
+        services.AddHostedService(provider => provider.GetRequiredService<ReceiptSummaries>());
+        services.AddHostedService<ReceiptApplier>();
     }
 
     private static void AddSendPipeline(this IServiceCollection services)

@@ -24,6 +24,12 @@ public static class GatewayKeys
     /// <summary>When the API received the request, in Unix milliseconds, for chat_delivery_latency_seconds.</summary>
     public const string ReceivedAtField = "received_at";
 
+    /// <summary>
+    /// The capability a connection must have negotiated to get the frame; without this field every target gets it. Who has
+    /// which one is known only to the gateway that holds the connection.
+    /// </summary>
+    public const string CapabilityField = "capability";
+
     /// <summary>In an entry that is no frame but tells the gateway to do something, such as <see cref="CloseSession"/>.</summary>
     public const string ControlField = "control";
 

@@ -42,13 +42,14 @@ public sealed class RealtimeClient : IAsyncDisposable
     public HttpStatusCode HandshakeStatus => _socket.HttpStatusCode;
 
     /// <summary>Opens the connection and completes the hello exchange.</summary>
-    public static Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user) => ConnectAsync(gateway, user.Token);
+    public static Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user, params string[] capabilities) =>
+        ConnectAsync(gateway, user.Token, DefaultOrigin, capabilities);
 
     public static async Task<RealtimeClient> ConnectAsync(
-        RoleHost gateway, string ticket, string origin = DefaultOrigin)
+        RoleHost gateway, string ticket, string origin = DefaultOrigin, params string[] capabilities)
     {
         var client = await OpenAsync(gateway, ticket, origin);
-        await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities = Array.Empty<string>() });
+        await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities });
         var reply = await client.ReceiveAsync();
         Assert.Equal("hello_ok", reply.GetProperty("type").GetString());
         return client;

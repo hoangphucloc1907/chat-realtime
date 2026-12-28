@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text.Json.Serialization;
 using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Identity;
+using ChatCore.Platform.Realtime;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +16,7 @@ internal sealed partial class ConnectionHandler(
     LocalConnections connections,
     SessionGuard sessions,
     IEnumerable<GatewayCapability> capabilities,
+    IReceiptCommands receipts,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
@@ -159,6 +161,15 @@ internal sealed partial class ConnectionHandler(
                     connection.TrySend(Frames.Write("pong", new { ServerTime = Now() }, time, frame.Id));
                     await IgnoreValkeyErrorsAsync(() => RefreshRouteAsync(connection), connection);
                     break;
+                case { Type: ReceiptReport.DeliveredType or ReceiptReport.ReadType }
+                    when !_capabilities.Contains(GatewayCapability.Receipts):
+                    break; // Switched off. The client reports again at the next read.
+                case { Type: ReceiptReport.DeliveredType or ReceiptReport.ReadType, Receipts: null }:
+                    SendError(connection, "invalid_frame", frame.Id);
+                    break;
+                case { Receipts: { } reports }:
+                    await ForwardAsync(connection, reports);
+                    break;
                 case { Type: "presence_subscribe" } when !connection.Capabilities.Contains("presence.v1"):
                     // The client waits for an answer, unlike after typing, which is ignored (realtime-protocol §4).
                     SendError(connection, "capability_not_negotiated", frame.Id);
@@ -166,6 +177,23 @@ internal sealed partial class ConnectionHandler(
                 default:
                     break; // Unknown frames are ignored (ADR-0016), and so are those of later stories.
             }
+        }
+    }
+
+    /// <summary>
+    /// Hands reports to the worker, which checks the rights and stores them (ADR-0010). Waiting for the answer keeps the
+    /// frames of a connection in their order and lets a slow Valkey slow this client down, not the memory grow.
+    /// </summary>
+    private async Task ForwardAsync(ClientConnection connection, IReadOnlyList<ReceiptReport> reports)
+    {
+        var (user, device, now) = (connection.Identity.UserId, connection.Identity.DeviceId, time.GetUtcNow());
+        if (!await receipts.TryAddAsync(
+            [.. reports.Select(report => new ReceiptCommand(
+                user, device, report.ConversationId, report.DeliveredSeq, report.ReadSeq, now))],
+            CancellationToken.None))
+        {
+            // Valkey is away. The pointers advance with the next report, and after the interruption the client syncs.
+            LogReceiptsLost(logger, connection.Id);
         }
     }
 
@@ -279,6 +307,9 @@ internal sealed partial class ConnectionHandler(
 
     [LoggerMessage(LogLevel.Error, "Connection {ConnectionId} failed")]
     private static partial void LogFailed(ILogger logger, Guid connectionId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Receipts of connection {ConnectionId} could not be handed to the worker")]
+    private static partial void LogReceiptsLost(ILogger logger, Guid connectionId);
 
     [LoggerMessage(LogLevel.Warning, "The route of connection {ConnectionId} could not be updated")]
     private static partial void LogRouteFailed(ILogger logger, Guid connectionId, Exception exception);

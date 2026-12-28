@@ -1,7 +1,11 @@
 namespace ChatCore.Messaging.Application.Ports;
 
-/// <summary>One frame for all connected devices of some users, except the device that caused it.</summary>
-internal sealed record Delivery(IReadOnlyCollection<Guid> UserIds, Guid? ExceptDeviceId, ReadOnlyMemory<byte> Frame);
+/// <summary>
+/// One frame for all connected devices of some users, except the device that caused it. With
+/// <paramref name="Capability"/>, only for connections that have it (realtime-protocol §4).
+/// </summary>
+internal sealed record Delivery(
+    IReadOnlyCollection<Guid> UserIds, Guid? ExceptDeviceId, ReadOnlyMemory<byte> Frame, string? Capability = null);
 
 /// <summary>Port RealtimeFanout (ADR-0005). Best effort: a client finds a missed message by its seq.</summary>
 internal interface IRealtimeFanout

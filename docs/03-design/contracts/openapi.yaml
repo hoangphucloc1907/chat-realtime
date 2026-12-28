@@ -747,6 +747,9 @@ paths:
       tags: [conversations]
       operationId: advanceReceipts
       summary: Report delivered/read over REST when there is no WebSocket (ADR-0010)
+      description: |
+        At least one of the two pointers. Read up to N means received up to N (BR-014). A pointer beyond the last message the caller can read is taken as that message; a smaller one than before changes nothing. Former members may report within their read window, which nobody else is told.
+        `404` also while the feature flag `messaging.receipts` is off.
       requestBody:
         required: true
         content:
@@ -758,7 +761,11 @@ paths:
                 read_seq: { $ref: './schemas/common.schema.json#/$defs/Seq' }
       responses:
         '202': { description: Accepted; applied asynchronously and only increases }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   # ---------------------------------------------------------------- members
   /v1/conversations/{conversation_id}/members:

@@ -1,0 +1,37 @@
+using ChatCore.Messaging.Domain;
+
+namespace ChatCore.Messaging.Application.Ports;
+
+/// <param name="Stored">The pointers.</param>
+/// <param name="Others">
+/// Who gets a <c>receipt</c>: the other current members. Empty when nobody may be told: the person has left (BR-008), has
+/// not accepted the conversation (BR-019), or the group is large.
+/// </param>
+/// <param name="IsCounted">A large group: only numbers are told (BR-015).</param>
+internal sealed record AdvancedReceipt(StoredReceipt Stored, IReadOnlyList<Guid> Others, bool IsCounted);
+
+/// <summary>How many of the other current members have received and read a message.</summary>
+internal sealed record ReceiptCount(Guid SenderId, long Seq, int DeliveredCount, int ReadCount);
+
+/// <summary>Port: the read pointers of the members (ADR-0010).</summary>
+internal interface IReceiptStore
+{
+    /// <summary>
+    /// Moves the pointers forward, never back and never beyond the last message the person can read (INV-18). People without
+    /// access are left out: this is the check of the rights that the gateway does not make (TH-01).
+    /// </summary>
+    /// <param name="receipts">One per person and conversation.</param>
+    /// <param name="includeUnchanged">
+    /// Returns also those that had nothing to move, because an earlier attempt may have stored them without telling anybody.
+    /// </param>
+    /// <param name="cancellationToken">Ends the write.</param>
+    Task<IReadOnlyList<AdvancedReceipt>> AdvanceAsync(
+        IReadOnlyCollection<MergedReceipt> receipts, bool includeUnchanged, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For the newest <paramref name="limit"/> messages after <paramref name="afterSeq"/> that were written by people who
+    /// are still members.
+    /// </summary>
+    Task<IReadOnlyList<ReceiptCount>> CountAsync(
+        Guid conversationId, long afterSeq, int limit, CancellationToken cancellationToken);
+}

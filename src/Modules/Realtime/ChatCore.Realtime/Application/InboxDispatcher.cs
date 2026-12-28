@@ -47,8 +47,14 @@ internal sealed class InboxDispatcher(
         var sent = 0;
         foreach (var device in entry.DeviceIds)
         {
+            var connection = connections.Find(device);
+            if (entry.Capability is { } needed && connection?.Capabilities.Contains(needed) != true)
+            {
+                continue; // The client did not say that it understands the frame (realtime-protocol §4).
+            }
+
             // Only queues the frame, so one slow client does not delay the others.
-            if (connections.Find(device)?.TrySend(entry.Frame) == true)
+            if (connection?.TrySend(entry.Frame) == true)
             {
                 sent++;
             }

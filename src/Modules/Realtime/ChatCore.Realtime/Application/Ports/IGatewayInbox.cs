@@ -3,9 +3,15 @@ namespace ChatCore.Realtime.Application.Ports;
 /// <summary>What another role wants from this gateway.</summary>
 internal abstract record InboxEntry(string? TraceParent);
 
-/// <summary>A frame for some devices connected to this gateway.</summary>
+/// <summary>
+/// A frame for some devices connected to this gateway; with <paramref name="Capability"/>, only for those that have it.
+/// </summary>
 internal sealed record DeliveryEntry(
-    IReadOnlyList<Guid> DeviceIds, ReadOnlyMemory<byte> Frame, string? TraceParent, DateTimeOffset? ReceivedAt)
+    IReadOnlyList<Guid> DeviceIds,
+    ReadOnlyMemory<byte> Frame,
+    string? TraceParent,
+    DateTimeOffset? ReceivedAt,
+    string? Capability = null)
     : InboxEntry(TraceParent);
 
 /// <summary>The session has ended.</summary>
