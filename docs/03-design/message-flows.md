@@ -613,6 +613,10 @@ sequenceDiagram
         WK->>M: Email with the link, in the language of the account (timeout 5 s)
         WK->>PG: Use up the earlier reset tokens
     end
+    C->>API: POST /v1/auth/password/reset/check {token}, when the link is opened
+    API->>API: Rate limit per address
+    API->>PG: Token unused and valid, account active?
+    API-->>C: 204, or 410: the page asks for the email again
     C->>API: POST /v1/auth/password/reset {token, new_password, device?}
     API->>PG: Token unused and valid, account active? Otherwise 410, before anything else is done
     API->>API: Rate limit per account; BR-002: length, breached password list; Argon2id
@@ -649,7 +653,11 @@ sequenceDiagram
 
 **A wrong current password writes the audit entry** `auth.password.change_failed` (`FR-095`; EM/PO, 2026-12-25), also when the client does not wait for the answer. It names the account as the target and not as the actor, because the session may be stolen, and has the ID of the session, never the input. There is none for `429`, `422` and `503`, nor when the password was right but it changed, or the session ended, before the change got the lock.
 
-**The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page behind it comes with part 2 of STORY-0104.
+**The link** is `{Public__AppUrl}/reset-password#token=…`: the token is in the fragment, which browsers do not send to a server. The page takes it out of the address before anything renders and keeps it only in memory.
+
+**Checking the link** (`OQ-037`) follows the rules of the other link (F14): it does not use the link up, does not count as an attempt and is limited to 60 per hour and address (`CheckPasswordResetLinkPerAddress`, `ASSUMPTION`); without an answer, or with any error other than `410`, the page shows the form. It answers `204` and does not name the email: after a reset the user signs in anyway.
+
+**In the web client** a reset asks for the session once more, so a browser that was signed in to this account shows the sign-in page, and one that is signed in to another account keeps that session. When the answer to a reset is lost and the next attempt gets `410`, the page says that the password may have been changed. The same happens under the field for the current password when the answer to a change was lost. A wrong current password (`auth.invalid_credentials`) starts no refresh; only `unauthorized` does.
 
 ## F16. Session list, sign-out, remote sign-out
 

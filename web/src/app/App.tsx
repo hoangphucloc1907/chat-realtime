@@ -1,5 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { ChangePasswordPage } from '../features/account/ChangePasswordPage';
+import { ForgotPasswordPage } from '../features/account/ForgotPasswordPage';
 import { RegisterPage } from '../features/account/RegisterPage';
+import { ResetPasswordPage } from '../features/account/ResetPasswordPage';
 import { SignInPage } from '../features/account/SignInPage';
 import { VerifyEmailPage } from '../features/account/VerifyEmailPage';
 import { ChatPage } from '../features/chat/ChatPage';
@@ -20,14 +23,18 @@ export function App() {
                 <Route path="/" element={<StartPane />} />
                 <Route path="/new" element={<NewPane />} />
                 <Route path="/c/:conversationId" element={<ConversationPane />} />
+                <Route path="/password" element={<ChangePasswordPage />} />
               </Route>
             </Route>
             <Route element={<SignedOut />}>
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/sign-in" element={<SignInPage />} />
             </Route>
-            {/* The address is in the emails (AccountEmails.cs). */}
+            {/* Also for somebody who is signed in and no longer knows the password. */}
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            {/* These addresses are in the emails (AccountEmails.cs). */}
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

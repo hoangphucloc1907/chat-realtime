@@ -60,10 +60,42 @@
   margin-top: var(--space-4);
 }
 
+/* Nothing while there is no news. */
+.news:has(> :not(:empty)) {
+  margin-top: var(--space-4);
+}
+
 .form {
   display: grid;
   gap: var(--space-5);
   margin-top: var(--space-4);
+}
+
+.button {
+  display: grid;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Beside the list, in the middle of the pane. */
+.pane {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.bar {
+  min-height: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.below {
+  margin-top: var(--space-5);
 }
 
 .subtitle {

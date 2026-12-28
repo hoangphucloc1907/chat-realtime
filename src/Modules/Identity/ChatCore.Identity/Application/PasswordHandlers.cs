@@ -120,28 +120,57 @@ internal sealed class ResetPasswordHandler(
         return new PasswordResetView(outcome.DeviceId);
     }
 
-    private static Failure? Validate(ResetPasswordCommand command, Result<string> password)
+    public static Failure? CheckToken(string? token)
     {
-        if (string.IsNullOrEmpty(command.Token))
+        if (string.IsNullOrEmpty(token))
         {
             return Failure.Required("/token");
         }
 
-        if (command.Token.Length > MaxTokenLength)
-        {
-            return Failure.Invalid("/token", "too_long", $"At most {MaxTokenLength} characters are allowed.");
-        }
-
-        return password.Failure ?? (command.HasDevice ? DeviceName.Check(command.DeviceName) : null);
+        return token.Length > MaxTokenLength
+            ? Failure.Invalid("/token", "too_long", $"At most {MaxTokenLength} characters are allowed.")
+            : null;
     }
 
-    private static Failure InvalidLink() =>
+    private static Failure? Validate(ResetPasswordCommand command, Result<string> password) =>
+        CheckToken(command.Token)
+        ?? password.Failure
+        ?? (command.HasDevice ? DeviceName.Check(command.DeviceName) : null);
+
+    public static Failure InvalidLink() =>
         new(FailureKind.Gone, "password_reset.invalid_link", "The link has expired or was already used.");
 
     private Failure Fail(string result, Failure failure)
     {
         metrics.CountPassword("reset", result);
         return failure;
+    }
+}
+
+/// <summary>
+/// Tells whether the link of a reset e-mail can still be used, without using it up (FR-005, OQ-037), so that nobody types
+/// a new password for nothing. The same rules as for <see cref="CheckVerificationLinkHandler"/>.
+/// </summary>
+internal sealed class CheckPasswordResetLinkHandler(IRateLimiter limiter, IPasswordStore store)
+{
+    /// <summary>Null when the link can be used now.</summary>
+    public async Task<Failure?> HandleAsync(string? token, IPAddress? address, CancellationToken cancellationToken)
+    {
+        if (ResetPasswordHandler.CheckToken(token) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var decision = await limiter.AcquireAsync(
+            [RateLimitKey.ForAddress(RateLimitScope.CheckPasswordResetLinkPerAddress, address)], cancellationToken);
+        if (!decision.IsAllowed)
+        {
+            return Failure.RateLimited(decision.RetryAfter);
+        }
+
+        return await store.FindResetAsync(OneTimeToken.Hash(token!), cancellationToken) is null
+            ? ResetPasswordHandler.InvalidLink()
+            : null;
     }
 }
 

@@ -100,6 +100,8 @@
 
 .account {
   display: grid;
+  /* A long name is cut instead of making the page wider. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-5);
   border-top: 1px solid var(--line);
@@ -114,6 +116,12 @@
 
 .accountRow button {
   flex: none;
+}
+
+.password {
+  /* At least 24 px high (WCAG 2.5.8). */
+  padding: var(--space-1) 0;
+  font-size: var(--text-label);
 }
 
 .name {

@@ -30,30 +30,6 @@
   white-space: nowrap;
 }
 
-.back {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--target);
-  height: var(--target);
-  border-radius: var(--radius-control);
-  color: inherit;
-}
-
-.back:hover {
-  background: var(--hover);
-}
-
-.icon {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .conversation {
   display: grid;
   /* The messages scroll between the name and the composer. */
@@ -121,7 +97,6 @@
     padding-left: var(--space-6);
   }
 
-  .back,
   .bar {
     display: none;
   }

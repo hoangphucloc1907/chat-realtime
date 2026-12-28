@@ -12,6 +12,16 @@ const texts: Record<string, keyof Messages['errors']> = {
   'password.invalid_format': 'passwordInvalid',
   'password.breached': 'passwordBreached',
   'password.check_unavailable': 'passwordCheckUnavailable',
+  'new_password.required': 'passwordRequired',
+  'new_password.invalid_format': 'passwordInvalid',
+  'current_password.required': 'currentPasswordRequired',
+  'current_password.wrong': 'currentPasswordWrong',
+  'current_password.maybe_changed': 'currentPasswordMaybeChanged',
+  // Too long, or with characters that no password can have.
+  'current_password.too_long': 'currentPasswordWrong',
+  'current_password.invalid_format': 'currentPasswordWrong',
+  'password_reset.closed': 'passwordResetClosed',
+  'password_change.closed': 'passwordChangeClosed',
   'display_name.required': 'displayNameRequired',
   'display_name.too_long': 'displayNameTooLong',
   'display_name.invalid_format': 'displayNameInvalid',
@@ -60,5 +70,7 @@ export function fieldOf<Field extends string>(
 ): Field | null {
   if (code === 'password.check_unavailable') return null; // Nothing is wrong with the password.
   const name = code === 'auth.invalid_credentials' ? 'password' : code.split('.')[0];
-  return fields.find((field) => field === name) ?? null;
+  // The rules for passwords (`password.too_short`) are about the new one where there is one.
+  const other = name === 'password' ? 'new_password' : name;
+  return fields.find((field) => field === name) ?? fields.find((field) => field === other) ?? null;
 }

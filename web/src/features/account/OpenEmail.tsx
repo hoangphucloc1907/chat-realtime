@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { useLocale, useTranslations } from 'use-intl';
-import { requestVerificationLink } from '../../api/account';
+import { useState, type ReactNode } from 'react';
+import { useTranslations } from 'use-intl';
+import type { Problem } from '../../api/problem';
 import { Button } from '../../shared/ui/Button';
 import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
@@ -10,9 +10,19 @@ import { useProblemText } from '../../data/problemText';
 import { useRequest } from '../../data/useRequest';
 
 /** After the request for a link. It never says whether the address has an account (TH-11). */
-export function OpenEmail({ email, onChange }: { email: string; onChange: () => void }) {
+export function OpenEmail({
+  kind,
+  email,
+  send,
+  onChange,
+}: {
+  kind: 'registration' | 'password';
+  email: string;
+  send: (email: string) => Promise<Problem | null>;
+  onChange: () => void;
+}) {
   const t = useTranslations('openEmail');
-  const locale = useLocale();
+  const tPassword = useTranslations('forgotPassword');
   const textOf = useProblemText();
   const { busy, problem, run } = useRequest();
   const [sentAgain, setSentAgain] = useState(false);
@@ -21,18 +31,19 @@ export function OpenEmail({ email, onChange }: { email: string; onChange: () => 
     if (busy) return;
     setSentAgain(false);
     void run(
-      () => requestVerificationLink({ email, locale }),
+      () => send(email),
       () => {
         setSentAgain(true);
       },
     );
   }
 
+  const values = { email, strong: (text: ReactNode) => <strong>{text}</strong> };
   return (
     <AccountFrame>
-      <ScreenTitle>{t('title')}</ScreenTitle>
+      <ScreenTitle>{kind === 'password' ? tPassword('openTitle') : t('title')}</ScreenTitle>
       <p className={styles.body}>
-        {t.rich('body', { email, strong: (text) => <strong>{text}</strong> })}
+        {kind === 'password' ? tPassword.rich('openBody', values) : t.rich('body', values)}
       </p>
       <div className={styles.actions}>
         <Button type="button" busy={busy} onClick={sendAgain}>

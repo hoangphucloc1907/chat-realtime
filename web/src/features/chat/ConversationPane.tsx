@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { useConversation, useInbox, useIsOffline, type Conversation } from '../../data/inbox';
 import { useThread } from '../../data/threads';
+import { BackToList } from '../../shared/ui/BackToList';
 import { Button } from '../../shared/ui/Button';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
@@ -36,7 +37,7 @@ export function NewPane() {
   return (
     <>
       <div className={styles.bar}>
-        <Back />
+        <BackToList />
       </div>
       <FindPerson />
     </>
@@ -54,7 +55,7 @@ export function ConversationPane() {
     return (
       <>
         <div className={styles.bar}>
-          <Back />
+          <BackToList />
         </div>
         <div className={styles.searching}>
           {hasFailed ? <LoadFailed retry={retry} /> : <p role="status">{t('loading')}</p>}
@@ -93,7 +94,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
   return (
     <div className={styles.conversation}>
       <header className={styles.header}>
-        <Back />
+        <BackToList />
         <ConversationPicture of={conversation} name={name} />
         <div className={styles.title}>
           <ScreenTitle>{name}</ScreenTitle>
@@ -167,24 +168,12 @@ function NotHere() {
   return (
     <>
       <div className={styles.bar}>
-        <Back />
+        <BackToList />
       </div>
       <div className={styles.notice}>
         <ScreenTitle>{t('notHereTitle')}</ScreenTitle>
         <p>{t('notHere')}</p>
       </div>
     </>
-  );
-}
-
-/** Only where the list is not beside it. */
-function Back() {
-  const t = useTranslations('chat');
-  return (
-    <Link to="/" className={styles.back} aria-label={t('back')} title={t('back')}>
-      <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M12.5 4 6.5 10l6 6" />
-      </svg>
-    </Link>
   );
 }
