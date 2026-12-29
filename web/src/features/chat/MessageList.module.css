@@ -8,6 +8,8 @@
   overflow-y: auto;
   /* The list keeps the reading position itself; both together would move it twice. */
   overflow-anchor: none;
+  /* What lies over the messages is measured by it (GroupReceipt). */
+  container-type: inline-size;
 }
 
 /* The page cuts off what is outside. */
@@ -156,6 +158,48 @@
 
 .row .bubble[data-state='recalled'] {
   color: var(--mute);
+}
+
+/* Beside the bubble, on the side where there is room. */
+.details {
+  display: grid;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  width: 24px;
+  height: 28px;
+  margin: 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--space-2);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.row[data-mine] .details {
+  order: -1;
+}
+
+.details svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+/* Quiet until somebody turns to the message; a finger cannot do that, so there it is always visible. */
+@media (hover: hover) {
+  .details {
+    opacity: 0;
+  }
+
+  .row:hover .details,
+  .details:focus-visible {
+    opacity: 1;
+  }
 }
 
 .state,

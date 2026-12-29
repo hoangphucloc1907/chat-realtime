@@ -64,3 +64,17 @@ export async function readChanges(conversationId: string, modSeq: number) {
     ? result
     : { data: null, problem: { code: 'unknown' } };
 }
+
+/** Who has received and who has read one message (FR-061); in a large group only how many (BR-015). */
+export async function readMessageReceipts(conversationId: string, messageId: string) {
+  const result = await resultOf(
+    authorized.GET('/v1/conversations/{conversation_id}/messages/{message_id}/receipts', {
+      params: { path: { conversation_id: conversationId, message_id: messageId } },
+      signal: timeout(),
+    }),
+  );
+  return result.data === null || typeof result.data.read_count === 'number'
+    ? result
+    : { data: null, problem: { code: 'unknown' } };
+}
+export type MessageReceipts = NonNullable<Awaited<ReturnType<typeof readMessageReceipts>>['data']>;

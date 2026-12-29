@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import type { Message } from '../../api/messages';
 import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
-import { stateOf, type ReceiptState } from '../../data/receipts';
+import { readersOf, stateOf, type Readers, type ReceiptState } from '../../data/receipts';
 import type { Outgoing, Thread, useThread } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
@@ -12,10 +12,12 @@ import { isMany } from '../../shared/countLabel';
 import { useIsVisible } from '../../shared/useIsVisible';
 import { useToday } from '../../shared/useToday';
 import { linkify } from './linkify';
+import { MessageDetails } from './MessageDetails';
 import styles from './MessageList.module.css';
 import { fallbackOf, useMessageText } from './messageText';
 import { useConversationName, useMyId, useSenderName } from './names';
 import { Picture } from './Picture';
+import { GroupReceipt } from './GroupReceipt';
 import { lastSeqAt, toRows, type MessageRow } from './rows';
 import { clock, dayLabel } from './timeLabel';
 
@@ -71,16 +73,19 @@ export function MessageList({
       message === undefined || (message.sender_id === myId && !message.type.startsWith('system.')),
   );
   const lastMine = lastWritten?.message;
-  const state: ReceiptState =
-    lastMine === undefined
-      ? 'sent'
-      : stateOf(
-          lastMine.seq,
-          messages.filter(({ seq }) => seq > lastMine.seq),
-          receipts,
-          conversation,
-          myId,
-        );
+  const later = messages.filter(({ seq }) => seq > (lastMine?.seq ?? 0));
+  // A former member learns nothing more, and what was true when they left may not be any longer (BR-008).
+  const isMember = conversation.me.left_at_seq == null;
+  const receipt: Receipt | null =
+    lastMine === undefined || !isMember
+      ? null
+      : {
+          state: stateOf(lastMine.seq, later, receipts, conversation, myId),
+          readers: readersOf(lastMine.seq, later, receipts, conversation, myId),
+        };
+  const hasDetails = isMember && conversation.kind === 'group';
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
+  const detailed = hasDetails ? messages.find(({ id }) => id === detailsOf) : undefined;
   return (
     <div className={styles.frame}>
       <div
@@ -140,7 +145,8 @@ export function MessageList({
                   props={props}
                   conversation={conversation}
                   thread={thread}
-                  receipt={row.key === lastWritten?.key ? state : null}
+                  receipt={row.key === lastWritten?.key ? receipt : null}
+                  onDetails={hasDetails ? setDetailsOf : null}
                   newCount={row.isFirstNew && unread ? unread.until - unread.after : null}
                 />
               </ErrorBoundary>
@@ -148,6 +154,19 @@ export function MessageList({
           </VirtualRows>
         </div>
       </div>
+      {detailed !== undefined && (
+        <MessageDetails
+          key={detailed.id}
+          message={detailed}
+          conversation={conversation}
+          receipts={receipts}
+          onClose={() => {
+            setDetailsOf(null);
+            // The browser goes back to the button, unless its row has changed meanwhile.
+            if (document.activeElement === document.body) scroller?.focus();
+          }}
+        />
+      )}
       {newCount > 0 && (
         <div className={styles.newer}>
           <Button
@@ -165,18 +184,25 @@ export function MessageList({
   );
 }
 
+interface Receipt {
+  state: ReceiptState;
+  readers: Readers;
+}
+
 interface RowInfo {
   row: MessageRow;
   props: RowProps;
   conversation: Conversation;
   thread: Thread;
   /** Under the last own message; null under all others. */
-  receipt: ReceiptState | null;
+  receipt: Receipt | null;
+  /** Opens the details of a message; null where there are none. */
+  onDetails: ((id: string) => void) | null;
   /** So many messages were new from this one on. */
   newCount: number | null;
 }
 
-function Row({ row, props, conversation, thread, receipt, newCount }: RowInfo) {
+function Row({ row, props, conversation, thread, receipt, onDetails, newCount }: RowInfo) {
   const t = useTranslations('messages');
   const locale = useLocale();
   const today = useToday();
@@ -232,7 +258,7 @@ function Row({ row, props, conversation, thread, receipt, newCount }: RowInfo) {
         <div className={styles.line}>
           {hasPicture && (
             <span className={styles.picture}>
-              {isLast && <Picture name={name} id={message.sender_id} isSmall />}
+              {isLast && <Picture name={name} id={message.sender_id} size="small" />}
             </span>
           )}
           <p
@@ -243,21 +269,47 @@ function Row({ row, props, conversation, thread, receipt, newCount }: RowInfo) {
           >
             {hasLinks ? <TextWithLinks text={text} /> : text}
           </p>
+          {/* Under the last own message its state leads there. */}
+          {onDetails !== null && message !== undefined && receipt === null && (
+            <button
+              type="button"
+              className={styles.details}
+              aria-label={t('details')}
+              aria-haspopup="dialog"
+              title={t('details')}
+              onClick={() => {
+                onDetails(message.id);
+              }}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.6" />
+                <path d="M10 9.2v4.4M10 6.4v.2" />
+              </svg>
+            </button>
+          )}
         </div>
         {outgoing?.state === 'failed' || outgoing?.state === 'waiting' ? (
           <NotSent outgoing={outgoing} thread={thread} />
         ) : outgoing?.state === 'sending' ? (
           <p className={styles.state}>{t('sending')}</p>
         ) : (
-          receipt !== null && (
+          receipt !== null &&
+          message !== undefined &&
+          (onDetails !== null ? (
+            <GroupReceipt
+              {...receipt}
+              nameOf={senderName}
+              onDetails={() => {
+                onDetails(message.id);
+              }}
+            />
+          ) : (
             <p className={styles.state}>
-              {receipt !== 'read'
-                ? t(receipt)
-                : conversation.kind === 'group'
-                  ? t('readByAll')
-                  : t('readBy', { name: conversationName(conversation) })}
+              {receipt.state === 'read'
+                ? t('readBy', { name: conversationName(conversation) })
+                : t(receipt.state)}
             </p>
-          )
+          ))
         )}
       </div>
     </div>

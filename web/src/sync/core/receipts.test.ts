@@ -7,6 +7,7 @@ import {
   applySummary,
   applyToReceipts,
   receiptsFrom,
+  readersOf,
   stateOf,
   type Receipts,
 } from './receipts';
@@ -115,6 +116,43 @@ describe('what happened to an own message (FR-060)', () => {
     const left: Conversation = conversation(2, 5);
     delete left.member_count;
     expect(stateOf(5, [], small(state('anh', 5, 5)), left, ME)).toBe('sent');
+  });
+});
+
+describe('who has read an own message so far (FR-061)', () => {
+  const of = (receipts: Receipts | undefined, members: number, later: Message[] = []) =>
+    readersOf(5, later, receipts, conversation(members, 5), ME);
+  const crowd = (size: number) =>
+    small(...Array.from({ length: size }, (_, index) => state(`p${String(index + 10)}`, 5, 5)));
+
+  test('only those who have read it, by ID', () => {
+    const known = small(state('thu', 5, 5), state('anh', 9, 9), state('huy', 5, 4));
+    expect(of(known, 4)).toEqual({ count: 2, ids: ['anh', 'thu'] });
+    expect(of(undefined, 4)).toEqual({ count: 0, ids: [] });
+  });
+
+  test('names up to 50 people, above only a number (BR-015)', () => {
+    expect(of(crowd(49), 50).ids).toHaveLength(49);
+    expect(of(large(count(5, 50, 45)), 51)).toEqual({ count: 45, ids: null });
+    expect(of(large(count(4, 50, 45)), 51)).toEqual({ count: 0, ids: null });
+    // The 51st person has just come, and the numbers of the server are not here yet.
+    const joined = event(6, 'member_added', ['dave']);
+    const grown = applyToReceipts(crowd(49), joined, conversation(50, 5), ME);
+    expect(of(grown, 51, [joined])).toEqual({ count: 49, ids: null });
+  });
+
+  test('neither somebody who came after it nor somebody who has left', () => {
+    const joined = event(6, 'member_added', ['dave'], ME);
+    const known = small(state('anh', 5, 5), state('thu', 4, 4), state('dave', 9, 9));
+    expect(of(known, 4, [joined]).ids).toEqual(['anh']);
+    const left = event(7, 'member_left', [], 'anh');
+    const after = applyToReceipts(known, left, conversation(4, 6), ME);
+    expect(of(after, 3, [joined, left]).ids).toEqual([]);
+    // Somebody who left and came back cannot read what was written before (BR-008).
+    expect(
+      of(known, 4, [event(6, 'member_removed', ['anh']), event(7, 'member_added', ['anh', 'dave'])])
+        .ids,
+    ).toEqual([]);
   });
 });
 

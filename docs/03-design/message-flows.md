@@ -339,7 +339,8 @@ sequenceDiagram
         WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
         WK->>R: XADD {targets: the sender's devices, payload: receipt.summary}
     end
-    Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
+    Note over A: Who has read so far: from the store, without a request
+    Note over A: Details of one message: GET …/messages/{id}/receipts (FR-061)
 ```
 
 Nobody is told about the reading of a former member, or of somebody who has not accepted the conversation (`BR-008`, `BR-019`); their own devices are. Whoever writes a message has read the ones before it. In a 1-1 and a group of up to 50 people the others see that from `message.new`; for larger groups the `after_persist` hook `SenderReceiptHook` of the api puts a report of the sender into `cmd:receipts`, and the worker counts again.
