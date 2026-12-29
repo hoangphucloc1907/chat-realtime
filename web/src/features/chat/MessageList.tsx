@@ -1,19 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Message } from '../../api/messages';
 import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
+import { stateOf, type ReceiptState } from '../../data/receipts';
 import type { Outgoing, Thread, useThread } from '../../data/threads';
 import { Button } from '../../shared/ui/Button';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
+import { isMany } from '../../shared/countLabel';
+import { useIsVisible } from '../../shared/useIsVisible';
 import { useToday } from '../../shared/useToday';
 import { linkify } from './linkify';
 import styles from './MessageList.module.css';
 import { fallbackOf, useMessageText } from './messageText';
-import { useMyId, useSenderName } from './names';
+import { useConversationName, useMyId, useSenderName } from './names';
 import { Picture } from './Picture';
-import { toRows, type MessageRow } from './rows';
+import { lastSeqAt, toRows, type MessageRow } from './rows';
 import { clock, dayLabel } from './timeLabel';
 
 /** Older messages are asked for this many rows before the first one is reached. */
@@ -30,11 +33,16 @@ export function MessageList({
   hasOlder,
   older,
   written,
+  unread,
+  receipts,
 }: {
   conversation: Conversation;
   thread: Thread;
   messages: Message[];
-} & Pick<ReturnType<typeof useThread>, 'outgoing' | 'hasOlder' | 'older' | 'written'>) {
+} & Pick<
+  ReturnType<typeof useThread>,
+  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'receipts'
+>) {
   const t = useTranslations('messages');
   const tChat = useTranslations('chat');
   const myId = useMyId();
@@ -46,14 +54,33 @@ export function MessageList({
   if (isAtEnd && seen !== lastSeq) setSeen(lastSeq);
   const [jumps, setJumps] = useState(0);
 
-  const rows = toRows(messages, outgoing, myId, hasOlder);
+  const rows = toRows(messages, outgoing, myId, hasOlder, unread?.after);
+  // The last message that was on screen. Only what somebody could see counts as read (FR-071).
+  const [lowest, setLowest] = useState(0);
+  const shown = isAtEnd ? lastSeq : lowest;
+  const isVisible = useIsVisible();
+  useEffect(() => {
+    if (isVisible && shown > 0) thread.markRead(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `thread` is new with every change, always for this conversation.
+  }, [isVisible, shown]);
   const newCount = messages.filter(
     ({ seq, sender_id: sender }) => seq > seen && sender !== myId,
   ).length;
   const lastWritten = rows.findLast(
     ({ message }) =>
       message === undefined || (message.sender_id === myId && !message.type.startsWith('system.')),
-  )?.key;
+  );
+  const lastMine = lastWritten?.message;
+  const state: ReceiptState =
+    lastMine === undefined
+      ? 'sent'
+      : stateOf(
+          lastMine.seq,
+          messages.filter(({ seq }) => seq > lastMine.seq),
+          receipts,
+          conversation,
+          myId,
+        );
   return (
     <div className={styles.frame}>
       <div
@@ -86,8 +113,10 @@ export function MessageList({
             paddingStart={TOP}
             fromEnd
             goToEnd={`${String(written)} ${String(jumps)}`}
-            onMove={({ firstRow, isAtEnd: isThere }) => {
+            onMove={({ firstRow, lastRow, isAtEnd: isThere }) => {
               setAtEnd(isThere);
+              const seq = lastSeqAt(rows, lastRow);
+              if (seq > lowest) setLowest(seq);
               if (firstRow < AHEAD && hasOlder && older === 'idle') thread.loadOlder();
             }}
           >
@@ -111,7 +140,8 @@ export function MessageList({
                   props={props}
                   conversation={conversation}
                   thread={thread}
-                  isLastWritten={row.key === lastWritten}
+                  receipt={row.key === lastWritten?.key ? state : null}
+                  newCount={row.isFirstNew && unread ? unread.until - unread.after : null}
                 />
               </ErrorBoundary>
             )}
@@ -127,7 +157,7 @@ export function MessageList({
               scroller?.focus();
             }}
           >
-            {t('newer', { count: newCount })}
+            {isMany(newCount) ? t('newerMany') : t('newer', { count: newCount })}
           </Button>
         </div>
       )}
@@ -140,15 +170,19 @@ interface RowInfo {
   props: RowProps;
   conversation: Conversation;
   thread: Thread;
-  isLastWritten: boolean;
+  /** Under the last own message; null under all others. */
+  receipt: ReceiptState | null;
+  /** So many messages were new from this one on. */
+  newCount: number | null;
 }
 
-function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
+function Row({ row, props, conversation, thread, receipt, newCount }: RowInfo) {
   const t = useTranslations('messages');
   const locale = useLocale();
   const today = useToday();
   const myId = useMyId();
   const senderName = useSenderName(conversation);
+  const conversationName = useConversationName();
   const textOf = useMessageText(conversation);
 
   const { message, outgoing, day, at, isFirst, isLast } = row;
@@ -159,11 +193,17 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
   const dayLine = day !== null && (
     <p className={styles.day}>{dayLabel(day, today, locale, t('today'), t('yesterday'))}</p>
   );
+  const newLine = newCount !== null && (
+    <p className={styles.unread}>
+      <span>{isMany(newCount) ? t('newerMany') : t('newer', { count: newCount })}</span>
+    </p>
+  );
 
   if (kind === 'event') {
     return (
       <div {...props}>
         {dayLine}
+        {newLine}
         <p className={styles.event} dir="auto">
           {text}
         </p>
@@ -177,6 +217,7 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
   return (
     <div {...props}>
       {dayLine}
+      {newLine}
       <div className={styles.row} data-mine={isMine || undefined} data-first={isFirst || undefined}>
         {isFirst && (
           <p className={styles.heading} data-indented={hasPicture || undefined}>
@@ -208,7 +249,15 @@ function Row({ row, props, conversation, thread, isLastWritten }: RowInfo) {
         ) : outgoing?.state === 'sending' ? (
           <p className={styles.state}>{t('sending')}</p>
         ) : (
-          isLastWritten && <p className={styles.state}>{t('sent')}</p>
+          receipt !== null && (
+            <p className={styles.state}>
+              {receipt !== 'read'
+                ? t(receipt)
+                : conversation.kind === 'group'
+                  ? t('readByAll')
+                  : t('readBy', { name: conversationName(conversation) })}
+            </p>
+          )
         )}
       </div>
     </div>

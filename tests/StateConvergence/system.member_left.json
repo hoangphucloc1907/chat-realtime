@@ -287,6 +287,22 @@
           "deleted_by_role": null
         }
       ]
+    },
+    "receipts": {
+      "00000000-0000-7000-8000-000000000002": {
+        "items": [
+          {
+            "user_id": "00000000-0000-7000-8000-000000000004",
+            "last_delivered_seq": 3,
+            "last_read_seq": 3
+          },
+          {
+            "user_id": "00000000-0000-7000-8000-000000000012",
+            "last_delivered_seq": 0,
+            "last_read_seq": 0
+          }
+        ]
+      }
     }
   },
   "frames": [
@@ -294,11 +310,11 @@
       "type": "message.new",
       "data": {
         "message": {
-          "id": "00000000-0000-7000-8000-000000000012",
+          "id": "00000000-0000-7000-8000-000000000013",
           "conversation_id": "00000000-0000-7000-8000-000000000002",
           "seq": 4,
           "mod_seq": 0,
-          "sender_id": "00000000-0000-7000-8000-000000000013",
+          "sender_id": "00000000-0000-7000-8000-000000000012",
           "sender_type": "user",
           "client_msg_id": null,
           "type": "system.member_left",
@@ -306,7 +322,7 @@
             {
               "type": "system",
               "event": "member_left",
-              "actor_id": "00000000-0000-7000-8000-000000000013"
+              "actor_id": "00000000-0000-7000-8000-000000000012"
             }
           ],
           "fallback": "A person left the group",
@@ -340,11 +356,11 @@
         "last_activity_at": "2026-01-01T00:00:06Z",
         "member_count": 2,
         "last_message": {
-          "id": "00000000-0000-7000-8000-000000000012",
+          "id": "00000000-0000-7000-8000-000000000013",
           "conversation_id": "00000000-0000-7000-8000-000000000002",
           "seq": 4,
           "mod_seq": 0,
-          "sender_id": "00000000-0000-7000-8000-000000000013",
+          "sender_id": "00000000-0000-7000-8000-000000000012",
           "sender_type": "user",
           "client_msg_id": null,
           "type": "system.member_left",
@@ -352,7 +368,7 @@
             {
               "type": "system",
               "event": "member_left",
-              "actor_id": "00000000-0000-7000-8000-000000000013"
+              "actor_id": "00000000-0000-7000-8000-000000000012"
             }
           ],
           "fallback": "A person left the group",
@@ -523,11 +539,11 @@
           "deleted_by_role": null
         },
         {
-          "id": "00000000-0000-7000-8000-000000000012",
+          "id": "00000000-0000-7000-8000-000000000013",
           "conversation_id": "00000000-0000-7000-8000-000000000002",
           "seq": 4,
           "mod_seq": 0,
-          "sender_id": "00000000-0000-7000-8000-000000000013",
+          "sender_id": "00000000-0000-7000-8000-000000000012",
           "sender_type": "user",
           "client_msg_id": null,
           "type": "system.member_left",
@@ -535,7 +551,7 @@
             {
               "type": "system",
               "event": "member_left",
-              "actor_id": "00000000-0000-7000-8000-000000000013"
+              "actor_id": "00000000-0000-7000-8000-000000000012"
             }
           ],
           "fallback": "A person left the group",
@@ -638,6 +654,17 @@
           "deleted_by_role": null
         }
       ]
+    },
+    "receipts": {
+      "00000000-0000-7000-8000-000000000002": {
+        "items": [
+          {
+            "user_id": "00000000-0000-7000-8000-000000000004",
+            "last_delivered_seq": 3,
+            "last_read_seq": 3
+          }
+        ]
+      }
     }
   }
 }

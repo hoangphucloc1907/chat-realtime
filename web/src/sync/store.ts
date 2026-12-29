@@ -7,8 +7,10 @@ import {
   compareConversations,
   newerConversation,
   placeOf,
+  withPointers,
   type Place,
 } from './core/conversations';
+import { applyToReceipts, receiptsFrom, type Reached, type Receipts } from './core/receipts';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -28,6 +30,8 @@ interface StoredThread extends Held {
    * so nothing else says that there is nothing left to ask for.
    */
   isClosed?: boolean;
+  /** Of the others. Missing until they were asked for, and in what earlier versions stored. */
+  receipts?: Receipts;
 }
 
 /** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
@@ -284,6 +288,83 @@ export class LocalStore extends Dexie {
     await this.sync_state.delete(id);
   }
 
+  /** My pointers, from another device or because this one shows the messages. Null when the conversation is not here. */
+  movePointers(
+    id: string,
+    to: Reached,
+  ): Promise<{ before: Conversation; now: Conversation } | null> {
+    return this.transaction('rw', this.conversations, async () => {
+      const before = await this.conversations.get(id);
+      if (before === undefined) return null;
+      const now = withPointers(before, to);
+      if (now !== before) await this.conversations.put(now);
+      return { before, now };
+    });
+  }
+
+  /**
+   * Up to where this device has the messages of these conversations. Of one that was never opened the list is all there is,
+   * and it shows the last message.
+   */
+  arrived(ids: string[]): Promise<Map<string, { me: Conversation['me']; arrived: number }>> {
+    return this.transaction('r', this.conversations, this.sync_state, async () => {
+      const [conversations, threads] = [
+        await this.conversations.bulkGet(ids),
+        await this.sync_state.bulkGet(ids),
+      ];
+      return new Map(
+        conversations.flatMap((each, index) =>
+          each === undefined
+            ? []
+            : [[each.id, { me: each.me, arrived: threads[index]?.last ?? each.head.last_seq }]],
+        ),
+      );
+    });
+  }
+
+  /**
+   * Before the receipts are asked for: what frames say from now on is newer than the answer. Returns the version of the
+   * members for putReceipts(); null when there is nothing to ask for, also for a former member (BR-008).
+   */
+  askReceipts(id: string): Promise<number | null> {
+    return this.transaction('rw', this.conversations, this.sync_state, async () => {
+      const conversation = await this.conversations.get(id);
+      const held = await this.sync_state.get(id);
+      if (conversation === undefined || held === undefined) return null;
+      if (conversation.me.left_at_seq != null) return null;
+      const version = conversation.head.membership_version;
+      const known = held.receipts ?? { version, people: null, counts: {} };
+      await this.sync_state.put({ ...held, receipts: { ...known, since: {}, wrote: {} } });
+      return version;
+    });
+  }
+
+  putReceipts(id: string, answer: Schema<'ConversationReceipts'>, version: number) {
+    return this.changeReceipts(id, (stored) => receiptsFrom(answer, stored, version));
+  }
+
+  /** False when the change does not fit to what is stored, so that it has to be asked for again. */
+  changeReceipts(id: string, change: (stored: Receipts) => Receipts | null): Promise<boolean> {
+    return this.transaction('rw', this.sync_state, async () => {
+      const held = await this.sync_state.get(id);
+      if (held?.receipts === undefined) return true; // Nobody has opened it. They are read when somebody does.
+      const receipts = change(held.receipts);
+      if (receipts !== null) await this.sync_state.put({ ...held, receipts });
+      return receipts !== null;
+    });
+  }
+
+  /** The members have changed in a way that says nothing about the receipts of those who are there now. */
+  areReceiptsOld(id: string): Promise<boolean> {
+    return this.transaction('r', this.conversations, this.sync_state, async () => {
+      const conversation = await this.conversations.get(id);
+      const receipts = (await this.sync_state.get(id))?.receipts;
+      if (conversation === undefined || receipts === undefined) return false;
+      const { head, me } = conversation;
+      return me.left_at_seq == null && receipts.version !== head.membership_version;
+    });
+  }
+
   /** Applies messages from an event or from a page after the stored ones. */
   putMessages(id: string, received: Message[], page?: Page): Promise<Missing> {
     return this.transaction(
@@ -299,10 +380,14 @@ export class LocalStore extends Dexie {
         // One that is skipped may have changed the members, which the summary would never learn (realtime-protocol §7).
         const next = inOrder.find(({ seq }) => seq > known);
         const isSummaryUnsure = conversation !== undefined && (next?.seq ?? 0) > known + 1;
-        const newest = inOrder.reduce<Conversation | undefined>(
-          (before, message) => before && applyToConversation(before, message, this.userId),
-          conversation,
-        );
+        const held = await this.sync_state.get(id);
+        let newest = conversation;
+        let receipts = held?.receipts;
+        for (const message of inOrder) {
+          if (newest === undefined) break;
+          receipts &&= applyToReceipts(receipts, message, newest, this.userId);
+          newest = applyToConversation(newest, message, this.userId);
+        }
         if (newest !== undefined) {
           const { head } = newest;
           // Of the same moment: the page knows the version of the member list, too.
@@ -316,7 +401,6 @@ export class LocalStore extends Dexie {
         }
         await this.settle(received);
 
-        const held = await this.sync_state.get(id);
         // Never opened here: its messages are read when it is.
         if (held === undefined) return { after: null, isSummaryUnsure };
         const applied = applyMessages(held, await this.versions(id, held, received), received);
@@ -324,6 +408,7 @@ export class LocalStore extends Dexie {
         await this.sync_state.put({
           ...held,
           ...applied.held,
+          ...(receipts && { receipts }),
           membershipVersion: page?.head?.membership_version ?? held.membershipVersion,
         });
         // The summary may know of messages that never came as an event.

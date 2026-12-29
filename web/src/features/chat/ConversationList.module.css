@@ -47,6 +47,7 @@ a.row:focus-visible {
 }
 
 .time {
+  justify-self: end; /* The count below may be wider. */
   color: var(--mute);
   font-size: var(--text-small);
 }
@@ -56,6 +57,35 @@ a.row:focus-visible {
   min-height: calc(1em * var(--leading));
   color: var(--mute);
   font-size: var(--text-label);
+}
+
+/* Something new stands out in more than the colour of the count. */
+.preview[data-unread] {
+  grid-column: 2;
+  color: var(--ink);
+}
+
+.count {
+  justify-self: end;
+  min-width: 20px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: var(--weight-strong);
+  font-size: var(--text-small);
+  line-height: 18px;
+  text-align: center;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .message {
@@ -123,7 +153,8 @@ a.row:focus-visible {
     border-color: Canvas;
   }
 
-  a.row[aria-current] {
+  a.row[aria-current],
+  .count {
     border-color: CanvasText;
   }
 }

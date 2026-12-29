@@ -1,4 +1,5 @@
 import type { Schema } from '../../api/generated/contract';
+import type { Reached } from './receipts';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -27,7 +28,9 @@ export function applyToConversation(
   // A former member does not see how it goes on (BR-008).
   if (me.left_at_seq != null) return conversation;
   // Whoever writes has read everything before (BR-013).
-  const lastRead = message.sender_id === myId ? message.seq : me.last_read_seq;
+  // The pointer may be ahead, because another device has read a message that is not here yet.
+  const lastRead =
+    message.sender_id === myId ? Math.max(message.seq, me.last_read_seq) : me.last_read_seq;
   const { versions, members, role } = membersChangedBy(message, myId);
   return {
     ...conversation,
@@ -47,19 +50,52 @@ export function applyToConversation(
       role: role ?? me.role,
       last_read_seq: lastRead,
       last_delivered_seq: Math.max(me.last_delivered_seq, lastRead),
-      unread_count: message.seq - Math.max(lastRead, me.joined_at_seq),
+      unread_count: unreadCount(message.seq, lastRead, me),
+    },
+  };
+}
+
+/** BR-013. Of a former member only what is inside their window, where `last` stops. */
+const unreadCount = (last: number, read: number, me: Conversation['me']) =>
+  Math.max(0, last - Math.max(read, me.joined_at_seq));
+
+/** My pointers, which only move forward (INV-18): the same conversation when they are there already. */
+export function withPointers(
+  conversation: Conversation,
+  { delivered, read }: Reached,
+): Conversation {
+  const { me, head } = conversation;
+  if (delivered <= me.last_delivered_seq && read <= me.last_read_seq) return conversation;
+  const lastRead = Math.max(me.last_read_seq, read);
+  return {
+    ...conversation,
+    me: {
+      ...me,
+      last_read_seq: lastRead,
+      last_delivered_seq: Math.max(me.last_delivered_seq, delivered, lastRead),
+      unread_count: unreadCount(head.last_seq, lastRead, me),
     },
   };
 }
 
 /**
  * Which state of a conversation counts: the stored one or one that the server has sent, in a page of the list or in a
- * frame (realtime-protocol §7, `membership.changed`). An answer can be older than an event that came before it.
+ * frame (realtime-protocol §7, `membership.changed`). An answer can be older than an event that came before it. The larger
+ * pointers count in any case: what was read here may not have reached the server yet.
  */
 export function newerConversation(
   stored: Conversation | undefined,
   received: Conversation,
 ): Conversation {
+  const newer = newerState(stored, received);
+  const older = newer === received ? stored : received;
+  // The pointers of another membership say nothing about this one.
+  if (older?.me.joined_at_seq !== newer.me.joined_at_seq) return newer;
+  const { last_delivered_seq: delivered, last_read_seq: read } = older.me;
+  return withPointers(newer, { delivered, read });
+}
+
+function newerState(stored: Conversation | undefined, received: Conversation): Conversation {
   const [has, last] = [received.me, received.head.last_seq]; // Throws for something that is no conversation.
   if (stored === undefined) return received;
   const had = stored.me;
@@ -102,22 +138,30 @@ export function isPageOld(
   });
 }
 
+interface MembersChange {
+  versions: number;
+  members: number;
+  role?: Conversation['me']['role'] | undefined;
+  /** The others who have come or gone. */
+  came: string[];
+  left: string[];
+}
+
 /** Members who stay get no other frame about these changes. */
-function membersChangedBy(
-  message: Message,
-  myId: string,
-): { versions: number; members: number; role?: Conversation['me']['role'] | undefined } {
-  const nothing = { versions: 0, members: 0 };
+export function membersChangedBy(message: Message, myId: string): MembersChange {
+  const nothing = { versions: 0, members: 0, came: [], left: [] };
   const block = message.content?.[0];
   if (!message.type.startsWith('system.') || block?.type !== 'system') return nothing;
   const { event, actor_id: actor, target_ids: ids, data } = block as Schema<'SystemBlock'>;
   const targets = Array.isArray(ids) ? ids : [];
+  const others = targets.filter((id) => id !== myId);
   switch (event) {
     case 'member_added':
-      return { ...nothing, versions: 1, members: targets.length };
+      return { ...nothing, versions: 1, members: targets.length, came: others };
     case 'member_removed':
-    case 'member_left':
-      return { ...nothing, versions: 1, members: -1 };
+      return { ...nothing, versions: 1, members: -1, left: others };
+    case 'member_left': // Names only the actor.
+      return { ...nothing, versions: 1, members: -1, left: actor == null ? [] : [actor] };
     case 'role_changed': {
       const { role } = (data ?? {}) as { role?: unknown };
       const isKnown = role === 'admin' || role === 'member';

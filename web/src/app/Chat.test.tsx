@@ -15,7 +15,6 @@ import {
   LOOKUP,
   DIRECT,
   REFRESH,
-  list,
   rows,
   rowTexts,
   waitForRows,
@@ -32,7 +31,7 @@ import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/s
 startAsChatUser();
 
 describe('the conversation list (FR-027)', () => {
-  test('shows name, last message and time in the order of the server, without unread counts', async () => {
+  test('shows name, last message and time in the order of the server', async () => {
     await open('/', {
       [INBOX]: () =>
         page([
@@ -53,7 +52,6 @@ describe('the conversation list (FR-027)', () => {
       expect.stringMatching(/Khoa.*Monday.*Cảm ơn/),
       expect.stringMatching(/Phương.*2025.*Chào/),
     ]);
-    expect(list().textContent).not.toContain('7');
   });
 
   test.each([

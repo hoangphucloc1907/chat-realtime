@@ -48,6 +48,24 @@
   overflow-wrap: anywhere;
 }
 
+/* The words between two lines. */
+.unread {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: 18px;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-small);
+}
+
+.unread::before,
+.unread::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: '';
+}
+
 .row {
   display: grid;
   justify-items: start;
@@ -185,5 +203,10 @@
 @media (forced-colors: active) {
   .bubble {
     border-color: CanvasText;
+  }
+
+  .unread::before,
+  .unread::after {
+    background: CanvasText;
   }
 }

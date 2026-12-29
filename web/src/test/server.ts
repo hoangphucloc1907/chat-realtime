@@ -60,10 +60,13 @@ type Route = (request: Request, body: unknown) => Response | Promise<Response>;
 
 export const TICKET = 'POST /v1/realtime/tickets';
 const MESSAGES = /^GET \/v1\/conversations\/[^/]+\/messages$/;
+const RECEIPTS = /^GET \/v1\/conversations\/[^/]+\/receipts$/;
+const REPORT = /^POST \/v1\/conversations\/[^/]+\/read$/;
 
 /**
  * Replaces the network with one function per route, such as `GET /v1/sync/inbox`. The last one given counts. Messages
- * that a test does not prepare are an empty page, and there is no WebSocket; neither counts.
+ * that a test does not prepare are an empty page, nobody has received or read anything, and there is no WebSocket; none of
+ * these counts.
  */
 export function serve(routes: Record<string, Route>) {
   const sent: { route: string; token: string | null; query: string; body: unknown }[] = [];
@@ -74,6 +77,8 @@ export function serve(routes: Record<string, Route>) {
     if (routes[route] === undefined && MESSAGES.test(route)) {
       return Response.json({ items: [], has_more_before: false, has_more_after: false });
     }
+    if (routes[route] === undefined && RECEIPTS.test(route)) return Response.json({ items: [] });
+    if (routes[route] === undefined && REPORT.test(route)) return accepted();
     if (routes[route] === undefined && route === TICKET) {
       return problem(503, { code: 'realtime.unavailable' });
     }

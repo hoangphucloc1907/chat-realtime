@@ -37,7 +37,7 @@ test('UJ-02 as far as REST allows: write, receive, answer', async ({ browser, pa
   await composer(page).fill('Tới nơi chưa?');
   await composer(page).press('Enter');
   await expect(bubble(page, 'Tới nơi chưa?')).toBeVisible();
-  await expect(log(page).getByText('Sent', { exact: true })).toBeVisible();
+  await expect(log(page).getByText(/^(Sent|Delivered|Seen by .*)$/)).toBeVisible();
   await expect(composer(page)).toBeFocused();
   await expect(bubble(otherPage, 'Tới nơi chưa?')).toBeVisible({ timeout: 20_000 });
 
