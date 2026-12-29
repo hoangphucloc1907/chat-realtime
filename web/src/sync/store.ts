@@ -334,7 +334,7 @@ export class LocalStore extends Dexie {
       if (conversation.me.left_at_seq != null) return null;
       const version = conversation.head.membership_version;
       const known = held.receipts ?? { version, people: null, counts: {} };
-      await this.sync_state.put({ ...held, receipts: { ...known, since: {} } });
+      await this.sync_state.put({ ...held, receipts: { ...known, since: {}, wrote: {} } });
       return version;
     });
   }

@@ -48,6 +48,18 @@ export interface EngineStatus {
   isOutdated: boolean;
 }
 
+/** Somebody has come to a conversation, or back to the page. */
+interface Arrival {
+  /** What they had read before the new messages; null while there are none. */
+  after: number | null;
+  /** The messages that were missing are here. */
+  isSynced: boolean;
+  /** Before a later load of the list has ended, nobody knows what another device has read meanwhile. */
+  list: number;
+  /** What was on screen until then. */
+  shown: number;
+}
+
 const IDLE: ThreadStatus = { problem: null, older: 'idle', openedAt: null, unread: null };
 
 /** ASSUMPTION (realtime-protocol §7): messages that overtake each other arrive within this time. */
@@ -87,7 +99,10 @@ export function createEngine(userId: string) {
    * Open conversations that the user has just come to, or back to the page with. What they had read then is `after`, once
    * there was something new. Ends when a sync has brought what was missing, and all of it was read.
    */
-  const arrivals = new Map<string, { after: number | null; isSynced: boolean }>();
+  const arrivals = new Map<string, Arrival>();
+  /** Loads of the list that have begun, and the last one that has ended. */
+  let listsBegun = 0;
+  let listsEnded = 0;
   const receiptsQueued = new Set<string>();
   /** Open conversations whose receipts could not be read. */
   const receiptsFailed = new Set<string>();
@@ -157,7 +172,15 @@ export function createEngine(userId: string) {
     });
 
   /** Reads all pages that are on screen again. Several requests while another one is running lead to one load. */
-  const loadInbox = () => (queuedLoad ??= inInboxTurn(readList));
+  const loadInbox = () =>
+    (queuedLoad ??= inInboxTurn(async () => {
+      const number = ++listsBegun;
+      try {
+        await readList();
+      } finally {
+        listsEnded = number;
+      }
+    }).then(readShown));
 
   async function readList() {
     queuedLoad = null;
@@ -250,6 +273,7 @@ export function createEngine(userId: string) {
     epochSeen = epoch;
     if (!wasEmptied && !isOther) return false;
     change({ unlisted: new Map(), searches: new Map(), threads: new Map() });
+    reports.forget();
     mustReadOpen = true;
     return true;
   }
@@ -474,11 +498,11 @@ export function createEngine(userId: string) {
   function openThread(id: string) {
     if (!openThreads.has(id)) {
       changeThread(id, { openedAt: null, unread: null });
-      arrivals.set(id, { after: null, isSynced: false });
+      arrivals.set(id, { after: null, isSynced: false, list: 0, shown: 0 });
     }
     openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
     void readThread(id).then(() => {
-      if (isSeen()) endArrival(id);
+      endArrival(id);
       return loadReceipts(id);
     });
     return () => {
@@ -515,11 +539,15 @@ export function createEngine(userId: string) {
 
   /**
    * The user has the messages up to `seq` on screen. Counts only while the conversation is open and the page is visible,
-   * and not before the list was read: another device may have read them long ago.
+   * and after the list was read: another device may have read them long ago.
    */
   async function markRead(id: string, seq: number) {
-    const isListRead = status.until !== undefined || status.inboxProblem !== null;
-    if (!isActive() || !isListRead || !isSeen() || !openThreads.has(id)) return;
+    if (!isActive() || !isSeen() || !openThreads.has(id)) return;
+    const waiting = arrivals.get(id);
+    if (waiting !== undefined && listsEnded <= waiting.list) {
+      waiting.shown = Math.max(waiting.shown, seq);
+      return;
+    }
     const moved = await store.movePointers(id, { delivered: 0, read: seq });
     if (moved === null) return;
     const [from, to] = [moved.before.me, moved.now.me];
@@ -535,11 +563,26 @@ export function createEngine(userId: string) {
     if (arrivals.get(id)?.isSynced && to.last_read_seq >= last) arrivals.delete(id);
   }
 
+  /** The list has been read, or cannot be: what is on screen since then counts now. */
+  async function readShown() {
+    try {
+      for (const [id, { shown, isSynced }] of [...arrivals]) {
+        if (shown > 0) await markRead(id, shown);
+        if (isSynced) endArrival(id);
+      }
+    } catch {
+      // The store is closed. After signing out that is on purpose.
+    }
+  }
+
   /** From now on a message that comes is one that comes before the eyes of the user, unless some wait to be read. */
   function endArrival(id: string) {
     const arrival = arrivals.get(id);
-    if (arrival === undefined) return;
+    const isRead = (status.threads.get(id) ?? IDLE).problem === null;
+    // After a failure the next sync brings what is new.
+    if (arrival === undefined || !isSeen() || !isRead) return;
     arrival.isSynced = true;
+    if (listsEnded <= arrival.list) return;
     void store
       .arrived([id])
       .then((all) => {
@@ -828,7 +871,7 @@ export function createEngine(userId: string) {
     isBehind = true;
     await Promise.all([loadInbox(), ...[...openThreads.keys()].map(readThread)]);
     for (const id of openThreads.keys()) {
-      if (isSeen()) endArrival(id);
+      endArrival(id);
       void loadReceipts(id);
     }
     // Nobody waits for the rest: what is on screen can be asked for again meanwhile.
@@ -862,7 +905,9 @@ export function createEngine(userId: string) {
   };
   const onVisible = () => {
     if (isSeen()) socket.hurry();
-    else for (const id of openThreads.keys()) arrivals.set(id, { after: null, isSynced: false });
+    else
+      for (const id of openThreads.keys())
+        arrivals.set(id, { after: null, isSynced: false, list: listsBegun, shown: 0 });
   };
   const onLeave = () => {
     reports.flush(true);
@@ -920,7 +965,7 @@ export function createEngine(userId: string) {
         removeEventListener('online', onOnline);
         document.removeEventListener('visibilitychange', onVisible);
         removeEventListener('pagehide', onLeave);
-        reports.stop();
+        reports.forget();
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
         socket.close();

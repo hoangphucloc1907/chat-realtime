@@ -63,7 +63,8 @@ export function createReports({ isActive, way, send, post }: ReportsOptions) {
         sendAll(due);
         break;
       case 'rest':
-        if (!isPosting && now >= notBefore) void postNext(due);
+        if (isLast) for (const [id, reached] of due) void post(id, reached);
+        else if (!isPosting && now >= notBefore) void postNext(due);
         break;
     }
     if (waiting.size > 0) timer = setTimeout(flush, PAUSE);
@@ -115,21 +116,21 @@ export function createReports({ isActive, way, send, post }: ReportsOptions) {
     timer ??= setTimeout(flush, PAUSE);
   }
 
+  /** What was said is over: signed out, or the server was restored and has other numbers. */
+  function forget() {
+    clearTimeout(timer);
+    timer = undefined;
+    for (const each of [waiting, sent, sentAt, refused]) each.clear();
+  }
+
   return {
     report,
     flush,
+    forget,
     /** There is a new WebSocket. */
     startAgain() {
       refused.clear();
       flush();
-    },
-    stop() {
-      clearTimeout(timer);
-      timer = undefined;
-      waiting.clear();
-      sent.clear();
-      sentAt.clear();
-      refused.clear();
     },
   };
 }

@@ -76,3 +76,10 @@ export function toRows(
     };
   });
 }
+
+/** The last message at or above this row; 0 when there is none. Those that are on their way have no seq yet. */
+export function lastSeqAt(rows: readonly MessageRow[], index: number): number {
+  return (
+    rows.slice(0, index + 1).findLast(({ message }) => message !== undefined)?.message?.seq ?? 0
+  );
+}

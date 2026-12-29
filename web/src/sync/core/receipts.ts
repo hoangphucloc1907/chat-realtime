@@ -21,6 +21,8 @@ export interface Receipts {
   counts: Numbers | null;
   /** What frames have said about counts since the server was asked: newer than the answer that is on its way. */
   since?: Numbers;
+  /** Who has written since then, and up to where they have read therefore. */
+  wrote?: Numbers;
 }
 export type ReceiptState = 'sent' | 'delivered' | 'read';
 
@@ -59,10 +61,10 @@ export function receiptsFrom(
     };
   }
   const people = Object.fromEntries(
-    (items ?? []).map((each) => [
-      each.user_id,
-      larger(stored?.people?.[each.user_id], pointersOf(each)),
-    ]),
+    (items ?? []).map((each) => {
+      const known = larger(stored?.people?.[each.user_id], stored?.wrote?.[each.user_id]);
+      return [each.user_id, larger(known, pointersOf(each))];
+    }),
   );
   return { version, people, counts: null };
 }
@@ -114,9 +116,13 @@ export function applyToReceipts(
   before: Conversation,
   myId: string,
 ): Receipts {
-  const { people } = receipts;
-  if (people === null) return receipts;
+  const { people, since, wrote } = receipts;
   const { seq, sender_id: sender } = message;
+  if (people === null) {
+    // The first answer may still be on its way, and nothing else tells about somebody who writes.
+    const theirs = { [sender]: { delivered: seq, read: seq } };
+    return since === undefined ? receipts : { ...receipts, wrote: merge(wrote ?? {}, theirs) };
+  }
   const next = new Map(Object.entries(people));
   const reach = (id: string, to: number) => {
     next.set(id, larger(next.get(id), { delivered: to, read: to }));

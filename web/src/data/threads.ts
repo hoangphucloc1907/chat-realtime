@@ -103,8 +103,6 @@ export function useThread(conversation: Conversation) {
     unread,
     /** What the others have received and read; undefined until it is known. */
     receipts: held?.receipts,
-    /** Before that nobody knows what another device has read, so nothing counts as read here. */
-    isListRead: status.until !== undefined || status.inboxProblem !== null,
     /** How many messages this user has written here since the conversation was opened. */
     written,
     thread: {

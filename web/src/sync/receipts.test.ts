@@ -53,6 +53,7 @@ function createServer(ids = ['c1']) {
     last_mod_seq: 0,
     membership_version: of(id).version,
   });
+  const state = { epoch: 1 };
   const summary = (id: string): Conversation => {
     const { last, read, delivered, members } = of(id);
     return {
@@ -78,7 +79,7 @@ function createServer(ids = ['c1']) {
   const routes: Routes = {
     'POST /v1/auth/refresh': () => signedIn(),
     [TICKET]: () => Response.json({ ticket: 't', url: 'ws://host/rt/v1' }, { status: 201 }),
-    'GET /v1/sync/inbox': () => Response.json({ items: ids.map(summary) }),
+    'GET /v1/sync/inbox': () => Response.json({ items: ids.map(summary), data_epoch: state.epoch }),
   };
   for (const id of ids) {
     const path = `/v1/conversations/${id}`;
@@ -106,7 +107,7 @@ function createServer(ids = ['c1']) {
       return new Response(null, { status: 202 });
     };
   }
-  return { of, routes, message };
+  return { of, routes, message, state };
 }
 
 const stops: (() => void)[] = [];
@@ -206,6 +207,7 @@ describe('reporting (ADR-0010)', () => {
     look('hidden');
     await engine.markRead('c1', 3);
     look('visible');
+    await engine.refresh();
     await engine.markRead('c2', 3);
     expect(await meOf(engine)).toMatchObject({ last_read_seq: 0, unread_count: 3 });
     expect(await meOf(engine, 'c2')).toMatchObject({ last_read_seq: 0 });
@@ -352,6 +354,114 @@ describe('reporting (ADR-0010)', () => {
   });
 });
 
+test('after the server was restored the same numbers are reported again (RB-07)', async () => {
+  const server = createServer();
+  server.of('c1').last = 10;
+  await signIn(server.routes);
+  const { engine } = await openTab();
+  const first = await connect(engine);
+  await engine.markRead('c1', 10);
+  await until(() => {
+    expect(reportsOf(first)).toContain('read c1 10');
+  });
+  first.onclose?.({ code: 1006 });
+  server.state.epoch = 2;
+  Object.assign(server.of('c1'), { last: 5, read: 5, delivered: 5 });
+  const second = await connect(engine);
+  await until(async () => {
+    expect((await engine.store.sync_state.get('c1'))?.last).toBe(5);
+  });
+  second.say('message.new', { message: server.message('c1', 6) });
+  await until(async () => {
+    expect((await engine.store.sync_state.get('c1'))?.last).toBe(6);
+  });
+  await engine.markRead('c1', 6);
+  await later();
+  expect(reportsOf(second).at(-1)).toBe('read c1 6');
+});
+
+test('without a WebSocket nothing waits either when the page is closed', async () => {
+  const server = createServer(['c1', 'c2']);
+  server.of('c1').last = 2;
+  server.of('c2').last = 2;
+  const bodies: string[] = [];
+  let isKept = true;
+  const never = (id: string) => (request: Request, body: unknown) => {
+    bodies.push(`${id} ${JSON.stringify(body)}`);
+    isKept &&= request.keepalive;
+    return new Promise<Response>(() => undefined);
+  };
+  await signIn({
+    ...server.routes,
+    'POST /v1/conversations/c1/read': never('c1'),
+    'POST /v1/conversations/c2/read': never('c2'),
+  });
+  const { engine } = await openTab(['c1', 'c2']);
+  await engine.markRead('c1', 2);
+  await engine.markRead('c2', 2);
+  dispatchEvent(new Event('pagehide'));
+  await until(() => {
+    expect(bodies).toContain('c1 {"delivered_seq":2,"read_seq":2}');
+    expect(bodies).toContain('c2 {"delivered_seq":2,"read_seq":2}');
+  });
+  expect(isKept).toBe(true);
+});
+
+describe('what was new when the user came back (design.md §3)', () => {
+  const lineOf = (engine: Engine) => engine.current().threads.get('c1')?.unread ?? null;
+
+  test('is still known when the first sync fails', async () => {
+    const server = createServer();
+    Object.assign(server.of('c1'), { last: 2, read: 2, delivered: 2 });
+    await signIn(server.routes);
+    const { engine } = await openTab();
+    await engine.markRead('c1', 2);
+    await engine.refresh();
+    look('hidden');
+    look('visible');
+    const down = () => problem(503, { code: 'unavailable' });
+    serve({ 'GET /v1/sync/inbox': down, 'GET /v1/conversations/c1/messages': down });
+    await engine.refresh();
+    await engine.markRead('c1', 2);
+    server.of('c1').last = 5;
+    serve(server.routes);
+    await engine.refresh();
+    await engine.markRead('c1', 5);
+    expect(lineOf(engine)).toEqual({ after: 2, until: 5 });
+  });
+
+  test('is not what another device has read meanwhile', async () => {
+    const server = createServer();
+    Object.assign(server.of('c1'), { last: 2, read: 2, delivered: 2 });
+    await signIn(server.routes);
+    const { engine } = await openTab();
+    await engine.markRead('c1', 2);
+    await engine.refresh();
+    look('hidden');
+    look('visible');
+    Object.assign(server.of('c1'), { last: 5, read: 5, delivered: 5 });
+    let answer: () => void = () => undefined;
+    const inbox = server.routes['GET /v1/sync/inbox'];
+    serve({
+      ...server.routes,
+      'GET /v1/sync/inbox': async (request, body) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return inbox?.(request, body) ?? problem(503, {});
+      },
+    });
+    const synced = engine.refresh();
+    await until(async () => {
+      expect((await engine.store.sync_state.get('c1'))?.last).toBe(5);
+    });
+    await engine.markRead('c1', 5); // The messages are on screen before the list has answered.
+    answer();
+    await synced;
+    await later(100);
+    expect(lineOf(engine)).toBeNull();
+    expect((await meOf(engine))?.unread_count).toBe(0);
+  });
+});
+
 describe('several devices and tabs (FR-071)', () => {
   test('reading elsewhere clears the count; an older frame after a newer one changes nothing', async () => {
     const server = createServer();
@@ -418,6 +528,36 @@ describe('what the others have received and read (FR-060)', () => {
         anh: { delivered: 5, read: 5 },
         thu: { delivered: 4, read: 0 },
       });
+    });
+  });
+
+  test('somebody who writes while the first answer is on its way has read what came before', async () => {
+    const server = createServer();
+    server.of('c1').last = 5;
+    await signIn(server.routes);
+    let answer: (response: Response) => void = () => undefined;
+    let isAsked = false;
+    serve({
+      ...server.routes,
+      'GET /v1/conversations/c1/receipts': () => {
+        isAsked = true;
+        return new Promise((resolve) => (answer = resolve));
+      },
+    });
+    const { engine } = await openTab();
+    await until(() => {
+      expect(isAsked).toBe(true);
+    });
+    await engine.connect();
+    const socket = FakeSocket.all.at(-1);
+    socket?.say('hello_ok', { capabilities: [RECEIPTS] });
+    socket?.say('message.new', { message: server.message('c1', 6) });
+    await until(async () => {
+      expect((await engine.store.sync_state.get('c1'))?.last).toBe(6);
+    });
+    answer(Response.json({ items: [state('anh', 4, 4)] }));
+    await until(async () => {
+      expect((await receiptsOf(engine))?.people).toEqual({ anh: { delivered: 6, read: 6 } });
     });
   });
 

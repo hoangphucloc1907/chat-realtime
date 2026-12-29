@@ -16,7 +16,7 @@ import styles from './MessageList.module.css';
 import { fallbackOf, useMessageText } from './messageText';
 import { useConversationName, useMyId, useSenderName } from './names';
 import { Picture } from './Picture';
-import { toRows, type MessageRow } from './rows';
+import { lastSeqAt, toRows, type MessageRow } from './rows';
 import { clock, dayLabel } from './timeLabel';
 
 /** Older messages are asked for this many rows before the first one is reached. */
@@ -35,14 +35,13 @@ export function MessageList({
   written,
   unread,
   receipts,
-  isListRead,
 }: {
   conversation: Conversation;
   thread: Thread;
   messages: Message[];
 } & Pick<
   ReturnType<typeof useThread>,
-  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'receipts' | 'isListRead'
+  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'receipts'
 >) {
   const t = useTranslations('messages');
   const tChat = useTranslations('chat');
@@ -61,9 +60,9 @@ export function MessageList({
   const shown = isAtEnd ? lastSeq : lowest;
   const isVisible = useIsVisible();
   useEffect(() => {
-    if (isVisible && isListRead && shown > 0) thread.markRead(shown);
+    if (isVisible && shown > 0) thread.markRead(shown);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `thread` is new with every change, always for this conversation.
-  }, [isVisible, isListRead, shown]);
+  }, [isVisible, shown]);
   const newCount = messages.filter(
     ({ seq, sender_id: sender }) => seq > seen && sender !== myId,
   ).length;
@@ -116,7 +115,7 @@ export function MessageList({
             goToEnd={`${String(written)} ${String(jumps)}`}
             onMove={({ firstRow, lastRow, isAtEnd: isThere }) => {
               setAtEnd(isThere);
-              const seq = rows[lastRow]?.message?.seq ?? 0;
+              const seq = lastSeqAt(rows, lastRow);
               if (seq > lowest) setLowest(seq);
               if (firstRow < AHEAD && hasOlder && older === 'idle') thread.loadOlder();
             }}

@@ -76,5 +76,6 @@ export const reportReached = (conversationId: string, delivered: number, read: n
       params: { path: { conversation_id: conversationId } },
       body: { delivered_seq: Math.max(delivered, read), read_seq: read },
       signal: timeout(),
+      keepalive: true, // It may be the last thing before the page closes.
     }),
   );
