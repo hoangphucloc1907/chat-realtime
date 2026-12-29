@@ -1,0 +1,210 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, test } from 'vitest';
+import type { Schema } from '../api/generated/contract';
+import {
+  direct,
+  group,
+  id,
+  INBOX,
+  look,
+  message,
+  open,
+  page,
+  pass,
+  rows,
+  startAsChatUser,
+  waitForRows,
+  type Conversation,
+  type Message,
+} from '../test/chat';
+import { ME, type serve } from '../test/server';
+
+startAsChatUser();
+
+const ANH = id(501);
+const THU = id(502);
+const log = () => screen.getByRole('log', { name: 'Messages' });
+
+function unread(conversation: Conversation, count: number): Conversation {
+  const { me, head } = conversation;
+  return {
+    ...conversation,
+    me: { ...me, last_read_seq: head.last_seq - count, unread_count: count },
+  };
+}
+/** `authors`: who wrote each message. */
+const write = (authors: string[], conversation = id(1)): Message[] =>
+  authors.map((sender, index) =>
+    message(`Text ${String(index + 1)}`, {
+      id: id(1000 + index),
+      conversation_id: conversation,
+      seq: index + 1,
+      sender_id: sender,
+    }),
+  );
+const state = (user: string, delivered: number, read: number): Schema<'ReceiptState'> => ({
+  user_id: user,
+  last_delivered_seq: delivered,
+  last_read_seq: read,
+});
+function routesOf(
+  conversation: Conversation,
+  messages: Message[],
+  receipts: Schema<'ConversationReceipts'> = { items: [] },
+): Parameters<typeof serve>[0] {
+  const path = `/v1/conversations/${conversation.id}`;
+  return {
+    [INBOX]: () => page([conversation]),
+    [`GET ${path}/messages`]: ({ url }) => {
+      const after = Number(new URL(url).searchParams.get('after_seq') ?? 0);
+      const items = messages.filter(({ seq }) => seq > after);
+      const head = { ...conversation.head, last_seq: messages.length };
+      return Response.json({ items, has_more_before: false, has_more_after: false, head });
+    },
+    [`GET ${path}/receipts`]: () => Response.json(receipts),
+    [`GET ${path}/members`]: () => Response.json({ items: [] }),
+  };
+}
+
+describe('unread counts in the list (FR-071, BR-013)', () => {
+  test('are numbers up to 99, and words for a screen reader', async () => {
+    const last = (seq: number) => message('Text', { seq });
+    await open('/', {
+      [INBOX]: () =>
+        page([
+          unread(direct(1, 'Huy', last(200)), 0),
+          unread(direct(2, 'Mẹ', last(200)), 1),
+          unread(direct(3, 'Khoa', last(200)), 99),
+          unread(direct(4, 'Phương', last(200)), 100),
+        ]),
+    });
+    await waitForRows(4);
+    const names = rows().map((row) => row.textContent);
+    expect(names[0]).not.toContain('unread');
+    expect(names[1]).toContain('1 unread message');
+    expect(names[2]).toContain('99 unread messages');
+    expect(names[3]).toContain('99+ unread messages');
+  });
+
+  test('go when the conversation is read here, which the server learns', async () => {
+    const messages = write([ANH, ANH]);
+    const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 2);
+    const { sent } = await open(`/c/${conversation.id}`, {
+      ...routesOf(conversation, messages),
+      [`POST /v1/conversations/${conversation.id}/read`]: () => new Response(null, { status: 202 }),
+    });
+    await screen.findByText('Text 2');
+    await waitFor(() => {
+      expect(rows()[0]?.textContent).not.toContain('unread');
+    });
+    await pass(2_000);
+    const reports = sent.filter(({ route }) => route.endsWith('/read'));
+    expect(reports.at(-1)?.body).toEqual({ delivered_seq: 2, read_seq: 2 });
+  });
+
+  test('stay while the page is hidden, and go when somebody looks at it again', async () => {
+    look('hidden');
+    const messages = write([ANH, ANH]);
+    const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 2);
+    look('visible');
+    await open('/', routesOf(conversation, messages));
+    await waitForRows(1);
+    look('hidden');
+    rows()[0]?.click();
+    await within(await screen.findByRole('log')).findByText('Text 2');
+    await pass(1_000);
+    expect(rows()[0]?.textContent).toContain('2 unread messages');
+    look('visible');
+    await waitFor(() => {
+      expect(rows()[0]?.textContent).not.toContain('unread');
+    });
+  });
+});
+
+describe('the line where the user stopped reading', () => {
+  test('stands above the first new message until the conversation is left', async () => {
+    const messages = write([ANH, ANH, ANH]);
+    const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 2);
+    const { user } = await open(`/c/${conversation.id}`, routesOf(conversation, messages));
+    const line = await within(await screen.findByRole('log')).findByText('2 new messages');
+    const row = line.closest('[data-index]');
+    expect(row?.textContent).toContain('Text 2');
+    await pass(20_000);
+    expect(within(log()).getByText('2 new messages')).toBeTruthy();
+
+    await user.click(screen.getByRole('link', { name: 'Write to somebody' }));
+    const [first] = rows();
+    if (first === undefined) throw new Error('No conversation');
+    await user.click(first);
+    await within(await screen.findByRole('log')).findByText('Text 3');
+    await pass(1_000);
+    expect(within(log()).queryByText('2 new messages')).toBeNull();
+  });
+
+  test('marks what arrived while nobody looked at the page, and not what arrives before their eyes', async () => {
+    const messages = write([ANH]);
+    const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 0);
+    await open(`/c/${conversation.id}`, routesOf(conversation, messages));
+    await within(await screen.findByRole('log')).findByText('Text 1');
+    await pass(1_000);
+    const arrive = () => {
+      const seq = messages.length + 1;
+      messages.push(message(`Text ${String(seq)}`, { id: id(1000 + seq), seq, sender_id: ANH }));
+    };
+    arrive();
+    await pass(15_000);
+    expect(within(log()).getByText('Text 2')).toBeTruthy();
+    expect(within(log()).queryByText(/new message/)).toBeNull();
+    await pass(1_000); // The poll that is running ends.
+    look('hidden');
+    arrive();
+    look('visible');
+    await waitFor(() => {
+      const line = within(log()).getByText('1 new message');
+      expect(line.closest('[data-index]')?.textContent).toContain('Text 3');
+    });
+  });
+});
+
+describe('the state of the last own message (FR-060)', () => {
+  const states = /^(Sent|Delivered|Seen by .*)$/;
+
+  test.each([
+    ['nothing yet', [state(ANH, 0, 0)], 'Sent'],
+    ['arrived', [state(ANH, 2, 1)], 'Delivered'],
+    ['read', [state(ANH, 2, 2)], 'Seen by Ánh'],
+    ['a request that waits', [], 'Sent'],
+  ])('1-1: %s', async (_, items, expected) => {
+    const messages = write([ME, ME]);
+    const conversation = direct(1, 'Ánh', messages.at(-1));
+    await open(`/c/${conversation.id}`, routesOf(conversation, messages, { items }));
+    await within(await screen.findByRole('log')).findByText(expected);
+    // Under the last one only.
+    const row = within(log()).getByText(states).closest('[data-index]');
+    expect(row?.textContent).toContain('Text 2');
+  });
+
+  test.each([
+    [[state(ANH, 2, 2), state(THU, 1, 1)], 'Sent'],
+    [[state(ANH, 2, 2), state(THU, 2, 1)], 'Delivered'],
+    [[state(ANH, 2, 2), state(THU, 2, 2)], 'Seen by everyone'],
+  ])('in a group every other member counts: %j', async (items, expected) => {
+    const messages = write([ANH, ME]);
+    const last = messages.at(-1);
+    if (last === undefined) throw new Error('No message');
+    const conversation = { ...group(1, 'Đà Lạt', last), member_count: 3 };
+    await open(`/c/${conversation.id}`, routesOf(conversation, messages, { items }));
+    await within(await screen.findByRole('log')).findByText(expected);
+    expect(within(log()).getAllByText(states)).toHaveLength(1);
+  });
+
+  test('a large group counts, and names nobody', async () => {
+    const messages = write([ANH, ME]);
+    const last = messages.at(-1);
+    if (last === undefined) throw new Error('No message');
+    const conversation = { ...group(1, 'Công ty', last), member_count: 60 };
+    const counts = [{ seq: 2, delivered_count: 59, read_count: 58 }];
+    await open(`/c/${conversation.id}`, routesOf(conversation, messages, { counts }));
+    await within(await screen.findByRole('log')).findByText('Delivered');
+  });
+});

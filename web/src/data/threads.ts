@@ -61,7 +61,12 @@ export function useThread(conversation: Conversation) {
     orNothing(() => readThread(engine, id, from)),
     [engine, id, from],
   );
-  const { problem = null, older = 'idle', openedAt = null } = status.threads.get(id) ?? {};
+  const {
+    problem = null,
+    older = 'idle',
+    openedAt = null,
+    unread = null,
+  } = status.threads.get(id) ?? {};
   const held = stored?.held;
   if (from === null && stored?.from != null && held?.first != null) setFrom(stored.from);
 
@@ -94,11 +99,20 @@ export function useThread(conversation: Conversation) {
     older,
     problem,
     openedAt,
+    /** The messages that were new when the user came here. */
+    unread,
+    /** What the others have received and read; undefined until it is known. */
+    receipts: held?.receipts,
+    /** Before that nobody knows what another device has read, so nothing counts as read here. */
+    isListRead: status.until !== undefined || status.inboxProblem !== null,
     /** How many messages this user has written here since the conversation was opened. */
     written,
     thread: {
       load: () => engine.readThread(id),
       loadOlder,
+      markRead: (seq: number) => {
+        void engine.markRead(id, seq).catch(() => undefined);
+      },
       /** False when the browser does not store it: then it must not disappear from the composer. */
       send: async (text: string) => {
         setWritten((count) => count + 1);

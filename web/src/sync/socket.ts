@@ -2,6 +2,9 @@ import { requestTicket } from '../api/realtime';
 import type { Problem } from '../api/problem';
 import { pauseBefore } from './core/retry';
 
+/** Without it the gateway sends nothing about what the others have received and read (realtime-protocol §4). */
+export const RECEIPTS = 'receipts.v1';
+
 /** The part of a server frame that every type has; `data` belongs to the type (realtime-protocol §3). */
 export interface ServerFrame {
   type: string;
@@ -52,6 +55,7 @@ export function createSocket(options: SocketOptions) {
   let isWanted = false;
   let isConnecting = false;
   let isOpen = false;
+  let offered: unknown[] = [];
   let isFinal = false;
   let failures = 0;
   /** The server does not want to see this client before. */
@@ -100,11 +104,12 @@ export function createSocket(options: SocketOptions) {
     );
   }
 
+  function send(type: string, data: object) {
+    socket?.send(JSON.stringify({ v: 1, type, id: crypto.randomUUID(), data }));
+  }
+
   function attach(opened: WebSocket) {
     socket = opened;
-    const send = (type: string, data: object) => {
-      opened.send(JSON.stringify({ v: 1, type, id: crypto.randomUUID(), data }));
-    };
     const giveUp = () => {
       detach();
       opened.close();
@@ -112,7 +117,10 @@ export function createSocket(options: SocketOptions) {
     };
     deadline = setTimeout(giveUp, HANDSHAKE_TIMEOUT);
     opened.onopen = () => {
-      send('hello', { client: { name: 'web', version: __APP_VERSION__ }, capabilities: [] });
+      send('hello', {
+        client: { name: 'web', version: __APP_VERSION__ },
+        capabilities: [RECEIPTS],
+      });
     };
     opened.onmessage = ({ data }: MessageEvent<unknown>) => {
       const frame = read(data);
@@ -124,6 +132,8 @@ export function createSocket(options: SocketOptions) {
       }
       if (isOpen) return;
       isOpen = true;
+      const { capabilities } = frame.data;
+      offered = Array.isArray(capabilities) ? capabilities : [];
       wasTicketRefused = false;
       clearTimeout(deadline);
       deadline = setTimeout(() => (failures = 0), STABLE);
@@ -175,6 +185,9 @@ export function createSocket(options: SocketOptions) {
       if (retry !== undefined && Date.now() >= notBefore) void connect();
     },
     isOpen: () => isOpen,
+    /** Whether the gateway of the open connection knows this capability. */
+    offers: (capability: string) => isOpen && offered.includes(capability),
+    send,
     close() {
       isWanted = false;
       clearTimeout(retry);

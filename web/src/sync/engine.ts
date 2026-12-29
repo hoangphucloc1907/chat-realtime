@@ -1,11 +1,13 @@
-import { openDirect, readInbox } from '../api/conversations';
+import { openDirect, readInbox, readReceipts, reportReached } from '../api/conversations';
 import type { Schema } from '../api/generated/contract';
 import { readChanges, readMessagesAfter, readMessagesBefore, sendMessage } from '../api/messages';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
 import { isPageOld, type Place } from './core/conversations';
+import { applyReceipt, applySummary } from './core/receipts';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
-import { createSocket, type ServerFrame } from './socket';
+import { createReports } from './reports';
+import { createSocket, RECEIPTS, type ServerFrame } from './socket';
 import { deleteStores, isListed, LocalStore, type Page, type Pending } from './store';
 
 type Message = Schema<'Message'>;
@@ -19,6 +21,11 @@ export interface ThreadStatus {
   older: 'idle' | 'loading' | 'failed';
   /** The last seq when the server answered for the first time since it was opened; null until then. */
   openedAt: number | null;
+  /**
+   * The messages after `after` up to `until` were new when the user came to the conversation, or back to the page. Stays
+   * until the conversation is left (design.md §3).
+   */
+  unread: { after: number; until: number } | null;
 }
 
 /** What is not in the store, because it is about this tab and this moment. */
@@ -41,7 +48,7 @@ export interface EngineStatus {
   isOutdated: boolean;
 }
 
-const IDLE: ThreadStatus = { problem: null, older: 'idle', openedAt: null };
+const IDLE: ThreadStatus = { problem: null, older: 'idle', openedAt: null, unread: null };
 
 /** ASSUMPTION (realtime-protocol §7): messages that overtake each other arrive within this time. */
 const GAP_PAUSE = 300;
@@ -76,6 +83,14 @@ export function createEngine(userId: string) {
   const gaps = new Map<string, ReturnType<typeof setTimeout>>();
   const delivering = new Set<string>();
   const askedAgain = new Set<string>();
+  /**
+   * Open conversations that the user has just come to, or back to the page with. What they had read then is `after`, once
+   * there was something new. Ends when a sync has brought what was missing, and all of it was read.
+   */
+  const arrivals = new Map<string, { after: number | null; isSynced: boolean }>();
+  const receiptsQueued = new Set<string>();
+  /** Open conversations whose receipts could not be read. */
+  const receiptsFailed = new Set<string>();
   /** When conversations were deleted, so that an answer to an earlier request does not bring them back. */
   const forgotten = new Map<string, number>();
   let requests = 0;
@@ -220,6 +235,7 @@ export function createEngine(userId: string) {
         before.get(each.id)?.head.last_seq === each.head.last_seq,
     );
     await checkMissing(missing);
+    await reportArrived([...found.keys(), ...below.keys()], new Map([...found, ...below]));
   }
 
   const readKnown = async () =>
@@ -260,7 +276,7 @@ export function createEngine(userId: string) {
 
   /** Their messages belonged to a membership that is over. */
   function readDropped(ids: string[]) {
-    for (const id of ids) if (openThreads.has(id)) void readThread(id);
+    for (const id of ids) if (openThreads.has(id)) void readThread(id).then(() => loadReceipts(id));
   }
 
   /** Adds one page to the list, also when it is asked for twice. */
@@ -362,6 +378,7 @@ export function createEngine(userId: string) {
               return;
             }
             await store.startOver(id, newest.data);
+            void loadReceipts(id);
             continue;
           }
           const missing =
@@ -391,6 +408,8 @@ export function createEngine(userId: string) {
         const { openedAt } = status.threads.get(id) ?? IDLE;
         const last = (await store.sync_state.get(id))?.last ?? null;
         changeThread(id, { problem: null, openedAt: openedAt ?? last });
+        await reportArrived([id]);
+        await checkReceipts(id);
       },
       () => {
         changeThread(id, { problem: unknown });
@@ -453,15 +472,115 @@ export function createEngine(userId: string) {
 
   /** Keeps the messages of a conversation current while it is on screen. Returns how to stop. */
   function openThread(id: string) {
-    if (!openThreads.has(id)) changeThread(id, { openedAt: null });
+    if (!openThreads.has(id)) {
+      changeThread(id, { openedAt: null, unread: null });
+      arrivals.set(id, { after: null, isSynced: false });
+    }
     openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
-    void readThread(id);
+    void readThread(id).then(() => {
+      if (isSeen()) endArrival(id);
+      return loadReceipts(id);
+    });
     return () => {
       const count = (openThreads.get(id) ?? 1) - 1;
       if (count === 0) openThreads.delete(id);
       else openThreads.set(id, count);
     };
   }
+
+  // What was received and read (FR-060, FR-071)
+
+  const reports = createReports({
+    isActive,
+    way: () => (!socket.isOpen() ? 'rest' : socket.offers(RECEIPTS) ? 'socket' : 'off'),
+    send: (type, data) => {
+      socket.send(type, data);
+    },
+    post: (id, { delivered, read }) => reportReached(id, delivered, read),
+  });
+
+  /**
+   * Reports the messages that are here and that the server does not know about. `answers`: what it has just said, which can
+   * also be less than what was read here, when a report was lost.
+   */
+  async function reportArrived(ids: string[], answers?: ReadonlyMap<string, Conversation>) {
+    for (const [id, { me, arrived }] of await store.arrived(ids)) {
+      const answer = answers?.get(id)?.me;
+      const known = answer?.joined_at_seq === me.joined_at_seq ? answer : me;
+      const read = me.last_read_seq > known.last_read_seq ? me.last_read_seq : 0;
+      if (arrived <= known.last_delivered_seq && read === 0) continue;
+      reports.report(id, { delivered: arrived, read }, answer !== undefined);
+    }
+  }
+
+  /**
+   * The user has the messages up to `seq` on screen. Counts only while the conversation is open and the page is visible,
+   * and not before the list was read: another device may have read them long ago.
+   */
+  async function markRead(id: string, seq: number) {
+    const isListRead = status.until !== undefined || status.inboxProblem !== null;
+    if (!isActive() || !isListRead || !isSeen() || !openThreads.has(id)) return;
+    const moved = await store.movePointers(id, { delivered: 0, read: seq });
+    if (moved === null) return;
+    const [from, to] = [moved.before.me, moved.now.me];
+    const last = moved.now.head.last_seq;
+    if (to.last_read_seq > from.last_read_seq) {
+      const arrival = arrivals.get(id);
+      if (arrival !== undefined) {
+        arrival.after ??= Math.max(from.last_read_seq, from.joined_at_seq);
+        changeThread(id, { unread: { after: arrival.after, until: last } });
+      }
+      reports.report(id, { delivered: to.last_read_seq, read: to.last_read_seq });
+    }
+    if (arrivals.get(id)?.isSynced && to.last_read_seq >= last) arrivals.delete(id);
+  }
+
+  /** From now on a message that comes is one that comes before the eyes of the user, unless some wait to be read. */
+  function endArrival(id: string) {
+    const arrival = arrivals.get(id);
+    if (arrival === undefined) return;
+    arrival.isSynced = true;
+    void store
+      .arrived([id])
+      .then((all) => {
+        if (all.get(id)?.me.unread_count === 0) arrivals.delete(id);
+      })
+      .catch(() => undefined);
+  }
+
+  /** Reads what the others have received and read, for an open conversation. */
+  function loadReceipts(id: string) {
+    if (receiptsQueued.has(id)) return Promise.resolve();
+    receiptsQueued.add(id);
+    return inTurn(
+      `receipts ${id}`,
+      async () => {
+        receiptsQueued.delete(id);
+        if (!isActive() || !openThreads.has(id)) return;
+        const version = await store.askReceipts(id);
+        if (version === null) return;
+        const { data, problem } = await readReceipts(id);
+        if (!isActive()) return;
+        // 404: the feature is off, or there is no access any more, which the list finds out.
+        if (problem === null || problem.code === 'not_found') receiptsFailed.delete(id);
+        else receiptsFailed.add(id);
+        if (data === null) return;
+        await store.putReceipts(id, data, version);
+        await checkReceipts(id);
+      },
+      () => {
+        receiptsFailed.add(id);
+      },
+    );
+  }
+
+  /** After a change of the members that does not say how far those who are there now have read. */
+  async function checkReceipts(id: string) {
+    if (openThreads.has(id) && (await store.areReceiptsOld(id))) askReceiptsSoon(id);
+  }
+  const askReceiptsSoon = (id: string) => {
+    if (openThreads.has(id)) soon(`receipts ${id}`, () => loadReceipts(id));
+  };
 
   // The queue (FR-050)
 
@@ -608,6 +727,7 @@ export function createEngine(userId: string) {
     isSeen,
     onOpen: ({ data_epoch: epoch }) => {
       wake();
+      reports.startAgain();
       // Whatever came before the connection is not an event.
       void adoptEpoch(epoch)
         .catch(() => undefined)
@@ -647,6 +767,28 @@ export function createEngine(userId: string) {
         if (!isKnown) await loadInbox();
         if (missing.isSummaryUnsure) soon('the list', loadInbox);
         if (missing.after !== null) soon(id, () => readThread(id));
+        if (message.sender_id !== userId) await reportArrived([id]);
+        await checkReceipts(id);
+        break;
+      }
+      case 'read_marker': {
+        const marker = data as Schema<'ReadMarkerData'>;
+        await store.movePointers(marker.conversation_id, {
+          delivered: marker.last_delivered_seq,
+          read: marker.last_read_seq,
+        });
+        break;
+      }
+      case 'receipt': {
+        const { conversation_id: id, receipt } = data as Schema<'ReceiptData'>;
+        const isKnown = await store.changeReceipts(id, (stored) => applyReceipt(stored, receipt));
+        if (!isKnown) askReceiptsSoon(id);
+        break;
+      }
+      case 'receipt.summary': {
+        const { conversation_id: id, items } = data as Schema<'ReceiptSummaryData'>;
+        const isKnown = await store.changeReceipts(id, (stored) => applySummary(stored, items));
+        if (!isKnown) askReceiptsSoon(id);
         break;
       }
       case 'conversation.updated':
@@ -685,6 +827,10 @@ export function createEngine(userId: string) {
     const sync = ++lastSync;
     isBehind = true;
     await Promise.all([loadInbox(), ...[...openThreads.keys()].map(readThread)]);
+    for (const id of openThreads.keys()) {
+      if (isSeen()) endArrival(id);
+      void loadReceipts(id);
+    }
     // Nobody waits for the rest: what is on screen can be asked for again meanwhile.
     void catchUp(sync).catch(() => undefined); // The store is closed. After signing out that is on purpose.
   };
@@ -716,6 +862,10 @@ export function createEngine(userId: string) {
   };
   const onVisible = () => {
     if (isSeen()) socket.hurry();
+    else for (const id of openThreads.keys()) arrivals.set(id, { after: null, isSynced: false });
+  };
+  const onLeave = () => {
+    reports.flush(true);
   };
 
   return {
@@ -739,6 +889,7 @@ export function createEngine(userId: string) {
     openThread,
     readThread,
     loadOlder,
+    markRead,
     send,
     retry,
     discard,
@@ -747,7 +898,9 @@ export function createEngine(userId: string) {
       socket.isOpen() &&
       !isBehind &&
       status.inboxProblem === null &&
-      [...openThreads.keys()].every((id) => (status.threads.get(id) ?? IDLE).problem === null),
+      [...openThreads.keys()].every(
+        (id) => (status.threads.get(id) ?? IDLE).problem === null && !receiptsFailed.has(id),
+      ),
     isLive: socket.isOpen,
     connect: socket.connect,
     /** Goes on with what earlier visits have left. Returns how to stop. */
@@ -761,10 +914,13 @@ export function createEngine(userId: string) {
       };
       addEventListener('online', onOnline);
       document.addEventListener('visibilitychange', onVisible);
+      addEventListener('pagehide', onLeave);
       return () => {
         isStopped = true;
         removeEventListener('online', onOnline);
         document.removeEventListener('visibilitychange', onVisible);
+        removeEventListener('pagehide', onLeave);
+        reports.stop();
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
         socket.close();

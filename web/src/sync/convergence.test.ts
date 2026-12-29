@@ -4,6 +4,7 @@ import { session } from '../api/session';
 import { problem, serve, signedIn, TICKET } from '../test/server';
 import { FakeSocket } from '../test/tabs';
 import { createEngine, type Engine } from './engine';
+import type { Receipts } from './core/receipts';
 import { deleteStores } from './store';
 
 // State convergence (test-strategy §2): StateConvergenceTests.cs records these files against the real API.
@@ -13,6 +14,8 @@ type Conversation = Schema<'ConversationSummary'>;
 interface State {
   conversations: Conversation[];
   messages: Record<string, Message[]>;
+  /** Not for conversations the user has left (BR-008). */
+  receipts: Record<string, Schema<'ConversationReceipts'>>;
 }
 interface Case {
   user_id: string;
@@ -52,22 +55,57 @@ const answers = (state: State) =>
         return Response.json({ items, has_more_before: false, has_more_after: false, head });
       },
     ]),
+    ...state.conversations.map(({ id }) => [
+      `GET /v1/conversations/${id}/receipts`,
+      () => {
+        const known = state.receipts[id];
+        return known === undefined ? problem(404, { code: 'not_found' }) : Response.json(known);
+      },
+    ]),
   ]) as Parameters<typeof serve>[0];
 
 async function stateOf({ store }: Engine): Promise<State> {
   const conversations = await store.conversations.toArray();
   const messages: State['messages'] = {};
-  for (const { id } of conversations) {
+  const receipts: State['receipts'] = {};
+  for (const { id, me } of conversations) {
+    const known = (await store.sync_state.get(id))?.receipts;
+    if (known !== undefined && me.left_at_seq == null) receipts[id] = asAnswer(known);
     messages[id] = await store.messages
       .where('[conversation_id+seq]')
       .between([id, 0], [id, Infinity])
       .toArray();
   }
-  return { conversations, messages };
+  return { conversations, messages, receipts };
 }
-const byId = ({ conversations, messages }: State): State => ({
+/** What is stored in the form of the api. */
+const asAnswer = ({ people, counts }: Receipts): Schema<'ConversationReceipts'> =>
+  people === null
+    ? {
+        counts: Object.entries(counts ?? {}).map(([seq, { delivered, read }]) => ({
+          seq: Number(seq),
+          delivered_count: delivered,
+          read_count: read,
+        })),
+      }
+    : {
+        items: Object.entries(people).map(([id, { delivered, read }]) => ({
+          user_id: id,
+          last_delivered_seq: delivered,
+          last_read_seq: read,
+        })),
+      };
+const byId = ({ conversations, messages, receipts }: State): State => ({
   conversations: conversations.toSorted((a, b) => a.id.localeCompare(b.id)),
   messages,
+  receipts: Object.fromEntries(
+    Object.entries(receipts).map(([id, { items, counts }]) => [
+      id,
+      items === undefined
+        ? { counts }
+        : { items: items.toSorted((a, b) => a.user_id.localeCompare(b.user_id)) },
+    ]),
+  ),
 });
 
 const stops: (() => void)[] = [];
@@ -97,7 +135,7 @@ async function start({ user_id: userId, before }: Case) {
   stops.push(engine.start());
   await engine.loadInbox();
   await engine.connect();
-  FakeSocket.all[0]?.say('hello_ok');
+  FakeSocket.all[0]?.say('hello_ok', { capabilities: ['receipts.v1'] });
   for (const { id } of before.conversations) {
     engine.openThread(id);
     await engine.readThread(id);
@@ -106,12 +144,17 @@ async function start({ user_id: userId, before }: Case) {
   await vi.waitFor(() => {
     expect(engine.isCurrent()).toBe(true);
   });
-  expect(byId(await stateOf(engine))).toEqual(byId(before));
+  await vi.waitFor(async () => {
+    expect(byId(await stateOf(engine))).toEqual(byId(before));
+  });
   return { engine, routes, socket: FakeSocket.all[0] };
 }
 
 test('the backend has recorded cases', () => {
-  expect(cases.map(({ name }) => name)).toContain('text');
+  const names = cases.map(({ name }) => name);
+  expect(names).toEqual(
+    expect.arrayContaining(['text', 'read_marker', 'receipt', 'receipt.summary']),
+  );
 });
 
 describe.each(cases)('$name', ({ recorded }) => {
@@ -149,7 +192,7 @@ describe.each(cases)('$name', ({ recorded }) => {
     socket?.onclose?.({ code: 1006 });
     serve({ ...routes, ...answers(after) });
     await engine.connect();
-    FakeSocket.all[1]?.say('hello_ok');
+    FakeSocket.all[1]?.say('hello_ok', { capabilities: ['receipts.v1'] });
     await vi.waitFor(async () => {
       expect(await engine.store.conversations.count()).toBe(after.conversations.length);
     });
@@ -164,8 +207,10 @@ describe.each(cases)('$name', ({ recorded }) => {
     const { engine, routes } = await start(recorded);
     serve({ ...routes, ...answers(after) });
     await engine.refresh();
-    for (const { id } of after.conversations) await engine.readThread(id);
-    expect(byId(await stateOf(engine))).toEqual(byId(after));
+    for (const { id } of after.conversations) engine.openThread(id);
+    await vi.waitFor(async () => {
+      expect(byId(await stateOf(engine))).toEqual(byId(after));
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 import { authorized } from './authorized';
 import type { Schema } from './generated/contract';
-import { resultOf } from './problem';
+import { problemOf, resultOf } from './problem';
 
 /** ADR-0008: how long a request waits for its answer. */
 const timeout = () => AbortSignal.timeout(10_000);
@@ -55,3 +55,26 @@ export async function readMembers(conversationId: string, cursor: string | null)
     ? result
     : { data: null, problem: { code: 'unknown' } };
 }
+
+/** What the others have received and read (FR-060). */
+export async function readReceipts(conversationId: string) {
+  const result = await resultOf(
+    authorized.GET('/v1/conversations/{conversation_id}/receipts', {
+      params: { path: { conversation_id: conversationId } },
+      signal: timeout(),
+    }),
+  );
+  return result.data === null || Array.isArray(result.data.items ?? result.data.counts)
+    ? result
+    : { data: null, problem: { code: 'unknown' } };
+}
+
+/** Says without a WebSocket up to where this user has received and read (ADR-0010 §1). Safe to repeat. */
+export const reportReached = (conversationId: string, delivered: number, read: number) =>
+  problemOf(
+    authorized.POST('/v1/conversations/{conversation_id}/read', {
+      params: { path: { conversation_id: conversationId } },
+      body: { delivered_seq: Math.max(delivered, read), read_seq: read },
+      signal: timeout(),
+    }),
+  );

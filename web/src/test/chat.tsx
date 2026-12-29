@@ -61,9 +61,9 @@ export function direct(
       role: 'member',
       member_type: 'user',
       joined_at_seq: 0,
-      last_read_seq: 0,
-      last_delivered_seq: 0,
-      unread_count: 7,
+      last_read_seq: last?.seq ?? 0,
+      last_delivered_seq: last?.seq ?? 0,
+      unread_count: 0,
       request_state: 'none',
     },
   };

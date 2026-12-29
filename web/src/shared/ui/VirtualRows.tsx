@@ -30,7 +30,7 @@ interface VirtualRowsProps<Row> {
   fromEnd?: boolean;
   /** The list goes to its end when this changes. */
   goToEnd?: unknown;
-  onMove?: (place: { firstRow: number; isAtEnd: boolean }) => void;
+  onMove?: (place: { firstRow: number; lastRow: number; isAtEnd: boolean }) => void;
   as?: 'div' | 'ul';
   className?: string | undefined;
   children: (row: Row, props: RowProps, index: number) => ReactNode;
@@ -85,7 +85,8 @@ function Rows<Row>({
     onChange: (instance, isScrolling) => {
       // Before anything is drawn because of it, or rows that arrive now would take the reader back to the end.
       if (isScrolling) look();
-      onMove?.({ firstRow: instance.range?.startIndex ?? 0, isAtEnd: isAtEnd.current });
+      const { startIndex = 0, endIndex = 0 } = instance.range ?? {};
+      onMove?.({ firstRow: startIndex, lastRow: endIndex, isAtEnd: isAtEnd.current });
     },
   });
 

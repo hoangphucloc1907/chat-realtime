@@ -3,6 +3,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
 import { Button } from '../../shared/ui/Button';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
+import { countLabel, isMany } from '../../shared/countLabel';
 import { useToday } from '../../shared/useToday';
 import styles from './ConversationList.module.css';
 import { usePreview } from './messageText';
@@ -10,9 +11,6 @@ import { useConversationName } from './names';
 import { ConversationPicture } from './Picture';
 import { timeLabel } from './timeLabel';
 
-/**
- * Without unread counts: until STORY-0501 the server does not learn what was read, so they would only grow.
- */
 export function ConversationList({ scroller }: { scroller: HTMLElement | null }) {
   const t = useTranslations('chat');
   const { all, listed, next, problem, isLoadingMore, load, loadMore } = useInbox();
@@ -85,7 +83,8 @@ function Row({ conversation, today, props, position, count }: RowInfo) {
   const locale = useLocale();
   const name = useConversationName()(conversation);
   const preview = usePreview(conversation);
-  const { id, last_activity_at: at } = conversation;
+  const { id, last_activity_at: at, me } = conversation;
+  const unread = me.unread_count;
 
   return (
     <li {...props} aria-posinset={position} aria-setsize={count}>
@@ -97,9 +96,20 @@ function Row({ conversation, today, props, position, count }: RowInfo) {
         <time className={styles.time} dateTime={at}>
           {timeLabel(at, today, locale, t('yesterday'))}
         </time>{' '}
-        <span className={styles.preview} dir="auto">
+        <span className={styles.preview} data-unread={unread > 0 || undefined} dir="auto">
           {preview}
         </span>
+        {unread > 0 && (
+          <>
+            {' '}
+            <span className={styles.count} aria-hidden="true">
+              {countLabel(unread)}
+            </span>
+            <span className={styles.spoken}>
+              {isMany(unread) ? t('unreadMany') : t('unread', { count: unread })}
+            </span>
+          </>
+        )}
       </NavLink>
     </li>
   );
