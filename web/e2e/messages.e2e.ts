@@ -69,6 +69,8 @@ test('older messages load without moving what is being read; new ones wait below
   await expect(bubble(page, textOf(130))).toBeInViewport();
   expect(await isAtEnd(page)).toBe(true);
   expect(await log(page).locator('[data-index]').count()).toBeLessThan(45);
+  // Seen at the end, so only what comes later is new.
+  await expect(page.getByRole('navigation').getByRole('link').first()).not.toContainText('unread');
 
   // At the very top, where only the older messages can push what is there.
   await log(page).evaluate((element) => {
@@ -212,6 +214,9 @@ test('a confirmed message does not take somebody who reads further up to the end
   const { anh, say, openAs } = await meet(request);
   for (let number = 1; number <= 40; number++) await say(`Tin ${String(number)}`);
   await openAs(page, anh);
+  // More than fit on the screen, so it opens where they begin.
+  await expect(bubble(page, 'Tin 1')).toBeInViewport();
+  await page.getByRole('button', { name: /new messages$/ }).click();
   await expect(bubble(page, 'Tin 40')).toBeInViewport();
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));

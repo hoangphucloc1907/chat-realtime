@@ -26,6 +26,17 @@ export interface ThreadStatus {
    * until the conversation is left (design.md §3).
    */
   unread: { after: number; until: number } | null;
+  /** Null until something is known about where to begin: nothing on screen counts as read before. */
+  visit: Visit | null;
+}
+
+/** Where somebody begins who comes to a conversation, or back to the page. */
+export interface Visit {
+  number: number;
+  /** The messages after this one are new, and they are stored without a gap. Null: at the end. */
+  start: number | null;
+  /** The first sync is over, so it does not change any more: another device may have read something meanwhile. */
+  isSettled: boolean;
 }
 
 /** What is not in the store, because it is about this tab and this moment. */
@@ -50,6 +61,7 @@ export interface EngineStatus {
 
 /** Somebody has come to a conversation, or back to the page. */
 interface Arrival {
+  visit: number;
   /** What they had read before the new messages; null while there are none. */
   after: number | null;
   /** The messages that were missing are here. */
@@ -58,9 +70,18 @@ interface Arrival {
   list: number;
   /** What was on screen until then. */
   shown: number;
+  /** What this tab has counted as read since then. */
+  read: number;
+  isSettled: boolean;
 }
 
-const IDLE: ThreadStatus = { problem: null, older: 'idle', openedAt: null, unread: null };
+const IDLE: ThreadStatus = {
+  problem: null,
+  older: 'idle',
+  openedAt: null,
+  unread: null,
+  visit: null,
+};
 
 /** ASSUMPTION (realtime-protocol §7): messages that overtake each other arrive within this time. */
 const GAP_PAUSE = 300;
@@ -100,6 +121,7 @@ export function createEngine(userId: string) {
    * there was something new. Ends when a sync has brought what was missing, and all of it was read.
    */
   const arrivals = new Map<string, Arrival>();
+  let visits = 0;
   /** Loads of the list that have begun, and the last one that has ended. */
   let listsBegun = 0;
   let listsEnded = 0;
@@ -273,6 +295,7 @@ export function createEngine(userId: string) {
     epochSeen = epoch;
     if (!wasEmptied && !isOther) return false;
     change({ unlisted: new Map(), searches: new Map(), threads: new Map() });
+    for (const id of openThreads.keys()) arrive(id, 0);
     reports.forget();
     mustReadOpen = true;
     return true;
@@ -374,6 +397,7 @@ export function createEngine(userId: string) {
     inTurn(
       id,
       async () => {
+        const arrival = arrivals.get(id);
         let changedUntil: number;
         let isRepeated = false;
         for (;;) {
@@ -432,13 +456,17 @@ export function createEngine(userId: string) {
         const { openedAt } = status.threads.get(id) ?? IDLE;
         const last = (await store.sync_state.get(id))?.last ?? null;
         changeThread(id, { problem: null, openedAt: openedAt ?? last });
+        if (arrivals.get(id) === arrival) endArrival(id);
         await reportArrived([id]);
         await checkReceipts(id);
       },
       () => {
         changeThread(id, { problem: unknown });
       },
-    );
+    ).then(() => {
+      // Whatever has failed: what is stored can be read.
+      if (openThreads.has(id) && status.threads.get(id)?.visit == null) return place(id, false);
+    });
 
   /** The server names no head to former members; the list has it. */
   const lastSeqOf = async (id: string, { head }: Page) =>
@@ -496,19 +524,22 @@ export function createEngine(userId: string) {
 
   /** Keeps the messages of a conversation current while it is on screen. Returns how to stop. */
   function openThread(id: string) {
-    if (!openThreads.has(id)) {
-      changeThread(id, { openedAt: null, unread: null });
-      arrivals.set(id, { after: null, isSynced: false, list: 0, shown: 0 });
-    }
+    const isNew = !openThreads.has(id);
     openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
-    void readThread(id).then(() => {
-      endArrival(id);
-      return loadReceipts(id);
-    });
+    if (isNew) {
+      changeThread(id, { openedAt: null, unread: null });
+      arrive(id, 0);
+      void place(id, false);
+    }
+    void readThread(id).then(() => loadReceipts(id));
     return () => {
       const count = (openThreads.get(id) ?? 1) - 1;
-      if (count === 0) openThreads.delete(id);
-      else openThreads.set(id, count);
+      if (count > 0) openThreads.set(id, count);
+      else {
+        openThreads.delete(id);
+        // Or the next visit would begin with the place of this one.
+        changeThread(id, { visit: null });
+      }
     };
   }
 
@@ -537,6 +568,52 @@ export function createEngine(userId: string) {
     }
   }
 
+  function arrive(id: string, list: number) {
+    const visit = ++visits;
+    arrivals.set(id, {
+      visit,
+      list,
+      after: null,
+      isSynced: false,
+      shown: 0,
+      read: 0,
+      isSettled: false,
+    });
+    changeThread(id, { visit: null });
+  }
+
+  /**
+   * Says where the user begins: at first with what is stored, and once more, for good, when the first sync is over
+   * (`isSettled`).
+   */
+  async function place(id: string, isSettled: boolean) {
+    const arrival = arrivals.get(id);
+    if (arrival === undefined) return;
+    const there = await store.placeOf(id).catch(() => null);
+    if (arrival.isSettled || (arrivals.get(id) ?? arrival) !== arrival || !openThreads.has(id))
+      return;
+    // In a tab in the background the messages may be drawn; nothing there counts as read.
+    if (there === null) {
+      if (!isSeen()) changeThread(id, { visit: { number: arrival.visit, start: null, isSettled } });
+      return;
+    }
+    arrival.isSettled = isSettled;
+    const { read, last, first, held } = there;
+    const isReadElsewhere = read > Math.max(arrival.read, arrival.after ?? 0);
+    const unread: Partial<ThreadStatus> = {};
+    if (last > read) {
+      if (arrival.after === null || isReadElsewhere) arrival.after = read;
+      unread.unread = { after: arrival.after, until: last };
+    } else if (isReadElsewhere && arrival.after !== null) {
+      arrival.after = null;
+      unread.unread = null;
+    }
+    const { after } = arrival;
+    const isStored = after !== null && first !== null && first <= after + 1 && held > after;
+    const start = last > read && isStored ? after : null;
+    changeThread(id, { ...unread, visit: { number: arrival.visit, start, isSettled } });
+  }
+
   /**
    * The user has the messages up to `seq` on screen. Counts only while the conversation is open and the page is visible,
    * and after the list was read: another device may have read them long ago.
@@ -555,14 +632,21 @@ export function createEngine(userId: string) {
     const [from, to] = [moved.before.me, moved.now.me];
     const last = moved.now.head.last_seq;
     if (to.last_read_seq > from.last_read_seq) {
-      const arrival = arrivals.get(id);
+      // Not when they have left the page while it was stored: that belongs to the time before.
+      const arrival = arrivals.get(id) === waiting ? waiting : undefined;
       if (arrival !== undefined) {
-        arrival.after ??= Math.max(from.last_read_seq, from.joined_at_seq);
-        changeThread(id, { unread: { after: arrival.after, until: last } });
+        const known = Math.max(from.last_read_seq, from.joined_at_seq);
+        const isReadElsewhere = known > Math.max(arrival.read, arrival.after ?? 0);
+        arrival.read = to.last_read_seq;
+        // What arrives later is not what was new when they came.
+        if (!arrival.isSettled) {
+          if (arrival.after === null || isReadElsewhere) arrival.after = known;
+          changeThread(id, { unread: { after: arrival.after, until: last } });
+        }
       }
       reports.report(id, { delivered: to.last_read_seq, read: to.last_read_seq });
     }
-    if (arrivals.get(id)?.isSynced && to.last_read_seq >= last) arrivals.delete(id);
+    if (arrivals.get(id)?.isSettled && to.last_read_seq >= last) arrivals.delete(id);
   }
 
   /** The list has been read, or cannot be: what is on screen since then counts now. */
@@ -585,10 +669,11 @@ export function createEngine(userId: string) {
     if (arrival === undefined || !isSeen() || !isRead) return;
     arrival.isSynced = true;
     if (listsEnded <= arrival.list) return;
-    void store
-      .arrived([id])
+    void place(id, true)
+      .then(() => store.arrived([id]))
       .then((all) => {
-        if (all.get(id)?.me.unread_count === 0) arrivals.delete(id);
+        const isRead = all.get(id)?.me.unread_count === 0;
+        if (isRead && arrival.isSettled && arrivals.get(id) === arrival) arrivals.delete(id);
       })
       .catch(() => undefined);
   }
@@ -873,7 +958,6 @@ export function createEngine(userId: string) {
     isBehind = true;
     await Promise.all([loadInbox(), ...[...openThreads.keys()].map(readThread)]);
     for (const id of openThreads.keys()) {
-      endArrival(id);
       void loadReceipts(id);
     }
     // Nobody waits for the rest: what is on screen can be asked for again meanwhile.
@@ -906,10 +990,16 @@ export function createEngine(userId: string) {
     socket.hurry();
   };
   const onVisible = () => {
-    if (isSeen()) socket.hurry();
-    else
-      for (const id of openThreads.keys())
-        arrivals.set(id, { after: null, isSynced: false, list: listsBegun, shown: 0 });
+    if (isSeen()) {
+      socket.hurry();
+      for (const id of openThreads.keys()) {
+        // A tab that was opened in the background may have a place by now, but nobody has been there.
+        changeThread(id, { visit: null });
+        void place(id, false);
+        // For this arrival: a sync that is running began before it, and no other one may follow (keepFresh).
+        void readThread(id);
+      }
+    } else for (const id of openThreads.keys()) arrive(id, listsBegun);
   };
   const onLeave = () => {
     reports.flush(true);

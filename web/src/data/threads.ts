@@ -66,19 +66,32 @@ export function useThread(conversation: Conversation) {
     older = 'idle',
     openedAt = null,
     unread = null,
+    visit = null,
   } = status.threads.get(id) ?? {};
   const held = stored?.held;
   if (from === null && stored?.from != null && held?.first != null) setFrom(stored.from);
 
   useEffect(() => engine.openThread(id), [engine, id]);
 
+  const start = visit?.start ?? null;
+  const [isPlaceKnown, setPlaceKnown] = useState(false);
+  if (visit !== null && !isPlaceKnown) setPlaceKnown(true);
+  // The line of new messages with some of those before it.
+  const needed = start === null ? null : Math.max(held?.first ?? 0, start + 1 - MORE);
+  if (needed !== null && from !== null && needed < from) setFrom(needed);
+
   // Whichever answer is newer: the one of the list or the one with the messages.
   const version = Math.max(head.membership_version, held?.membershipVersion ?? 0);
   useGroupNames(people, conversation, version);
 
-  const messages = stored?.messages ?? null;
+  // Not before it is known where to begin, or they would jump there.
+  const isReady = isPlaceKnown || stored?.messages == null;
+  const messages = isPlaceKnown ? (stored?.messages ?? null) : null;
   const first = held?.first ?? null;
   const isAllShown = first === null || messages?.[0]?.seq === first;
+
+  const isStartHere =
+    start === null || isAllShown || messages?.some(({ seq }) => seq === start + 1) === true;
 
   /** From the store as long as it has some. Asking twice for the same ones changes nothing. */
   function loadOlder() {
@@ -91,16 +104,20 @@ export function useThread(conversation: Conversation) {
     /** With that version, so that somebody who has just come is not taken for somebody who has left. */
     conversation: { ...conversation, head: { ...head, membership_version: version } },
     /** Whether the local store has answered; before that there is nothing to say. */
-    isStoreRead: stored !== undefined,
+    isStoreRead: stored !== undefined && isReady,
     /** Without gaps, ascending by seq. Null until the first answer. */
     messages,
-    outgoing: [...(stored?.waiting ?? []).map(fromStored), ...onTheirWay(stored?.pending ?? [])],
+    outgoing: isReady
+      ? [...(stored?.waiting ?? []).map(fromStored), ...onTheirWay(stored?.pending ?? [])]
+      : [],
     hasOlder: messages !== null && (!isAllShown || (held?.hasOlder ?? false)),
     older,
     problem,
     openedAt,
     /** The messages that were new when the user came here. */
     unread,
+    /** Where to begin; null until it is known and the messages there have been read from the store. */
+    visit: isStartHere ? visit : null,
     /** What the others have received and read; undefined until it is known. */
     receipts: held?.receipts,
     /** How many messages this user has written here since the conversation was opened. */
