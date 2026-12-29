@@ -28,7 +28,7 @@ export function MessageDetails({
   const titleId = useId();
   const textOf = useMessageText(conversation);
   const senderName = useSenderName(conversation);
-  const { answer, hasFailed, retry } = useMessageReceipts(message, receipts);
+  const { answer, failure, retry } = useMessageReceipts(message, receipts);
 
   useEffect(() => {
     if (dialog.current?.open === false) dialog.current.showModal();
@@ -67,9 +67,13 @@ export function MessageDetails({
         </p>
       </div>
       <div role="status">
-        {hasFailed ? t('detailsFailed') : answer === null && t('detailsLoading')}
+        {failure === 'missing'
+          ? t('detailsMissing')
+          : failure === 'failed'
+            ? t('detailsFailed')
+            : answer === null && t('detailsLoading')}
       </div>
-      {hasFailed && (
+      {failure === 'failed' && (
         <Button type="button" variant="secondary" onClick={retry}>
           {t('retry')}
         </Button>

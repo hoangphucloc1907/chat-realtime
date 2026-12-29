@@ -98,6 +98,7 @@ export const en: Messages = {
     detailsClose: 'Close',
     detailsLoading: 'Loading who has seen it…',
     detailsFailed: 'Who has seen it could not be loaded.',
+    detailsMissing: 'Who has seen it is not available at the moment.',
     detailsRead: 'Seen · {count}',
     detailsDelivered: 'Received, not seen yet · {count}',
     detailsNobody: 'Nobody has seen this message yet.',

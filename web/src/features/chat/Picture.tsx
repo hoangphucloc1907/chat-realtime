@@ -21,7 +21,7 @@ export function Picture({ name, id, isGroup = false, size = 'normal' }: PictureP
       style={{ background: `var(--person-${String(colour)})` }}
       aria-hidden="true"
     >
-      {size === 'tiny' ? initials(name, isGroup).slice(-1) : initials(name, isGroup)}
+      {size === 'tiny' ? Array.from(initials(name, isGroup)).at(-1) : initials(name, isGroup)}
     </span>
   );
 }

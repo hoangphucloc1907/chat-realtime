@@ -10,8 +10,10 @@ export {
   type ReceiptState,
 } from '../sync/core/receipts';
 
-/** So long the details wait for more news before they ask again, in milliseconds. */
+/** So long the details wait after news before they ask, in milliseconds: many people may read at once. */
 const PAUSE = 1_000;
+/** And without news: nobody tells about oneself, nor in a large group about messages of others. */
+const EVERY = 5_000;
 
 /** What is known here about one message. It changes when the answer of the server would be another one. */
 function knownOf(seq: number, receipts: Receipts | undefined): string {
@@ -21,40 +23,64 @@ function knownOf(seq: number, receipts: Receipts | undefined): string {
   return JSON.stringify([receipts?.version, people, receipts?.counts?.[seq]]);
 }
 
-/** Who has received and who has read a message (FR-061), asked again when somebody else does. */
+/** Who has received and who has read a message (FR-061), as long as somebody looks at it. One request at a time. */
 export function useMessageReceipts(
   { id, conversation_id: conversation, seq }: Message,
   receipts: Receipts | undefined,
 ) {
   const [answer, setAnswer] = useState<MessageReceipts | null>(null);
-  const [hasFailed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<'failed' | 'missing' | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const hasAnswer = useRef(false);
   const known = knownOf(seq, receipts);
+  const newest = useRef(known);
+  const onNews = useRef<() => void>(undefined);
 
   useEffect(() => {
-    let isCurrent = true;
-    const read = async () => {
-      const { data } = await readMessageReceipts(conversation, id);
-      if (!isCurrent) return;
-      // What is on screen stays when asking again fails.
-      setFailed(data === null);
-      if (data === null) return;
-      hasAnswer.current = true;
-      setAnswer(data);
+    let isOpen = true;
+    let isAsking = false;
+    let isSoon = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const wait = (time: number) => {
+      clearTimeout(timer);
+      isSoon = time === PAUSE;
+      timer = setTimeout(() => void ask(), time);
     };
-    const timer = setTimeout(() => void read(), hasAnswer.current ? PAUSE : 0);
+    const ask = async () => {
+      isAsking = true;
+      const before = newest.current;
+      const { data, problem } = await readMessageReceipts(conversation, id);
+      isAsking = false;
+      if (!isOpen) return;
+      // What is on screen stays when asking again fails; the next attempt comes by itself.
+      const isMissing = problem?.code === 'not_found';
+      setFailure(isMissing ? 'missing' : problem === null ? null : 'failed');
+      if (data !== null) setAnswer(data);
+      // The feature is off, or there is no access any more. Asking again would not help.
+      if (isMissing) return;
+      wait(newest.current === before ? EVERY : PAUSE);
+    };
+    onNews.current = () => {
+      // More news does not put it off.
+      if (!isAsking && !isSoon) wait(PAUSE);
+    };
+    void ask();
     return () => {
-      isCurrent = false;
+      isOpen = false;
       clearTimeout(timer);
     };
-  }, [conversation, id, known, attempt]);
+  }, [conversation, id, attempt]);
+
+  useEffect(() => {
+    if (newest.current === known) return;
+    newest.current = known;
+    onNews.current?.();
+  }, [known]);
 
   return {
     answer,
-    hasFailed: hasFailed && answer === null,
+    failure: answer === null ? failure : null,
     retry: () => {
-      setFailed(false);
+      setFailure(null);
       setAttempt(attempt + 1);
     },
   };

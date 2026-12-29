@@ -86,6 +86,8 @@ export function MessageList({
   const hasDetails = isMember && conversation.kind === 'group';
   const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const detailed = hasDetails ? messages.find(({ id }) => id === detailsOf) : undefined;
+  // Or they would open by themselves when the message is loaded again.
+  if (detailsOf !== null && detailed === undefined) setDetailsOf(null);
   return (
     <div className={styles.frame}>
       <div

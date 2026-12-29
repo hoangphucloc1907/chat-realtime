@@ -97,6 +97,7 @@ export const vi = {
     detailsClose: 'Đóng',
     detailsLoading: 'Đang tải danh sách người đã xem…',
     detailsFailed: 'Chưa tải được danh sách người đã xem.',
+    detailsMissing: 'Hiện chưa xem được ai đã xem tin này.',
     detailsRead: 'Đã xem · {count}',
     detailsDelivered: 'Đã nhận, chưa xem · {count}',
     detailsNobody: 'Chưa có ai xem tin nhắn này.',

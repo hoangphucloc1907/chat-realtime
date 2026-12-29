@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import type { Schema } from '../api/generated/contract';
+import { Picture } from '../features/chat/Picture';
 import {
   direct,
   group,
@@ -11,6 +12,7 @@ import {
   open,
   page,
   pass,
+  pending,
   rows,
   startAsChatUser,
   waitForRows,
@@ -356,7 +358,7 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
         delivered_user_ids: [ANH, THU, id(503)],
         read_user_ids: [ANH],
       };
-      const { user, sent } = await open(`/c/${conversation.id}`, {
+      const { user } = await open(`/c/${conversation.id}`, {
         ...routes,
         [DETAILS]: () => Response.json(answer),
       });
@@ -366,15 +368,19 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
       await within(dialog).findByText('Seen · 1');
       expect(within(dialog).getByText('Text 2')).toBeTruthy();
       expect(names(dialog)).toEqual([['Person 1'], ['Person 2', 'Person 3']]);
-      expect(sent.filter(({ route }) => route === DETAILS)).toHaveLength(1);
 
       answer.read_user_ids.push(THU);
       answer.read_count = 2;
       items[1] = state(THU, 2, 2);
-      await pass(18_000);
+      await pass(16_000);
+      await waitFor(() => {
+        expect(
+          within(log()).queryByRole('button', { name: /Person 1 and Person 2$/ }),
+        ).not.toBeNull();
+      });
+      await pass(1_000); // The details wait for more news before they ask.
       await within(dialog).findByText('Seen · 2');
       expect(names(dialog)).toEqual([['Person 1', 'Person 2'], ['Person 3']]);
-      expect(sent.filter(({ route }) => route === DETAILS)).toHaveLength(2);
 
       await user.click(within(dialog).getByRole('button', { name: 'Close' }));
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -404,5 +410,63 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
       await within(dialog).findByText('Nobody has seen this message yet.');
       expect(within(dialog).queryByRole('list')).toBeNull();
     });
+
+    test('follow without any news here, also after a request that failed, one request at a time', async () => {
+      const { routes, conversation } = setting(1, 1);
+      const answerOf = (...read: string[]) =>
+        Response.json({
+          delivered_count: 2,
+          read_count: read.length,
+          delivered_user_ids: [ANH, THU],
+          read_user_ids: read,
+        });
+      const slow = pending();
+      const answers = [
+        () => slow.response,
+        () => problem(503, { code: 'unavailable' }),
+        () => answerOf(ANH, THU),
+      ];
+      const { user, sent } = await open(`/c/${conversation.id}`, {
+        ...routes,
+        [DETAILS]: () => (answers.shift() ?? (() => answerOf(ANH, THU)))(),
+      });
+      const asked = () => sent.filter(({ route }) => route === DETAILS).length;
+      await screen.findByRole('log');
+      await user.click(await receipt(/^Delivered/));
+      const dialog = await screen.findByRole('dialog');
+      await pass(8_000);
+      expect(asked()).toBe(1);
+      await slow.answer(answerOf(ANH));
+      await within(dialog).findByText('Seen · 1');
+      await pass(5_500);
+      expect(asked()).toBe(2);
+      expect(within(dialog).getByText('Seen · 1')).toBeTruthy();
+      await pass(5_500);
+      await within(dialog).findByText('Seen · 2');
+      expect(asked()).toBe(3);
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+      await pass(12_000);
+      expect(asked()).toBe(3);
+    });
+
+    test('say that they are not available while the feature is off, and do not ask again', async () => {
+      const { routes, conversation } = setting(1, 1);
+      const { user, sent } = await open(`/c/${conversation.id}`, {
+        ...routes,
+        [DETAILS]: () => problem(404, { code: 'not_found' }),
+      });
+      await screen.findByRole('log');
+      await user.click(await receipt(/^Delivered/));
+      const dialog = await screen.findByRole('dialog');
+      await within(dialog).findByText('Who has seen it is not available at the moment.');
+      expect(within(dialog).queryByRole('button', { name: 'Try again' })).toBeNull();
+      await pass(12_000);
+      expect(sent.filter(({ route }) => route === DETAILS)).toHaveLength(1);
+    });
+  });
+
+  test('a picture shows a whole character, also of a name that ends with an emoji', () => {
+    const { container } = render(<Picture name="Lan 🌸" id={ANH} size="tiny" />);
+    expect(container.textContent).toBe('🌸');
   });
 });
