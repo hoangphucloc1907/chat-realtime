@@ -105,3 +105,25 @@ test('what is read during an interruption reaches the server afterwards', async 
   await page.context().setOffline(false);
   await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible({ timeout: 40_000 });
 });
+
+test('what arrives below the place somebody has scrolled up to is not read yet', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const { anh, thu, say, openAs } = await meet(request);
+  const ofThu = await (await browser.newContext()).newPage();
+  await openAs(ofThu, thu);
+  await openAs(page, anh);
+  await say(`Dài${'\n.'.repeat(80)}`);
+  await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible(LIVE);
+  await log(page).hover();
+  await page.mouse.wheel(0, -800);
+  await say('Hai');
+  await expect(page.getByRole('button', { name: '1 new message' })).toBeVisible(LIVE);
+  await expect(log(ofThu).getByText('Delivered', { exact: true })).toBeVisible(LIVE);
+  await expect(row(page)).toContainText('1 unread message');
+  await page.getByRole('button', { name: '1 new message' }).click();
+  await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible(LIVE);
+  await expect(row(page)).not.toContainText('unread');
+});

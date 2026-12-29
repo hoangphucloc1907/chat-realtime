@@ -546,6 +546,8 @@ export function createEngine(userId: string) {
     const waiting = arrivals.get(id);
     if (waiting !== undefined && listsEnded <= waiting.list) {
       waiting.shown = Math.max(waiting.shown, seq);
+      // One that began before does not count, and it may be why nobody has asked for another (keepFresh).
+      if (listsBegun <= waiting.list) void loadInbox();
       return;
     }
     const moved = await store.movePointers(id, { delivered: 0, read: seq });

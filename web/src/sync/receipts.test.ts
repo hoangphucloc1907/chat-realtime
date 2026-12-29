@@ -380,6 +380,36 @@ test('after the server was restored the same numbers are reported again (RB-07)'
   expect(reportsOf(second).at(-1)).toBe('read c1 6');
 });
 
+test('away and back while the list is being loaded: what is on screen counts as read', async () => {
+  const server = createServer();
+  server.of('c1').last = 1;
+  const readInbox = server.routes['GET /v1/sync/inbox'];
+  if (readInbox === undefined) throw new Error('No route');
+  let running: Promise<void> | undefined;
+  server.routes['GET /v1/sync/inbox'] = async (...request) => {
+    await running;
+    return readInbox(...request);
+  };
+  await signIn(server.routes);
+  const { engine } = await openTab();
+  await connect(engine);
+  let finish: () => void = () => undefined;
+  running = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const load = engine.loadInbox();
+  await later(50); // It has begun.
+  look('hidden');
+  look('visible');
+  running = undefined;
+  finish();
+  await load;
+  await engine.markRead('c1', 1);
+  await until(async () => {
+    expect((await meOf(engine))?.last_read_seq).toBe(1);
+  });
+});
+
 test('without a WebSocket nothing waits either when the page is closed', async () => {
   const server = createServer(['c1', 'c2']);
   server.of('c1').last = 2;
