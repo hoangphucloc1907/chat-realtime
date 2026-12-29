@@ -2319,19 +2319,33 @@ export interface paths {
       };
       "requestBody"?: never;
       "responses": {
-        /** Receipt */
+        /** The receipts at this moment */
         200: {
           "content": {
             "application/json": {
               "delivered_count": number;
               "read_count": number;
+              /** By user ID; missing in a group of more than 50 people */
               "delivered_user_ids"?: Schemas["Uuid"][];
+              /** By user ID; missing in a group of more than 50 people */
               "read_user_ids"?: Schemas["Uuid"][];
             };
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };

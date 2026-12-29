@@ -348,6 +348,8 @@ What waits for the 2 s round is only in the memory of the worker: if it is lost,
 
 **When a conversation is opened, and after a sync:** `GET /v1/conversations/{id}/receipts` tells what the frames told before (`OQ-038`): the pointers of each other current member, or in groups > 50 people the numbers for the caller's own messages among the newest 100 of the conversation (`ASSUMPTION`, the same limit as for `receipt.summary`). `PostgreSqlReceiptStore` decides for both, frames and endpoint, who may be told about: not former members, nor somebody who has not accepted the conversation; neither are they counted. It counts towards `SyncPerUser`; outsiders and former members get `404`.
 
+**The details of one message (`FR-061`):** `GET /v1/conversations/{id}/messages/{message_id}/receipts` answers every current member about every message they can read, whoever wrote it. In a 1-1 and a group of up to 50 people they know the pointers of everybody anyway; in larger groups the answer has only two numbers. It leaves out the author, and the same people as above, also those who joined after the message. `404` also for a system message and one outside the own read window. It counts towards `SyncPerUser`.
+
 ## F08. Presence
 
 ```mermaid

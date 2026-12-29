@@ -66,6 +66,22 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
          ORDER BY m.user_id
         """;
 
+    // As in Count: without system messages, and without people who joined after the message. One row without a person when
+    // nobody has received it, so that it differs from a message that is not there.
+    private const string ReadMessage = $"""
+        SELECT c.member_count > @largest, m.user_id, m.last_read_seq >= s.seq
+          FROM messaging.conversations c
+          JOIN messaging.conversation_members reader
+            ON reader.conversation_id = c.id AND reader.user_id = @reader AND reader.left_at_seq IS NULL
+          JOIN messaging.messages s
+            ON s.conversation_id = c.id AND s.id = @message AND s.client_msg_id IS NOT NULL AND s.seq > reader.joined_at_seq
+          LEFT JOIN messaging.conversation_members m
+            ON m.conversation_id = c.id AND m.user_id <> s.sender_id AND {IsTold} AND m.joined_at_seq < s.seq
+           AND m.last_delivered_seq >= s.seq
+         WHERE c.id = @conversation AND c.workspace_id = @workspace AND c.status = 'active'
+         ORDER BY m.user_id
+        """;
+
     // System messages have no client_msg_id, and nobody waits for them to be read. The author is compared last, so that the
     // newest messages of the conversation are read and not its whole history.
     private const string Count = $"""
@@ -146,6 +162,36 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
         }
 
         return hasAccess ? new KnownReceipts(members, isCounted) : null;
+    }
+
+    public async Task<MessageRecipients?> ReadMessageAsync(
+        Guid conversationId, Guid workspaceId, Guid readerId, Guid messageId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(ReadMessage);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("reader", readerId);
+        command.Parameters.AddWithValue("message", messageId);
+        command.Parameters.AddWithValue("largest", LargestGroupWithNames);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        bool? isCounted = null;
+        var (delivered, read) = (new List<Guid>(), new List<Guid>());
+        while (await rows.ReadAsync(cancellationToken))
+        {
+            isCounted = rows.GetBoolean(0);
+            if (await rows.IsDBNullAsync(1, cancellationToken))
+            {
+                continue;
+            }
+
+            delivered.Add(rows.GetGuid(1));
+            if (rows.GetBoolean(2))
+            {
+                read.Add(rows.GetGuid(1));
+            }
+        }
+
+        return isCounted is { } counted ? new MessageRecipients(delivered, read, counted) : null;
     }
 
     public async Task<IReadOnlyList<ReceiptCount>> CountAsync(
