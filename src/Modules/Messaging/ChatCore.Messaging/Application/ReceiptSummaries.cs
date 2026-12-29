@@ -19,7 +19,7 @@ internal sealed partial class ReceiptSummaries(
     private static readonly TimeSpan _interval = TimeSpan.FromSeconds(2);
 
     /// <summary>ASSUMPTION: nobody watches the numbers of older messages; the details of a message have them (FR-061).</summary>
-    private const int MaxMessages = 100;
+    public const int MaxMessages = 100;
 
     private const int MaxItems = 50; // ReceiptSummaryData in ws-frames.schema.json.
     private readonly ConcurrentDictionary<Guid, long> _changedAfter = new();
@@ -59,7 +59,7 @@ internal sealed partial class ReceiptSummaries(
     {
         try
         {
-            var counts = await store.CountAsync(conversation, after, MaxMessages, cancellationToken);
+            var counts = await store.CountAsync(conversation, after, MaxMessages, authorId: null, cancellationToken);
             await realtime.PublishAsync(
                 [.. counts.GroupBy(count => count.SenderId).SelectMany(author => author.Chunk(MaxItems).Select(items =>
                     new Delivery(

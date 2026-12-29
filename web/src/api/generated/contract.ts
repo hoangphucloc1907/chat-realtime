@@ -1630,6 +1630,46 @@ export interface paths {
       };
     };
   };
+  "/v1/conversations/{conversation_id}/receipts": {
+    /** What the others have received and read (FR-060, BR-015); current members only */
+    "get": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** The receipts at this moment */
+        200: {
+          "content": {
+            "application/json": Schemas["ConversationReceipts"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
   "/v1/conversations/{conversation_id}/members": {
     /** Current members with their names (FR-024, FR-025); current members only */
     "get": {
@@ -2935,6 +2975,19 @@ export interface Schemas {
     "last_delivered_seq": Schemas["Seq"];
     "last_read_seq": Schemas["Seq"];
   };
+  /** How many of the other current members have received and read a message. Who joined after it is not counted */
+  "ReceiptCount": {
+    "seq": Schemas["Seq"];
+    "delivered_count": number;
+    "read_count": number;
+  };
+  /** Exactly one of the two fields: items in a 1-1 and in a group of up to 50 people, counts in a larger group (BR-015) */
+  "ConversationReceipts": {
+    /** The other current members, by user ID. Somebody who has not accepted the conversation is missing (BR-019) */
+    "items"?: Schemas["ReceiptState"][];
+    /** Messages of the caller among the newest 100 of the conversation, by seq. One that nobody but the caller can read is missing */
+    "counts"?: Schemas["ReceiptCount"][];
+  };
   /** Message type in the type registry. Clients MUST display the fallback for unknown types (FR-049). The agent.* and bot.* prefixes are reserved for Phase 2. */
   "MessageType": string;
   "MessageStatus": "pending" | "streaming" | "completed" | "cancelled" | "failed";
@@ -3107,11 +3160,7 @@ export interface Schemas {
   };
   "ReceiptSummaryData": {
     "conversation_id": Schemas["Uuid"];
-    "items": {
-      "seq": Schemas["Seq"];
-      "delivered_count": number;
-      "read_count": number;
-    }[];
+    "items": Schemas["ReceiptCount"][];
   };
   "TypingServerData": {
     "conversation_id": Schemas["Uuid"];

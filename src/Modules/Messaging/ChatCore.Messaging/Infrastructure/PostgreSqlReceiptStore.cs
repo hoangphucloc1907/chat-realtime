@@ -1,6 +1,7 @@
 using ChatCore.Messaging.Application.Ports;
 using ChatCore.Messaging.Domain;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace ChatCore.Messaging.Infrastructure;
 
@@ -9,6 +10,10 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
     /// <summary>BR-015.</summary>
     private const int LargestGroupWithNames = 50;
 
+    // Whose pointers the others may learn: not those of a former member (BR-008), nor of somebody who has not accepted the
+    // conversation (BR-019). The frames and GET …/receipts both ask here, so that they cannot say different things.
+    private const string IsTold = "m.left_at_seq IS NULL AND m.request_state NOT IN ('pending', 'declined')";
+
     // Shorter than deadlock_timeout (1 s by default). Sending and changes of the members lock rows of members too, and if
     // two of them ever wait for each other, this batch gives up and comes again, not the request of a user.
     private const string LimitWaiting = "SELECT set_config('lock_timeout', '500ms', true)";
@@ -16,13 +21,13 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
     // The rows are locked in one order, so that two workers do not wait for each other. When somebody else has changed a row
     // since the statement began, PostgreSQL compares again with the new values once it has the lock, so a pointer cannot go
     // back. LEAST ignores NULL: an open window has no end.
-    private const string Advance = """
+    private const string Advance = $$"""
         WITH report AS (
           SELECT * FROM unnest(@conversations, @users, @delivered, @read)
                      AS each (conversation_id, user_id, delivered_seq, read_seq)
         ), member AS (
           SELECT m.conversation_id, m.user_id, c.member_count,
-                 m.left_at_seq IS NULL AND m.request_state NOT IN ('pending', 'declined') AS is_told,
+                 {{IsTold}} AS is_told,
                  LEAST(report.delivered_seq, c.last_seq, m.left_at_seq) AS delivered_seq,
                  LEAST(report.read_seq, c.last_seq, m.left_at_seq) AS read_seq
             FROM report
@@ -48,8 +53,22 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
                   member.is_told AND member.member_count > @largest
         """;
 
-    // System messages have no client_msg_id, and nobody waits for them to be read.
-    private const string Count = """
+    // One statement, so the right to read and the pointers are from the same moment. No row: no access; a row without a
+    // member: there is nobody to tell about, or the group is large.
+    private const string Read = $"""
+        SELECT c.member_count > @largest, m.user_id, m.last_delivered_seq, m.last_read_seq
+          FROM messaging.conversations c
+          JOIN messaging.conversation_members reader
+            ON reader.conversation_id = c.id AND reader.user_id = @reader AND reader.left_at_seq IS NULL
+          LEFT JOIN messaging.conversation_members m
+            ON c.member_count <= @largest AND m.conversation_id = c.id AND m.user_id <> @reader AND {IsTold}
+         WHERE c.id = @conversation AND c.workspace_id = @workspace AND c.status = 'active'
+         ORDER BY m.user_id
+        """;
+
+    // System messages have no client_msg_id, and nobody waits for them to be read. The author is compared last, so that the
+    // newest messages of the conversation are read and not its whole history.
+    private const string Count = $"""
         SELECT message.sender_id, message.seq,
                count(*) FILTER (WHERE m.last_delivered_seq >= message.seq)::int,
                count(*) FILTER (WHERE m.last_read_seq >= message.seq)::int
@@ -61,8 +80,9 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
                  WHERE s.conversation_id = @conversation AND s.seq > @after AND s.client_msg_id IS NOT NULL
                  ORDER BY s.seq DESC LIMIT @limit) message
           JOIN messaging.conversation_members m
-            ON m.conversation_id = @conversation AND m.left_at_seq IS NULL AND m.joined_at_seq < message.seq
+            ON m.conversation_id = @conversation AND {IsTold} AND m.joined_at_seq < message.seq
            AND m.user_id <> message.sender_id
+         WHERE @author IS NULL OR message.sender_id = @author
          GROUP BY message.sender_id, message.seq
          ORDER BY message.seq
         """;
@@ -103,13 +123,39 @@ internal sealed class PostgreSqlReceiptStore(NpgsqlDataSource dataSource) : IRec
         return advanced;
     }
 
+    public async Task<KnownReceipts?> ReadAsync(
+        Guid conversationId, Guid workspaceId, Guid readerId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(Read);
+        command.Parameters.AddWithValue("conversation", conversationId);
+        command.Parameters.AddWithValue("workspace", workspaceId);
+        command.Parameters.AddWithValue("reader", readerId);
+        command.Parameters.AddWithValue("largest", LargestGroupWithNames);
+        await using var rows = await command.ExecuteReaderAsync(cancellationToken);
+        var hasAccess = false;
+        var isCounted = false;
+        var members = new List<MemberPointers>();
+        while (await rows.ReadAsync(cancellationToken))
+        {
+            hasAccess = true;
+            isCounted = rows.GetBoolean(0);
+            if (!await rows.IsDBNullAsync(1, cancellationToken))
+            {
+                members.Add(new MemberPointers(rows.GetGuid(1), rows.GetInt64(2), rows.GetInt64(3)));
+            }
+        }
+
+        return hasAccess ? new KnownReceipts(members, isCounted) : null;
+    }
+
     public async Task<IReadOnlyList<ReceiptCount>> CountAsync(
-        Guid conversationId, long afterSeq, int limit, CancellationToken cancellationToken)
+        Guid conversationId, long afterSeq, int limit, Guid? authorId, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(Count);
         command.Parameters.AddWithValue("conversation", conversationId);
         command.Parameters.AddWithValue("after", afterSeq);
         command.Parameters.AddWithValue("limit", limit);
+        command.Parameters.AddWithValue("author", NpgsqlDbType.Uuid, (object?)authorId ?? DBNull.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var counts = new List<ReceiptCount>();
         while (await reader.ReadAsync(cancellationToken))
