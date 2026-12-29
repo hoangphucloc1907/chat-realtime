@@ -143,6 +143,28 @@ describe('the line where the user stopped reading', () => {
     expect(within(log()).queryByText('2 new messages')).toBeNull();
   });
 
+  test('with more new messages than fit the conversation opens there, and only what is on screen is read', async () => {
+    const messages = write(Array<string>(45).fill(ANH));
+    const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 40);
+    const { user } = await open(`/c/${conversation.id}`, routesOf(conversation, messages));
+    const line = await within(await screen.findByRole('log')).findByText('40 new messages');
+    expect(line.closest('[data-index]')?.textContent).toContain('Text 6');
+    const jump = await screen.findByRole('button', { name: /new messages$/ });
+    const count = parseInt(jump.textContent, 10);
+    expect(count).toBeGreaterThan(25);
+    await waitFor(() => {
+      expect(rows()[0]?.textContent).toContain(`${String(count)} unread messages`);
+    });
+    expect(within(log()).queryByText('Text 45')).toBeNull();
+
+    await user.click(jump);
+    await within(log()).findByText('Text 45');
+    await waitFor(() => {
+      expect(rows()[0]?.textContent).not.toContain('unread');
+    });
+    expect(screen.queryByRole('button', { name: /new messages$/ })).toBeNull();
+  });
+
   test('marks what arrived while nobody looked at the page, and not what arrives before their eyes', async () => {
     const messages = write([ANH]);
     const conversation = unread(direct(1, 'Ánh', messages.at(-1)), 0);

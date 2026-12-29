@@ -492,6 +492,109 @@ describe('what was new when the user came back (design.md §3)', () => {
   });
 });
 
+describe('where somebody begins (STORY-0507)', () => {
+  const threadOf = (engine: Engine) => engine.current().threads.get('c1');
+  const placeOf = (engine: Engine) => {
+    const { start, isSettled } = threadOf(engine)?.visit ?? {};
+    return { start, isSettled };
+  };
+  const settled = (engine: Engine, start: number | null) =>
+    until(() => {
+      expect(placeOf(engine)).toEqual({ start, isSettled: true });
+    });
+  /** Somebody has read two messages, closed the page, and more have come. */
+  async function comeAgain(more: { last: number; read?: number }, routes: Routes = {}) {
+    const server = createServer();
+    Object.assign(server.of('c1'), { last: 2, read: 2, delivered: 2 });
+    await signIn(server.routes);
+    const before = await openTab();
+    await until(() => {
+      expect(placeOf(before.engine).isSettled).toBe(true);
+    });
+    before.close();
+    Object.assign(server.of('c1'), more);
+    serve({ ...server.routes, ...routes });
+    return server;
+  }
+
+  test('after what they had read, when the messages there are stored', async () => {
+    await comeAgain({ last: 9 });
+    const { engine } = await openTab();
+    await settled(engine, 2);
+    expect(threadOf(engine)?.unread).toEqual({ after: 2, until: 9 });
+  });
+
+  test('at the end when nothing is new, or when it was read on another device', async () => {
+    await comeAgain({ last: 9, read: 9 });
+    const { engine } = await openTab();
+    await settled(engine, null);
+    expect(threadOf(engine)?.unread).toBeNull();
+  });
+
+  test('another device has read what this one still takes for new', async () => {
+    const server = await comeAgain({ last: 9 });
+    const first = await openTab();
+    await settled(first.engine, 2);
+    first.close();
+    server.of('c1').read = 9;
+    const engine = createEngine(ME);
+    stops.push(engine.start());
+    engine.openThread('c1');
+    await until(() => {
+      expect(placeOf(engine)).toEqual({ start: 2, isSettled: false });
+    });
+    // On screen until the list has answered.
+    await engine.markRead('c1', 5);
+    await settled(engine, null);
+    expect(threadOf(engine)?.unread).toBeNull();
+  });
+
+  test('at the end when the messages there are not stored', async () => {
+    const server = createServer();
+    Object.assign(server.of('c1'), { last: 80, read: 10, delivered: 10 });
+    await signIn({
+      ...server.routes,
+      'GET /v1/conversations/c1/messages': () =>
+        Response.json({
+          items: Array.from({ length: 50 }, (_, index) => server.message('c1', 31 + index)),
+          has_more_before: true,
+          has_more_after: false,
+          head: { last_seq: 80, last_mod_seq: 0, membership_version: 1 },
+        }),
+    });
+    const { engine } = await openTab();
+    await settled(engine, null);
+    expect(threadOf(engine)?.unread).toEqual({ after: 10, until: 80 });
+  });
+
+  test('not for good before the first sync has succeeded; then the line is above all that was new', async () => {
+    const down = () => problem(503, { code: 'unavailable' });
+    const server = await comeAgain(
+      { last: 9 },
+      { 'GET /v1/sync/inbox': down, 'GET /v1/conversations/c1/messages': down },
+    );
+    const { engine } = await openTab();
+    expect(placeOf(engine)).toEqual({ start: null, isSettled: false });
+    serve(server.routes);
+    await engine.refresh();
+    await settled(engine, 2);
+  });
+
+  test('is decided once: reading on and new messages do not change it', async () => {
+    const server = await comeAgain({ last: 9 });
+    const { engine } = await openTab();
+    await settled(engine, 2);
+    const { visit } = threadOf(engine) ?? {};
+    await engine.markRead('c1', 5);
+    server.of('c1').last = 12;
+    await engine.refresh();
+    await engine.markRead('c1', 6);
+    expect(threadOf(engine)?.visit).toBe(visit);
+    expect(threadOf(engine)?.unread).toEqual({ after: 2, until: 9 });
+    expect((await meOf(engine))?.unread_count).toBe(6);
+  });
+});
+
 describe('several devices and tabs (FR-071)', () => {
   test('reading elsewhere clears the count; an older frame after a newer one changes nothing', async () => {
     const server = createServer();

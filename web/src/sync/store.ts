@@ -302,6 +302,22 @@ export class LocalStore extends Dexie {
     });
   }
 
+  /** What is known about where somebody stopped reading; null while no messages are stored. */
+  placeOf(id: string) {
+    return this.transaction('r', this.conversations, this.sync_state, async () => {
+      const conversation = await this.conversations.get(id);
+      const held = await this.sync_state.get(id);
+      if (conversation === undefined || held === undefined) return null;
+      const { head, me } = conversation;
+      return {
+        read: Math.max(me.last_read_seq, me.joined_at_seq),
+        last: head.last_seq,
+        first: held.first,
+        held: held.last,
+      };
+    });
+  }
+
   /**
    * Up to where this device has the messages of these conversations. Of one that was never opened the list is all there is,
    * and it shows the last message.

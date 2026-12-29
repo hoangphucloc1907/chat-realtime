@@ -83,6 +83,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
     problem,
     openedAt,
     unread,
+    visit,
     receipts,
   } = useThread(listed);
   const isOffline = useIsOffline();
@@ -132,6 +133,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           older={older}
           written={written}
           unread={unread}
+          visit={visit}
           receipts={receipts}
         />
       )}

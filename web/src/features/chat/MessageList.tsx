@@ -36,6 +36,7 @@ export function MessageList({
   older,
   written,
   unread,
+  visit,
   receipts,
 }: {
   conversation: Conversation;
@@ -43,31 +44,31 @@ export function MessageList({
   messages: Message[];
 } & Pick<
   ReturnType<typeof useThread>,
-  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'receipts'
+  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'visit' | 'receipts'
 >) {
   const t = useTranslations('messages');
   const tChat = useTranslations('chat');
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [isAtEnd, setAtEnd] = useState(true);
-  const lastSeq = messages.at(-1)?.seq ?? 0;
-  // Where the reader left the end.
-  const [seen, setSeen] = useState(lastSeq);
-  if (isAtEnd && seen !== lastSeq) setSeen(lastSeq);
   const [jumps, setJumps] = useState(0);
 
   const rows = toRows(messages, outgoing, myId, hasOlder, unread?.after);
   // The last message that was on screen. Only what somebody could see counts as read (FR-071).
   const [lowest, setLowest] = useState(0);
-  const shown = isAtEnd ? lastSeq : lowest;
   const isVisible = useIsVisible();
+  const isReading = isVisible && visit !== null;
   useEffect(() => {
-    if (isVisible && shown > 0) thread.markRead(shown);
+    if (isReading && lowest > 0) thread.markRead(lowest);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `thread` is new with every change, always for this conversation.
-  }, [isVisible, shown]);
-  const newCount = messages.filter(
-    ({ seq, sender_id: sender }) => seq > seen && sender !== myId,
-  ).length;
+  }, [isReading, visit?.number, lowest]);
+  const start = visit?.start ?? null;
+  const startRow = rows.findIndex(({ message }) => start !== null && message?.seq === start + 1);
+  // Those that nobody has seen yet. At the end there are none, also while the list still goes there.
+  const newCount =
+    isAtEnd || lowest === 0
+      ? 0
+      : messages.filter(({ seq, sender_id: sender }) => seq > lowest && sender !== myId).length;
   const lastWritten = rows.findLast(
     ({ message }) =>
       message === undefined || (message.sender_id === myId && !message.type.startsWith('system.')),
@@ -120,10 +121,19 @@ export function MessageList({
             paddingStart={TOP}
             fromEnd
             goToEnd={`${String(written)} ${String(jumps)}`}
+            begin={
+              visit === null || !isVisible
+                ? null
+                : {
+                    id: `${String(visit.number)} ${String(visit.isSettled)}`,
+                    row: startRow === -1 ? null : startRow,
+                    isFinal: visit.isSettled,
+                  }
+            }
             onMove={({ firstRow, lastRow, isAtEnd: isThere }) => {
               setAtEnd(isThere);
               const seq = lastSeqAt(rows, lastRow);
-              if (seq > lowest) setLowest(seq);
+              if (isReading && seq > lowest) setLowest(seq);
               if (firstRow < AHEAD && hasOlder && older === 'idle') thread.loadOlder();
             }}
           >
