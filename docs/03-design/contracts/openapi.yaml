@@ -767,6 +767,28 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /v1/conversations/{conversation_id}/receipts:
+    parameters: [{ $ref: '#/components/parameters/ConversationId' }]
+    get:
+      tags: [conversations]
+      operationId: getConversationReceipts
+      summary: What the others have received and read (FR-060, BR-015); current members only
+      description: |
+        For a client that opens a conversation or has synced. Afterwards the frames `receipt`, `receipt.summary` and `message.new` carry on from here (realtime-protocol §7), and the answer hides what they hide: former members (BR-008), people who have not accepted the conversation (BR-019), and in groups of more than 50 people everything except numbers.
+        Outsiders and former members get `404`, and everybody does while the feature flag `messaging.receipts` is off. Counts towards the same limit as a sync.
+      responses:
+        '200':
+          description: The receipts at this moment
+          content:
+            application/json:
+              schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationReceipts' }
+              examples:
+                small: { summary: A 1-1 or a group of up to 50 people, value: { items: [{ user_id: 0193b0d1-2222-7aaa-8bbb-ccccdddd0002, last_delivered_seq: 57, last_read_seq: 55 }] } }
+                large: { summary: A larger group, value: { counts: [{ seq: 57, delivered_count: 48, read_count: 12 }] } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   # ---------------------------------------------------------------- members
   /v1/conversations/{conversation_id}/members:
     parameters: [{ $ref: '#/components/parameters/ConversationId' }]

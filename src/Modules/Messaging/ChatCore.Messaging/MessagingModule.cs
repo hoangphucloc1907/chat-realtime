@@ -46,6 +46,8 @@ public static class MessagingModule
             services.AddSingleton<ListChangesHandler>();
             services.AddSingleton<ReadInboxHandler>();
             services.AddSingleton<AdvanceReceiptsHandler>();
+            services.AddSingleton<ReadReceiptsHandler>();
+            services.AddSingleton<IReceiptStore, PostgreSqlReceiptStore>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
             services.AddSingleton<OpenDirectHandler>();
             services.AddSingleton<CreateGroupHandler>();

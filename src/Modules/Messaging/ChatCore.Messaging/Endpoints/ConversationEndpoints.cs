@@ -38,12 +38,21 @@ internal sealed record AdvanceReceiptsRequest(long? DeliveredSeq, long? ReadSeq)
 internal static class ConversationEndpoints
 {
     private const string ReadRoute = "/v1/conversations/{conversation_id:guid}/read";
+    private const string ReceiptsRoute = "/v1/conversations/{conversation_id:guid}/receipts";
 
     public static void MapConversations(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(OpenDirectHandler.Route, OpenDirectAsync);
         endpoints.MapPost(CreateGroupHandler.Route, CreateGroupAsync);
         endpoints.MapPost(ReadRoute, AdvanceReceiptsAsync);
+        endpoints.MapGet(ReceiptsRoute, ReadReceiptsAsync);
+    }
+
+    private static async Task<IResult> ReadReceiptsAsync(
+        Guid conversation_id, ClaimsPrincipal user, ReadReceiptsHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(Caller.From(user), conversation_id, cancellationToken);
+        return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
     }
 
     private static async Task<IResult> AdvanceReceiptsAsync(

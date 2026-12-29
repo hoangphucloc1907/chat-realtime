@@ -13,6 +13,13 @@ internal sealed record AdvancedReceipt(StoredReceipt Stored, IReadOnlyList<Guid>
 /// <summary>How many of the other current members have received and read a message.</summary>
 internal sealed record ReceiptCount(Guid SenderId, long Seq, int DeliveredCount, int ReadCount);
 
+/// <summary>How far a member has received and read the messages.</summary>
+internal sealed record MemberPointers(Guid UserId, long DeliveredSeq, long ReadSeq);
+
+/// <param name="Others">The other current members who may be told about. Empty for a large group.</param>
+/// <param name="IsCounted">A large group: only numbers are told (BR-015).</param>
+internal sealed record KnownReceipts(IReadOnlyList<MemberPointers> Others, bool IsCounted);
+
 /// <summary>Port: the read pointers of the members (ADR-0010).</summary>
 internal interface IReceiptStore
 {
@@ -30,10 +37,14 @@ internal interface IReceiptStore
     Task<IReadOnlyList<AdvancedReceipt>> AdvanceAsync(
         IReadOnlyCollection<MergedReceipt> receipts, bool includeUnchanged, CancellationToken cancellationToken);
 
+    /// <summary>What a member may know about the others. Null for everybody who is not a current member.</summary>
+    Task<KnownReceipts?> ReadAsync(
+        Guid conversationId, Guid workspaceId, Guid readerId, CancellationToken cancellationToken);
+
     /// <summary>
     /// For the newest <paramref name="limit"/> messages after <paramref name="afterSeq"/> that were written by people who
-    /// are still members.
+    /// are still members; of these only the ones of <paramref name="authorId"/>, unless it is null.
     /// </summary>
     Task<IReadOnlyList<ReceiptCount>> CountAsync(
-        Guid conversationId, long afterSeq, int limit, CancellationToken cancellationToken);
+        Guid conversationId, long afterSeq, int limit, Guid? authorId, CancellationToken cancellationToken);
 }

@@ -34,6 +34,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             content = new[] { new { type = "text", text = "x" } },
         }),
         [$"GET {Conversation}/changes"] = new(HttpStatusCode.OK, Query: "?after_mod_seq=0", FormerMemberReads: true),
+        [$"GET {Conversation}/receipts"] = new(HttpStatusCode.OK),
         [$"GET {Conversation}/members"] = new(HttpStatusCode.OK),
         [$"POST {Conversation}/members"] = new(HttpStatusCode.OK, scene => new { user_ids = new[] { scene.Somebody.Id } }),
         [$"PATCH {Conversation}/members/{{user_id}}"] = new(HttpStatusCode.OK, _ => new { role = "admin" }),

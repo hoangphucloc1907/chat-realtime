@@ -346,6 +346,8 @@ Nobody is told about the reading of a former member, or of somebody who has not 
 
 What waits for the 2 s round is only in the memory of the worker: if it is lost, the next reader brings the right numbers, because they are counted and not added up.
 
+**When a conversation is opened, and after a sync:** `GET /v1/conversations/{id}/receipts` tells what the frames told before (`OQ-038`): the pointers of each other current member, or in groups > 50 people the numbers for the caller's own messages among the newest 100 of the conversation (`ASSUMPTION`, the same limit as for `receipt.summary`). `PostgreSqlReceiptStore` decides for both, frames and endpoint, who may be told about: not former members, nor somebody who has not accepted the conversation; neither are they counted. It counts towards `SyncPerUser`; outsiders and former members get `404`.
+
 ## F08. Presence
 
 ```mermaid

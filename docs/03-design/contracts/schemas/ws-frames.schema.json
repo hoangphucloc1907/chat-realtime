@@ -160,14 +160,7 @@
         "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
         "items": {
           "type": "array", "maxItems": 50,
-          "items": {
-            "type": "object", "required": ["seq", "delivered_count", "read_count"],
-            "properties": {
-              "seq": { "$ref": "common.schema.json#/$defs/Seq" },
-              "delivered_count": { "type": "integer", "minimum": 0 },
-              "read_count": { "type": "integer", "minimum": 0 }
-            }
-          }
+          "items": { "$ref": "conversation.schema.json#/$defs/ReceiptCount" }
         }
       }
     },
