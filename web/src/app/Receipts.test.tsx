@@ -205,7 +205,7 @@ describe('the state of the last own message (FR-060)', () => {
     const last = messages.at(-1);
     if (last === undefined) throw new Error('No message');
     const conversation = { ...group(1, 'Công ty', last), member_count: 60 };
-    const counts = [{ seq: 2, delivered_count: 59, read_count: 58 }];
+    const counts = [{ seq: 2, delivered_count: 59, read_count: 0 }];
     await open(`/c/${conversation.id}`, routesOf(conversation, messages, { counts }));
     await within(await screen.findByRole('log')).findByText('Delivered');
   });
@@ -262,6 +262,13 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
     expect(names()).toBeNull();
     await user.unhover(button);
     expect(names()).toBeNull();
+
+    await user.click(screen.getByRole('textbox'));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(button);
+    expect(names()).not.toBeNull();
+    await user.tab();
+    expect(names()).toBeNull();
   });
 
   test('51 people: a number and no names', async () => {
@@ -277,8 +284,8 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
       [DETAILS]: () => Response.json({ delivered_count: 50, read_count: 45 }),
     });
     await screen.findByRole('log');
-    const button = await receipt(/Seen by 45 people$/);
-    expect(button.textContent).toBe('Delivered· Seen by 45 people');
+    const button = await receipt('Seen by 45 people');
+    expect(button.textContent).toBe('Seen by 45 people');
     expect(button.querySelectorAll('[data-size]')).toHaveLength(0);
     await user.click(button);
     const dialog = await screen.findByRole('dialog', { name: 'Message details' });
@@ -384,6 +391,41 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
 
       await user.click(within(dialog).getByRole('button', { name: 'Close' }));
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    test('list the people by name, whatever the order of the server', async () => {
+      const { routes, conversation } = setting(3, 0);
+      const { user } = await open(`/c/${conversation.id}`, {
+        ...routes,
+        [DETAILS]: () =>
+          Response.json({
+            delivered_count: 3,
+            read_count: 3,
+            delivered_user_ids: [id(503), THU, ANH],
+            read_user_ids: [id(503), THU, ANH],
+          }),
+      });
+      await screen.findByRole('log');
+      await user.click(await receipt('Seen by everyone'));
+      const dialog = await screen.findByRole('dialog');
+      await within(dialog).findByText('Seen · 3');
+      expect(names(dialog)).toEqual([['Person 1', 'Person 2', 'Person 3']]);
+    });
+
+    test('do not ask a second time while an answer is on its way', async () => {
+      const { routes, conversation, items } = setting(1, 1);
+      const { user, sent } = await open(`/c/${conversation.id}`, {
+        ...routes,
+        [DETAILS]: () => pending().response,
+      });
+      await screen.findByRole('log');
+      await user.click(await receipt(/^Delivered/));
+      await screen.findByRole('dialog');
+      items[1] = state(THU, 2, 2);
+      await pass(16_000);
+      await receipt('Seen by everyone'); // The news is here.
+      await pass(2_000);
+      expect(sent.filter(({ route }) => route === DETAILS)).toHaveLength(1);
     });
 
     test('open for a message of somebody else, and can be tried again', async () => {

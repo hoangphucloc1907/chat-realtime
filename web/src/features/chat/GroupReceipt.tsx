@@ -41,7 +41,13 @@ export function GroupReceipt({
   const people = hasReaders ? (ids ?? []).map((id) => ({ id, name: nameOf(id) })) : [];
   const names =
     people.length > 0 ? t('readBy', { name: format.list(people.map(({ name }) => name)) }) : null;
-  const text = state === 'read' ? t('readByAll') : t(state);
+  // In a large group nearly never everybody has received it, so there the number replaces the state (RV-005).
+  const text =
+    state === 'read'
+      ? t('readByAll')
+      : hasReaders && ids === null
+        ? t('readByCount', { count })
+        : t(state);
   return (
     <button
       type="button"
@@ -68,7 +74,6 @@ export function GroupReceipt({
       }}
     >
       <span>{text}</span>
-      {hasReaders && ids === null && <span>· {t('readByCount', { count })}</span>}
       {people.length > 0 && (
         <span className={styles.pictures}>
           {people.slice(0, MOST_PICTURES).map(({ id, name }) => (
