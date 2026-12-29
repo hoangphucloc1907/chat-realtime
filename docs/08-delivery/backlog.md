@@ -106,6 +106,8 @@ related:
 | STORY-0504 | EP-05 | Presence: TTL, `presence_subscribe` with permission checks, `user:shares`, last seen, two-way status hiding, ≤ 1 change/10 s | FR-062 criteria (≤ 10 s and ≤ 75 s) met; people who hide their status are not exposed | 2.5 | STORY-0401 | M2 | FR-062, FR-063, BR-016, ADR-0011, F08 | M |
 | STORY-0505 | EP-05 | `activity` frame and `presence:active` for push decisions | A tab hidden for > 30 s is considered inactive | 0.5 | STORY-0401 | M2 | BR-020, RV-003 | M |
 | STORY-0506 | EP-05 | Typing indicator | ≤ once/3 s; expires after 6 s; off for groups > 100 | 1 | STORY-0504 | M3 | FR-064, BR-017 | S |
+| STORY-0507 | EP-05 | Open at the line of new messages | With more new messages than fit on the screen, a conversation whose messages are stored without a gap opens at the line "N new messages", and only what was on screen counts as read. Estimate: `ASSUMPTION`, to be compared with the hours spent | 1.5 | STORY-0502 | M3 | FR-071 | S |
+| STORY-0508 | EP-05 | Open at the line when its messages are not stored | The same on the first opening on a device and after more than 1,000 missed messages, with `around_seq`. Estimate: `ASSUMPTION`, to be compared with the hours spent | 1.5 | STORY-0507 | M3 | FR-071 | S |
 | STORY-0601 | EP-06 | vi/en i18n (UI, error codes, emails) | No hard-coded strings left (automated check) | 1.5 | STORY-0315 | M3 | FR-110, NFR-061 | S |
 | STORY-0602 | EP-06 | WCAG 2.2 AA accessibility: axe in Playwright, fixes, `aria-live` for new messages, keyboard | `QS-017` passes | 2 | STORY-0315 | M4 | NFR-060, QS-017 | S |
 | STORY-0603 | EP-06 | Responsive from 320 px, PWA manifest, installable Service Worker | Installable on iOS (needed for Web Push) | 1 | STORY-0315 | M3 | NFR-062, ADR-0018 | M |
@@ -140,7 +142,7 @@ related:
 
 ## Order of scope cuts if late
 
-Per PRD §5.1: Could (STORY-1101, STORY-1210) → Should in the Experience group (STORY-0601, STORY-0602) → the remaining Should stories (STORY-0206, 0207, 0208, 0310–0313, 0503, 0506, 0904, 0905). Do not cut Must stories or EP-12 stories.
+Per PRD §5.1: Could (STORY-1101, STORY-1210) → Should in the Experience group (STORY-0601, STORY-0602) → the remaining Should stories (STORY-0206, 0207, 0208, 0310–0313, 0503, 0506–0508, 0904, 0905). Do not cut Must stories or EP-12 stories.
 
 ## Recommendations & future extensions
 

@@ -66,7 +66,7 @@ related:
 | FR-063 | Hide status | M | F08 | STORY-0504 | AT-FR063 |
 | FR-064 | Typing indicator | S | F08 | STORY-0506 | AT-FR064 |
 | FR-070 | Several devices at once | M | F01, F06 | STORY-0402 | AT-FR070, E2E-UJ04 |
-| FR-071 | Synchronise read state | M | F06 | STORY-0501, STORY-0502 | AT-FR071, E2E-UJ04 |
+| FR-071 | Synchronise read state | M | F06 | STORY-0501, STORY-0502, STORY-0507, STORY-0508 | AT-FR071, E2E-UJ04 |
 | FR-072 | Catch-up after losing the connection | M | F05, F11, F12 | STORY-0404 | AT-FR072, E2E-UJ04 |
 | FR-080 | Enable Web Push | M | F10 | STORY-0801 | AT-FR080, E2E-UJ06 |
 | FR-081 | Push when offline, with grouping | M | F10 | STORY-0802, STORY-0803 | AT-FR081, E2E-UJ06 |
@@ -135,7 +135,7 @@ Checked by script (automatic comparison) and manual cross-reading. IDs `CK-xx`.
 | Must FR traceability | Diagram, story | See section 3 |
 | QS | Every `QS` ↔ `performance-and-chaos-plan.md` | 22/22 (including `QS-008b`) |
 | Referenced IDs | `STORY-xxxx`, `RB-xx` mentioned ↔ exist | 0 mismatches |
-| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (87 stories) |
+| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (89 stories) |
 | Internal links | Every relative link in `docs/` and the repo's root files | 0 broken |
 | Mandatory sections | Front matter, "Purpose & audience", "Recommendations & future extensions", "Open questions" | Present in every file |
 
