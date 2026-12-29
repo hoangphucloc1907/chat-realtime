@@ -263,6 +263,8 @@ test('opened in a background tab: at the line once somebody looks at it', async 
   // Another browser, where nothing is stored yet.
   const other = await (await browser.newContext()).newPage();
   await signIn(other, anh);
+  // The list is stored; a tab in the background does not ask for it.
+  await expect(row(other)).toContainText('40 unread messages', LIVE);
   await other.addInitScript(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
   });

@@ -91,6 +91,8 @@ test('what is read during an interruption reaches the server afterwards', async 
   await openAs(page, anh);
   await say('Không');
   await expect(bubble(page, 'Không')).toBeVisible(LIVE); // So its messages are stored here.
+  // Read before the page is left, or "Delivered" below could still be about this message.
+  await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible(LIVE);
   // Without loading the page again: the next message has to come as an event.
   await page.getByRole('link', { name: 'Write to somebody' }).click();
   await say('Một');
