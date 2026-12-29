@@ -141,6 +141,43 @@ export function applyToReceipts(
   };
 }
 
+/** Whoever came after a message cannot read it, although their pointers are beyond it (BR-008). `later`: without a gap. */
+function cameAfter(later: readonly Message[], myId: string): ReadonlySet<string> {
+  const people = new Set<string>();
+  for (const message of later) {
+    const { came, left } = membersChangedBy(message, myId);
+    for (const id of came) people.add(id);
+    for (const id of left) people.delete(id);
+  }
+  return people;
+}
+
+export interface Readers {
+  count: number;
+  /** In the order of the server; null in a group of more than 50 people (BR-015). */
+  ids: string[] | null;
+}
+
+/** Who has read an own message so far. `later`: the messages after it, without a gap. */
+export function readersOf(
+  seq: number,
+  later: readonly Message[],
+  receipts: Receipts | undefined,
+  { member_count: members }: Conversation,
+  myId: string,
+): Readers {
+  if (receipts === undefined || members === undefined) return { count: 0, ids: [] };
+  if (receipts.people === null)
+    return { count: (receipts.counts?.[seq] ?? NOTHING).read, ids: null };
+  const cameLater = cameAfter(later, myId);
+  const ids = Object.entries(receipts.people)
+    .filter(([id, { read }]) => read >= seq && !cameLater.has(id))
+    .map(([id]) => id)
+    .sort();
+  // The group has just grown, and its numbers are not here yet.
+  return { count: ids.length, ids: members > LARGEST_WITH_NAMES ? null : ids };
+}
+
 /**
  * What the others have done with an own message (FR-060): every other current member who could read it.
  *
@@ -154,13 +191,7 @@ export function stateOf(
   myId: string,
 ): ReceiptState {
   if (receipts === undefined || members === undefined) return 'sent';
-  // Whoever came after the message cannot read it, although their pointers are beyond it (BR-008).
-  const cameLater = new Set<string>();
-  for (const message of later) {
-    const { came, left } = membersChangedBy(message, myId);
-    for (const id of came) cameLater.add(id);
-    for (const id of left) cameLater.delete(id);
-  }
+  const cameLater = cameAfter(later, myId);
   const expected = members - 1 - cameLater.size;
   if (expected <= 0) return 'sent';
   if (receipts.people === null) {

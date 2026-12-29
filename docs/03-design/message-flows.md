@@ -339,7 +339,8 @@ sequenceDiagram
         WK->>WK: Batch for 2 s; count people with last_read_seq ≥ seq for each sender's recent messages
         WK->>R: XADD {targets: the sender's devices, payload: receipt.summary}
     end
-    Note over A: Details of who has read: GET …/messages/{id}/receipts (FR-061)
+    Note over A: Who has read so far: from the store, without a request
+    Note over A: Details of one message: GET …/messages/{id}/receipts (FR-061)
 ```
 
 Nobody is told about the reading of a former member, or of somebody who has not accepted the conversation (`BR-008`, `BR-019`); their own devices are. Whoever writes a message has read the ones before it. In a 1-1 and a group of up to 50 people the others see that from `message.new`; for larger groups the `after_persist` hook `SenderReceiptHook` of the api puts a report of the sender into `cmd:receipts`, and the worker counts again.
@@ -347,6 +348,8 @@ Nobody is told about the reading of a former member, or of somebody who has not 
 What waits for the 2 s round is only in the memory of the worker: if it is lost, the next reader brings the right numbers, because they are counted and not added up.
 
 **When a conversation is opened, and after a sync:** `GET /v1/conversations/{id}/receipts` tells what the frames told before (`OQ-038`): the pointers of each other current member, or in groups > 50 people the numbers for the caller's own messages among the newest 100 of the conversation (`ASSUMPTION`, the same limit as for `receipt.summary`). `PostgreSqlReceiptStore` decides for both, frames and endpoint, who may be told about: not former members, nor somebody who has not accepted the conversation; neither are they counted. It counts towards `SyncPerUser`; outsiders and former members get `404`.
+
+**The details of one message (`FR-061`):** `GET /v1/conversations/{id}/messages/{message_id}/receipts` answers every current member about every message they can read, whoever wrote it. In a 1-1 and a group of up to 50 people they know the pointers of everybody anyway; in larger groups the answer has only two numbers. It leaves out the author, and the same people as above, also those who joined after the message. `404` also for a system message and one outside the own read window. It counts towards `SyncPerUser`.
 
 ## F08. Presence
 

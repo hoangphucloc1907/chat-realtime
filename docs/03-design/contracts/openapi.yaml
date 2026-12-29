@@ -1039,20 +1039,29 @@ paths:
       tags: [messages]
       operationId: getMessageReceipts
       summary: Who has received and who has read (FR-061); groups > 50 people get counts only
+      description: |
+        For the details of one message. Every current member may ask about every message they can read, also about one of somebody else. The answer is about everybody except the author of the message, so the caller can be in it. Whoever has read a message has received it, so they are in both lists (BR-014).
+        It hides what `GET /v1/conversations/{conversation_id}/receipts` and the frames hide: former members (BR-008) and people who have not accepted the conversation (BR-019) are neither named nor counted, nor is somebody who joined after the message. In groups of more than 50 people the two lists are missing (BR-015).
+        Outsiders and former members get `404`; so does everybody for a system message, for a message outside their read window, and while the feature flag `messaging.receipts` is off. Counts towards the same limit as a sync.
       responses:
         '200':
-          description: Receipt
+          description: The receipts at this moment
           content:
             application/json:
               schema:
                 type: object
                 required: [delivered_count, read_count]
                 properties:
-                  delivered_count: { type: integer }
-                  read_count: { type: integer }
-                  delivered_user_ids: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
-                  read_user_ids: { type: array, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+                  delivered_count: { type: integer, minimum: 0 }
+                  read_count: { type: integer, minimum: 0 }
+                  delivered_user_ids: { type: array, maxItems: 49, description: By user ID; missing in a group of more than 50 people, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+                  read_user_ids: { type: array, maxItems: 49, description: By user ID; missing in a group of more than 50 people, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+              examples:
+                small: { summary: A 1-1 or a group of up to 50 people, value: { delivered_count: 2, read_count: 1, delivered_user_ids: [0193b0d1-2222-7aaa-8bbb-ccccdddd0002, 0193b0d1-2222-7aaa-8bbb-ccccdddd0003], read_user_ids: [0193b0d1-2222-7aaa-8bbb-ccccdddd0002] } }
+                large: { summary: A larger group, value: { delivered_count: 48, read_count: 45 } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- attachments
   /v1/attachments:

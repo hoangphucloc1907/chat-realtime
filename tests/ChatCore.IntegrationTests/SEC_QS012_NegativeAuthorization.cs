@@ -35,6 +35,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         }),
         [$"GET {Conversation}/changes"] = new(HttpStatusCode.OK, Query: "?after_mod_seq=0", FormerMemberReads: true),
         [$"GET {Conversation}/receipts"] = new(HttpStatusCode.OK),
+        [$"GET {Conversation}/messages/{{message_id}}/receipts"] = new(HttpStatusCode.OK),
         [$"GET {Conversation}/members"] = new(HttpStatusCode.OK),
         [$"POST {Conversation}/members"] = new(HttpStatusCode.OK, scene => new { user_ids = new[] { scene.Somebody.Id } }),
         [$"PATCH {Conversation}/members/{{user_id}}"] = new(HttpStatusCode.OK, _ => new { role = "admin" }),
@@ -119,7 +120,6 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "POST /v1/conversations/{conversation_id}/messages/{message_id}/recall",
         "PUT /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
         "DELETE /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
-        "GET /v1/conversations/{conversation_id}/messages/{message_id}/receipts",
         "GET /v1/attachments/{attachment_id}",
         "GET /v1/attachments/{attachment_id}/download",
         "GET /v1/push/vapid-public-key",
@@ -230,9 +230,10 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             Assert.Equal(await WithoutTraceAsync(nothing), await WithoutTraceAsync(response));
         }
 
-        if (operation.Contains("{user_id}", StringComparison.Ordinal))
+        if (operation.Contains("{user_id}", StringComparison.Ordinal)
+            || operation.Contains("{message_id}", StringComparison.Ordinal))
         {
-            // In a conversation of their own, with the ID of somebody in another one.
+            // In a conversation of their own, with the ID of somebody or something in another one.
             using var mixed = await SendAsync(operation, attempt, scene, scene.Outsider, scene.GroupOfOutsider);
             Assert.Equal(HttpStatusCode.NotFound, mixed.StatusCode);
         }
@@ -341,6 +342,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         {
             "conversation_id" => conversation,
             "user_id" => scene.Member.Id,
+            "message_id" => scene.Message,
             _ => throw new InvalidOperationException($"What is {name}?"),
         });
         return cluster.CallAsync(method, path + attempt.Query, caller, attempt.Body?.Invoke(scene));
@@ -351,7 +353,11 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         var scene = new Scene(User.Create(), User.Create(), User.Create(), User.Create(), User.Create());
         scene.Group = await cluster.CreateGroupAsync(scene.Owner, scene.Member, scene.Former);
         scene.GroupOfOutsider = await cluster.CreateGroupAsync(scene.Outsider, scene.Somebody);
-        (await cluster.SendAsync(scene.Owner, scene.Group, Scene.WhileFormerWasThere)).Dispose();
+        using (var sent = await cluster.SendAsync(scene.Owner, scene.Group, Scene.WhileFormerWasThere))
+        {
+            scene.Message = (await FLOW_F02_SendAcrossGateways.ReadAsync(sent)).GetProperty("id").GetGuid();
+        }
+
         await cluster.RemovedAsync(scene.Owner, scene.Group, scene.Former);
         (await cluster.SendAsync(scene.Owner, scene.Group, Scene.Secret)).Dispose();
         // As after an edit, because GET …/changes shows only messages that have changed. Nothing can edit them yet.
@@ -413,6 +419,9 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         public Guid Group { get; set; }
 
         public Guid GroupOfOutsider { get; set; }
+
+        /// <summary>The first message, which the former member can read as well.</summary>
+        public Guid Message { get; set; }
     }
 }
 

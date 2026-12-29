@@ -1,0 +1,115 @@
+/* It scrolls itself, so that the arrow keys move it while the focus is on its button. */
+.dialog {
+  width: min(26rem, calc(100vw - 2 * var(--space-4)));
+  max-height: min(36rem, calc(100dvh - 2 * var(--space-4)));
+  padding: 0 var(--space-5) var(--space-5);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: var(--on-person);
+  opacity: 0.5;
+}
+
+.dialog h2,
+.dialog h3 {
+  margin: 0;
+  font-weight: var(--weight-strong);
+}
+
+.dialog h2 {
+  font-size: var(--text-brand);
+}
+
+.dialog h3 {
+  padding: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-label);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 var(--space-1);
+  background: var(--bg);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  margin-right: calc(-1 * var(--space-3));
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--hover);
+}
+
+.close:focus-visible {
+  outline-offset: -2px;
+}
+
+.close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.message {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--side);
+}
+
+.sender {
+  overflow: hidden;
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

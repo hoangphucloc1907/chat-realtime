@@ -23,12 +23,25 @@ internal static class MessageEndpoints
 {
     private const string Route = "/v1/conversations/{conversation_id:guid}/messages";
     private const string ChangesRoute = "/v1/conversations/{conversation_id:guid}/changes";
+    private const string ReceiptsRoute = Route + "/{message_id:guid}/receipts";
 
     public static void MapMessages(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(Route, SendAsync);
         endpoints.MapGet(Route, ReadHistoryAsync);
         endpoints.MapGet(ChangesRoute, ListChangesAsync);
+        endpoints.MapGet(ReceiptsRoute, ReadReceiptsAsync);
+    }
+
+    private static async Task<IResult> ReadReceiptsAsync(
+        Guid conversation_id,
+        Guid message_id,
+        ClaimsPrincipal user,
+        ReadMessageReceiptsHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(Caller.From(user), conversation_id, message_id, cancellationToken);
+        return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
     }
 
     private static async Task<IResult> SendAsync(

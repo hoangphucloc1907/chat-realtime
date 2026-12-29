@@ -20,6 +20,12 @@ internal sealed record MemberPointers(Guid UserId, long DeliveredSeq, long ReadS
 /// <param name="IsCounted">A large group: only numbers are told (BR-015).</param>
 internal sealed record KnownReceipts(IReadOnlyList<MemberPointers> Others, bool IsCounted);
 
+/// <summary>Who of the others has received a message, and who of them has read it. Everybody except its author.</summary>
+/// <param name="Delivered">By user ID, with those who have read it (BR-014).</param>
+/// <param name="Read">By user ID.</param>
+/// <param name="IsCounted">A large group: only numbers are told (BR-015).</param>
+internal sealed record MessageRecipients(IReadOnlyList<Guid> Delivered, IReadOnlyList<Guid> Read, bool IsCounted);
+
 /// <summary>Port: the read pointers of the members (ADR-0010).</summary>
 internal interface IReceiptStore
 {
@@ -40,6 +46,13 @@ internal interface IReceiptStore
     /// <summary>What a member may know about the others. Null for everybody who is not a current member.</summary>
     Task<KnownReceipts?> ReadAsync(
         Guid conversationId, Guid workspaceId, Guid readerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Null when the reader is not a current member or cannot read the message, and for a system message, which nobody waits
+    /// for to be read.
+    /// </summary>
+    Task<MessageRecipients?> ReadMessageAsync(
+        Guid conversationId, Guid workspaceId, Guid readerId, Guid messageId, CancellationToken cancellationToken);
 
     /// <summary>
     /// For the newest <paramref name="limit"/> messages after <paramref name="afterSeq"/> that were written by people who
