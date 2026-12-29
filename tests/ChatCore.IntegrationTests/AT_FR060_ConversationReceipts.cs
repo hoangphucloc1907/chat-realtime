@@ -120,6 +120,20 @@ public sealed class AT_FR060_ConversationReceipts(RepairSystem servers) : IClass
         Assert.Equal(["1 2/2"], await CountsAsync(author, group));
     }
 
+    [Fact]
+    public async Task Somebody_who_joined_after_a_message_is_not_counted_as_its_reader()
+    {
+        var people = Enumerable.Range(0, 51).Select(_ => User.Create()).ToArray();
+        var group = await System.CreateConversationAsync([.. people.Select(person => person.Id)]);
+        await System.FillAsync(group, people[0], 2);
+        await System.ExecuteAsync($"""
+            UPDATE messaging.conversation_members SET joined_at_seq = 1, last_delivered_seq = 2, last_read_seq = 2
+             WHERE conversation_id = '{group}' AND user_id = '{people[1].Id}'
+            """);
+
+        Assert.Equal(["1 0/0", "2 1/1"], await CountsAsync(people[0], group));
+    }
+
     [Theory]
     [InlineData("pending", false)]
     [InlineData("declined", false)]
