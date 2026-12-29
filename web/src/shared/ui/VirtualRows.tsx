@@ -33,9 +33,10 @@ interface VirtualRowsProps<Row> {
   /**
    * Where the reader begins; a chat goes there whenever `id` changes, unless they have moved or were reading further up.
    * `row`: near the top of the screen, or the end when null, or when everything after it fits. `isFinal`: from then on
-   * the end stays in sight when rows arrive. Null while nobody reads, or while the place is not known.
+   * the end stays in sight when rows arrive; `followsFew`: before that, too, but only for a few. Null while nobody
+   * reads, or while the place is not known.
    */
-  begin?: { id: string; row: number | null; isFinal: boolean } | null;
+  begin?: { id: string; row: number | null; isFinal: boolean; followsFew?: boolean } | null;
   /** What is on screen, after every change of it, but not on the way to another place. */
   onMove?: (place: { firstRow: number; lastRow: number; isAtEnd: boolean }) => void;
   as?: 'div' | 'ul';
@@ -83,6 +84,8 @@ function Rows<Row>({
   const way = useRef<{ toEnd: boolean } | null>(null);
   const isAway = begin === null;
   const isFinal = begin?.isFinal === true;
+  const followsFew = begin?.followsFew === true;
+  const height = useRef(0);
   const look = useCallback(() => {
     if (way.current?.toEnd === false) return;
     const top = scroller.scrollTop;
@@ -219,13 +222,20 @@ function Rows<Row>({
   useLayoutEffect(() => {
     if (!fromEnd) return;
     tellSoon();
+    const grown = scroller.scrollHeight - height.current;
+    height.current = scroller.scrollHeight;
     // The reader may have gone up a moment ago, and the browser tells it only with the next frame.
     look();
     if (!isAtEnd.current) return;
-    if (isFinal || wantsEnd.current) goTo(null);
+    const isLittle = followsFew && grown <= scroller.clientHeight / 2;
+    if (isFinal || wantsEnd.current || isLittle) goTo(null);
     // Nobody has seen what arrives now, so it must not count as if they had.
-    else isAtEnd.current = distanceToEnd(scroller) <= END;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `isFinal` alone is no reason to go anywhere.
+    else if (distanceToEnd(scroller) > END) {
+      isAtEnd.current = false;
+      way.current = null;
+      virtualizer.cancelScroll();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `isFinal` and `followsFew` alone are no reason to go anywhere.
   }, [fromEnd, scroller, look, goTo, tellSoon, rows]);
 
   const place = begin?.id;

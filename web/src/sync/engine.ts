@@ -524,17 +524,22 @@ export function createEngine(userId: string) {
 
   /** Keeps the messages of a conversation current while it is on screen. Returns how to stop. */
   function openThread(id: string) {
-    if (!openThreads.has(id)) {
+    const isNew = !openThreads.has(id);
+    openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
+    if (isNew) {
       changeThread(id, { openedAt: null, unread: null });
       arrive(id, 0);
       void place(id, false);
     }
-    openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
     void readThread(id).then(() => loadReceipts(id));
     return () => {
       const count = (openThreads.get(id) ?? 1) - 1;
-      if (count === 0) openThreads.delete(id);
-      else openThreads.set(id, count);
+      if (count > 0) openThreads.set(id, count);
+      else {
+        openThreads.delete(id);
+        // Or the next visit would begin with the place of this one.
+        changeThread(id, { visit: null });
+      }
     };
   }
 
@@ -585,7 +590,8 @@ export function createEngine(userId: string) {
     const arrival = arrivals.get(id);
     if (arrival === undefined) return;
     const there = await store.placeOf(id).catch(() => null);
-    if (arrival.isSettled || (arrivals.get(id) ?? arrival) !== arrival) return;
+    if (arrival.isSettled || (arrivals.get(id) ?? arrival) !== arrival || !openThreads.has(id))
+      return;
     // In a tab in the background the messages may be drawn; nothing there counts as read.
     if (there === null) {
       if (!isSeen()) changeThread(id, { visit: { number: arrival.visit, start: null, isSettled } });
@@ -629,10 +635,12 @@ export function createEngine(userId: string) {
       // Not when they have left the page while it was stored: that belongs to the time before.
       const arrival = arrivals.get(id) === waiting ? waiting : undefined;
       if (arrival !== undefined) {
+        const known = Math.max(from.last_read_seq, from.joined_at_seq);
+        const isReadElsewhere = known > Math.max(arrival.read, arrival.after ?? 0);
         arrival.read = to.last_read_seq;
         // What arrives later is not what was new when they came.
         if (!arrival.isSettled) {
-          arrival.after ??= Math.max(from.last_read_seq, from.joined_at_seq);
+          if (arrival.after === null || isReadElsewhere) arrival.after = known;
           changeThread(id, { unread: { after: arrival.after, until: last } });
         }
       }
@@ -984,7 +992,13 @@ export function createEngine(userId: string) {
   const onVisible = () => {
     if (isSeen()) {
       socket.hurry();
-      for (const id of openThreads.keys()) void place(id, false);
+      for (const id of openThreads.keys()) {
+        // A tab that was opened in the background may have a place by now, but nobody has been there.
+        changeThread(id, { visit: null });
+        void place(id, false);
+        // For this arrival: a sync that is running began before it, and no other one may follow (keepFresh).
+        void readThread(id);
+      }
     } else for (const id of openThreads.keys()) arrive(id, listsBegun);
   };
   const onLeave = () => {

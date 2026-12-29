@@ -549,6 +549,67 @@ describe('where somebody begins (STORY-0507)', () => {
     expect(threadOf(engine)?.unread).toBeNull();
   });
 
+  test('after what another device has read, also when more was on screen before that was known', async () => {
+    const server = await comeAgain({ last: 9 });
+    const first = await openTab();
+    await settled(first.engine, 2);
+    first.close();
+    server.of('c1').read = 4;
+    const engine = createEngine(ME);
+    stops.push(engine.start());
+    engine.openThread('c1');
+    await until(() => {
+      expect(placeOf(engine).start).toBe(2);
+    });
+    await engine.markRead('c1', 6);
+    await settled(engine, 4);
+    expect(threadOf(engine)?.unread).toEqual({ after: 4, until: 9 });
+  });
+
+  test('in a tab that was opened in the background, once somebody looks at it', async () => {
+    await comeAgain({ last: 9 });
+    look('hidden');
+    const { engine } = await openTab();
+    look('visible');
+    expect(threadOf(engine)?.visit).toBeNull();
+    await settled(engine, 2);
+  });
+
+  test('for good, also when they come back while an earlier sync is still running', async () => {
+    const server = await comeAgain({ last: 2 });
+    const { engine } = await openTab();
+    await settled(engine, null);
+    let answer: () => void = () => undefined;
+    const path = 'GET /v1/conversations/c1/messages';
+    serve({
+      ...server.routes,
+      [path]: async (request, body) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return server.routes[path]?.(request, body) ?? problem(503, {});
+      },
+    });
+    const running = engine.readThread('c1');
+    await later(50);
+    look('hidden');
+    look('visible');
+    serve(server.routes);
+    answer();
+    await running;
+    await engine.markRead('c1', 2); // Asks for the list, as the screen does.
+    await settled(engine, null);
+  });
+
+  test('is forgotten when the conversation is closed', async () => {
+    await comeAgain({ last: 9 });
+    const engine = createEngine(ME);
+    stops.push(engine.start());
+    await engine.loadInbox();
+    const close = engine.openThread('c1');
+    await settled(engine, 2);
+    close();
+    expect(threadOf(engine)?.visit).toBeNull();
+  });
+
   test('at the end when the messages there are not stored', async () => {
     const server = createServer();
     Object.assign(server.of('c1'), { last: 80, read: 10, delivered: 10 });

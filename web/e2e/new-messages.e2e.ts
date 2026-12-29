@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import { meet } from './account';
+import { meet, signIn } from './account';
 
 // STORY-0507: what counts as read is what somebody has seen (FR-071), so a conversation opens where they stopped reading.
 
@@ -228,4 +228,72 @@ test('back on the page: at the line for somebody who had read everything, otherw
   await page.getByRole('textbox').press('Enter');
   await expect(bubble(page, 'Xong')).toBeInViewport();
   await expect.poll(() => isAtEnd(page)).toBe(true);
+});
+
+test('opened without a network: at the line once the messages are here', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const { ofThu, leave, sayMany } = await start({ browser, page, request });
+  await sayMany(30);
+  await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible(LIVE);
+  await leave();
+  await page.context().setOffline(true);
+  await sayMany(40, 31);
+  await row(page).click();
+  await expect(bubble(page, textOf(30))).toBeInViewport();
+  await page.waitForTimeout(500);
+  await page.context().setOffline(false);
+  await expect(line(page)).toHaveText('40 new messages', { timeout: 40_000 });
+  await expectLineAtTop(page);
+  await page.waitForTimeout(REPORTED);
+  await expect(log(ofThu).getByText('Delivered', { exact: true })).toBeVisible();
+  expect(await countOf(page)).toBeGreaterThan(20);
+});
+
+test('opened in a background tab: at the line once somebody looks at it', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const { id, anh, ofThu, sayMany } = await start({ browser, page, request });
+  await page.goto('/new');
+  await sayMany(40);
+  // Another browser, where nothing is stored yet.
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, anh);
+  await other.addInitScript(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+  });
+  await other.goto(`/c/${id}`);
+  await expect(log(other)).toBeVisible();
+  await other.waitForTimeout(REPORTED);
+  await expect(log(ofThu).getByText('Delivered', { exact: true })).toBeVisible();
+  await look(other, 'visible');
+  await expect(line(other)).toHaveText('40 new messages');
+  await expectLineAtTop(other);
+  await other.waitForTimeout(REPORTED);
+  await expect(log(ofThu).getByText('Delivered', { exact: true })).toBeVisible();
+  expect(await countOf(other)).toBeGreaterThan(20);
+});
+
+test('while the messages cannot be read, one that arrives is still in sight at the end', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const { id, ofThu, leave, sayMany } = await start({ browser, page, request });
+  await sayMany(30);
+  await expect(log(ofThu).getByText(/^Seen by/)).toBeVisible(LIVE);
+  await leave();
+  await page.route(new RegExp(`/${id}/messages\\?`), (route) =>
+    route.fulfill({ status: 503, json: { code: 'unavailable' } }),
+  );
+  await row(page).click();
+  await expect(bubble(page, textOf(30))).toBeInViewport();
+  await expect(page.getByRole('status').filter({ hasText: /./ }).first()).toBeVisible();
+  await sayMany(2, 31);
+  await expect(bubble(page, textOf(32))).toBeInViewport();
+  await expect(jump(page)).toBeHidden();
 });

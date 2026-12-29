@@ -37,11 +37,14 @@ export function MessageList({
   written,
   unread,
   visit,
+  hasFailed,
   receipts,
 }: {
   conversation: Conversation;
   thread: Thread;
   messages: Message[];
+  /** The last sync of this conversation; events may arrive all the same. */
+  hasFailed: boolean;
 } & Pick<
   ReturnType<typeof useThread>,
   'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'visit' | 'receipts'
@@ -125,9 +128,10 @@ export function MessageList({
               visit === null || !isVisible
                 ? null
                 : {
-                    id: `${String(visit.number)} ${String(visit.isSettled)}`,
+                    id: [visit.number, visit.isSettled, visit.start].join(' '),
                     row: startRow === -1 ? null : startRow,
                     isFinal: visit.isSettled,
+                    followsFew: hasFailed,
                   }
             }
             onMove={({ firstRow, lastRow, isAtEnd: isThere }) => {

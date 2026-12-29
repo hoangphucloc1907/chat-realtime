@@ -134,6 +134,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           written={written}
           unread={unread}
           visit={visit}
+          hasFailed={problem !== null}
           receipts={receipts}
         />
       )}
