@@ -197,10 +197,14 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 
 | Mechanism | Value (`ASSUMPTION`) |
 |---|---|
-| Send queue per connection | `Channel` bounded at 1,000 frames or 1 MiB |
-| When full | Close with `4008` (slow consumer); do not block the gateway stream read loop |
-| Priority when nearly full (> 80%) | Drop `typing` and `presence` first (transient, may be lost) |
-| Client after `4008` | Reconnects as in section 9 and catches up |
+| Send queue per connection | `Channel` bounded at 1,000 frames or 1 MiB, whichever comes first (`Gateway__SendQueueFrames`, `Gateway__SendQueueBytes`). The frame that is being sent counts too |
+| When full | The connection closes as a slow consumer, and what waits is discarded at once. The gateway stream read loop never waits for a client |
+| Priority when nearly full (> 80% of either limit) | `typing` and `presence` are left out (transient, may be lost), and the connection stays. Every other frame is queued or closes the connection; none is dropped silently |
+| Client afterwards | Reconnects as in section 9 and catches up |
+
+**`4008` reaches only a client that reads again within 5 s.** When the queue is full, one frame is usually stuck in the socket, and the close frame can only follow it. After 5 s the gateway cuts the connection, and the client sees its end without a close frame (`1006` in a browser). Clients MUST treat both alike. The gateway counts both as `4008` in its metrics, once.
+
+The queue is not all that waits for a slow client: before it the buffers of the server process, the operating systems and the proxy fill up. So a client is noticed later than the size of the queue suggests, and a short pause usually costs nothing. Measured on 2026-12-30 on the development machine: the limits work as intended, and 50 slow clients with different content cost both gateways together about 55 to 75 MiB, although not all of their queues were full ([performance-and-chaos-plan.md](../07-quality/performance-and-chaos-plan.md) §2). The values stay an `ASSUMPTION` until STORY-1202 measures them under `QS-001`.
 
 ## 12. Limits
 
@@ -230,7 +234,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 | `4001` | Invalid ticket | Request a new ticket, reconnect immediately |
 | `4002` | Replaced by a new connection from the same device | Do not reconnect from this tab |
 | `4003` | Session revoked or account suspended. Queued frames are not sent any more, and the connection is cut after 2 s if the client does not answer | Sign out, do not reconnect |
-| `4008` | Slow consumer | Reconnect, catch up |
+| `4008` | Slow consumer. Only a client that reads again within 5 s sees it, any other sees `1006` (§11) | Reconnect with backoff, catch up |
 | `4009` | Version no longer supported | Ask the user to reload the app |
 | `4029` | Sustained rate limit violation | Reconnect with a minimum backoff of 30 s |
 | `4400` | Protocol violation (missing `hello`, malformed JSON) | Report an error, reconnect with backoff |

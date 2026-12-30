@@ -6,8 +6,9 @@ using ChatCore.Identity.Contracts;
 namespace ChatCore.Realtime.Application;
 
 /// <summary>
-/// One WebSocket. A single loop writes, because a WebSocket allows one send at a time, and frames wait for it in a
-/// bounded queue: a slow client is disconnected instead of using memory without limit (realtime-protocol §11).
+/// One WebSocket. A single loop writes, because a WebSocket allows one send at a time, and frames wait for it in a queue
+/// with a limit in frames and one in bytes: a slow client is disconnected instead of using memory without limit
+/// (realtime-protocol §11).
 /// </summary>
 internal sealed class ClientConnection : IDisposable
 {
@@ -20,22 +21,33 @@ internal sealed class ClientConnection : IDisposable
     // A frame of the largest size arrives in a few parts. Without a limit, parts without content would cost work and count
     // neither towards the size nor towards the rate.
     private const int MaxParts = 100;
+
+    // Above this share of a limit there is only room for frames that must not be lost.
+    private const double ShareForTransient = 0.8;
     private readonly WebSocket _socket;
     private readonly Channel<ReadOnlyMemory<byte>> _queue;
     private readonly CancellationTokenSource _abort;
     private readonly ITimer _deadline;
-    private readonly Lock _closing = new();
+    private readonly int _maxFrames;
+    private readonly int _maxBytes;
+
+    // Guards what is below. Never held while something is sent, so nobody waits for the client.
+    private readonly Lock _state = new();
+
+    // What waits in the queue, and the frame that is being sent.
+    private int _frames;
+    private long _bytes;
     private CloseCode? _closeCode;
     private bool _isDisposed;
 
-    public ClientConnection(WebSocket socket, ConnectionIdentity identity, Guid id, int queueLength, TimeProvider time)
+    public ClientConnection(WebSocket socket, ConnectionIdentity identity, Guid id, GatewayOptions options, TimeProvider time)
     {
         _socket = socket;
         Identity = identity;
         Id = id;
         _abort = new CancellationTokenSource(Timeout.InfiniteTimeSpan, time);
-        _queue = Channel.CreateBounded<ReadOnlyMemory<byte>>(
-            new BoundedChannelOptions(queueLength) { SingleReader = true });
+        (_maxFrames, _maxBytes) = (options.SendQueueFrames, options.SendQueueBytes);
+        _queue = Channel.CreateBounded<ReadOnlyMemory<byte>>(_maxFrames);
         _deadline = time.CreateTimer(
             static state => ((ClientConnection)state!).OnDeadline(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
@@ -45,6 +57,18 @@ internal sealed class ClientConnection : IDisposable
     public ConnectionIdentity Identity { get; }
 
     public CloseCode? ClosedWith => _closeCode;
+
+    /// <summary>What the client has not taken yet, with the frame that is being sent.</summary>
+    public (int Frames, long Bytes) Pending
+    {
+        get
+        {
+            lock (_state)
+            {
+                return (_frames, _bytes);
+            }
+        }
+    }
 
     /// <summary>What both sides understand, since hello (realtime-protocol §4).</summary>
     public IReadOnlySet<string> Capabilities { get; set; } = FrozenSet<string>.Empty;
@@ -58,25 +82,48 @@ internal sealed class ClientConnection : IDisposable
         _deadline.Change(time, Timeout.InfiniteTimeSpan);
     }
 
-    /// <summary>Queues a frame. False when the connection is closing or was too slow and is closed now.</summary>
-    public bool TrySend(ReadOnlyMemory<byte> frame)
+    /// <summary>
+    /// Queues a frame and never waits. False when the connection is closing, or the client was too slow for this frame:
+    /// then the connection is closed now, because the client may not miss a frame without knowing.
+    /// </summary>
+    /// <param name="frame">Must not change afterwards.</param>
+    /// <param name="isTransient">
+    /// The client can do without it, as with typing and presence. It is left out when the queue is nearly full, and the
+    /// connection stays.
+    /// </param>
+    public bool TrySend(ReadOnlyMemory<byte> frame, bool isTransient = false)
     {
-        if (_queue.Writer.TryWrite(frame))
+        lock (_state)
         {
-            return true;
-        }
+            if (_closeCode is not null)
+            {
+                return false;
+            }
 
-        Close(CloseCode.SlowConsumer);
-        return false;
+            var (frames, bytes) = (_frames + 1, _bytes + frame.Length);
+            if (isTransient && (frames > _maxFrames * ShareForTransient || bytes > _maxBytes * ShareForTransient))
+            {
+                return false;
+            }
+
+            if (frames > _maxFrames || bytes > _maxBytes)
+            {
+                Close(CloseCode.SlowConsumer);
+                return false;
+            }
+
+            (_frames, _bytes) = (frames, bytes);
+            return _queue.Writer.TryWrite(frame); // Has room, because _frames is never less than what is in it.
+        }
     }
 
     /// <summary>
     /// Starts closing; the first reason wins. Frames that are already queued are still sent, unless the client is too slow
-    /// or its session has ended.
+    /// or its session has ended: then their memory is free at once.
     /// </summary>
     public void Close(CloseCode code)
     {
-        lock (_closing)
+        lock (_state)
         {
             if (_closeCode is not null)
             {
@@ -85,6 +132,12 @@ internal sealed class ClientConnection : IDisposable
 
             _closeCode = code;
             _queue.Writer.TryComplete();
+            if (code is CloseCode.SlowConsumer or CloseCode.SessionEnded)
+            {
+                // It cannot keep up and will catch up over REST, or it may not see anything any more.
+                DiscardQueue();
+            }
+
             // Other threads close connections too: the timer and the reader of the gateway stream. An exception from a
             // connection that has just ended would stop the whole gateway.
             if (!_isDisposed)
@@ -101,12 +154,19 @@ internal sealed class ClientConnection : IDisposable
         {
             await foreach (var frame in _queue.Reader.ReadAllAsync(_abort.Token))
             {
-                if (_closeCode is CloseCode.SlowConsumer or CloseCode.SessionEnded)
+                try
                 {
-                    break; // It cannot keep up and will catch up over REST, or it may not see anything any more.
-                }
+                    if (_closeCode is CloseCode.SlowConsumer or CloseCode.SessionEnded)
+                    {
+                        break; // Closed after this frame had left the queue.
+                    }
 
-                await _socket.SendAsync(frame, WebSocketMessageType.Text, endOfMessage: true, _abort.Token);
+                    await _socket.SendAsync(frame, WebSocketMessageType.Text, endOfMessage: true, _abort.Token);
+                }
+                finally
+                {
+                    Release(frame);
+                }
             }
 
             await _socket.CloseOutputAsync(
@@ -114,9 +174,13 @@ internal sealed class ClientConnection : IDisposable
         }
         catch (Exception exception) when (exception is WebSocketException or OperationCanceledException)
         {
-            // The client is gone. Reading ends too, because the socket is aborted.
+            // The client is gone, or did not take the last frames in time. Reading ends too, because the socket is aborted.
             Close(CloseCode.GoingAway);
             _socket.Abort();
+            lock (_state)
+            {
+                DiscardQueue();
+            }
         }
     }
 
@@ -167,11 +231,28 @@ internal sealed class ClientConnection : IDisposable
 
     public void Dispose()
     {
-        lock (_closing)
+        lock (_state)
         {
             _isDisposed = true;
             _deadline.Dispose();
             _abort.Dispose();
+        }
+    }
+
+    private void DiscardQueue()
+    {
+        while (_queue.Reader.TryRead(out var frame))
+        {
+            Release(frame);
+        }
+    }
+
+    private void Release(ReadOnlyMemory<byte> frame)
+    {
+        lock (_state)
+        {
+            _frames--;
+            _bytes -= frame.Length;
         }
     }
 

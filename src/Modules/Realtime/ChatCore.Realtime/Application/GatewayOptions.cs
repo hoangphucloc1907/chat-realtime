@@ -27,8 +27,13 @@ internal sealed class GatewayOptions
     [Range(1, 3600)]
     public int HeartbeatSeconds { get; set; } = 25;
 
+    /// <summary>What may wait for one client, with the frame that is being sent; beyond either limit it is closed.</summary>
     [Range(1, 100_000)]
     public int SendQueueFrames { get; set; } = 1000;
+
+    /// <summary>At least the largest frame (realtime-protocol §12), or a client that keeps up could not get that one.</summary>
+    [Range(64 * 1024, 1024 * 1024 * 1024)]
+    public int SendQueueBytes { get; set; } = 1024 * 1024;
 
     /// <summary>Above 90% of it the gateway reports that it is not ready, so new connections go to others (FM-05).</summary>
     [Range(1, 1_000_000)]

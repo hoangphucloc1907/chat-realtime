@@ -94,7 +94,7 @@ related:
 | QS-008b | Restore from backup | DR drill | DR-QS008b | M4 | STORY-1204 |
 | QS-009 | Deploy with draining | Chaos | CHAOS-QS009 | M2, M4 | STORY-0406, STORY-1203, STORY-1207 |
 | QS-010 | Hot conversation | Load | PERF-QS010 | M2, M4 | STORY-1202, STORY-1207 |
-| QS-011 | Slow client | Load | PERF-QS011 | M2, M4 | STORY-0407, STORY-1202, STORY-1207 |
+| QS-011 | Slow client | Load, integration | PERF-QS011, IT-QS011 | M2, M4 | STORY-0407, STORY-1202, STORY-1207 |
 | QS-012 | IDOR | Security | SEC-QS012 | Every PR; M4 | STORY-1206, STORY-1208 |
 | QS-013 | Stolen token | Security | SEC-QS013 | Every PR | STORY-0102, STORY-1206, STORY-1208 |
 | QS-014 | Session revocation | Integration | IT-QS014 | Every PR (realtime integration) | STORY-0106 |

@@ -118,6 +118,8 @@ public sealed class ConfigurationTests
     [InlineData("gateway", "Gateway:AllowedOrigins", "null", "Gateway__AllowedOrigins")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example/", "Gateway__AllowedOrigins")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example, chat.example", "Gateway__AllowedOrigins")]
+    [InlineData("gateway", "Gateway:SendQueueFrames", "0", "SendQueueFrames")]
+    [InlineData("gateway", "Gateway:SendQueueBytes", "65535", "SendQueueBytes")] // Less than the largest frame.
     [InlineData("api", "Public:RealtimeUrl", "https://chat.example/rt/v1", "Public__RealtimeUrl")]
     [InlineData("api", "Public:FilesUrl", "https://files.example/uploads", "Public__FilesUrl")]
     [InlineData("api", "Public:FilesUrl", "http://localhost:80", "Public__FilesUrl")] // The origin of the application.

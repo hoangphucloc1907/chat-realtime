@@ -17,13 +17,12 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { api, call, createPerson, send } from './local-accounts.mjs';
 import { describeResult, isClean, readEvents, reconcile } from './reconciliation.mjs';
 
 // AGPL-3.0, run as a separate program and not modified (table in the oss-research skill).
 const image = 'grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276';
 const root = path.resolve(import.meta.dirname, '..');
-const api = process.env.CHATCORE_API_URL ?? 'http://localhost:18080';
-const mailpit = process.env.CHATCORE_MAILPIT_URL ?? 'http://localhost:8025';
 const origin = process.env.CHATCORE_APP_URL ?? api;
 
 const GROUPS_PER_PERSON = 10;
@@ -139,57 +138,4 @@ async function readHistory(reader, conversation) {
     messages.push(...page.items.map(({ seq, id, content }) => ({ seq, id, text: content?.[0]?.text })));
     if (!page.has_more_after || page.items.length === 0) return messages;
   }
-}
-
-/** An account made as a person makes it, with the link of the email. Returns its ID. */
-async function createPerson() {
-  const name = `r${randomUUID().replaceAll('-', '').slice(0, 16)}`;
-  const email = `${name}@example.test`;
-  const password = `${randomUUID()} sentence`;
-  await call(null, '/v1/auth/register', { email, locale: 'en' });
-  const token = await repeat(async () => {
-    const { messages } = await getJson(`${mailpit}/api/v1/search?query=to:${email}`);
-    if (messages.length === 0) return undefined;
-    const { Text: text } = await getJson(`${mailpit}/api/v1/message/${messages[0].ID}`);
-    return /#token=(\S+)/.exec(text)?.[1];
-  }, 'the email with the link');
-  // The service for breached passwords may be slow at first (503).
-  await repeat(async () => {
-    const answer = await send(null, '/v1/auth/verify-email', { token, password, display_name: name, username: name });
-    return answer.status === 204 || undefined;
-  }, 'the account');
-  const { user } = await call(null, '/v1/auth/login', { email, password, device: { name: 'reconcile' } });
-  return user.id;
-}
-
-async function repeat(attempt, what) {
-  for (let count = 0; count < 60; count++) {
-    const result = await attempt();
-    if (result !== undefined) return result;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`Waited 30 s for ${what}`);
-}
-
-function send(who, route, body) {
-  return fetch(api + route, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': randomUUID(),
-      ...(who && { Authorization: `Bearer dev.${who.user}.${who.device}` }),
-    },
-    body: body && JSON.stringify(body),
-  });
-}
-
-async function call(who, route, body) {
-  const answer = await send(who, route, body);
-  if (!answer.ok) throw new Error(`${route.split('?')[0]} answered ${answer.status}`);
-  const text = await answer.text();
-  return text === '' ? undefined : JSON.parse(text);
-}
-
-async function getJson(url) {
-  return (await fetch(url)).json();
 }

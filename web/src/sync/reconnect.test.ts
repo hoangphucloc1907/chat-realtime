@@ -361,6 +361,23 @@ describe('connecting again (§9)', () => {
 });
 
 describe('the full sync (ADR-0009)', () => {
+  // A client that reads too slowly sees 4008 only when it reads again in time, otherwise 1006 (realtime-protocol §11).
+  test.each([4008, 1006])(
+    'a client that was too slow comes back and catches up (%i)',
+    async (code) => {
+      const server = createServer();
+      server.add('a', 3);
+      const { engine, socket } = await online(server, ['a']);
+      server.add('a', 150); // More than one page.
+      socket?.onclose?.({ code });
+      await welcome(2);
+      await until(async () => {
+        expect(engine.isCurrent()).toBe(true);
+        expect(await textsOf(engine, 'a')).toEqual(texts('a', 1, 153));
+      });
+    },
+  );
+
   test('brings messages, edits and a removal from every conversation that is stored here', async () => {
     const server = createServer();
     for (const id of ['a', 'b', 'c', 'd']) server.add(id, 3);

@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ChatCore.IntegrationTests;
 
-/// <summary>Reads observable gauges of one host.</summary>
+/// <summary>Reads observable gauges of one host, and what its counters have counted since this reader was made.</summary>
 public sealed class GaugeReader : IDisposable
 {
     private readonly MeterListener _listener = new();
@@ -21,7 +21,17 @@ public sealed class GaugeReader : IDisposable
                 listener.EnableMeasurementEvents(instrument);
             }
         };
-        _listener.SetMeasurementEventCallback<long>((instrument, value, _, _) => _values[instrument.Name] = value);
+        _listener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
+        {
+            if (instrument is Counter<long> or UpDownCounter<long>)
+            {
+                _values.AddOrUpdate(instrument.Name, value, (_, sum) => sum + value);
+            }
+            else
+            {
+                _values[instrument.Name] = value;
+            }
+        });
         _listener.SetMeasurementEventCallback<double>((instrument, value, _, _) => _values[instrument.Name] = value);
         _listener.Start();
     }

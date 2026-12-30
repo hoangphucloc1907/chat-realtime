@@ -60,7 +60,7 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 | Files | `chat_media_uploads_total` (`result`: `requested`, `refused`, `uploaded`, `rejected`) | counter | api |
 | Delivery | `chat_delivery_latency_seconds`, `chat_frames_sent_total` (type) | histogram, counter | gateway |
 | Connections | `chat_ws_connections` (gauge), `chat_ws_connect_total` (result: `ok`, `invalid_ticket`, `session_ended`, `origin_not_allowed`, `unsupported_version`, `unavailable`), `chat_ws_close_total` (code), `chat_ws_frames_refused_total` (frames above the rate limit) | gauge, counter | gateway |
-| Backpressure | `chat_ws_send_queue_depth` (histogram), `chat_ws_slow_consumer_total` | | gateway |
+| Backpressure | `chat_ws_send_queue_depth` (frames that wait for one client, measured whenever one is added), `chat_ws_slow_consumer_total` (connections closed because the queue was full, also when the client could not see `4008`) | histogram, counter | gateway |
 | Streams | `chat_gateway_stream_lag_seconds`, `chat_gateway_resync_total` (reason) | gauge, counter | gateway |
 | Outbox | `chat_outbox_unpublished`, `chat_outbox_oldest_age_seconds`, `chat_outbox_published_total`, `chat_outbox_replayed_total` (published again after a takeover, ADR-0027), `chat_outbox_publish_duration_seconds`, `chat_outbox_confirm_duration_seconds` | gauge, counter, histogram | worker |
 | Consumers | `chat_consumer_lag` (group), `chat_consumer_errors_total`, `chat_dlq_size` | gauge, counter | worker |

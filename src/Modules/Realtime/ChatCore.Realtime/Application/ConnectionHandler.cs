@@ -35,7 +35,7 @@ internal sealed partial class ConnectionHandler(
             identity ?? new ConnectionIdentity(
                 Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, DateTimeOffset.MaxValue),
             UuidV7.Create(time),
-            options.SendQueueFrames,
+            options,
             time);
         connections.Track(connection);
         var writing = connection.WriteAsync();
@@ -72,7 +72,12 @@ internal sealed partial class ConnectionHandler(
                 connection);
         }
 
-        metrics.CountClose(connection.ClosedWith ?? CloseCode.Normal);
+        var closedWith = connection.ClosedWith ?? CloseCode.Normal;
+        metrics.CountClose(closedWith);
+        if (closedWith is CloseCode.SlowConsumer)
+        {
+            LogSlowConsumer(logger, connection.Id, connection.Identity.UserId);
+        }
     }
 
     private async Task<(ConnectionIdentity? Identity, CloseCode? Refusal)> UseTicketAsync(
@@ -304,6 +309,10 @@ internal sealed partial class ConnectionHandler(
 
     [LoggerMessage(LogLevel.Warning, "A connection was refused, because its ticket or session could not be checked")]
     private static partial void LogNotAdmitted(ILogger logger, Exception exception);
+
+    // Tells one client from many (RB-04); a metric may not have the user as a label.
+    [LoggerMessage(LogLevel.Information, "Connection {ConnectionId} of user {UserId} was closed, because it read too slowly")]
+    private static partial void LogSlowConsumer(ILogger logger, Guid connectionId, Guid userId);
 
     [LoggerMessage(LogLevel.Error, "Connection {ConnectionId} failed")]
     private static partial void LogFailed(ILogger logger, Guid connectionId, Exception exception);
