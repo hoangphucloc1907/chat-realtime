@@ -51,7 +51,7 @@ test('a token that the server no longer accepts is replaced without anybody noti
   // Without a WebSocket, or its first load would come at any moment.
   await page.route('**/v1/realtime/tickets', (route) => route.abort());
   await signIn(page, await register(request));
-  // The first load is done.
+  // The answer to the first load is here.
   await expect(page.getByRole('heading', { name: 'Write to somebody first' })).toBeVisible();
   const answers: string[] = [];
   page.on('response', (response) => {
@@ -66,7 +66,12 @@ test('a token that the server no longer accepts is replaced without anybody noti
       }),
     { times: 1 },
   );
-  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  // Again until it asks: the heading is there a moment before the first load has ended, and until then the focus does
+  // nothing.
+  await expect(async () => {
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await expect.poll(() => answers.length, { timeout: 500 }).toBeGreaterThan(0);
+  }).toPass({ timeout: 10_000 });
 
   await expect
     .poll(() => answers)
