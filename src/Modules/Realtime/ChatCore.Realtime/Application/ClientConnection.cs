@@ -25,6 +25,7 @@ internal sealed class ClientConnection : IDisposable
     // Above this share of a limit there is only room for frames that must not be lost.
     private const double ShareForTransient = 0.8;
     private readonly WebSocket _socket;
+    private readonly TimeProvider _time;
     private readonly Channel<ReadOnlyMemory<byte>> _queue;
     private readonly CancellationTokenSource _abort;
     private readonly ITimer _deadline;
@@ -38,11 +39,13 @@ internal sealed class ClientConnection : IDisposable
     private int _frames;
     private long _bytes;
     private CloseCode? _closeCode;
+    private bool _isCloseCodeFinal; // The close frame is on its way.
+    private long _abortAt = long.MaxValue; // A timestamp of _time.
     private bool _isDisposed;
 
     public ClientConnection(WebSocket socket, ConnectionIdentity identity, Guid id, GatewayOptions options, TimeProvider time)
     {
-        _socket = socket;
+        (_socket, _time) = (socket, time);
         Identity = identity;
         Id = id;
         _abort = new CancellationTokenSource(Timeout.InfiniteTimeSpan, time);
@@ -118,19 +121,25 @@ internal sealed class ClientConnection : IDisposable
     }
 
     /// <summary>
-    /// Starts closing; the first reason wins. Frames that are already queued are still sent, unless the client is too slow
-    /// or its session has ended: then their memory is free at once.
+    /// Starts closing. Frames that are already queued are still sent, unless the client is too slow or its session has
+    /// ended: then their memory is free at once. The first reason wins, except that the end of the session also counts
+    /// while the connection is closing: nothing that waits may be sent any more, and the time left can only get shorter.
+    /// The client then sees 4003, unless the close frame is on its way already or it was too slow (4008).
     /// </summary>
     public void Close(CloseCode code)
     {
         lock (_state)
         {
-            if (_closeCode is not null)
+            if (_closeCode is not null && code is not CloseCode.SessionEnded)
             {
                 return;
             }
 
-            _closeCode = code;
+            if (_closeCode is not CloseCode.SlowConsumer && !_isCloseCodeFinal)
+            {
+                _closeCode = code;
+            }
+
             _queue.Writer.TryComplete();
             if (code is CloseCode.SlowConsumer or CloseCode.SessionEnded)
             {
@@ -138,12 +147,7 @@ internal sealed class ClientConnection : IDisposable
                 DiscardQueue();
             }
 
-            // Other threads close connections too: the timer and the reader of the gateway stream. An exception from a
-            // connection that has just ended would stop the whole gateway.
-            if (!_isDisposed)
-            {
-                _abort.CancelAfter(code is CloseCode.SessionEnded ? _closeTimeoutOfEndedSession : _closeTimeout);
-            }
+            AbortAfter(code is CloseCode.SessionEnded ? _closeTimeoutOfEndedSession : _closeTimeout);
         }
     }
 
@@ -170,7 +174,7 @@ internal sealed class ClientConnection : IDisposable
             }
 
             await _socket.CloseOutputAsync(
-                (WebSocketCloseStatus)(int)(_closeCode ?? CloseCode.Normal), statusDescription: null, _abort.Token);
+                (WebSocketCloseStatus)(int)FixCloseCode(), statusDescription: null, _abort.Token);
         }
         catch (Exception exception) when (exception is WebSocketException or OperationCanceledException)
         {
@@ -236,6 +240,30 @@ internal sealed class ClientConnection : IDisposable
             _isDisposed = true;
             _deadline.Dispose();
             _abort.Dispose();
+        }
+    }
+
+    /// <summary>Call it with the lock. Keeps an earlier end.</summary>
+    private void AbortAfter(TimeSpan time)
+    {
+        var abortAt = _time.GetTimestamp() + (long)(time.TotalSeconds * _time.TimestampFrequency);
+
+        // Other threads close connections too: the timer and the reader of the gateway stream. An exception from a
+        // connection that has just ended would stop the whole gateway.
+        if (!_isDisposed && abortAt < _abortAt)
+        {
+            _abortAt = abortAt;
+            _abort.CancelAfter(time);
+        }
+    }
+
+    /// <summary>What the client is told, and so what <see cref="ClosedWith"/> stays from now on.</summary>
+    private CloseCode FixCloseCode()
+    {
+        lock (_state)
+        {
+            _isCloseCodeFinal = true;
+            return _closeCode ?? CloseCode.Normal;
         }
     }
 

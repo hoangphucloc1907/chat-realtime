@@ -233,11 +233,13 @@ The queue is not all that waits for a slow client: before it the buffers of the 
 | `1012` | Service Restart (end of draining) | Reconnect with backoff |
 | `4001` | Invalid ticket | Request a new ticket, reconnect immediately |
 | `4002` | Replaced by a new connection from the same device | Do not reconnect from this tab |
-| `4003` | Session revoked or account suspended. Queued frames are not sent any more, and the connection is cut after 2 s if the client does not answer | Sign out, do not reconnect |
+| `4003` | Session revoked or account suspended. Queued frames are not sent any more, and the connection is cut after 2 s if the client does not answer. Also when the connection was already closing for another reason (below) | Sign out, do not reconnect |
 | `4008` | Slow consumer. Only a client that reads again within 5 s sees it, any other sees `1006` (§11) | Reconnect with backoff, catch up |
 | `4009` | Version no longer supported | Ask the user to reload the app |
 | `4029` | Sustained rate limit violation | Reconnect with a minimum backoff of 30 s |
 | `4400` | Protocol violation (missing `hello`, malformed JSON) | Report an error, reconnect with backoff |
+
+**When there are several reasons to close,** the first one gives the code, with one exception: the end of the session also counts while the connection is closing. The gateway then discards what waits, sends at most the frame that is already on its way, and cuts the connection after 2 s, or earlier if less time was left. The client sees `4003` instead of the first code, so that it signs out instead of connecting again. It still sees the first code when the close frame was already on its way, or when that code is `4008`; it then finds out that the session has ended with its next request.
 
 ## 14. Versioning
 

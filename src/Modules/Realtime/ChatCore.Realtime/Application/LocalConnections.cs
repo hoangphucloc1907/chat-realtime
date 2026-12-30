@@ -63,15 +63,19 @@ internal sealed class LocalConnections
     /// <summary>The connections after their hello, one per device.</summary>
     public IReadOnlyCollection<ClientConnection> Open() => [.. _byDevice.Values];
 
-    /// <summary>The sessions of all connections, also of those before hello.</summary>
+    /// <summary>
+    /// The sessions of all connections, also of those before hello, and of closing ones: these still send what waits,
+    /// until their session ends. Without those that were refused before they had a session.
+    /// </summary>
     public IReadOnlyCollection<Guid> Sessions() =>
-        _all.Keys.Where(connection => connection.ClosedWith is null)
+        _all.Keys.Where(connection => connection.ClosedWith is not CloseCode.SessionEnded)
             .Select(connection => connection.Identity.SessionId)
+            .Where(session => session != Guid.Empty)
             .ToHashSet();
 
     /// <summary>
-    /// Closes every connection of a session that has ended. Looks at all of them: that takes less than a millisecond, and
-    /// sessions rarely end.
+    /// Closes every connection of a session that has ended, also those that are closing already. Looks at all of them:
+    /// that takes less than a millisecond, and sessions rarely end.
     /// </summary>
     public void CloseSession(Guid sessionId)
     {
