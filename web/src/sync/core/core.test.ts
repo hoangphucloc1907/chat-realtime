@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
 import type { Schema } from '../../api/generated/contract';
-import { applyMessages, applyOlder, type Held } from './messages';
+import { applyMessages, applyPage, isHeld, type Held } from './messages';
 import { applyToConversation, compareConversations, newerConversation } from './conversations';
 import { isTemporary, pauseBefore } from './retry';
 
@@ -145,14 +145,97 @@ describe('applying messages (INV-10, realtime-protocol §7)', () => {
     expect(later.result().rows.map(({ seq }) => seq)).toEqual([10]);
   });
 
-  test('an older page counts only when it ends where the loaded part begins', () => {
+  test('an older page counts only when it reaches the loaded part', () => {
     const held: Held = { joinedAt: 0, first: 10, last: 12, hasOlder: true };
     const older = [8, 9].map((seq) => message(seq));
-    expect(applyOlder(held, older.toReversed(), true)).toEqual({ ...held, first: 8 });
-    expect(applyOlder(held, [message(7), message(8)], true)).toBeNull();
-    expect(applyOlder(held, [message(7), message(9)], true)).toBeNull();
-    expect(applyOlder(held, [], true)).toEqual({ ...held, hasOlder: false });
-    expect(applyOlder(EMPTY, older, true)).toBeNull();
+    const before = { before: 10 };
+    expect(applyPage(held, older.toReversed(), true, before)?.held).toEqual({ ...held, first: 8 });
+    expect(applyPage(held, [message(7), message(8)], true, before)).toBeNull();
+    expect(applyPage(held, [message(7), message(9)], true, before)).toBeNull();
+    expect(applyPage(held, [], true, before)?.held).toEqual({ ...held, hasOlder: false });
+    expect(applyPage(held, [], true)).toBeNull();
+    expect(applyPage(EMPTY, older, true, before)).toBeNull();
+    // Of a membership that is over.
+    expect(applyPage({ ...held, joinedAt: 8 }, older, true, before)).toBeNull();
+  });
+});
+
+describe('messages that are apart from the newest ones (STORY-0508)', () => {
+  const pageOf = (first: number, last: number) =>
+    Array.from({ length: last - first + 1 }, (_, index) => message(first + index));
+  const held: Held = { joinedAt: 0, first: 90, last: 99, hasOlder: true };
+  const apart = { first: 40, last: 50, hasOlder: true };
+
+  test('stand apart only when they were asked for as such, and take the place of the last ones', () => {
+    expect(applyPage(held, pageOf(40, 50), true)).toBeNull();
+    const first = applyPage(held, pageOf(40, 50), true, { mayStandApart: true });
+    expect(first?.held).toEqual({ ...held, apart });
+    expect(first?.dropped).toBeNull();
+    const second = applyPage({ ...held, apart }, pageOf(60, 70), true, { mayStandApart: true });
+    expect(second?.held.apart).toEqual({ first: 60, last: 70, hasOlder: true });
+    expect(second?.dropped).toEqual(apart);
+  });
+
+  test('grow at both ends, and never move the pointer of the sync', () => {
+    const newer = applyPage({ ...held, apart }, pageOf(51, 60), true);
+    expect(newer?.held).toEqual({ ...held, apart: { ...apart, last: 60 } });
+    const older = applyPage({ ...held, apart }, pageOf(1, 39), false, { before: 40 });
+    expect(older?.held).toEqual({ ...held, apart: { first: 1, last: 50, hasOlder: false } });
+    const none = applyPage({ ...held, apart }, [], false, { before: 40 });
+    expect(none?.held).toEqual({ ...held, apart: { ...apart, hasOlder: false } });
+  });
+
+  test('become one with the newest ones when nothing is missing, from either side', () => {
+    const joined = { ...held, first: 40, hasOlder: true, apart: undefined };
+    for (const page of [pageOf(51, 89), pageOf(51, 95), pageOf(45, 89), pageOf(51, 120)]) {
+      const applied = applyPage({ ...held, apart }, page, true);
+      expect(applied?.held).toEqual(joined);
+      // Those after the pointer come only with the sync, and those that are here are not older than the page.
+      expect(applied?.put.every(({ seq }) => seq < 90)).toBe(true);
+    }
+    // One message is still missing.
+    expect(applyPage({ ...held, apart }, pageOf(51, 88), true)?.held.apart?.last).toBe(88);
+  });
+
+  test('get changes like the others, but nothing from the gap is stored', () => {
+    const memory = createMemory({ ...held, apart });
+    expect(memory.apply([message(45, 7), message(60, 8), message(95, 9), message(39, 10)])).toBe(
+      null,
+    );
+    expect(memory.result().rows.map(({ seq }) => seq)).toEqual([45, 95]);
+    expect(memory.result().held).toEqual({ ...held, apart });
+    expect([39, 40, 50, 51, 89, 90, 99, 100].map((seq) => isHeld({ ...held, apart }, seq))).toEqual(
+      [false, true, true, false, false, true, true, false],
+    );
+  });
+
+  test('pages in any order: every message between two others is there, or there is a gap', async () => {
+    const ranges = fc.array(
+      fc.record({ first: fc.integer({ min: 1, max: 99 }), count: fc.integer({ min: 1, max: 30 }) }),
+      { maxLength: 12 },
+    );
+    await fc.assert(
+      fc.property(ranges, (pages) => {
+        let now: Held = held;
+        const rows = new Set(pageOf(90, 99).map(({ seq }) => seq));
+        for (const { first, count } of pages) {
+          const last = Math.min(99, first + count - 1);
+          const applied = applyPage(now, pageOf(first, last), first > 1, { mayStandApart: true });
+          expect(applied).not.toBeNull();
+          if (applied === null) return;
+          const { dropped, put } = applied;
+          for (const seq of rows)
+            if (dropped && seq >= dropped.first && seq <= dropped.last) rows.delete(seq);
+          for (const { seq } of put) rows.add(seq);
+          now = applied.held;
+          expect(now.last).toBe(99);
+          for (let seq = 1; seq <= 99; seq++) expect(rows.has(seq)).toBe(isHeld(now, seq));
+          if (now.apart) expect(now.apart.last + 1).toBeLessThan(now.first ?? 0);
+          expect((now.apart ?? now).hasOlder).toBe((now.apart ?? now).first !== 1);
+        }
+      }),
+      { numRuns: 1000 },
+    );
   });
 });
 

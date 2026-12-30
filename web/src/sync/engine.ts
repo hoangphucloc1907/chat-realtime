@@ -1,9 +1,16 @@
 import { openDirect, readInbox, readReceipts, reportReached } from '../api/conversations';
 import type { Schema } from '../api/generated/contract';
-import { readChanges, readMessagesAfter, readMessagesBefore, sendMessage } from '../api/messages';
+import {
+  readChanges,
+  readMessagesAfter,
+  readMessagesAround,
+  readMessagesBefore,
+  sendMessage,
+} from '../api/messages';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
 import { isPageOld, type Place } from './core/conversations';
+import { isHeld, type Held } from './core/messages';
 import { applyReceipt, applySummary } from './core/receipts';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
 import { createReports } from './reports';
@@ -19,6 +26,10 @@ export interface ThreadStatus {
   /** Why the last load failed. What was loaded before stays. */
   problem: Problem | null;
   older: 'idle' | 'loading' | 'failed';
+  /** The messages after a part that is not joined with the newest ones. */
+  newer: 'idle' | 'loading' | 'failed';
+  /** The messages where the user stopped reading, when they are not stored. Without them there is no `visit`. */
+  line: 'idle' | 'loading' | 'failed';
   /** The last seq when the server answered for the first time since it was opened; null until then. */
   openedAt: number | null;
   /**
@@ -33,8 +44,14 @@ export interface ThreadStatus {
 /** Where somebody begins who comes to a conversation, or back to the page. */
 export interface Visit {
   number: number;
-  /** The messages after this one are new, and they are stored without a gap. Null: at the end. */
+  /** The messages after this one are new, and the first of them is stored. Null: at the end. */
   start: number | null;
+  /** There is a gap between that one and the newest messages. */
+  isApart: boolean;
+  /** The user has chosen another place meanwhile, so it is not taken from them. */
+  isTaken: boolean;
+  /** Other messages have taken the place of those on screen, so no place among them is worth keeping. */
+  isAnew: boolean;
   /** The first sync is over, so it does not change any more: another device may have read something meanwhile. */
   isSettled: boolean;
 }
@@ -73,11 +90,16 @@ interface Arrival {
   /** What this tab has counted as read since then. */
   read: number;
   isSettled: boolean;
+  isTaken: boolean;
+  /** What was on screen is not stored any more, so that place cannot be kept. */
+  isReplaced: boolean;
 }
 
 const IDLE: ThreadStatus = {
   problem: null,
   older: 'idle',
+  newer: 'idle',
+  line: 'idle',
   openedAt: null,
   unread: null,
   visit: null,
@@ -125,6 +147,8 @@ export function createEngine(userId: string) {
   /** Loads of the list that have begun, and the last one that has ended. */
   let listsBegun = 0;
   let listsEnded = 0;
+  /** Requests for the messages at a line, by conversation and place. */
+  const lines = new Map<string, Promise<boolean>>();
   const receiptsQueued = new Set<string>();
   /** Open conversations whose receipts could not be read. */
   const receiptsFailed = new Set<string>();
@@ -397,7 +421,7 @@ export function createEngine(userId: string) {
     inTurn(
       id,
       async () => {
-        const arrival = arrivals.get(id);
+        let arrival = arrivals.get(id);
         let changedUntil: number;
         let isRepeated = false;
         for (;;) {
@@ -425,7 +449,19 @@ export function createEngine(userId: string) {
               changeThread(id, { problem: newest.problem });
               return;
             }
-            await store.startOver(id, newest.data);
+            const isOpen = openThreads.has(id);
+            const line = isOpen ? await readLine(id, newest.data) : { data: null, problem: null };
+            if (!isActive()) return;
+            // What was here stays until the next attempt: without the line everything would count as read.
+            if (line.problem !== null) {
+              changeThread(id, { problem: line.problem });
+              return;
+            }
+            // Nothing counts as read before the new place is known.
+            if (isOpen) arriveAgain(id);
+            arrival = arrivals.get(id);
+            await store.startOver(id, newest.data, line.data);
+            if (isOpen) await place(id, false);
             void loadReceipts(id);
             continue;
           }
@@ -498,28 +534,79 @@ export function createEngine(userId: string) {
     }
   }
 
-  /** Reads the page before `first`, unless there is one already. */
-  async function loadOlder(id: string, first: number) {
-    if ((status.threads.get(id) ?? IDLE).older === 'loading') return;
-    changeThread(id, { older: 'loading' });
-    let isRead = false;
+  /** The messages around the place where the user stopped reading, unless they are in this page or in the next ones. */
+  async function readLine(id: string, newest: Page): Promise<Result<Page | null>> {
+    const there = await store.placeOf(id);
+    const first = Math.min(...newest.items.map(({ seq }) => seq));
+    if (there === null || there.read + 1 >= first) return { data: null, problem: null };
+    return readMessagesAround(id, there.read + 1);
+  }
+
+  /** Reads one page of older messages, unless it is not missing any more. False when that is not possible. */
+  async function loadPage(
+    id: string,
+    isMissing: (held: Held) => boolean,
+    read: () => Promise<Result<Page>>,
+    asked: Parameters<typeof store.putPage>[3] = {},
+  ) {
     try {
       // Again when a change came in between, but not for ever.
-      for (let attempt = 0; attempt < 3 && !isRead; attempt++) {
+      for (let attempt = 0; attempt < 3; attempt++) {
         const held = await store.sync_state.get(id);
-        if (held?.first !== first) {
-          isRead = true;
-          break;
-        }
-        if (!isActive()) break;
-        const { data } = await readMessagesBefore(id, first);
-        if (data === null) break;
-        isRead = isActive() && (await store.putOlder(id, data, held.lastModSeq ?? 0));
+        if (held === undefined || !isMissing(held)) return true;
+        if (!isActive()) return false;
+        const epoch = epochSeen;
+        const { data } = await read();
+        // After a restore from a backup the same numbers belong to other messages (RB-07).
+        if (data === null || !isActive() || epoch !== epochSeen) return false;
+        if (await store.putPage(id, data, held.lastModSeq ?? 0, asked)) return true;
       }
     } catch {
       // The answer cannot be read.
     }
+    return false;
+  }
+
+  /** Reads the page before `first`, the beginning of one of the two parts, unless there is one already. */
+  async function loadOlder(id: string, first: number) {
+    if ((status.threads.get(id) ?? IDLE).older === 'loading') return;
+    changeThread(id, { older: 'loading' });
+    const isRead = await loadPage(
+      id,
+      (held) => held.first === first || held.apart?.first === first,
+      () => readMessagesBefore(id, first),
+      { before: first },
+    );
     changeThread(id, { older: isRead ? 'idle' : 'failed' });
+  }
+
+  /** Reads the page after `last`, the end of the part that is apart. It joins the newest messages once it reaches them. */
+  async function loadNewer(id: string, last: number) {
+    if ((status.threads.get(id) ?? IDLE).newer === 'loading') return;
+    changeThread(id, { newer: 'loading' });
+    const isRead = await loadPage(
+      id,
+      (held) => held.apart?.last === last,
+      () => readMessagesAfter(id, last),
+    );
+    changeThread(id, { newer: isRead ? 'idle' : 'failed' });
+  }
+
+  /** Reads the messages around the first new one. Several requests at a time for the same ones lead to one. */
+  function loadLine(id: string, after: number) {
+    const key = `${id} ${String(after)}`;
+    const running = lines.get(key);
+    if (running !== undefined) return running;
+    // An attempt that comes by itself does not take away what says that the last one has failed.
+    if ((status.threads.get(id) ?? IDLE).line === 'idle') changeThread(id, { line: 'loading' });
+    const request = loadPage(
+      id,
+      (held) => !isHeld(held, after + 1),
+      () => readMessagesAround(id, after + 1),
+      { mayStandApart: true },
+    ).finally(() => lines.delete(key));
+    lines.set(key, request);
+    return request;
   }
 
   /** Keeps the messages of a conversation current while it is on screen. Returns how to stop. */
@@ -527,7 +614,7 @@ export function createEngine(userId: string) {
     const isNew = !openThreads.has(id);
     openThreads.set(id, (openThreads.get(id) ?? 0) + 1);
     if (isNew) {
-      changeThread(id, { openedAt: null, unread: null });
+      changeThread(id, { openedAt: null, unread: null, line: 'idle' });
       arrive(id, 0);
       void place(id, false);
     }
@@ -568,7 +655,8 @@ export function createEngine(userId: string) {
     }
   }
 
-  function arrive(id: string, list: number) {
+  /** `isReplaced`: other messages take the place of those on screen. */
+  function arrive(id: string, list: number, isReplaced = false) {
     const visit = ++visits;
     arrivals.set(id, {
       visit,
@@ -578,8 +666,36 @@ export function createEngine(userId: string) {
       shown: 0,
       read: 0,
       isSettled: false,
+      isTaken: false,
+      isReplaced,
     });
     changeThread(id, { visit: null });
+  }
+
+  function arriveAgain(id: string) {
+    const before = arrivals.get(id);
+    // A list that is on its way tells what another device has read.
+    const isListComing = queuedLoad !== null || listsBegun > listsEnded;
+    const list = before?.isSettled === false ? before.list : isListComing ? listsEnded : 0;
+    arrive(id, list, true);
+  }
+
+  /** The messages on screen are gone, for example because another tab has started over: the user begins anew. */
+  function placeAgain(id: string) {
+    if (!openThreads.has(id)) return;
+    arriveAgain(id);
+    void readThread(id);
+  }
+
+  /**
+   * The user has scrolled, or was not at the end when they left the page. `isEnd`: they have chosen the end, by its button
+   * or by writing.
+   */
+  function stay(id: string, isEnd = false) {
+    const arrival = arrivals.get(id);
+    if (arrival === undefined) return;
+    const hasPlace = !arrival.isReplaced || status.threads.get(id)?.visit != null;
+    if (hasPlace || isEnd) arrival.isTaken = true;
   }
 
   /**
@@ -589,29 +705,39 @@ export function createEngine(userId: string) {
   async function place(id: string, isSettled: boolean) {
     const arrival = arrivals.get(id);
     if (arrival === undefined) return;
-    const there = await store.placeOf(id).catch(() => null);
-    if (arrival.isSettled || (arrivals.get(id) ?? arrival) !== arrival || !openThreads.has(id))
-      return;
-    // In a tab in the background the messages may be drawn; nothing there counts as read.
-    if (there === null) {
-      if (!isSeen()) changeThread(id, { visit: { number: arrival.visit, start: null, isSettled } });
+    const isOver = () =>
+      arrival.isSettled || (arrivals.get(id) ?? arrival) !== arrival || !openThreads.has(id);
+    // Again after the messages at the line were loaded, but not for ever: somebody may read on with another device.
+    for (let attempt = 0; ; attempt++) {
+      const there = await store.placeOf(id).catch(() => null);
+      if (isOver()) return;
+      const { visit: number, isTaken, isReplaced: isAnew } = arrival;
+      if (there === null) return; // Again when the first messages are here.
+      const { read, last, held } = there;
+      const isReadElsewhere = read > Math.max(arrival.read, arrival.after ?? 0);
+      const unread: Partial<ThreadStatus> = {};
+      if (last > read) {
+        if (arrival.after === null || isReadElsewhere) arrival.after = read;
+        unread.unread = { after: arrival.after, until: last };
+      } else if (isReadElsewhere && arrival.after !== null) {
+        arrival.after = null;
+        unread.unread = null;
+      }
+      const after = last > read ? arrival.after : null;
+      const isApart = after !== null && held.first !== null && after + 1 < held.first;
+      const start = after !== null && isHeld(held, after + 1) ? after : null;
+      // Newer ones than those that are here come with the sync. Older ones only when they are asked for.
+      if (isApart && start === null && !isTaken) {
+        if (attempt < 3 && (await loadLine(id, after))) continue;
+        // Never at the end instead: everything would count as read.
+        if (!isOver()) changeThread(id, { line: 'failed' });
+        return;
+      }
+      arrival.isSettled = isSettled;
+      const visit = { number, start, isApart, isSettled, isTaken, isAnew };
+      changeThread(id, { ...unread, line: 'idle', visit });
       return;
     }
-    arrival.isSettled = isSettled;
-    const { read, last, first, held } = there;
-    const isReadElsewhere = read > Math.max(arrival.read, arrival.after ?? 0);
-    const unread: Partial<ThreadStatus> = {};
-    if (last > read) {
-      if (arrival.after === null || isReadElsewhere) arrival.after = read;
-      unread.unread = { after: arrival.after, until: last };
-    } else if (isReadElsewhere && arrival.after !== null) {
-      arrival.after = null;
-      unread.unread = null;
-    }
-    const { after } = arrival;
-    const isStored = after !== null && first !== null && first <= after + 1 && held > after;
-    const start = last > read && isStored ? after : null;
-    changeThread(id, { ...unread, visit: { number: arrival.visit, start, isSettled } });
   }
 
   /**
@@ -1026,6 +1152,14 @@ export function createEngine(userId: string) {
     openThread,
     readThread,
     loadOlder,
+    loadNewer,
+    /** Tries again to read the messages where the user stopped reading. */
+    loadLine: (id: string) => {
+      changeThread(id, { line: 'loading' });
+      return readThread(id);
+    },
+    placeAgain,
+    stay,
     markRead,
     send,
     retry,
@@ -1035,9 +1169,10 @@ export function createEngine(userId: string) {
       socket.isOpen() &&
       !isBehind &&
       status.inboxProblem === null &&
-      [...openThreads.keys()].every(
-        (id) => (status.threads.get(id) ?? IDLE).problem === null && !receiptsFailed.has(id),
-      ),
+      [...openThreads.keys()].every((id) => {
+        const { problem, line } = status.threads.get(id) ?? IDLE;
+        return problem === null && line !== 'failed' && !receiptsFailed.has(id);
+      }),
     isLive: socket.isOpen,
     connect: socket.connect,
     /** Goes on with what earlier visits have left. Returns how to stop. */

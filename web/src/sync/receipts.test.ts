@@ -610,24 +610,6 @@ describe('where somebody begins (STORY-0507)', () => {
     expect(threadOf(engine)?.visit).toBeNull();
   });
 
-  test('at the end when the messages there are not stored', async () => {
-    const server = createServer();
-    Object.assign(server.of('c1'), { last: 80, read: 10, delivered: 10 });
-    await signIn({
-      ...server.routes,
-      'GET /v1/conversations/c1/messages': () =>
-        Response.json({
-          items: Array.from({ length: 50 }, (_, index) => server.message('c1', 31 + index)),
-          has_more_before: true,
-          has_more_after: false,
-          head: { last_seq: 80, last_mod_seq: 0, membership_version: 1 },
-        }),
-    });
-    const { engine } = await openTab();
-    await settled(engine, null);
-    expect(threadOf(engine)?.unread).toEqual({ after: 10, until: 80 });
-  });
-
   test('not for good before the first sync has succeeded; then the line is above all that was new', async () => {
     const down = () => problem(503, { code: 'unavailable' });
     const server = await comeAgain(

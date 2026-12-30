@@ -1,7 +1,7 @@
 import { Dexie, type Table } from 'dexie';
 import type { Schema } from '../api/generated/contract';
 import type { Problem } from '../api/problem';
-import { applyMessages, applyOlder, type Held } from './core/messages';
+import { applyMessages, applyPage, type Held } from './core/messages';
 import {
   applyToConversation,
   compareConversations,
@@ -197,8 +197,11 @@ export class LocalStore extends Dexie {
     });
   }
 
-  /** So many are missing that the newest ones take the place of all that are here (FR-072). */
-  startOver(id: string, newest: Page) {
+  /**
+   * So many are missing that the newest ones take the place of all that are here (FR-072). `line`: those around the place
+   * where somebody stopped reading, asked for after `newest`.
+   */
+  startOver(id: string, newest: Page, line: Page | null) {
     const { conversations, sync_state, messages, pending_messages } = this;
     return this.transaction(
       'rw',
@@ -208,7 +211,10 @@ export class LocalStore extends Dexie {
       pending_messages,
       async () => {
         await this.dropMessages(id);
-        return this.putNewest(id, newest);
+        await this.putNewest(id, newest);
+        const held = await this.sync_state.get(id);
+        if (line !== null)
+          await this.putPage(id, line, held?.lastModSeq ?? 0, { mayStandApart: true });
       },
     );
   }
@@ -312,8 +318,7 @@ export class LocalStore extends Dexie {
       return {
         read: Math.max(me.last_read_seq, me.joined_at_seq),
         last: head.last_seq,
-        first: held.first,
-        held: held.last,
+        held,
       };
     });
   }
@@ -476,10 +481,16 @@ export class LocalStore extends Dexie {
   }
 
   /**
-   * The page before the stored messages. False when it does not fit any more, or when changes were applied since
-   * `lastModSeq`, when the page was asked for: one of its messages may have been recalled meanwhile.
+   * A page of older messages, at one of the two parts of what is stored. False when it does not fit any more, or when
+   * changes were applied since `lastModSeq`, when the page was asked for: one of its messages may have been recalled
+   * meanwhile.
    */
-  putOlder(id: string, page: Page, lastModSeq: number) {
+  putPage(
+    id: string,
+    page: Page,
+    lastModSeq: number,
+    asked: { before?: number; mayStandApart?: boolean },
+  ) {
     return this.transaction(
       'rw',
       this.sync_state,
@@ -487,11 +498,21 @@ export class LocalStore extends Dexie {
       this.pending_messages,
       async () => {
         const held = await this.sync_state.get(id);
-        if ((held?.lastModSeq ?? 0) !== lastModSeq) return false;
-        const joined = held && applyOlder(held, page.items, page.has_more_before);
-        if (!held || !joined) return false;
-        await this.messages.bulkPut(page.items);
-        await this.sync_state.put({ ...held, ...joined });
+        if (held === undefined || (held.lastModSeq ?? 0) !== lastModSeq) return false;
+        const applied = applyPage(held, page.items, page.has_more_before, asked);
+        if (applied === null) return false;
+        const { dropped, put } = applied;
+        const all = this.messages.where('[conversation_id+seq]');
+        if (dropped !== null)
+          await all.between([id, dropped.first], [id, dropped.last], true, true).delete();
+        // A change of one that is here already may have come as an event while the page was on its way.
+        const stored = await this.messages.bulkGet(
+          put.map(({ seq }) => [id, seq] as [string, number]),
+        );
+        await this.messages.bulkPut(
+          put.filter((message, index) => message.mod_seq >= (stored[index]?.mod_seq ?? 0)),
+        );
+        await this.sync_state.put({ ...held, ...applied.held });
         await this.settle(page.items);
         return true;
       },

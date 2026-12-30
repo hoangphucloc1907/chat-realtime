@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
-import { problem, serve, signedIn, TICKET } from '../test/server';
+import { createHistory } from '../test/history';
+import { ME, problem, serve, signedIn, TICKET } from '../test/server';
 import { FakeSocket } from '../test/tabs';
 import { createEngine, type Engine } from './engine';
 import type { Receipts } from './core/receipts';
@@ -220,4 +221,137 @@ test('a state that is wrong would be noticed', async () => {
   const { engine } = await start(first.recorded);
   serve({ 'GET /v1/sync/inbox': () => problem(503, { code: 'unavailable' }) });
   expect(byId(await stateOf(engine))).not.toEqual(byId(first.recorded.after));
+});
+
+// STORY-0508: the same for messages in two parts with a gap between them.
+describe('two parts of a conversation', () => {
+  /** The same numbers for the same seed, so that a failure can be repeated. */
+  function randomOf(seed: number) {
+    let state = seed;
+    return (below: number) => {
+      state = (state * 48_271) % 2_147_483_647;
+      return state % below;
+    };
+  }
+  const isCurrent = (engine: Engine) =>
+    vi.waitFor(
+      () => {
+        expect(engine.isCurrent()).toBe(true);
+      },
+      { timeout: 4_000 },
+    );
+  async function openAt(history: ReturnType<typeof createHistory>) {
+    serve(history.routes);
+    stops.push(session.start());
+    await session.refresh();
+    const engine = createEngine(ME);
+    const stop = engine.start();
+    stops.push(stop);
+    await engine.loadInbox();
+    await engine.connect();
+    const socket = FakeSocket.all.at(-1);
+    socket?.say('hello_ok', { data_epoch: history.epoch });
+    engine.openThread(history.id);
+    await isCurrent(engine);
+    return { engine, socket, stop };
+  }
+
+  test.each(Array.from({ length: 12 }, (_, index) => index + 1))(
+    'random frames, losses and pages lead to what loading again brings (%i)',
+    async (seed) => {
+      const random = randomOf(seed * 7_919);
+      const history = createHistory(320 + random(200), 60 + random(80));
+      const { engine, socket, stop } = await openAt(history);
+      const held = async () => {
+        const it = await engine.store.sync_state.get(history.id);
+        if (it === undefined) throw new Error('Nothing is stored');
+        return it;
+      };
+      await vi.waitFor(async () => {
+        expect((await held()).apart).toBeDefined();
+      });
+      /** Everything between the ends of a part is there, and nothing else. */
+      const check = async () => {
+        const [{ first, last, apart }, stored] = await engine.store.transaction(
+          'r',
+          engine.store.sync_state,
+          engine.store.messages,
+          async () => [await held(), await engine.store.messages.toArray()] as const,
+        );
+        const seqs = new Set(stored.map(({ seq }) => seq));
+        const parts = [apart, { first: first ?? 0, last }].filter((part) => part !== undefined);
+        for (const part of parts)
+          for (let seq = part.first; seq <= part.last; seq++) expect(seqs.has(seq)).toBe(true);
+        const count = parts.reduce((sum, part) => sum + part.last - part.first + 1, 0);
+        expect(stored.filter(({ seq }) => seq <= last)).toHaveLength(count);
+        if (apart) expect(apart.last + 1).toBeLessThan(first ?? 0);
+      };
+
+      const late: { type: string; message: Message }[] = [];
+      for (let step = 0; step < 40; step++) {
+        const chance = random(10);
+        const { first, apart } = await held();
+        if (chance < 5) {
+          const type = chance < 2 ? 'message.new' : 'message.updated';
+          const message =
+            type === 'message.new'
+              ? history.add()
+              : history.edit(1 + random(history.messages.length));
+          const fate = random(4);
+          if (fate !== 0) late.push({ type, message }); // Otherwise it is lost.
+          if (fate === 1) late.push({ type, message });
+        } else if (chance < 8) {
+          const [frame] = late.splice(random(Math.max(late.length, 1)), 1);
+          if (frame) socket?.say(frame.type, { message: frame.message });
+        } else if (chance === 8 && apart) void engine.loadNewer(history.id, apart.last);
+        else if (first !== null) void engine.loadOlder(history.id, first);
+        if (random(3) === 0) await new Promise((resolve) => setTimeout(resolve, 2));
+        await check();
+      }
+      for (const { type, message } of late) socket?.say(type, { message });
+      await engine.refresh();
+      await isCurrent(engine);
+
+      const changesArrive = () =>
+        vi.waitFor(
+          async () => {
+            const stored = await engine.store.messages.toArray();
+            expect(stored).toEqual(stored.map(({ seq }) => history.messages[seq - 1]));
+            expect((await held()).last).toBe(history.messages.length);
+          },
+          { timeout: 4_000 },
+        );
+      await changesArrive();
+      await check();
+      for (let page = 0; page < 20; page++) {
+        const { apart } = await held();
+        if (apart === undefined) break;
+        await engine.loadNewer(history.id, apart.last);
+      }
+      for (;;) {
+        const { first, hasOlder } = await held();
+        if (!hasOlder || first === null) break;
+        await engine.loadOlder(history.id, first);
+      }
+      await check();
+      const [before, summary] = [
+        await engine.store.messages.toArray(),
+        await engine.store.conversations.toArray(),
+      ];
+      expect(before).toHaveLength(history.messages.length);
+
+      // Nothing is stored any more, and everything is loaded again.
+      stop();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await deleteStores();
+      const again = await openAt(history);
+      for (;;) {
+        const it = await again.engine.store.sync_state.get(history.id);
+        if (it?.first == null || (!it.hasOlder && it.apart === undefined)) break;
+        await again.engine.loadOlder(history.id, it.first);
+      }
+      expect(before).toEqual(await again.engine.store.messages.toArray());
+      expect(summary).toEqual(await again.engine.store.conversations.toArray());
+    },
+  );
 });
