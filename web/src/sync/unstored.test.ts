@@ -130,6 +130,29 @@ describe('the first opening on a device', () => {
     expect(threadOf(engine)?.line).toBe('idle');
   });
 
+  test('while they cannot be loaded, the page asks again by itself, also with a WebSocket', async () => {
+    const history = createHistory(400, 100);
+    history.failing = 'around_seq';
+    await signIn(history);
+    const { engine } = openTab();
+    await engine.connect();
+    FakeSocket.all.at(-1)?.say('hello_ok', { data_epoch: 1 });
+    await until(() => {
+      expect(engine.isCurrent()).toBe(true);
+    });
+    engine.openThread('c1');
+    await until(() => {
+      expect(threadOf(engine)).toMatchObject({ line: 'failed', problem: null });
+    });
+    expect(engine.isCurrent()).toBe(false); // So it asks every 15 s.
+    history.failing = null;
+    await engine.refresh();
+    await settled(engine, 100);
+    await until(() => {
+      expect(engine.isCurrent()).toBe(true);
+    });
+  });
+
   test('an answer counts that comes after the first word of the server about its epoch', async () => {
     const history = createHistory(400, 100);
     const { engine, stop } = await openFirst(history);
@@ -381,7 +404,7 @@ describe('the part that is apart is treated like the rest of the store', () => {
     expect(await seqsOf(engine)).toEqual([...span(51, 150), ...span(251, 300)]);
   });
 
-  test('an answer from before a new membership or another epoch is not stored', async () => {
+  test('an answer from before a new membership is not stored', async () => {
     const history = createHistory(400, 100);
     const { engine } = await openFirst(history);
     await settled(engine, 100);
@@ -407,6 +430,37 @@ describe('the part that is apart is treated like the rest of the store', () => {
     answer();
     await loading;
     expect(await seqsOf(engine)).toEqual(span(406, 420));
+  });
+
+  test('an answer from before another data_epoch is not stored (RB-07)', async () => {
+    const history = createHistory(400, 100);
+    const path = 'GET /v1/conversations/c1/messages';
+    let answer: (() => void) | null = null;
+    const routes = {
+      ...history.routes,
+      [path]: async (request: Request, body: unknown) => {
+        const now = await history.routes[path]?.(request, body);
+        if (request.url.includes('after_seq=150') && answer === null)
+          await new Promise<void>((resolve) => (answer = resolve));
+        return now ?? new Response();
+      },
+    };
+    const { engine } = await openFirst({ ...history, routes });
+    await settled(engine, 100);
+    const loading = engine.loadNewer('c1', 150);
+    await until(() => {
+      expect(answer).not.toBeNull();
+    });
+    // The same numbers belong to other messages now, and both parts begin and end where they did before.
+    history.epoch = 2;
+    for (const [index, message] of history.messages.entries())
+      history.messages[index] = { ...message, id: `restored ${message.id}` };
+    await engine.loadInbox();
+    await settled(engine, 100);
+    (answer as (() => void) | null)?.();
+    await loading;
+    const stored = await engine.store.messages.toArray();
+    expect(stored.filter(({ id }) => !id.startsWith('restored'))).toEqual([]);
   });
 
   test('what an earlier version has stored opens at the line as well', async () => {
