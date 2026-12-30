@@ -91,6 +91,8 @@ interface Arrival {
   read: number;
   isSettled: boolean;
   isTaken: boolean;
+  /** That other place is the end, which is there whatever happens to the messages. */
+  isEndChosen: boolean;
   /** What was on screen is not stored any more, so that place cannot be kept. */
   isReplaced: boolean;
 }
@@ -499,9 +501,12 @@ export function createEngine(userId: string) {
       () => {
         changeThread(id, { problem: unknown });
       },
-    ).then(() => {
+    ).then(async () => {
       // Whatever has failed: what is stored can be read.
-      if (openThreads.has(id) && status.threads.get(id)?.visit == null) return place(id, false);
+      if (!openThreads.has(id) || status.threads.get(id)?.visit != null) return;
+      await place(id, false);
+      // The messages at the line may have come only with this attempt, after the sync was over.
+      if (arrivals.get(id)?.isSynced && status.threads.get(id)?.visit != null) endArrival(id);
     });
 
   /** The server names no head to former members; the list has it. */
@@ -555,10 +560,11 @@ export function createEngine(userId: string) {
         const held = await store.sync_state.get(id);
         if (held === undefined || !isMissing(held)) return true;
         if (!isActive()) return false;
-        const epoch = epochSeen;
+        const epoch = await store.epoch();
         const { data } = await read();
+        if (data === null || !isActive()) return false;
         // After a restore from a backup the same numbers belong to other messages (RB-07).
-        if (data === null || !isActive() || epoch !== epochSeen) return false;
+        if (epoch !== undefined && epoch !== (await store.epoch())) return false;
         if (await store.putPage(id, data, held.lastModSeq ?? 0, asked)) return true;
       }
     } catch {
@@ -667,6 +673,7 @@ export function createEngine(userId: string) {
       read: 0,
       isSettled: false,
       isTaken: false,
+      isEndChosen: false,
       isReplaced,
     });
     changeThread(id, { visit: null });
@@ -678,6 +685,8 @@ export function createEngine(userId: string) {
     const isListComing = queuedLoad !== null || listsBegun > listsEnded;
     const list = before?.isSettled === false ? before.list : isListComing ? listsEnded : 0;
     arrive(id, list, true);
+    // They have written, or used the button, while the messages were still on their way.
+    if (before?.isSettled === false && before.isEndChosen) stay(id, true);
   }
 
   /** The messages on screen are gone, for example because another tab has started over: the user begins anew. */
@@ -696,6 +705,7 @@ export function createEngine(userId: string) {
     if (arrival === undefined) return;
     const hasPlace = !arrival.isReplaced || status.threads.get(id)?.visit != null;
     if (hasPlace || isEnd) arrival.isTaken = true;
+    if (isEnd) arrival.isEndChosen = true;
   }
 
   /**

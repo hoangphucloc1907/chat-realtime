@@ -229,7 +229,11 @@ describe('messages that are apart from the newest ones (STORY-0508)', () => {
           for (const { seq } of put) rows.add(seq);
           now = applied.held;
           expect(now.last).toBe(99);
-          for (let seq = 1; seq <= 99; seq++) expect(rows.has(seq)).toBe(isHeld(now, seq));
+          // One comparison for all of them: this runs thousands of times.
+          const current = now;
+          expect([...rows].sort((a, b) => a - b)).toEqual(
+            pageOf(1, 99).flatMap(({ seq }) => (isHeld(current, seq) ? [seq] : [])),
+          );
           if (now.apart) expect(now.apart.last + 1).toBeLessThan(now.first ?? 0);
           expect((now.apart ?? now).hasOlder).toBe((now.apart ?? now).first !== 1);
         }

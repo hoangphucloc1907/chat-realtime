@@ -77,7 +77,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
     isStoreRead,
     messages,
     outgoing,
-    written,
+    ends,
     hasOlder,
     older,
     isApart,
@@ -150,7 +150,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           below={below}
           list={list}
           isEndChosen={isEndChosen}
-          written={written}
+          ends={ends}
           unread={unread}
           visit={visit}
           hasFailed={problem !== null}

@@ -565,6 +565,32 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await expect(jump(other)).toBeHidden();
   });
 
+  test('writing before the messages are here leads to the end, not to the line', async ({
+    browser,
+    page,
+    request,
+  }) => {
+    const { id, anh, other } = await startElsewhere({ browser, page, request }, 160);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await other.route(/\/messages\?/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await signIn(other, anh);
+    await other.goto(`/c/${id}`);
+    for (const text of ['Một', 'Hai']) {
+      await other.getByRole('textbox').fill(text);
+      await other.getByRole('textbox').press('Enter');
+    }
+    await expect(row(other)).toContainText('You: Hai', LIVE);
+    release();
+    await expect(bubble(other, textOf(160))).toBeInViewport();
+    await other.waitForTimeout(500);
+    await expect(bubble(other, 'Hai')).toBeInViewport();
+    await expect.poll(() => isAtEnd(other)).toBe(true);
+  });
+
   test('a load that fails says so, reads nothing, and can be tried again', async ({
     browser,
     page,

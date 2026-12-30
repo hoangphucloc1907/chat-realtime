@@ -181,6 +181,11 @@ export class LocalStore extends Dexie {
     );
   }
 
+  /** Undefined until the server has named it for the first time. */
+  async epoch() {
+    return (await this.inbox.get('inbox'))?.epoch;
+  }
+
   /** The conversations with messages here of which the server has more or newer ones. */
   behind(): Promise<string[]> {
     return this.transaction('r', this.conversations, this.sync_state, async () => {

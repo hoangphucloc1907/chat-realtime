@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { meet, register, signIn } from './account';
+import { meet, register, signIn, tokenOf } from './account';
 
 const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
 const composer = (page: Page) => page.getByRole('textbox');
@@ -52,11 +52,14 @@ test('older messages load without moving what is being read; new ones wait below
   page,
   request,
 }) => {
-  const { anh, say, openAs } = await meet(request);
+  const { id, anh, say, openAs } = await meet(request);
   const words = 'vài từ để dòng này dài thêm ';
   for (let number = 1; number <= 130; number++) {
     await say(`Tin ${String(number)} ${words.repeat(number % 7)}`.trim());
   }
+  // Read with another device, or it would open at the first one (STORY-0508).
+  const headers = await tokenOf(request, anh);
+  await request.post(`/v1/conversations/${id}/read`, { headers, data: { read_seq: 130 } });
   const textOf = (number: number) => `Tin ${String(number)} ${words.repeat(number % 7)}`.trim();
   // The answer waits until the place has been measured.
   let release: () => void = () => undefined;

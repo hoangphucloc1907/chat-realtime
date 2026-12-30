@@ -130,6 +130,54 @@ describe('the first opening on a device', () => {
     expect(threadOf(engine)?.line).toBe('idle');
   });
 
+  test('an answer counts that comes after the first word of the server about its epoch', async () => {
+    const history = createHistory(400, 100);
+    const { engine, stop } = await openFirst(history);
+    await settled(engine, 100);
+    // Only the newest messages are stored, as after a long absence, and no epoch as in a new store.
+    const held = await engine.store.sync_state.get('c1');
+    if (held !== undefined) await engine.store.sync_state.put({ ...held, apart: undefined });
+    await engine.store.inbox.clear();
+    stop();
+    const path = 'GET /v1/conversations/c1/messages';
+    let answer: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    serve({
+      ...history.routes,
+      [path]: async (request, body) => {
+        if (request.url.includes('around_seq')) await waiting;
+        return history.routes[path]?.(request, body) ?? new Response();
+      },
+    });
+    const again = openTab().engine;
+    const failures: string[] = [];
+    again.subscribe(() => {
+      if (threadOf(again)?.line === 'failed') failures.push('failed');
+    });
+    again.openThread('c1');
+    await again.loadInbox();
+    answer();
+    await settled(again, 100);
+    expect(failures).toEqual([]);
+  });
+
+  test('is for good also when only the second attempt succeeds', async () => {
+    const history = createHistory(400, 100);
+    const path = 'GET /v1/conversations/c1/messages';
+    let isFirst = true;
+    history.routes = {
+      ...history.routes,
+      [path]: ((route) => (request, body) => {
+        if (!request.url.includes('around_seq') || !isFirst)
+          return route?.(request, body) ?? new Response();
+        isFirst = false;
+        return new Response(null, { status: 503 });
+      })(history.routes[path]),
+    };
+    const { engine } = await openFirst(history);
+    await settled(engine, 100);
+  });
+
   test('also at the line in a tab that was opened in the background', async () => {
     look('hidden');
     const { engine } = await openFirst(createHistory(400, 100));
@@ -232,6 +280,19 @@ describe('more than 1,000 missed messages', () => {
     history.failing = null;
     await engine.refresh();
     await settled(engine, 30);
+  });
+
+  test('somebody who writes meanwhile stays at the end', async () => {
+    const { stop, history } = await missing(30, 1_500);
+    stop();
+    const again = openTab().engine;
+    await again.loadInbox();
+    again.openThread('c1');
+    again.stay('c1', true);
+    await until(() => {
+      expect(threadOf(again)?.visit).toMatchObject({ isTaken: true, isSettled: true });
+    });
+    expect((await heldOf(again))?.last).toBe(history.messages.length);
   });
 
   test('of a conversation that is not open the messages at the line come when it is opened', async () => {

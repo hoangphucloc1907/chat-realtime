@@ -39,7 +39,7 @@ export function MessageList({
   below,
   list,
   isEndChosen,
-  written,
+  ends,
   unread,
   visit,
   hasFailed,
@@ -60,7 +60,7 @@ export function MessageList({
   | 'below'
   | 'list'
   | 'isEndChosen'
-  | 'written'
+  | 'ends'
   | 'unread'
   | 'visit'
   | 'receipts'
@@ -70,7 +70,6 @@ export function MessageList({
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [isAtEnd, setAtEnd] = useState(true);
-  const [jumps, setJumps] = useState(0);
 
   // What is on its way would look like the next message there.
   const rows = toRows(messages, isApart ? [] : outgoing, myId, hasOlder, unread?.after);
@@ -146,13 +145,13 @@ export function MessageList({
             estimate={64}
             paddingStart={TOP}
             fromEnd
-            goToEnd={`${String(written)} ${String(jumps)}`}
+            goToEnd={ends}
             begin={
               visit === null || !isVisible
                 ? null
                 : {
                     id: [visit.number, visit.isSettled, visit.start].join(' '),
-                    row: startRow === -1 ? null : startRow,
+                    row: isEndChosen || startRow === -1 ? null : startRow,
                     isFinal: visit.isSettled || isEndChosen,
                     followsFew: hasFailed,
                   }
@@ -226,8 +225,7 @@ export function MessageList({
           <Button
             type="button"
             onClick={() => {
-              if (isApart) thread.goToNewest();
-              else setJumps(jumps + 1);
+              thread.goToNewest();
               scroller?.focus();
             }}
           >

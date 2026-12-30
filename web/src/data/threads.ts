@@ -82,7 +82,10 @@ export function useThread(conversation: Conversation) {
   // Does not move with new messages, or those that somebody is reading would leave the page.
   const [from, setFrom] = useState<number | null>(null);
   const [view, setView] = useState<View>('newest');
-  const [written, setWritten] = useState(0);
+  /** How often the user has chosen the end, by its button or by writing. */
+  const [ends, setEnds] = useState(0);
+  /** The same, but only once the newest messages are on screen: the end of others is not the one that was meant. */
+  const [reached, setReached] = useState(0);
   const stored = useLiveQuery(
     orNothing(() => readThread(engine, id, from, view)),
     [engine, id, from, view],
@@ -97,6 +100,7 @@ export function useThread(conversation: Conversation) {
     visit = null,
   } = status.threads.get(id) ?? {};
   const { held, range = null, isApart = false } = stored ?? {};
+  if (!isApart && stored?.view === view && reached !== ends) setReached(ends);
   if (from === null && stored?.view === view && range?.first != null) setFrom(stored.from);
 
   useEffect(() => engine.openThread(id), [engine, id]);
@@ -122,7 +126,7 @@ export function useThread(conversation: Conversation) {
   /** The visit whose messages are gone. */
   const [lost, setLost] = useState<typeof visit>(null);
   // The store answers a moment after the engine has said where to begin.
-  const isHere = start === null || isLineHere || visit?.isTaken === true;
+  const isHere = start === null || isLineHere || isEndChosen || visit?.isTaken === true;
   if (visit !== null && visit !== lost && isHere && !isPlaceKnown) setPlaceKnown(true);
 
   // Messages that do not follow those that were on screen are another list, with a place of its own.
@@ -171,6 +175,7 @@ export function useThread(conversation: Conversation) {
   function goToNewest() {
     engine.stay(id, true);
     setEndChosen(true);
+    setEnds((count) => count + 1);
     show('newest');
     if (visit === null) void engine.readThread(id);
   }
@@ -215,8 +220,8 @@ export function useThread(conversation: Conversation) {
     isEndChosen,
     /** What the others have received and read; undefined until it is known. */
     receipts: held?.receipts,
-    /** How many messages this user has written here since the conversation was opened. */
-    written,
+    /** The list goes to the end when this changes. */
+    ends: reached,
     thread: {
       load: () => engine.readThread(id),
       loadOlder,
@@ -233,8 +238,7 @@ export function useThread(conversation: Conversation) {
       },
       /** False when the browser does not store it: then it must not disappear from the composer. */
       send: async (text: string) => {
-        if (isApart || !isPlaceKnown) goToNewest();
-        else setWritten((count) => count + 1);
+        goToNewest();
         try {
           await engine.send(id, text);
           return true;
