@@ -158,13 +158,13 @@ Handles `GatewaySaturation` (FM-03, FM-05). Audience: the on-call person.
 
 ### Symptoms
 
-Connections > 90% of `Gateway__MaxConnections`; many `4008` closures; `EMFILE` errors; gateway memory rising.
+Connections > 90% of `Gateway__MaxConnections`; many slow consumers (`chat_ws_slow_consumer_total`, `chat_ws_close_total` with code `4008`; the clients themselves often see `1006`); `EMFILE` errors; gateway memory rising.
 
 ### Diagnosis
 
 1. `chat_ws_connections` per instance: large imbalance between gateways? (after a deploy, connections pile up on one instance).
 2. `ulimit -n` in the container: `docker compose exec gateway sh -c 'ulimit -n'` (must be ≥ 65536).
-3. `chat_ws_slow_consumer_total` rising: a specific client (by `user_id` in the logs, not a metric label) or widespread (network)?
+3. `chat_ws_slow_consumer_total` rising: a specific client or widespread (network)? The metric has no user as a label; the gateway logs one line per connection: "Connection … of user … was closed, because it read too slowly". `chat_ws_send_queue_depth` shows whether many clients are close to the limit.
 
 ### Resolution
 

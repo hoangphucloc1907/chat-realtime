@@ -39,7 +39,7 @@ related:
 | `QS-008b` Restore from backup | DR drill | RTO, RPO, reconciliation | Delete the PostgreSQL volume after 10 minutes of load; restore with WAL-G (RB-07) | RTO ≤ 30 minutes; RPO ≤ 1 minute; reconciliation lists exactly the messages lost within the RPO; clients resync thanks to `data_epoch` | M4 |
 | `QS-009` Deploy with draining | Chaos | "Failed" messages on clients, new connections/second | Deploy a new version of every role under load (ci-cd §4) | 0 user-visible failed messages; new connections/second ≤ 3× baseline | M2, M4 |
 | `QS-010` Hot conversation | Load | Latency per conversation; `chat_seq_lock_wait_seconds` | A group of 500 people, 20 messages/second into the group for 5 minutes + QS-001 background load | Hot group p95 < 500 ms; other conversations still < 300 ms; no `seq` allocation timeouts; lock wait p95 < 50 ms | M2, M4 |
-| `QS-011` Slow clients | Load | Gateway memory, `chat_ws_slow_consumer_total`, latency of normal clients | 50 k6 clients reading very slowly (pausing reads) + QS-001 load | Gateway memory grows ≤ 20%; slow clients are closed with `4008` and then sync by themselves; p95 of normal clients unchanged | M2, M4 |
+| `QS-011` Slow clients | Load | Gateway memory, `chat_ws_slow_consumer_total`, latency of normal clients | 50 clients that stop reading their sockets + QS-001 load. Not with k6, which always reads: [slow-clients.mjs](../../tests/Load/slow-clients.mjs) | Gateway memory grows ≤ 20%; slow clients are closed with `4008` and then sync by themselves; p95 of normal clients unchanged | M2, M4 |
 | `QS-012` IDOR | Security | Negative authorization test suite; alert | Call every endpoint/frame with other people's IDs | 0 data exposed; the `AuthzDeniedSpike` alert fires at > 20 times/5 minutes | Every PR; M4 |
 | `QS-013` Stolen token | Security | Integration test | Use a rotated refresh token | 100% detected, session revoked, audited | Every PR |
 | `QS-014` Session revocation | Integration | Time from `DELETE /v1/me/sessions/{id}` to `401` and close `4003` | Two test devices | ≤ 5 s | Every PR (realtime integration) |
@@ -51,6 +51,16 @@ related:
 | `QS-020` Notification storm | Load | Pushes per person per conversation; push queue delay | A group of 500 people, 400 offline with fake push subscriptions (fake endpoint on the test environment's allowlist), 20 messages/second for 5 minutes | ≤ 1 push/10 s per person for the group; queue delay ≤ 60 s | M3, M4 |
 | `QS-021` Large table migration | Load + migration | Lock waits, p95 of sending during the migration | `messages` with 50 million rows (generator, `STORY-1205`); migration adding a column + a `CONCURRENTLY` index under QS-001 load | No lock > 1 s; send-to-receive p95 < 300 ms | M4 |
 | `QS-022` Cost | Check | Invoices, quota tables | One month with demos and load tests | 0 USD; quotas < 80% | Monthly |
+
+**`QS-011`, scaled down (STORY-0407, 2026-12-30):** measured on the development machine (AMD Ryzen 7 PRO 7840HS, 32 GB, everything on one machine), so these are no staging numbers. Two gateways, 50 normal clients, 50 clients that pause reading, runs of 60 to 120 s; the comparison has the same 100 clients and all of them read. Memory is that of both gateways together (processes and socket buffers).
+
+| Load | Memory, all read → 50 slow | p95 of the normal clients | Result |
+|---|---|---|---|
+| All in one group, 50 messages/s of 4 KB, 3 pairs | median 120–121 → 126–132 MiB (+4 to +9%) | 14–19 → 14–19 ms | Within the limits |
+| Every slow client in a group of its own, 5 messages/s of 12 KB each, 2 pairs | median 97–99 → 155–170 MiB (+57 to +76%) | 152 → 160 ms | **Memory above the limit** |
+| The same bytes at half the rate for 120 s | peak 126 → 180–188 MiB (+43 to +49%) | 143 → 147–193 ms | **Memory above the limit** |
+
+Every slow client was closed, came back and had every message. Frames for several clients of a gateway are in its memory once, so queues with the same content cost little; 50 queues with different content can take 50 MiB, which is much for gateways that use 50 MiB each. The memory stays bounded. Whether 20% is the right measure for a small gateway is for the EM/PO; STORY-1202 repeats it with 1,000 connections.
 
 **DoD of this document:** every `QS` from `QS-001` to `QS-022` (including the variant `QS-008b`) has a row in the table above with a measure and a measurement method. `QS-008` (failover with a standby) applies only to the reference topology and is not run in Phase 1.
 

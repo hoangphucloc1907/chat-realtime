@@ -92,7 +92,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Gateway__MaxConnections` | gateway | `20000` (default) | same as left | Above 90% the gateway is not ready |
 | `Gateway__MinClientVersion` | gateway | empty (default) | same as left | Such as `1.4.0`: older clients are closed with `4009` and have to reload (ADR-0016). Set it only after the web client of that version is served |
 | `Gateway__HelloTimeoutSeconds`, `__IdleTimeoutSeconds`, `__HeartbeatSeconds` | gateway | `10`, `60`, `25` (defaults) | same as left | realtime-protocol §8, §12 |
-| `Gateway__SendQueueFrames`, `__SendQueueBytes` | gateway | `1000`, `1048576` | same as left | Backpressure |
+| `Gateway__SendQueueFrames`, `__SendQueueBytes` | gateway | `1000`, `1048576` (defaults) | same as left | realtime-protocol §11: what may wait for one client before it is closed. At least 65536 bytes, the largest frame |
 | `Gateway__DrainSeconds` | gateway | `10` | `60` | ADR-0020 |
 | `Gateway__AllowedOrigins` | gateway | `http://localhost:18080` | `https://{demo-host}` | Mandatory. Origins separated by commas, without a path; no wildcard. A WebSocket from any other page, or without `Origin`, gets `403` (TH-13). In Compose: `CHATCORE_APP_URL` |
 | `Push__AllowedHosts` | api, worker | default list | same as left | INV-40 |
