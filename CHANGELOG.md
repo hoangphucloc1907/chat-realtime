@@ -104,6 +104,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Fonts under OFL-1.1 are allowed (`OQ-032`); `scripts/check-licences.mjs` accepts them only for Fontsource packages.
 
 ### Fixed
+- Security, STORY-0106: when a session ends while its connection is already closing for another reason (for example `1001` or `4002`), the frames that wait are no longer sent, and the connection is cut after 2 s at most (realtime-protocol §13). Before, all of them were still sent, for up to 5 s. The client now sees `4003` in this case, unless the close frame was already on its way or the code is `4008`. The regular check of the sessions now includes closing connections, too.
 - STORY-0404: a message that is sent while no api runs is tried again by itself. Before, the web client took the plain-text `404` of Traefik for a refusal, and the message waited for the user. A message that is tried again by itself, also after `5xx` or `429`, now says so instead of "Not sent".
 - A list of messages no longer jumps back to its end when something arrives in the same moment in which somebody scrolls up.
 - At 320 px a long display name no longer pushes the sign-out button out of the page.
