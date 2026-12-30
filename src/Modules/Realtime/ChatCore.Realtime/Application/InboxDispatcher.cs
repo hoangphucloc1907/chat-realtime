@@ -57,6 +57,7 @@ internal sealed class InboxDispatcher(
             if (connection?.TrySend(entry.Frame) == true)
             {
                 sent++;
+                metrics.RecordQueueDepth(connection.Pending.Frames);
             }
         }
 

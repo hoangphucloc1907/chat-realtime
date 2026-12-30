@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -10,14 +11,20 @@ public sealed class RealtimeClient : IAsyncDisposable
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
     private readonly ClientWebSocket _socket = new();
+    private HttpMessageInvoker? _connector;
 
     /// <summary>What the test hosts allow, unless a test says otherwise.</summary>
     public const string DefaultOrigin = "http://localhost";
 
     public static async Task<RealtimeClient> OpenAsync(
-        RoleHost gateway, string ticket, string? origin = DefaultOrigin)
+        RoleHost gateway, string ticket, string? origin = DefaultOrigin, bool isSlow = false)
     {
         var client = new RealtimeClient();
+        if (isSlow)
+        {
+            client._connector = new HttpMessageInvoker(new SocketsHttpHandler { ConnectCallback = ConnectSlowlyAsync });
+        }
+
         client._socket.Options.AddSubProtocol("chatcore.v1");
         client._socket.Options.CollectHttpResponseDetails = true;
         if (origin is not null)
@@ -28,7 +35,9 @@ public sealed class RealtimeClient : IAsyncDisposable
         try
         {
             await client._socket.ConnectAsync(
-                new Uri($"{gateway.RealtimeUrl}?ticket={ticket}"), TestContext.Current.CancellationToken);
+                new Uri($"{gateway.RealtimeUrl}?ticket={ticket}"),
+                client._connector,
+                TestContext.Current.CancellationToken);
         }
         catch (WebSocketException) when (client._socket.HttpStatusCode != default)
         {
@@ -45,10 +54,21 @@ public sealed class RealtimeClient : IAsyncDisposable
     public static Task<RealtimeClient> ConnectAsync(RoleHost gateway, User user, params string[] capabilities) =>
         ConnectAsync(gateway, user.Token, DefaultOrigin, capabilities);
 
-    public static async Task<RealtimeClient> ConnectAsync(
-        RoleHost gateway, string ticket, string origin = DefaultOrigin, params string[] capabilities)
+    /// <summary>
+    /// A client that is slow whenever the test does not receive: nothing reads its socket then, and its system holds back
+    /// little, so the gateway soon cannot write any more.
+    /// </summary>
+    public static Task<RealtimeClient> ConnectSlowAsync(RoleHost gateway, User user) =>
+        SayHelloAsync(gateway, user.Token, DefaultOrigin, isSlow: true, []);
+
+    public static Task<RealtimeClient> ConnectAsync(
+        RoleHost gateway, string ticket, string origin = DefaultOrigin, params string[] capabilities) =>
+        SayHelloAsync(gateway, ticket, origin, isSlow: false, capabilities);
+
+    private static async Task<RealtimeClient> SayHelloAsync(
+        RoleHost gateway, string ticket, string origin, bool isSlow, string[] capabilities)
     {
-        var client = await OpenAsync(gateway, ticket, origin);
+        var client = await OpenAsync(gateway, ticket, origin, isSlow);
         await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities });
         var reply = await client.ReceiveAsync();
         Assert.Equal("hello_ok", reply.GetProperty("type").GetString());
@@ -113,7 +133,25 @@ public sealed class RealtimeClient : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         _socket.Dispose();
+        _connector?.Dispose();
         return ValueTask.CompletedTask;
+    }
+
+    private static async ValueTask<Stream> ConnectSlowlyAsync(
+        SocketsHttpConnectionContext context, CancellationToken cancellationToken)
+    {
+        // Set before connecting, because the window is agreed on then.
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { ReceiveBufferSize = 4096 };
+        try
+        {
+            await socket.ConnectAsync(context.DnsEndPoint, cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     private async Task<string?> ReceiveTextAsync(TimeSpan timeout)
