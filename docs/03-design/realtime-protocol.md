@@ -204,7 +204,7 @@ Per ADR-0020: the gateway receives `SIGTERM` → reports not ready → sends `re
 
 **`4008` reaches only a client that reads again within 5 s.** When the queue is full, one frame is usually stuck in the socket, and the close frame can only follow it. After 5 s the gateway cuts the connection, and the client sees its end without a close frame (`1006` in a browser). Clients MUST treat both alike. The gateway counts both as `4008` in its metrics, once.
 
-The queue is not all that waits for a slow client: before it the buffers of the server process, the operating systems and the proxy fill up. So a client is noticed later than the size of the queue suggests, and a short pause usually costs nothing. Measured on 2026-12-30 on the development machine: the limits work as intended, and 50 full queues with different content cost the gateways about 60 to 70 MiB ([performance-and-chaos-plan.md](../07-quality/performance-and-chaos-plan.md) §2). The values stay an `ASSUMPTION` until STORY-1202 measures them under `QS-001`.
+The queue is not all that waits for a slow client: before it the buffers of the server process, the operating systems and the proxy fill up. So a client is noticed later than the size of the queue suggests, and a short pause usually costs nothing. Measured on 2026-12-30 on the development machine: the limits work as intended, and 50 full queues with different content cost both gateways together about 55 to 75 MiB ([performance-and-chaos-plan.md](../07-quality/performance-and-chaos-plan.md) §2). The values stay an `ASSUMPTION` until STORY-1202 measures them under `QS-001`.
 
 ## 12. Limits
 
