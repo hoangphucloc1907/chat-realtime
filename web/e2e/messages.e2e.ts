@@ -57,9 +57,9 @@ test('older messages load without moving what is being read; new ones wait below
   for (let number = 1; number <= 130; number++) {
     await say(`Tin ${String(number)} ${words.repeat(number % 7)}`.trim());
   }
-  // Read with another device, or it would open at the first one (STORY-0508).
+  // All but one were read with another device, or it would open at the first one (STORY-0508).
   const headers = await tokenOf(request, anh);
-  await request.post(`/v1/conversations/${id}/read`, { headers, data: { read_seq: 130 } });
+  await request.post(`/v1/conversations/${id}/read`, { headers, data: { read_seq: 129 } });
   const textOf = (number: number) => `Tin ${String(number)} ${words.repeat(number % 7)}`.trim();
   // The answer waits until the place has been measured.
   let release: () => void = () => undefined;
