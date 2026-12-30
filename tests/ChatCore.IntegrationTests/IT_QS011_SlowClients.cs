@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ChatCore.Platform.Realtime;
 using ChatCore.Realtime.Application;
+using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -21,7 +22,7 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
     private const string SlowConsumers = "chat_ws_slow_consumer_total";
     private const string Closes = "chat_ws_close_total";
 
-    // With 4 KB each far more than the systems of both sides and the queue of 64 KiB hold together.
+    // With 4 KB each far more than the systems of both sides (StartGateway) and the queue of 64 KiB hold together.
     private const int Messages = 120;
 
     // The smallest that is allowed.
@@ -38,7 +39,7 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
     {
         var (sender, slow, normal) = (User.Create(), User.Create(), User.Create());
         var conversation = await cluster.CreateConversationAsync(sender.Id, slow.Id, normal.Id);
-        await using var gateway = cluster.Start("gateway", _smallQueue);
+        await using var gateway = StartGateway();
         using var metrics = new GaugeReader(gateway, OpenSockets, SlowConsumers, Closes);
         var connections = gateway.Services.GetRequiredService<LocalConnections>();
         await using var slowClient = await RealtimeClient.ConnectSlowAsync(gateway, slow);
@@ -46,6 +47,8 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
         var connection = connections.Find(slow.DeviceId)!;
         var sentAt = new ConcurrentDictionary<long, long>();
         var receiving = ReceiveAllAsync();
+        List<long> seen = [];
+        var readingAgain = readsAgain ? ReadOnceClosedAsync() : Task.CompletedTask;
 
         for (var seq = 1; seq <= Messages; seq++)
         {
@@ -58,10 +61,9 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
         Assert.True(delays.Max() < TimeSpan.FromSeconds(4), $"The normal client waited {delays.Max()}");
         Assert.Equal(CloseCode.SlowConsumer, connection.ClosedWith);
 
-        List<long> seen = [];
+        await readingAgain;
         if (readsAgain)
         {
-            await ReadToTheEndAsync(slowClient, seen);
             Assert.Equal(4008, slowClient.CloseCode);
         }
 
@@ -87,6 +89,14 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
         seen.Add(SeqOf((await again.ReceiveAsync()).GetProperty("data").GetProperty("message")));
         Assert.Equal(Enumerable.Range(1, Messages + 1).Select(seq => (long)seq), seen);
 
+        // While the others are still sending: on a busy machine that takes longer than the 5 seconds.
+        async Task ReadOnceClosedAsync()
+        {
+            await EventSystem.EventuallyAsync(
+                () => Task.FromResult(connection.ClosedWith is not null), "the slow client is closed");
+            await ReadToTheEndAsync(slowClient, seen);
+        }
+
         async Task<List<TimeSpan>> ReceiveAllAsync()
         {
             var delays = new List<TimeSpan>();
@@ -104,7 +114,7 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
     [Fact]
     public async Task Client_that_is_closed_as_slow_again_and_again_leaves_nothing_behind()
     {
-        await using var gateway = cluster.Start("gateway", _smallQueue);
+        await using var gateway = StartGateway();
         using var metrics = new GaugeReader(gateway, OpenSockets, SlowConsumers);
         var connections = gateway.Services.GetRequiredService<LocalConnections>();
         var user = User.Create();
@@ -136,6 +146,20 @@ public sealed class IT_QS011_SlowClients(Cluster cluster) : IClassFixture<Cluste
             await client.DisposeAsync();
         }
     }
+
+    /// <summary>
+    /// With a small, fixed send buffer. Linux otherwise lets it grow to 4 MiB, so all messages of a test would fit into the
+    /// system and the queue would never fill.
+    /// </summary>
+    private RoleHost StartGateway() => cluster.Start(
+        "gateway",
+        services => services.Configure<SocketTransportOptions>(options => options.CreateBoundListenSocket = endpoint =>
+        {
+            var socket = SocketTransportOptions.CreateDefaultBoundListenSocket(endpoint);
+            socket.SendBufferSize = 16 * 1024; // Accepted sockets inherit it.
+            return socket;
+        }),
+        _smallQueue);
 
     // Not inlined, or the variable of the caller would keep the connection alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
