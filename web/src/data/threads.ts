@@ -27,19 +27,44 @@ export interface Outgoing {
 const FIRST = 100;
 const MORE = 50;
 
-/** One moment of the store: a message is never both here and still on its way. `from`: the first seq to read. */
-async function readThread({ store }: Engine, id: string, from: number | null) {
+/** The newest messages, or those at the line of new ones while they are apart. */
+type View = 'newest' | 'line';
+/** The most that a screen reader is told at once. */
+const LATEST = 5;
+
+/**
+ * One moment of the store: a message is never both here and still on its way. Only messages without a gap between them,
+ * or two would look like neighbours that are not. `from`: the first seq to read.
+ */
+async function readThread({ store, userId }: Engine, id: string, from: number | null, view: View) {
   const { sync_state, messages, pending_messages } = store;
   return store.transaction('r', sync_state, messages, pending_messages, async () => {
     const pending = await pending_messages.where('conversation_id').equals(id).sortBy('order');
     const held = await sync_state.get(id);
-    if (held === undefined) return { held, from: null, messages: null, waiting: [], pending };
-    const first = Math.max(held.first ?? 0, from ?? held.last - FIRST + 1);
+    const apart = view === 'line' ? held?.apart : undefined;
+    const isApart = apart !== undefined;
+    const nothing = { view, isApart, range: null, from: null, messages: null, latest: null };
+    if (held === undefined) return { ...nothing, held, below: 0, waiting: [], pending };
+    const range = apart ?? held;
+    const first = Math.max(range.first ?? 0, from ?? range.last - FIRST + 1);
     const all = () => messages.where('[conversation_id+seq]');
+    const newest = () => all().between([id, held.first ?? 0], [id, held.last], true, true);
+    const isByOther = ({ sender_id: sender }: Message) => sender !== userId;
     return {
+      view,
+      isApart,
       held,
+      range,
       from: first,
-      messages: await all().between([id, first], [id, held.last], true, true).toArray(),
+      messages: await all().between([id, first], [id, range.last], true, true).toArray(),
+      latest: isApart ? (await newest().reverse().limit(LATEST).toArray()).reverse() : null,
+      /**
+       * How many come after `range`, without own ones. Nobody knows who has written those in the gap; but writing a message
+       * reads all before it (BR-013), so there are own ones only if the user writes with another device meanwhile.
+       */
+      below: isApart
+        ? (held.first ?? 0) - range.last - 1 + (await newest().filter(isByOther).count())
+        : 0,
       // After a gap. Only the own ones are shown, below the others: they were on screen already.
       waiting: await all()
         .between([id, held.last], [id, Infinity], false)
@@ -56,28 +81,69 @@ export function useThread(conversation: Conversation) {
   const { id, head } = conversation;
   // Does not move with new messages, or those that somebody is reading would leave the page.
   const [from, setFrom] = useState<number | null>(null);
+  const [view, setView] = useState<View>('newest');
   const [written, setWritten] = useState(0);
   const stored = useLiveQuery(
-    orNothing(() => readThread(engine, id, from)),
-    [engine, id, from],
+    orNothing(() => readThread(engine, id, from, view)),
+    [engine, id, from, view],
   );
   const {
     problem = null,
     older = 'idle',
+    newer = 'idle',
+    line = 'idle',
     openedAt = null,
     unread = null,
     visit = null,
   } = status.threads.get(id) ?? {};
-  const held = stored?.held;
-  if (from === null && stored?.from != null && held?.first != null) setFrom(stored.from);
+  const { held, range = null, isApart = false } = stored ?? {};
+  if (from === null && stored?.view === view && range?.first != null) setFrom(stored.from);
 
   useEffect(() => engine.openThread(id), [engine, id]);
 
   const start = visit?.start ?? null;
+  /** The first new message is among those that are read from the store here, or would be with a smaller `from`. */
+  const isLineHere =
+    start !== null && range?.first != null && range.first <= start + 1 && start < range.last;
+  const [isEndChosen, setEndChosen] = useState(false);
+  const [placed, setPlaced] = useState<typeof visit>(null);
+  /** How often others have taken the place of the messages, which may still have some in common with them. */
+  const [renewals, setRenewals] = useState(0);
+  if (visit !== null && visit !== placed) {
+    setPlaced(visit);
+    if (visit.isAnew && visit.number !== placed?.number) setRenewals(renewals + 1);
+    if (!visit.isTaken) {
+      setEndChosen(false);
+      show(visit.isApart ? 'line' : 'newest');
+    }
+  }
+
   const [isPlaceKnown, setPlaceKnown] = useState(false);
-  if (visit !== null && !isPlaceKnown) setPlaceKnown(true);
+  /** The visit whose messages are gone. */
+  const [lost, setLost] = useState<typeof visit>(null);
+  // The store answers a moment after the engine has said where to begin.
+  const isHere = start === null || isLineHere || visit?.isTaken === true;
+  if (visit !== null && visit !== lost && isHere && !isPlaceKnown) setPlaceKnown(true);
+
+  // Messages that do not follow those that were on screen are another list, with a place of its own.
+  const [shown, setShown] = useState({ list: 0, view, first: 0, last: Infinity });
+  const [top, bottom] = [stored?.messages?.[0]?.seq, stored?.messages?.at(-1)?.seq];
+  if (stored && top !== undefined && bottom !== undefined) {
+    const isOther = bottom < shown.first || top > shown.last;
+    if (isOther && stored.view === shown.view && !isLineHere) {
+      // Neither the user nor the engine has chosen them: so many were missing, or another tab reads somewhere else.
+      setPlaceKnown(false);
+      if (visit !== null && (visit.isSettled || start === null)) setLost(visit);
+    }
+    if (top !== shown.first || bottom !== shown.last || stored.view !== shown.view)
+      setShown({ list: shown.list + Number(isOther), view: stored.view, first: top, last: bottom });
+  }
+  useEffect(() => {
+    if (lost !== null) engine.placeAgain(id);
+  }, [engine, id, lost]);
+
   // The line of new messages with some of those before it.
-  const needed = start === null ? null : Math.max(held?.first ?? 0, start + 1 - MORE);
+  const needed = isLineHere ? Math.max(range.first ?? 0, start + 1 - MORE) : null;
   if (needed !== null && from !== null && needed < from) setFrom(needed);
 
   // Whichever answer is newer: the one of the list or the one with the messages.
@@ -87,11 +153,27 @@ export function useThread(conversation: Conversation) {
   // Not before it is known where to begin, or they would jump there.
   const isReady = isPlaceKnown || stored?.messages == null;
   const messages = isPlaceKnown ? (stored?.messages ?? null) : null;
-  const first = held?.first ?? null;
+  const first = range?.first ?? null;
   const isAllShown = first === null || messages?.[0]?.seq === first;
 
-  const isStartHere =
-    start === null || isAllShown || messages?.some(({ seq }) => seq === start + 1) === true;
+  const isStartHere = isLineHere && (isAllShown || messages?.some(({ seq }) => seq === start + 1));
+  // Whoever has chosen another place does not wait for the line.
+  const isPlaceHere = start === null || visit?.isTaken === true || isEndChosen || isStartHere;
+
+  function show(next: View) {
+    if (next === view) return;
+    setView(next);
+    // What was loaded further up stays when both parts have become one.
+    if (next === 'line' || isApart) setFrom(null);
+  }
+
+  /** The end of the conversation, wherever the user is: everything before it counts as read. */
+  function goToNewest() {
+    engine.stay(id, true);
+    setEndChosen(true);
+    show('newest');
+    if (visit === null) void engine.readThread(id);
+  }
 
   /** From the store as long as it has some. Asking twice for the same ones changes nothing. */
   function loadOlder() {
@@ -110,14 +192,27 @@ export function useThread(conversation: Conversation) {
     outgoing: isReady
       ? [...(stored?.waiting ?? []).map(fromStored), ...onTheirWay(stored?.pending ?? [])]
       : [],
-    hasOlder: messages !== null && (!isAllShown || (held?.hasOlder ?? false)),
+    hasOlder: messages !== null && (!isAllShown || (range?.hasOlder ?? false)),
     older,
+    /** There is a gap after the last of the messages. */
+    isApart,
+    newer,
+    /** How many messages of others come after them. */
+    below: stored?.below ?? 0,
+    /** The last ones of the conversation, also while others are on screen. */
+    latest: isPlaceKnown ? (stored?.latest ?? messages) : null,
+    /** Another value: these messages do not follow those from before. */
+    list: `${String(shown.list)} ${String(renewals)}`,
+    /** Whether the messages where the user stopped reading are missing. */
+    line: isPlaceKnown ? 'idle' : line,
     problem,
     openedAt,
     /** The messages that were new when the user came here. */
     unread,
     /** Where to begin; null until it is known and the messages there have been read from the store. */
-    visit: isStartHere ? visit : null,
+    visit: isPlaceHere ? visit : null,
+    /** The user has gone to the end by themselves, so it stays in sight. */
+    isEndChosen,
     /** What the others have received and read; undefined until it is known. */
     receipts: held?.receipts,
     /** How many messages this user has written here since the conversation was opened. */
@@ -125,12 +220,21 @@ export function useThread(conversation: Conversation) {
     thread: {
       load: () => engine.readThread(id),
       loadOlder,
+      loadNewer: () => {
+        if (isApart && range !== null) void engine.loadNewer(id, range.last);
+      },
+      loadLine: () => engine.loadLine(id),
+      goToNewest,
+      stay: () => {
+        engine.stay(id);
+      },
       markRead: (seq: number) => {
         void engine.markRead(id, seq).catch(() => undefined);
       },
       /** False when the browser does not store it: then it must not disappear from the composer. */
       send: async (text: string) => {
-        setWritten((count) => count + 1);
+        if (isApart || !isPlaceKnown) goToNewest();
+        else setWritten((count) => count + 1);
         try {
           await engine.send(id, text);
           return true;

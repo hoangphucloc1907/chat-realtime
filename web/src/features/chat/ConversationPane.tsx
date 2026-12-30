@@ -80,6 +80,13 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
     written,
     hasOlder,
     older,
+    isApart,
+    newer,
+    below,
+    latest,
+    list,
+    line,
+    isEndChosen,
     problem,
     openedAt,
     unread,
@@ -110,7 +117,14 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
       </p>
       {messages === null && outgoing.length === 0 ? (
         <div className={styles.searching}>
-          {!isStoreRead ? null : problem === null ? (
+          {line === 'failed' ? (
+            <>
+              <p role="alert">{tMessages('lineFailed')}</p>
+              <Button type="button" variant="secondary" onClick={() => void thread.loadLine()}>
+                {tMessages('retry')}
+              </Button>
+            </>
+          ) : line === 'idle' && !isStoreRead ? null : line === 'loading' || problem === null ? (
             <p role="status">{tMessages('loading')}</p>
           ) : (
             <>
@@ -131,6 +145,11 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           outgoing={outgoing}
           hasOlder={hasOlder}
           older={older}
+          isApart={isApart}
+          newer={newer}
+          below={below}
+          list={list}
+          isEndChosen={isEndChosen}
           written={written}
           unread={unread}
           visit={visit}
@@ -141,7 +160,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
       <div>
         <Arrivals
           conversation={conversation}
-          messages={messages ?? []}
+          messages={latest ?? []}
           after={openedAt}
           hasFailed={outgoing.some(({ state }) => state === 'failed')}
         />
