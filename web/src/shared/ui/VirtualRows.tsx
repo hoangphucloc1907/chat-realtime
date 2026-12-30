@@ -28,6 +28,8 @@ interface VirtualRowsProps<Row> {
    * rows are added at the beginning, what they read stays where it is.
    */
   fromEnd?: boolean;
+  /** There are more rows after the last one that are not here yet: its end is not a place to be, and nothing follows it. */
+  goesOn?: boolean;
   /** The list goes to its end when this changes. */
   goToEnd?: unknown;
   /**
@@ -37,6 +39,8 @@ interface VirtualRowsProps<Row> {
    * reads, or while the place is not known.
    */
   begin?: { id: string; row: number | null; isFinal: boolean; followsFew?: boolean } | null;
+  /** The reader has chosen the place, or was not at the end when `begin` became null. */
+  onStay?: () => void;
   /** What is on screen, after every change of it, but not on the way to another place. */
   onMove?: (place: { firstRow: number; lastRow: number; isAtEnd: boolean }) => void;
   as?: 'div' | 'ul';
@@ -67,14 +71,18 @@ function Rows<Row>({
   estimate,
   paddingStart = 0,
   fromEnd = false,
+  goesOn = false,
   goToEnd,
   begin = AT_END,
+  onStay,
   onMove,
   as: List = 'div',
   className,
   children,
 }: VirtualRowsProps<Row> & { scroller: HTMLElement }) {
-  const isAtEnd = useRef(fromEnd);
+  const isAtEnd = useRef(fromEnd && !goesOn);
+  const hasEnd = useRef(!goesOn);
+  const isThere = useCallback(() => hasEnd.current && distanceToEnd(scroller) <= END, [scroller]);
   const lastTop = useRef(0);
   /** The reader has chosen the place, so it is not taken from them. */
   const hasMoved = useRef(false);
@@ -82,21 +90,26 @@ function Rows<Row>({
   const wantsEnd = useRef(false);
   /** The way to another place that has not ended yet. */
   const way = useRef<{ toEnd: boolean } | null>(null);
+  const stay = useRef(onStay);
   const isAway = begin === null;
+  const hasBegun = useRef(false);
   const isFinal = begin?.isFinal === true;
   const followsFew = begin?.followsFew === true;
   const height = useRef(0);
   const look = useCallback(() => {
     if (way.current?.toEnd === false) return;
     const top = scroller.scrollTop;
-    const isThere = distanceToEnd(scroller) <= END;
+    const isNowThere = isThere();
     // On the way down the rows turn out to be higher than estimated, so the end moves away. Only going up leaves it.
-    if (isThere || top < lastTop.current) {
-      if (isAtEnd.current && !isThere) hasMoved.current = true;
-      isAtEnd.current = isThere;
+    if (isNowThere || top < lastTop.current) {
+      if (isAtEnd.current && !isNowThere) {
+        hasMoved.current = true;
+        stay.current?.();
+      }
+      isAtEnd.current = isNowThere;
     }
     lastTop.current = top;
-  }, [scroller]);
+  }, [scroller, isThere]);
   const tell = useRef<() => void>(undefined);
   /** With the next frame: by then the rows that have just come on screen are measured. */
   const frame = useRef(0);
@@ -132,14 +145,14 @@ function Rows<Row>({
     (row: number | null) => {
       const mine = { toEnd: row === null };
       way.current = mine;
-      isAtEnd.current = mine.toEnd;
+      isAtEnd.current = mine.toEnd && hasEnd.current;
       let ended = false;
       const end = () => {
         if (ended || way.current !== mine) return;
         ended = true;
         way.current = null;
         lastTop.current = scroller.scrollTop;
-        isAtEnd.current = distanceToEnd(scroller) <= END;
+        isAtEnd.current = isThere();
         tellSoon();
       };
       // The library does not notice that it has arrived when nothing had to scroll, as in a short conversation.
@@ -160,9 +173,15 @@ function Rows<Row>({
       else virtualizer.scrollToIndex(row, { align: 'start', onSettled: end });
       requestAnimationFrame(check);
     },
-    [virtualizer, scroller, tellSoon],
+    [virtualizer, scroller, isThere, tellSoon],
   );
 
+  // Before all others, which ask for it.
+  useLayoutEffect(() => {
+    hasEnd.current = !goesOn;
+    if (goesOn) isAtEnd.current = false;
+    stay.current = onStay;
+  });
   useLayoutEffect(() => {
     tell.current = () => {
       const { range } = virtualizer;
@@ -200,6 +219,7 @@ function Rows<Row>({
     });
     const move = () => {
       hasMoved.current = true;
+      stay.current?.();
     };
     const inputs = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
     scroller.addEventListener('scroll', look, { passive: true });
@@ -214,8 +234,14 @@ function Rows<Row>({
 
   // Before the next effect, which forgets that the reader was at the end when rows arrive meanwhile.
   useLayoutEffect(() => {
-    if (!isAway) return;
+    if (!isAway) {
+      hasBegun.current = true;
+      return;
+    }
+    // Before they have begun anywhere there is no place to keep.
+    if (!hasBegun.current) return;
     hasMoved.current = !isAtEnd.current;
+    if (hasMoved.current) stay.current?.();
     wantsEnd.current = false;
   }, [isAway]);
 

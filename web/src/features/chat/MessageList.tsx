@@ -34,7 +34,12 @@ export function MessageList({
   outgoing,
   hasOlder,
   older,
-  written,
+  isApart,
+  newer,
+  below,
+  list,
+  isEndChosen,
+  ends,
   unread,
   visit,
   hasFailed,
@@ -47,16 +52,27 @@ export function MessageList({
   hasFailed: boolean;
 } & Pick<
   ReturnType<typeof useThread>,
-  'outgoing' | 'hasOlder' | 'older' | 'written' | 'unread' | 'visit' | 'receipts'
+  | 'outgoing'
+  | 'hasOlder'
+  | 'older'
+  | 'isApart'
+  | 'newer'
+  | 'below'
+  | 'list'
+  | 'isEndChosen'
+  | 'ends'
+  | 'unread'
+  | 'visit'
+  | 'receipts'
 >) {
   const t = useTranslations('messages');
   const tChat = useTranslations('chat');
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [isAtEnd, setAtEnd] = useState(true);
-  const [jumps, setJumps] = useState(0);
 
-  const rows = toRows(messages, outgoing, myId, hasOlder, unread?.after);
+  // What is on its way would look like the next message there.
+  const rows = toRows(messages, isApart ? [] : outgoing, myId, hasOlder, unread?.after);
   // The last message that was on screen. Only what somebody could see counts as read (FR-071).
   const [lowest, setLowest] = useState(0);
   const isVisible = useIsVisible();
@@ -71,7 +87,8 @@ export function MessageList({
   const newCount =
     isAtEnd || lowest === 0
       ? 0
-      : messages.filter(({ seq, sender_id: sender }) => seq > lowest && sender !== myId).length;
+      : messages.filter(({ seq, sender_id: sender }) => seq > lowest && sender !== myId).length +
+        below;
   const lastWritten = rows.findLast(
     ({ message }) =>
       message === undefined || (message.sender_id === myId && !message.type.startsWith('system.')),
@@ -80,8 +97,10 @@ export function MessageList({
   const later = messages.filter(({ seq }) => seq > (lastMine?.seq ?? 0));
   // A former member learns nothing more, and what was true when they left may not be any longer (BR-008).
   const isMember = conversation.me.left_at_seq == null;
+  // In a group somebody may have come with one of the messages that are missing, and the state would be wrong.
+  const isStateKnown = isMember && !(isApart && conversation.kind === 'group');
   const receipt: Receipt | null =
-    lastMine === undefined || !isMember
+    lastMine === undefined || !isStateKnown
       ? null
       : {
           state: stateOf(lastMine.seq, later, receipts, conversation, myId),
@@ -117,20 +136,23 @@ export function MessageList({
             )}
           </div>
           <VirtualRows
+            key={list}
+            goesOn={isApart}
+            onStay={thread.stay}
             rows={rows}
             keyOf={({ key }) => key}
             scroller={scroller}
             estimate={64}
             paddingStart={TOP}
             fromEnd
-            goToEnd={`${String(written)} ${String(jumps)}`}
+            goToEnd={ends}
             begin={
               visit === null || !isVisible
                 ? null
                 : {
                     id: [visit.number, visit.isSettled, visit.start].join(' '),
-                    row: startRow === -1 ? null : startRow,
-                    isFinal: visit.isSettled,
+                    row: isEndChosen || startRow === -1 ? null : startRow,
+                    isFinal: visit.isSettled || isEndChosen,
                     followsFew: hasFailed,
                   }
             }
@@ -139,6 +161,8 @@ export function MessageList({
               const seq = lastSeqAt(rows, lastRow);
               if (isReading && seq > lowest) setLowest(seq);
               if (firstRow < AHEAD && hasOlder && older === 'idle') thread.loadOlder();
+              const isNearEnd = lastRow >= rows.length - AHEAD;
+              if (isNearEnd && isApart && newer === 'idle') thread.loadNewer();
             }}
           >
             {(row, props) => (
@@ -168,6 +192,19 @@ export function MessageList({
               </ErrorBoundary>
             )}
           </VirtualRows>
+          {isApart && (
+            <div className={styles.next} role="status">
+              {newer === 'loading' && t('nextLoading')}
+              {newer === 'failed' && (
+                <>
+                  {t('nextFailed')}{' '}
+                  <button type="button" className={styles.link} onClick={thread.loadNewer}>
+                    {t('retry')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
       {detailed !== undefined && (
@@ -188,7 +225,7 @@ export function MessageList({
           <Button
             type="button"
             onClick={() => {
-              setJumps(jumps + 1);
+              thread.goToNewest();
               scroller?.focus();
             }}
           >

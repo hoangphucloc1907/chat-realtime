@@ -27,7 +27,10 @@ export async function sendMessage(conversationId: string, draft: Schema<'Message
 
 async function readPage(
   conversationId: string,
-  query: { after_seq: number; limit: number } | { before_seq: number },
+  query:
+    | { after_seq: number; limit: number }
+    | { around_seq: number; limit: number }
+    | { before_seq: number },
 ) {
   const result = await resultOf(
     authorized.GET('/v1/conversations/{conversation_id}/messages', {
@@ -48,6 +51,10 @@ export const readMessagesBefore = (conversationId: string, seq = NEWEST) =>
 /** At most 100 messages after this seq, the oldest ones first. */
 export const readMessagesAfter = (conversationId: string, seq: number) =>
   readPage(conversationId, { after_seq: seq, limit: 100 });
+
+/** At most 100 messages with this seq in the middle. */
+export const readMessagesAround = (conversationId: string, seq: number) =>
+  readPage(conversationId, { around_seq: seq, limit: 100 });
 
 /** At most 100 messages that were changed after this mod_seq, in the order of mod_seq, as they are now (ADR-0009). */
 export async function readChanges(conversationId: string, modSeq: number) {

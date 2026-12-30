@@ -126,6 +126,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
    - `message.new` with `seq ≤ L` or already held: ignore (duplicate).
    - `seq = L + 1`: apply, `L = seq`, then apply the buffered messages that follow contiguously.
    - `seq > L + 1`: buffer it; call `GET …/messages?after_seq=L` to fill the gap (debounce 300 ms, `ASSUMPTION`).
+   - A client may hold a second range of older messages, before a gap (STORY-0508, [message-flows](./message-flows.md) F03). `L` never moves into it, and messages in the gap are neither stored nor shown as following those before it.
    - `message.updated`: apply if `mod_seq` > that message's local `mod_seq`; if `mod_seq` > `M + 1` (the conversation's contiguous `mod_seq` pointer), call `…/changes?after_mod_seq=M`.
    - `read_marker`, `receipt`: take the `max` with the local value (only increases, INV-18).
    - `receipt.summary`: for each `seq` keep the larger of the local and the new number. Two workers count independently, so an older count can arrive after a newer one. When a reader leaves the group the number stays too large until the receipts are loaded again.

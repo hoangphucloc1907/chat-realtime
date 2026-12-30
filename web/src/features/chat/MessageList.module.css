@@ -41,6 +41,15 @@
   text-align: center;
 }
 
+/* Below the last message before a gap, and above the button that leads to the end. */
+.next {
+  min-height: calc(var(--target) + 56px);
+  padding: var(--space-4) var(--space-4) calc(var(--target) + var(--space-4));
+  color: var(--mute);
+  font-size: var(--text-small);
+  text-align: center;
+}
+
 .day,
 .event {
   padding: var(--space-3) var(--space-4) 0;
