@@ -158,6 +158,9 @@ test('on a phone, without the list', async ({ browser, request }) => {
         .map((element) => `${element.tagName} ${element.className} ${element.textContent}`),
     );
   expect(await tooWide()).toEqual([]);
+  const status = header(page).getByText('Online');
+  expect(await status.evaluate((it) => it.scrollWidth <= it.clientWidth)).toBe(true);
+  await expect(status).toBeInViewport({ ratio: 1 });
   await signOutOf(other.page);
   await expect(header(page)).toContainText('Last seen', CHANGE);
   await signIn(other.page, thu);

@@ -12,6 +12,7 @@ import {
   open,
   page,
   pass,
+  pending,
   REFRESH,
   rows,
   startAsChatUser,
@@ -209,6 +210,7 @@ describe('hiding the own status (FR-063)', () => {
     });
     await user.click(screen.getByRole('link', { name: 'Online status' }));
     await heading('Online status');
+    await waitFor(box);
     const hint = document.getElementById(box().getAttribute('aria-describedby') ?? '');
     expect(hint?.textContent).toContain('you do not see theirs either');
     expect(box().checked).toBe(false);
@@ -223,12 +225,14 @@ describe('hiding the own status (FR-063)', () => {
       { presence_hidden: false },
     ]);
 
-    // The next visit shows it at once.
+    // Also on the next visit.
     await user.click(box());
     await screen.findByText('Your status is hidden.');
     await user.click(button('Go back'));
     await user.click(screen.getByRole('link', { name: 'Online status' }));
-    expect(box().checked).toBe(true);
+    await waitFor(() => {
+      expect(box().checked).toBe(true);
+    });
   });
 
   test('shows what another device has chosen', async () => {
@@ -250,8 +254,59 @@ describe('hiding the own status (FR-063)', () => {
       [REFRESH]: () => signedIn(),
     });
     await heading('Online status');
-    await user.click(box());
+    await user.click(await waitFor(box));
     expect((await screen.findByRole('alert')).textContent).toContain(text);
     expect(box().checked).toBe(false);
+  });
+
+  test('after a lost answer the box shows what the server has stored', async () => {
+    let isHidden = true;
+    const { user } = await open('/status', {
+      ...routes,
+      [ME_PATH]: () => Response.json(me(isHidden)),
+      [CHANGE]: () => {
+        isHidden = false;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await user.click(await waitFor(box));
+    await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(box().checked).toBe(false);
+    });
+  });
+
+  test('without an answer there is no box that could be wrong, and a button to try again', async () => {
+    let isDown = true;
+    const { user } = await open('/status', {
+      ...routes,
+      [ME_PATH]: () => (isDown ? problem(503, { code: 'unavailable' }) : Response.json(me(true))),
+    });
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'It is not known whether your status is hidden.',
+    );
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    isDown = false;
+    await user.click(button('Try again'));
+    expect((await waitFor(box)).checked).toBe(true);
+  });
+
+  test('a slow answer to an earlier visit does not replace a newer choice', async () => {
+    const slow = pending();
+    let visits = 0;
+    let isHidden = false;
+    const { user } = await open('/status', {
+      ...routes,
+      [ME_PATH]: () => (++visits === 1 ? slow.response : Response.json(me(isHidden))),
+      [CHANGE]: () => Response.json(me((isHidden = true))),
+    });
+    await heading('Online status');
+    await user.click(button('Go back'));
+    await user.click(screen.getByRole('link', { name: 'Online status' }));
+    await user.click(await waitFor(box));
+    await screen.findByText('Your status is hidden.');
+    await slow.answer(Response.json(me(false)));
+    expect(box().checked).toBe(true);
+    screen.getByText('Your status is hidden.');
   });
 });

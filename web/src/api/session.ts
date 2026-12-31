@@ -174,11 +174,6 @@ export function createSession() {
     return fetch(withToken(again, newToken));
   }
 
-  /** The profile as the server has just told it. */
-  function changeUser(user: Schema<'Me'>) {
-    if (state.status === 'signedIn' && state.user.id === user.id) change({ ...state, user });
-  }
-
   const currentToken = () => accessToken;
   const userId = () => (state.status === 'signedIn' ? state.user.id : null);
 
@@ -214,7 +209,6 @@ export function createSession() {
     signIn,
     signOut,
     send,
-    changeUser,
     current: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

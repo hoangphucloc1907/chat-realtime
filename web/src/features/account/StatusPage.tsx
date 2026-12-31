@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
-import { hideStatus, readProfile } from '../../api/account';
+import { hideStatus, isStatusHidden } from '../../api/account';
+import type { Problem } from '../../api/problem';
 import { useProblemText } from '../../data/problemText';
-import { useSession } from '../../data/session';
-import { useRequest } from '../../data/useRequest';
 import { BackToList } from '../../shared/ui/BackToList';
 import { Button } from '../../shared/ui/Button';
 import { Checkbox } from '../../shared/ui/Checkbox';
@@ -12,38 +11,62 @@ import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
 
-/** Hides who is online, in both directions (FR-063, BR-016). Beside the list, on a phone instead of it. */
+/**
+ * Hides who is online, in both directions (FR-063, BR-016). Beside the list, on a phone instead of it. Whoever believes to
+ * be hidden must be: the box shows only what the server has answered, never what this browser remembers.
+ */
 export function StatusPage() {
   const t = useTranslations('status');
   const navigate = useNavigate();
   const { key } = useLocation();
   const textOf = useProblemText();
-  const { busy, problem, run } = useRequest();
-  const current = useSession();
-  const stored = current.status === 'signedIn' && current.user.presence_hidden;
+  /** What the server has said; null while nobody knows. */
+  const [stored, setStored] = useState<boolean | null>(null);
   /** What the user has just chosen, until the server has answered. */
-  const [choice, setChoice] = useState(stored);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [isDone, setDone] = useState(false);
-  const hasChosen = useRef(false);
+  /** Only the answer to the last question counts, and none after leaving the page. */
+  const asked = useRef(0);
 
-  useEffect(() => {
-    // Another device may have changed it. What is chosen here meanwhile is newer than the answer.
-    void readProfile(() => !hasChosen.current);
+  const read = useCallback(() => {
+    const mine = ++asked.current;
+    return isStatusHidden().then((answer) => {
+      if (mine !== asked.current) return;
+      setStored(answer.data);
+      setChoice(null);
+      if (answer.problem !== null) setProblem(answer.problem);
+    });
   }, []);
 
-  function choose(isHidden: boolean) {
-    if (busy) return;
-    hasChosen.current = true;
+  useEffect(() => {
+    const questions = asked;
+    void read();
+    return () => {
+      questions.current++;
+    };
+  }, [read]);
+
+  async function choose(isHidden: boolean) {
+    if (choice !== null) return;
+    const mine = ++asked.current;
     setChoice(isHidden);
     setDone(false);
-    void run(
-      () => hideStatus(isHidden),
-      () => {
-        setDone(true);
-      },
-    );
+    setProblem(null);
+    const answer = await hideStatus(isHidden);
+    if (mine !== asked.current) return;
+    if (answer.data !== null) {
+      setStored(answer.data);
+      setChoice(null);
+      setDone(true);
+      return;
+    }
+    setProblem(answer.problem);
+    // It may be stored although no answer has arrived.
+    await read();
   }
 
+  const isUnknown = stored === null && choice === null;
   return (
     <div className={styles.pane}>
       <div className={styles.bar}>
@@ -52,17 +75,38 @@ export function StatusPage() {
       <div className={styles.content}>
         <ScreenTitle>{t('title')}</ScreenTitle>
         <div className={styles.news}>
-          <Notice tone="info">{isDone && !busy && t(stored ? 'hidden' : 'shown')}</Notice>
+          <Notice tone="info">
+            {isUnknown && problem === null && t('loading')}
+            {isDone && t(stored === true ? 'hidden' : 'shown')}
+          </Notice>
         </div>
         <div className={styles.form}>
-          {problem !== null && !busy && <Notice tone="danger">{textOf(problem)}</Notice>}
-          <Checkbox
-            label={t('hide')}
-            hint={t('hint')}
-            checked={busy ? choice : stored}
-            onChange={choose}
-          />
+          {problem !== null && choice === null && (
+            <Notice tone="danger">
+              {isUnknown && `${t('unknown')} `}
+              {textOf(problem)}
+            </Notice>
+          )}
+          {!isUnknown && (
+            <Checkbox
+              label={t('hide')}
+              hint={t('hint')}
+              checked={choice ?? stored === true}
+              onChange={(isHidden) => void choose(isHidden)}
+            />
+          )}
           <div className={styles.buttons}>
+            {isUnknown && problem !== null && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setProblem(null);
+                  void read();
+                }}
+              >
+                {t('retry')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="secondary"

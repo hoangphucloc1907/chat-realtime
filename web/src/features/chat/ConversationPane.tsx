@@ -100,10 +100,6 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
   const { kind, peer, member_count: count, me } = conversation;
   const presence = usePresenceText()(usePresence(peer?.id ?? null));
   const username = peer?.username ? `@${peer.username}` : null;
-  const detail =
-    kind === 'group'
-      ? count && t('memberCount', { count })
-      : [username, presence].filter((part) => part !== null).join(' · ');
 
   // Nobody has access any more, for example because the last member has left the group (BR-007).
   if (problem?.code === 'not_found') return <NotHere />;
@@ -115,7 +111,19 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
         <ConversationPicture of={conversation} name={name} />
         <div className={styles.title}>
           <ScreenTitle>{name}</ScreenTitle>
-          {(kind === 'group' || detail !== '') && <p className={styles.detail}>{detail}</p>}
+          {kind === 'group' ? (
+            <p className={styles.detail}>{count && t('memberCount', { count })}</p>
+          ) : (
+            (username ?? presence) !== null && (
+              <p className={styles.person}>
+                <span className={styles.detail}>{username}</span>
+                <span className={styles.presence}>
+                  {username !== null && presence !== null && ' · '}
+                  {presence}
+                </span>
+              </p>
+            )
+          )}
         </div>
       </header>
       {/* There from the beginning, so that a screen reader reads what comes into it. */}

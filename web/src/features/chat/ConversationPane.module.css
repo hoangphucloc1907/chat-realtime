@@ -30,6 +30,18 @@
   white-space: nowrap;
 }
 
+.person {
+  display: flex;
+}
+
+/* A long username gives way, never the status. */
+.presence {
+  flex: none;
+  color: var(--mute);
+  font-size: var(--text-small);
+  white-space: pre;
+}
+
 .conversation {
   display: grid;
   /* The messages scroll between the name and the composer. */

@@ -1,9 +1,8 @@
 import { authorized } from './authorized';
 import { api } from './client';
 import { deviceName, rememberDevice, rememberedDevice } from './device';
-import type { paths } from './generated/contract';
-import { problemIn, problemOf, resultOf, settle, type Problem } from './problem';
-import { session } from './session';
+import type { paths, Schema } from './generated/contract';
+import { problemIn, problemOf, resultOf, settle, type Problem, type Result } from './problem';
 
 type Body<Path extends '/v1/auth/register' | '/v1/auth/verify-email' | '/v1/auth/password/change'> =
   paths[Path]['post']['requestBody']['content']['application/json'];
@@ -94,17 +93,31 @@ export async function changePassword(
     : problem;
 }
 
-/** Reads the profile into the session, unless `isWanted` says that something newer is there by now. */
-export async function readProfile(isWanted: () => boolean) {
-  const { data } = await resultOf(authorized.GET('/v1/me', { signal: timeout() }));
-  if (data !== null && isWanted()) session.changeUser(data);
-}
+type Hidden = Result<boolean>;
+const hiddenIn = ({ data, problem }: Result<Schema<'Me'>>): Hidden => {
+  if (data !== null && typeof data.presence_hidden === 'boolean') {
+    return { data: data.presence_hidden, problem: null };
+  }
+  return { data: null, problem: problem ?? { code: 'unknown' } };
+};
 
-/** Hides from others whether this user is online, and from this user whether the others are (FR-063). */
-export async function hideStatus(isHidden: boolean): Promise<Problem | null> {
-  const { data, problem } = await resultOf(
-    authorized.PATCH('/v1/me', { body: { presence_hidden: isHidden }, signal: timeout() }),
+/** Whether the user hides their status, asked at the server: another device may have changed it. */
+export const isStatusHidden = async () =>
+  hiddenIn(await resultOf(authorized.GET('/v1/me', { signal: timeout() })));
+
+/**
+ * Hides from others whether this user is online, and from this user whether the others are (FR-063). Returns what is stored
+ * now.
+ */
+export async function hideStatus(isHidden: boolean): Promise<Hidden> {
+  const { data, problem } = hiddenIn(
+    await resultOf(
+      authorized.PATCH('/v1/me', { body: { presence_hidden: isHidden }, signal: timeout() }),
+    ),
   );
-  if (data !== null) session.changeUser(data);
-  return problem?.status === 404 ? { ...problem, code: 'profile.closed' } : problem;
+  if (problem === null) return { data, problem };
+  return {
+    data: null,
+    problem: problem.status === 404 ? { ...problem, code: 'profile.closed' } : problem,
+  };
 }
