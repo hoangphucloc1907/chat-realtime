@@ -271,6 +271,54 @@ describe('what ends while many frames wait', () => {
     expect((await store.conversations.get('c1'))?.head.last_seq).toBe(7);
   });
 
+  test('after leaving nothing more is stored, and without access nothing stays (BR-007, BR-008)', async () => {
+    const history = createHistory(5, 5);
+    const { engine, socket } = await open(history);
+    const { store } = engine;
+    for (let count = 0; count < 150; count++) socket.say('message.new', { message: history.add() });
+    const summary = history.summary();
+    socket.say('membership.changed', {
+      conversation: { ...summary, me: { ...summary.me, left_at_seq: 155 } },
+    });
+    for (let count = 0; count < 150; count++) socket.say('message.new', { message: history.add() });
+    await vi.waitFor(async () => {
+      expect((await store.sync_state.get('c1'))?.last).toBeGreaterThanOrEqual(155);
+    });
+    const left = await store.conversations.get('c1');
+    expect(left?.me.left_at_seq).toBe(155);
+    expect(left?.head.last_seq).toBe(155);
+
+    for (let count = 0; count < 150; count++) socket.say('message.new', { message: history.add() });
+    socket.say('membership.changed', { conversation_id: 'c1' });
+    await vi.waitFor(async () => {
+      expect(engine.current().searches.get('c1')).toBe('missing');
+      expect(await store.messages.count()).toBe(0);
+      expect(await store.conversations.count()).toBe(0);
+    });
+  });
+
+  test('two tabs that get the same frames have each message once', async () => {
+    const history = createHistory(5, 5);
+    const { engine, socket } = await open(history);
+    const other = createEngine(ME);
+    stops.push(other.start());
+    await other.connect();
+    const socketOfOther = hello(history);
+    expect(socketOfOther).not.toBe(socket);
+    stops.push(other.openThread(history.id));
+    await isCurrent(other);
+    const before = history.asked.length;
+    for (let count = 0; count < 600; count++) {
+      const message = history.add();
+      socket.say('message.new', { message });
+      socketOfOther.say('message.new', { message });
+    }
+    await expectAll(engine, 605);
+    await expectAll(other, 605);
+    expect((await other.store.conversations.get('c1'))?.head.last_seq).toBe(605);
+    expect(history.asked.slice(before)).toEqual([]);
+  });
+
   test('messages before a new membership are gone, those after it stay (BR-008)', async () => {
     const history = createHistory(5, 5);
     const { engine, socket } = await open(history);
