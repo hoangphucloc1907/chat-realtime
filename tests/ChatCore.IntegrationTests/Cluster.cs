@@ -76,6 +76,9 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             Password = null,
             Pooling = true,
             MaxPoolSize = 15, // Several test classes share one server.
+            // And its connections: by default a pool keeps those it does not need for 5 minutes.
+            ConnectionIdleLifetime = 5,
+            ConnectionPruningInterval = 1,
         };
         var host = new RoleHost(
         [

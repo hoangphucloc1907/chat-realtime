@@ -41,7 +41,7 @@ public sealed class EventSystem(PostgreSqlFixture postgreSql, ValkeyServer valke
                         events => events.On<JsonElement>(MessageCreated));
                 }
             },
-            [("Events:RetryBaseMilliseconds", "10"), ("Features:analytics.consumer", "false"), ("Features:messaging.fanout_repair", "false"), .. settings]);
+            [("Events:RetryBaseMilliseconds", "10"), ("Features:analytics.consumer", "false"), ("Features:messaging.fanout_repair", "false"), ("Features:presence.status", "false"), .. settings]);
 
     public async Task<IReadOnlyList<Guid>> OutboxIdsAsync()
     {
