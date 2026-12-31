@@ -34,7 +34,7 @@ test('comes online, stays with a second tab, and leaves', async ({ browser, page
   await expect(row(page, thu.name)).toContainText('Online');
   await expect(header(ofThu.page)).toContainText('Online', CHANGE);
 
-  // The second tab takes the connection, so the first one can go without a change.
+  // The second tab takes the connection over, so the first one can go without a change.
   const second = await ofThu.context.newPage();
   await second.goto(`/c/${id}`);
   await expect(header(second)).toContainText('Online', CHANGE);

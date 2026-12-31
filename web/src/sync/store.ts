@@ -1,4 +1,4 @@
-import { Dexie, type Table } from 'dexie';
+import { Dexie, RangeSet, type Table } from 'dexie';
 import type { Schema } from '../api/generated/contract';
 import type { Problem } from '../api/problem';
 import { applyMessages, applyPage, type Held } from './core/messages';
@@ -558,6 +558,14 @@ export class LocalStore extends Dexie {
 /** Whether a conversation is within what was read of the list. */
 export const isListed = (place: Place, until: Place | null) =>
   until === null || compareConversations(place, until) <= 0;
+
+/**
+ * Everybody who watches the store reads it again. Dexie does that by itself after a change, also in the other tabs, but
+ * those hear of it only in a browser with BroadcastChannel.
+ */
+export function readStoreAgain() {
+  Dexie.on.storagemutated.fire({ all: new RangeSet(-Infinity, [[]]) });
+}
 
 /** Deletes the data of every account, or of every one but this (FR-004). Other tabs close theirs by themselves. */
 export async function deleteStores(except?: string) {

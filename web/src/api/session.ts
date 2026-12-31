@@ -2,6 +2,7 @@ import { api } from './client';
 import { deviceName, rememberDevice, rememberedDevice } from './device';
 import type { Schema } from './generated/contract';
 import { problemIn, settle, type Problem } from './problem';
+import { openChannel, withLock } from '../shared/tabs';
 
 export type SessionState =
   /** The page has just been opened, and the server has not said yet whether there is a session. */
@@ -88,32 +89,30 @@ export function createSession() {
   }
 
   function refresh(): Promise<void> {
-    refreshing ??= navigator.locks
-      .request(NAME, async () => {
-        const answer = await settle(
-          api.POST('/v1/auth/refresh', { signal: AbortSignal.timeout(REFRESH_TIMEOUT) }),
-        );
-        if (hasToken(answer?.data)) {
-          enter(answer.data);
-        } else if (answer?.response.status === 401) {
-          // Another tab may have signed out in the meantime; then nothing ended unexpectedly.
-          if (state.status !== 'signedOut') leave(state.status === 'signedIn');
-        } else {
-          // No network, or the server has a problem: neither says anything about the session.
-          failures++;
-          const pause = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY);
-          refreshIn(pause * (0.5 + Math.random() / 2));
-          if (state.status === 'restoring') change({ status: 'unreachable' });
-        }
-      })
-      .finally(() => {
-        refreshing = null;
-      });
+    refreshing ??= withLock(NAME, async () => {
+      const answer = await settle(
+        api.POST('/v1/auth/refresh', { signal: AbortSignal.timeout(REFRESH_TIMEOUT) }),
+      );
+      if (hasToken(answer?.data)) {
+        enter(answer.data);
+      } else if (answer?.response.status === 401) {
+        // Another tab may have signed out in the meantime; then nothing ended unexpectedly.
+        if (state.status !== 'signedOut') leave(state.status === 'signedIn');
+      } else {
+        // No network, or the server has a problem: neither says anything about the session.
+        failures++;
+        const pause = Math.min(FIRST_RETRY * 2 ** (failures - 1), LONGEST_RETRY);
+        refreshIn(pause * (0.5 + Math.random() / 2));
+        if (state.status === 'restoring') change({ status: 'unreachable' });
+      }
+    }).finally(() => {
+      refreshing = null;
+    });
     return refreshing;
   }
 
   const signIn = (credentials: { email: string; password: string }): Promise<Problem | null> =>
-    navigator.locks.request(NAME, async () => {
+    withLock(NAME, async () => {
       if (state.status !== 'signedOut') {
         // The new cookie replaces the old one, and then nobody could end the old session from here.
         const problem = await endSession();
@@ -139,7 +138,7 @@ export function createSession() {
     });
 
   /** The user stays signed in when this fails: only the server can delete the cookie. */
-  const signOut = (): Promise<Problem | null> => navigator.locks.request(NAME, endSession);
+  const signOut = (): Promise<Problem | null> => withLock(NAME, endSession);
 
   /** Only with the lock. */
   async function endSession(): Promise<Problem | null> {
@@ -183,12 +182,12 @@ export function createSession() {
 
   /** Asks the server for the session and keeps it alive. Returns how to stop. */
   function start() {
-    tabs = new BroadcastChannel(NAME);
-    tabs.onmessage = ({ data }: MessageEvent<News>) => {
+    tabs = openChannel(NAME);
+    tabs?.addEventListener('message', ({ data }: MessageEvent<News>) => {
       if (data === 'signed-out') leave(false);
       // It may be another account, and the cookie is the one of that account now.
       else void refresh();
-    };
+    });
     document.addEventListener('visibilitychange', refreshIfDue);
     addEventListener('online', refreshIfFailed);
     void refresh();

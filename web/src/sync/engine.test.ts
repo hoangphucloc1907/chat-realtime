@@ -606,7 +606,7 @@ describe('events (realtime-protocol §7)', () => {
       await engine.connect();
       const [socket] = FakeSocket.all;
       const pings = () => socket?.sent.filter(({ type }) => type === 'ping').length;
-      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
         socket?.say('hello_ok', { heartbeat_interval_ms: interval });
         vi.advanceTimersByTime(24_999);
@@ -619,13 +619,34 @@ describe('events (realtime-protocol §7)', () => {
     },
   );
 
+  test('the next ping is one interval after the answer, or a tab in the background would be too slow', async () => {
+    await signIn({ ...createServer().routes, ...TICKETS });
+    const { engine } = openTab();
+    await engine.connect();
+    const [socket] = FakeSocket.all;
+    const pings = () => socket?.sent.filter(({ type }) => type === 'ping').length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      socket?.say('hello_ok', { heartbeat_interval_ms: 25_000 });
+      vi.advanceTimersByTime(35_000);
+      expect(pings()).toBe(1);
+      socket?.say('pong'); // The browser starts no chain of timers from here (STORY-0405).
+      vi.advanceTimersByTime(24_999);
+      expect(pings()).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(pings()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('a connection without answers to two pings is dead', async () => {
     const server = createServer();
     await signIn({ ...server.routes, ...TICKETS });
     const { engine } = openTab();
     await engine.connect();
     const [socket] = FakeSocket.all;
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       socket?.say('hello_ok', { heartbeat_interval_ms: 25_000 });
       vi.advanceTimersByTime(25_000);

@@ -8,6 +8,7 @@ import {
   signedIn,
   type SentRequest,
 } from '../test/server';
+import { withoutTurns } from '../test/tabs';
 import { deviceName } from './device';
 import { createSession } from './session';
 
@@ -62,6 +63,22 @@ test('without a session it is signed out, and nothing has ended', async () => {
   const tab = openTab();
   await pass();
   expect(tab.current()).toEqual({ status: 'signedOut', ended: false });
+});
+
+test.each([
+  ['Web Locks', withoutTurns],
+  ['BroadcastChannel', () => vi.stubGlobal('BroadcastChannel', undefined)],
+])('without %s somebody can sign in, stay and sign out', async (_, take) => {
+  take();
+  const sent = answerWith(sessionEnded(), signedIn(), signedIn(), noContent());
+  const tab = openTab();
+  await pass();
+  expect(await tab.signIn(credentials)).toBeNull();
+  // One after the other also here.
+  await Promise.all([tab.refresh(), tab.refresh()]);
+  expect(await tab.signOut()).toBeNull();
+  expect(tab.current()).toEqual({ status: 'signedOut', ended: false });
+  expect(paths(sent)).toEqual(['refresh', 'login', 'refresh', 'logout']);
 });
 
 test('replaces the access token before it expires', async () => {

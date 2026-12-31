@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
 import { session } from '../api/session';
 import { createEngine, type Engine } from '../sync/engine';
+import { canTakeTurns } from '../shared/tabs';
 import { deleteStores } from '../sync/store';
 import { keepFresh } from './keepFresh';
 import { openedConversations } from './openedConversations';
@@ -34,10 +35,10 @@ export function useLiveEngine(userId: string) {
   });
   useEffect(() => {
     const stop = engine.start();
-    // Not for a tab that was opened in the background: it would take the connection from the one that somebody reads,
-    // because a device has only one (4002).
+    // Where tabs cannot take turns, not one that was opened in the background: it would take the connection from the one
+    // that somebody reads, because a device has only one (4002).
     const connectOnceSeen = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (!canTakeTurns() && document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', connectOnceSeen);
       void engine.connect();
     };
