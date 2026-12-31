@@ -31,6 +31,33 @@ async function placeOf(page: Page, text: string) {
   return (box?.y ?? NaN) - (frame?.y ?? NaN);
 }
 const countOf = async (page: Page) => Number.parseInt((await jump(page).textContent()) ?? '', 10);
+/**
+ * The number of messages after the last one on screen, once the list is at rest and its button says the same. The button
+ * follows a frame or more later, because rows are measured first. Only the first `last` messages are there.
+ */
+async function countAtRest(page: Page, last: number) {
+  let count = NaN;
+  await expect(async () => {
+    const seen = await log(page).evaluate(async (list) => {
+      const lowest = () => {
+        const end = list.getBoundingClientRect().bottom;
+        const rows = [...list.querySelectorAll('[data-index]')];
+        const shown = rows.filter((row) => row.getBoundingClientRect().top < end);
+        return Number(/Tin (\d+)/.exec(shown.at(-1)?.textContent ?? '')?.[1]);
+      };
+      let [top, still] = [list.scrollTop, 0];
+      while (still < 5) {
+        await new Promise(requestAnimationFrame);
+        still = list.scrollTop === top ? still + 1 : 0;
+        top = list.scrollTop;
+      }
+      return lowest();
+    });
+    count = await countOf(page);
+    expect(count).toBe(last - seen);
+  }).toPass({ timeout: 5_000 });
+  return count;
+}
 const look = (page: Page, visibility: 'visible' | 'hidden') =>
   page.evaluate((state) => {
     Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
@@ -92,12 +119,11 @@ test('200 new messages: at their line, and read as far as somebody scrolls', asy
     await page.mouse.wheel(0, 1_500);
     await expect(row(page)).toContainText(/\d unread messages/, { timeout: 200 });
   }).toPass({ intervals: [50] });
-  await page.waitForTimeout(500);
-  const count = await countOf(page);
+  const count = await countAtRest(page, 200);
   await expect(row(page)).toContainText(`${String(count)} unread messages`);
   await page.mouse.wheel(0, 1_500);
   await expect.poll(() => countOf(page)).toBeLessThan(count);
-  const left = await countOf(page);
+  const left = await countAtRest(page, 200);
   // Up again: what was seen stays seen.
   await page.mouse.wheel(0, -3_000);
   await page.waitForTimeout(500);
