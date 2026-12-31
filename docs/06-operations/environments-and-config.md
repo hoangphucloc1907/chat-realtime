@@ -155,7 +155,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `users.lookup` | on (`appsettings.json`) | FR-020; off: `GET /v1/users/lookup` answers `404` for everybody. Switch off when usernames are being tried out (TH-11) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
 | `conversations.message_requests` | off until M3 | FR-031 |
-| `presence.status` | on (`appsettings.json`) | FR-062, FR-063; read at startup, so gateways and workers have to restart. Off: nothing is noted about who is online or was last seen |
+| `presence.status` | on (`appsettings.json`) | FR-062, FR-063; read at startup, so gateways and workers have to restart. A connection ends for others 60 s after its last frame, so `Gateway__HeartbeatSeconds` must stay well below that. Off: nothing is noted about who is online or was last seen |
 | `presence.typing` | on | FR-064 |
 | `realtime.tickets` | on (`appsettings.json`) | FR-070; off: `POST /v1/realtime/tickets` answers `404`, so no new WebSocket is opened and clients go on over REST; open connections stay. Closing the connections of ended sessions has no flag |
 | `search.messages` | off | FR-100 (Could) |

@@ -25,6 +25,9 @@ internal sealed partial class ConnectionHandler(
     ILogger<ConnectionHandler> logger)
 {
     private const int MaxClientFrameBytes = 4096;
+
+    // Of all frames, not only of pings: a browser slows down the timer of a tab in the background.
+    private static readonly TimeSpan _pauseBetweenSigns = TimeSpan.FromSeconds(10);
     private readonly FrozenSet<string> _capabilities = capabilities.Select(offered => offered.Name).ToFrozenSet();
 
     public async Task RunAsync(WebSocket socket, string ticket, CancellationToken cancellationToken)
@@ -128,6 +131,7 @@ internal sealed partial class ConnectionHandler(
         // One byte more than allowed, so that a frame of exactly the maximum size is not taken for a longer one.
         var buffer = new byte[MaxClientFrameBytes + 1];
         var isOpen = false;
+        var seenAt = time.GetTimestamp();
         var limiter = new FrameLimiter(time);
         connection.SetDeadline(TimeSpan.FromSeconds(options.HelloTimeoutSeconds), CloseCode.ProtocolViolation);
         while (await connection.ReadAsync(buffer) is { } text)
@@ -136,6 +140,11 @@ internal sealed partial class ConnectionHandler(
             if (isOpen)
             {
                 connection.SetDeadline(TimeSpan.FromSeconds(options.IdleTimeoutSeconds), CloseCode.GoingAway);
+                if (time.GetElapsedTime(seenAt) >= _pauseBetweenSigns)
+                {
+                    seenAt = time.GetTimestamp();
+                    presence.Seen(connection.Identity.UserId, connection.Id);
+                }
             }
 
             // Before the text is parsed, so that a flood costs as little as possible.
@@ -168,7 +177,6 @@ internal sealed partial class ConnectionHandler(
                     break;
                 case { Type: "ping" }:
                     connection.TrySend(Frames.Write("pong", new { ServerTime = Now() }, time, frame.Id));
-                    presence.Seen(connection.Identity.UserId, connection.Id);
                     await IgnoreValkeyErrorsAsync(() => RefreshRouteAsync(connection), connection);
                     break;
                 case { Type: ReceiptReport.DeliveredType or ReceiptReport.ReadType }

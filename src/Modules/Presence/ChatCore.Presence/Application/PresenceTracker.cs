@@ -85,15 +85,20 @@ internal sealed partial class PresenceTracker(
     private async Task SweepAsync(CancellationToken stoppingToken)
     {
         var quietUntil = DateTimeOffset.MinValue;
+        var lastSuccess = time.GetUtcNow();
         while (!stoppingToken.IsCancellationRequested)
         {
             var wait = PresenceRules.SweepInterval;
             if (_isInterrupted && await TryAsync(SeeAllAsync))
             {
-                // While Valkey was away nobody could extend anything. The other gateways need a moment for theirs, or
-                // everybody would go offline and come back.
+                // While Valkey was away nobody could extend anything. The other gateways have to report theirs first, or
+                // everybody there would go offline and come back; after a longer time their clients try to connect up to
+                // a minute apart.
                 _isInterrupted = false;
-                quietUntil = time.GetUtcNow() + PresenceRules.Grace;
+                var now = time.GetUtcNow();
+                quietUntil = now + (now - lastSuccess > PresenceRules.ShortInterruption
+                    ? PresenceRules.ConnectionLifetime
+                    : PresenceRules.Grace);
             }
 
             if (!_isInterrupted && time.GetUtcNow() >= quietUntil)
@@ -103,6 +108,7 @@ internal sealed partial class PresenceTracker(
                     var now = time.GetUtcNow();
                     var sweep = await store.SettleDueAsync(now);
                     metrics.CountPublishes(sweep.Changes);
+                    lastSuccess = now;
                     wait = !sweep.IsComplete ? TimeSpan.Zero
                         : sweep.NextAt - now is { } next && next < wait ? next
                         : wait;

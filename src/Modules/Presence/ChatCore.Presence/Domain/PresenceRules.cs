@@ -18,6 +18,12 @@ internal static class PresenceRules
     /// <summary>How often "last seen" is stored while somebody stays online (ADR-0011 §2).</summary>
     public static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// After Valkey was away for longer than this, connections of all gateways may have run out: the last ping can be 25 s
+    /// older than the interruption.
+    /// </summary>
+    public static readonly TimeSpan ShortInterruption = TimeSpan.FromSeconds(30);
+
     /// <summary>The longest time until a gateway looks for people whose state is due.</summary>
     public static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(1);
 }

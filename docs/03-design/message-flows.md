@@ -385,10 +385,10 @@ sequenceDiagram
 |---|---|---|
 | Opening the app | Counts from `hello_ok` | At once |
 | Closing the tab, signing out, a gateway that stops | The connection counts for 5 s more (`ASSUMPTION`), so a page that reloads or moves to another gateway changes nothing | 5 to 6 s |
-| Network gone, browser or gateway killed | 60 s after the last ping | 60 to 61 s after that ping |
+| Network gone, browser or gateway killed | 60 s after the last sign of life | 60 to 61 s after it, normally the last ping |
 | Any of these within 10 s of the previous change | Waits until the 10 s are over; then the state at that moment counts, or nothing if the person is back | At most 10 s after the previous change |
 
-With several devices the last connection decides. Reports of the gateway go through a queue with a limit and never hold up a connection; one that is lost is made up for by the next ping. After an interruption of Valkey each gateway first reports all its connections again and settles nobody for 5 s, or everybody would go offline and come back.
+With several devices the last connection decides. Reports of the gateway go through a queue with a limit and never hold up a connection; one that is lost is made up for by the next ping. Every frame of the client is a sign of life, reported at most every 10 s. After an interruption of Valkey each gateway first reports all its connections again and settles nobody for 5 s, or for 60 s when the interruption was longer than 30 s, because the gateways find Valkey again up to a minute apart (`ASSUMPTION`). Otherwise everybody would go offline and come back.
 
 **Last seen** is the last sign of life: the last ping, or the moment of closing. The gateway notes it in Valkey when somebody goes offline, and every 5 minutes while they are online; the worker stores the notes every 2 s (`presence.last_seen`), without those about people who hide.
 

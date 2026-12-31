@@ -74,11 +74,11 @@ public sealed class PresenceTrackingTests(PresenceSystem presence) : IClassFixtu
         await using var stopping = System.Start("gateway");
         await using var before = await RealtimeClient.ConnectAsync(stopping, bob);
         await presence.WaitForStatusAsync(bob, "online", _limit);
-        using var publishes = new GaugeReader(System.Gateway2, "chat_presence_publishes_total");
 
         await stopping.DisposeAsync();
         await using var after = await RealtimeClient.ConnectAsync(System.Gateway1, bob);
 
+        // A change would stay for 10 s at least, so this sees every one.
         for (var seconds = 0; seconds < 12; seconds++)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), Token);
@@ -87,7 +87,25 @@ public sealed class PresenceTrackingTests(PresenceSystem presence) : IClassFixtu
 
         // The stopped gateway has reported its connection as closed, instead of leaving it to run out.
         Assert.Equal(1, await presence.Client.GetDatabase().SortedSetLengthAsync($"presence:{bob.Id}"));
-        Assert.Equal(0, publishes.Read("chat_presence_publishes_total"));
+    }
+
+    /// <summary>A browser slows down the timer of a tab in the background, but messages still get their answers.</summary>
+    [Fact]
+    public async Task Every_frame_is_a_sign_of_life()
+    {
+        var grace = User.Create();
+        await using var client = await RealtimeClient.ConnectAsync(System.Gateway1, grace);
+        await presence.WaitForStatusAsync(grace, "online", _limit);
+        var before = await EndsAtAsync();
+        await Task.Delay(TimeSpan.FromSeconds(11), Token);
+
+        await client.SendAsync("activity", new { state = "hidden" });
+        await Task.Delay(TimeSpan.FromSeconds(1), Token);
+
+        Assert.True(await EndsAtAsync() > before + 10_000);
+
+        async Task<double> EndsAtAsync() =>
+            Assert.Single(await presence.Client.GetDatabase().SortedSetRangeByRankWithScoresAsync($"presence:{grace.Id}")).Score;
     }
 
     [Fact]
