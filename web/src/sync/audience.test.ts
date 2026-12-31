@@ -48,6 +48,19 @@ test('at most 100: those of the tab that has changed last stay, and nobody shows
   expect(asked.at(-1)).toEqual(expect.arrayContaining(people(0, 80)));
 });
 
+test('a tab that only says that it is still there does not count as changed', () => {
+  audience.set('a', people(0, 80));
+  audience.set('b', people(200, 60));
+  const before = asked.length;
+  for (let round = 0; round < 3; round++) {
+    audience.sweep();
+    audience.set('b', people(200, 60));
+    audience.set('a', people(0, 80));
+  }
+  expect(asked).toHaveLength(before);
+  expect(asked.at(-1)).toEqual(expect.arrayContaining(people(200, 60)));
+});
+
 test('a tab that asks later learns what is known, and how old it is', () => {
   vi.useFakeTimers({ toFake: ['performance'] });
   try {

@@ -43,7 +43,12 @@ export function createAudience({ ask, tell }: AudienceOptions) {
   return {
     /** A tab wants to see these people, instead of those before. */
     set(tab: string, people: string[]) {
-      const before = lists.get(tab)?.people ?? [];
+      const list = lists.get(tab);
+      const before = list?.people ?? [];
+      if (list && people.length === before.length && people.every((id) => before.includes(id))) {
+        list.isSilent = false; // Only says that it is still there, so it keeps its place.
+        return;
+      }
       lists.delete(tab);
       if (people.length > 0) lists.set(tab, { people, isSilent: false });
       askForAll();

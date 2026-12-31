@@ -462,6 +462,20 @@ describe('what the tabs tell each other', () => {
     });
   });
 
+  test('what the others say while the page is frozen counts once it goes on', async () => {
+    const { tabs } = await start(1);
+    const { engine } = get(tabs, 0);
+    const other = new FakeChannel(`chat-core.tabs.${ME}`);
+    document.dispatchEvent(new Event('freeze'));
+    other.postMessage({ type: 'gone', id: 'c9' });
+    await quietly();
+    expect(engine.current().searches.get('c9')).toBeUndefined();
+    document.dispatchEvent(new Event('resume'));
+    await until(() => {
+      expect(engine.current().searches.get('c9')).toBe('missing');
+    });
+  });
+
   test('a tab that has crashed is no longer asked for after two rounds', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({
@@ -469,10 +483,11 @@ describe('what the tabs tell each other', () => {
       shouldAdvanceTime: true,
     });
     const { tabs, socket } = await start(3);
+    get(tabs, 0).engine.presence.watch('anh'); // The one with the connection does not forget itself.
     get(tabs, 1).engine.presence.watch('thu');
     get(tabs, 2).engine.presence.watch('huy');
     await until(() => {
-      expect(asksOf(socket).at(-1)).toHaveLength(2);
+      expect(asksOf(socket).at(-1)).toHaveLength(3);
     });
     get(tabs, 1).freeze(); // It says nothing any more, not even that it goes.
     get(tabs, 1).close();
@@ -480,7 +495,7 @@ describe('what the tabs tell each other', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       if (second % 10 === 0) socket.say('pong');
     }
-    expect(asksOf(socket).at(-1)).toEqual(['huy']);
+    expect([...(asksOf(socket).at(-1) ?? [])].sort()).toEqual(['anh', 'huy']);
   });
 
   test('the people on screen in all tabs are asked for, and all tabs learn about them', async () => {
