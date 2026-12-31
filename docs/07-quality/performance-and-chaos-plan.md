@@ -66,6 +66,18 @@ The gateways closed connections as slow 88 to 100 times per run in one group, bu
 
 **DoD of this document:** every `QS` from `QS-001` to `QS-022` (including the variant `QS-008b`) has a row in the table above with a measure and a measurement method. `QS-008` (failover with a standby) applies only to the reference topology and is not run in Phase 1.
 
+**Many live messages in the web client (STORY-0409, 2026-12-31):** measured on the same development machine, in front of the real servers, with Chromium. 10 people write 1,000 messages into one group at about 200 per second. Time from the arrival of the last frame until the page shows it, median (smallest to largest) of 5 runs; the last row is one single message:
+
+| Page | One change of the store per frame | Waiting frames together |
+|---|---|---|
+| Conversation open, at the end | not within 45 s; everything stored after 38.4 s (15.2–40.6) | 0.39 s (0.37–0.48) |
+| Conversation open, reader further up | 39.7 s (38.8–41.0) | 0.30 s (0.24–0.35) |
+| Another conversation open | 0.87 s (0.05–0.93) | 0.07 s (0.05–0.07) |
+| Only the list | 0.42 s (0.06–0.49) | 0.07 s (0.01–0.08) |
+| One message, conversation open | 36 ms (29–76) | 37 ms (32–46) |
+
+Typing beside it took at most 56 ms before and 40 ms after until the page had answered; no task was longer than 50 ms. The goal of 3 s and 200 ms stays an `ASSUMPTION`: no requirement names one. The test in `web/e2e/many-messages.e2e.ts` allows 15 s, five times the goal, for busy machines.
+
 ## 3. Additional chaos experiments
 
 | ID | Failure mode | Stimulus | Expected result |
