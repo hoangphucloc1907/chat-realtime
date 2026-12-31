@@ -164,8 +164,9 @@ internal sealed partial class PresenceViewers(
                     questions.TryAdd(new Question(person, IsViewer: false), 0);
                 }
 
-                // The answer normally comes at once. Without one, what was told before does not stay for ever.
-                if (!isLook || viewer.Unknown.Add(person) || !viewer.Told.ContainsKey(person))
+                // The answer normally comes at once. Without one, what was told before does not stay for ever,
+                // also if it was for an earlier list.
+                if (!isLook || viewer.Unknown.Add(person))
                 {
                     continue;
                 }
