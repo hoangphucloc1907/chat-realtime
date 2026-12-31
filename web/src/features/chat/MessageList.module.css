@@ -125,21 +125,23 @@
   max-width: 86%;
   padding: 8px 14px;
   border: 1px solid transparent;
-  border-radius: var(--radius-bubble);
+  border-radius: var(--radius-sheet);
   background: var(--bubble-in);
   /* Line breaks as they were written; words without spaces wrap. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.row:not([data-mine]) .bubble {
-  border-bottom-left-radius: var(--radius-bubble-tail);
-}
-
 .row[data-mine] .bubble {
-  border-bottom-right-radius: var(--radius-bubble-tail);
   background: var(--bubble-out);
   color: var(--on-bubble-out);
+}
+
+/* The colours of the page for selected text would not be seen here. */
+.row[data-mine] .bubble:not([data-state])::selection,
+.row[data-mine] .bubble:not([data-state]) a::selection {
+  background: var(--on-bubble-out);
+  color: var(--bubble-out);
 }
 
 .bubble a {
@@ -148,7 +150,14 @@
   unicode-bidi: isolate;
 }
 
-.row[data-mine] .bubble a {
+.row[data-mine] /* The colours of the page for selected text would not be seen here. */
+.row[data-mine] .bubble:not([data-state])::selection,
+.row[data-mine] .bubble:not([data-state]) a::selection {
+  background: var(--on-bubble-out);
+  color: var(--bubble-out);
+}
+
+.bubble a {
   color: inherit;
 }
 

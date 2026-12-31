@@ -5,13 +5,13 @@
   padding: 0 var(--space-5) var(--space-5);
   overflow-y: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
+  border-radius: var(--radius-sheet);
   background: var(--bg);
   color: var(--ink);
 }
 
 .dialog::backdrop {
-  background: var(--on-person);
+  background: light-dark(var(--ink), var(--side));
   opacity: 0.5;
 }
 
@@ -22,7 +22,7 @@
 }
 
 .dialog h2 {
-  font-size: var(--text-brand);
+  font-size: var(--text-name);
 }
 
 .dialog h3 {

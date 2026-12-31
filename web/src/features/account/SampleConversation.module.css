@@ -24,18 +24,16 @@
   max-width: 85%;
   padding: 10px var(--space-4);
   border: 1px solid transparent;
-  border-radius: var(--radius-bubble);
+  border-radius: var(--radius-sheet);
   font-size: var(--text-input);
 }
 
 .in {
-  border-bottom-left-radius: var(--radius-bubble-tail);
   background: var(--bg);
 }
 
 .out {
   align-self: flex-end;
-  border-bottom-right-radius: var(--radius-bubble-tail);
   background: var(--bubble-out);
   color: var(--on-bubble-out);
 }

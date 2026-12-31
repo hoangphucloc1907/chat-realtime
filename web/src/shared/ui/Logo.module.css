@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  font-size: var(--text-brand);
+  font-size: var(--text-name);
   font-weight: var(--weight-medium);
 }
 
