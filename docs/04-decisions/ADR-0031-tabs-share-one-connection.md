@@ -42,7 +42,7 @@ Makes the item "Multiple tabs" of [ADR-0018](./ADR-0018-client-state-sync.md) pr
 | Operational complexity | High: a request protocol between tabs, with time limits and repetition | Low: ten small messages without answers that anybody waits for | Medium: one more bundle, and a session for the worker |
 | Performance | Fewest requests | A conversation that is open in two tabs is read twice | Fewest requests |
 | Scalability | One connection per browser | One connection per browser | One connection per browser |
-| Cost | Rewrites the engine | About 640 lines | Rewrites the engine and the session |
+| Cost | Rewrites the engine | About 700 lines | Rewrites the engine and the session |
 | Risk | A frozen or slow tab holds up what others show and send | Two tabs may do the same for a moment; every step is safe to repeat | Not in Chrome for Android; the access token leaves the tab (ADR-0013) |
 | Lock-in | None | None | None |
 | Maturity | Common | Web Locks and `BroadcastChannel` are in every supported browser (`NFR-056`) | Older, less used |
@@ -56,7 +56,7 @@ Propose **B**.
 
 1. The lock `chat-core.connection.{user}` decides which tab connects, also in the background. The lock `chat-core.send.{user}.{conversation}` decides which tab sends for a conversation, as before.
 2. A tab that waits for more than 10 s asks over the channel. After two questions without an answer within 5 to 7.5 s each it takes the lock (`steal`), at most 25 s after the last sign of life (all `ASSUMPTION`). With a last ping up to 25 s earlier this stays below the 60 s of the gateway.
-3. A tab that the browser is about to freeze (`freeze`, `pagehide`) gives its locks back at once.
+3. A tab that the browser is about to freeze (`freeze`, `pagehide`) gives its locks back at once and does not touch the local store before it goes on.
 4. A tab without the connection reports what was read over REST (`POST …/read`), and asks over REST for what its screen shows.
 5. The channel never carries message content or tokens, only IDs, states and presence.
 6. Without Web Locks or `BroadcastChannel` every tab connects by itself while somebody looks at it, and the newest one replaces the others (`4002`).
