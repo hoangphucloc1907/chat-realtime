@@ -177,9 +177,10 @@ describe('the line where the user stopped reading', () => {
     };
     arrive();
     await pass(15_000);
-    expect(within(log()).getByText('Text 2')).toBeTruthy();
-    expect(within(log()).queryByText(/new message/)).toBeNull();
+    // The poll has its answer by now; storing and drawing it takes real time.
+    await within(log()).findByText('Text 2');
     await pass(1_000); // The poll that is running ends.
+    expect(within(log()).queryByText(/new message/)).toBeNull();
     look('hidden');
     arrive();
     look('visible');

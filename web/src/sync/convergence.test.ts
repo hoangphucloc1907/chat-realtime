@@ -367,14 +367,17 @@ describe('many frames at once', () => {
         ['anh', 0],
         ['thu', 0],
       ]);
-      history.routes[`GET /v1/conversations/${history.id}/receipts`] = () =>
-        Response.json({
+      let questions = 0;
+      history.routes[`GET /v1/conversations/${history.id}/receipts`] = () => {
+        questions++;
+        return Response.json({
           items: [...people].map(([user_id, seq]) => ({
             user_id,
             last_delivered_seq: seq,
             last_read_seq: seq,
           })),
         });
+      };
       const { engine, socket, stop } = await openAt(history);
       const { store } = engine;
       const frames: { type: string; data: object }[] = [];
@@ -437,7 +440,16 @@ describe('many frames at once', () => {
         { timeout: 4_000 },
       );
       failing.mockRestore();
+      const before = questions;
       socket?.say('resync_required', { reason: 'stream_trimmed' });
+      // It waits behind all other frames. Until its turn a load because of a gap may have brought all messages, and the
+      // engine calls itself current, while frames about receipts are still to be stored.
+      await vi.waitFor(
+        () => {
+          expect(questions).toBeGreaterThan(before);
+        },
+        { timeout: 4_000 },
+      );
       await vi.waitFor(
         async () => {
           expect(await store.messages.toArray()).toEqual(history.messages);
@@ -452,7 +464,7 @@ describe('many frames at once', () => {
         // Also what a frame would have said that was lost.
         expect(new Map(items.map((each) => [each.user_id, each.last_read_seq]))).toEqual(people);
       });
-      const before = byId(await state());
+      const reached = byId(await state());
 
       stop();
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -464,7 +476,7 @@ describe('many frames at once', () => {
         await again.engine.loadOlder(history.id, held.first);
       }
       await vi.waitFor(async () => {
-        expect(byId(await stateOf(again.engine))).toEqual(before);
+        expect(byId(await stateOf(again.engine))).toEqual(reached);
       });
     },
   );
