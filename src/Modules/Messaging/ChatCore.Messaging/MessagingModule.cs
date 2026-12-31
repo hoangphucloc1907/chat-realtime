@@ -60,6 +60,11 @@ public static class MessagingModule
             services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();
         }
 
+        if (configuration.GetAppRole() is AppRole.Worker)
+        {
+            services.AddSingleton<IMembershipQuery, PostgreSqlMembershipQuery>();
+        }
+
         if (configuration.GetAppRole() is AppRole.Worker && configuration.GetValue<bool>(RepairFlag))
         {
             services.AddFanoutRepair();

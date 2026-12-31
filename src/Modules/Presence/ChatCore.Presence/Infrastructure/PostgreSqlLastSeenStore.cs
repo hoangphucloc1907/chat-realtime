@@ -21,4 +21,12 @@ internal sealed class PostgreSqlLastSeenStore(NpgsqlDataSource dataSource) : ILa
         command.Parameters.AddWithValue("times", seen.Values.Select(at => at.UtcDateTime).ToArray());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    public async Task<DateTimeOffset?> FindAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT last_seen_at FROM presence.last_seen WHERE user_id = @user");
+        command.Parameters.AddWithValue("user", userId);
+        return await command.ExecuteScalarAsync(cancellationToken) is DateTime at ? new DateTimeOffset(at) : null;
+    }
 }

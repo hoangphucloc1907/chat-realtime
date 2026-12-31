@@ -15,7 +15,7 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
     private const string Unsaved = "presence:unsaved";
 
     // Assumption: long enough for people who were here lately. Whoever stays away longer is found in PostgreSQL.
-    private static readonly TimeSpan _stateLifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan StateLifetime = TimeSpan.FromDays(7);
 
     // presence:{user}        the connections, each with the time at which it ends
     // presence:state:{user}  status and at: what others were told, and when; last: "last seen" as told with offline;
@@ -40,7 +40,9 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
                 redis.call('HSET', key, 'last', state[3])
                 redis.call('HSET', '{{Unsaved}}', user, state[3])
               end
-              redis.call('PUBLISH', 'ch:presence:' .. user, '')
+              if redis.call('GET', 'presence:hidden:' .. user) ~= '1' then
+                redis.call('PUBLISH', 'ch:presence:' .. user, '')
+              end
               changed = 1
             end
           end
@@ -60,7 +62,7 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
         redis.call('ZADD', connections, now + {{Milliseconds(PresenceRules.ConnectionLifetime)}}, connection)
         redis.call('PEXPIRE', connections, {{Milliseconds(PresenceRules.ConnectionLifetime)}})
         redis.call('HSET', key, 'seen', now)
-        redis.call('PEXPIRE', key, {{Milliseconds(_stateLifetime)}})
+        redis.call('PEXPIRE', key, {{Milliseconds(StateLifetime)}})
         if now - tonumber(redis.call('HGET', key, 'saved') or 0) >= {{Milliseconds(PresenceRules.SaveInterval)}} then
           redis.call('HSET', key, 'saved', now)
           redis.call('HSET', '{{Unsaved}}', user, now)

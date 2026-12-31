@@ -5,4 +5,6 @@ internal interface ILastSeenStore
 {
     /// <summary>An earlier time than the stored one changes nothing.</summary>
     Task SaveAsync(IReadOnlyDictionary<Guid, DateTimeOffset> seen, CancellationToken cancellationToken);
+
+    Task<DateTimeOffset?> FindAsync(Guid userId, CancellationToken cancellationToken);
 }

@@ -56,6 +56,12 @@
       "chatcore.identity.contracts": {
         "type": "Project"
       },
+      "chatcore.messaging.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Platform": "[1.0.0, )"
+        }
+      },
       "chatcore.platform": {
         "type": "Project",
         "dependencies": {

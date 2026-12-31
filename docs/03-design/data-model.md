@@ -535,10 +535,14 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `presence:due` | sorted set | none; a person leaves it when they are offline and nothing waits | gateway | gateway | `user_id` → the time at which a gateway has to look at them again: a connection ends, or a change may be told (F08) |
 | `presence:unsaved` | hash | none; emptied by the worker | gateway | worker | `user_id` → "last seen" that is not in `presence.last_seen` yet |
 | `presence:active:{user_id}` | hash | 120 s | gateway | worker (Notification) | `device_id → epoch of the last visible time` |
-| `ch:presence:{user_id}` | Pub/Sub | — | gateway | gateway | Presence changes |
+| `presence:hidden:{user_id}` | string | 10 minutes | worker | gateway | `1` when nobody may see this person, nor they anybody (`BR-016`), otherwise `0`. Missing: not known |
+| `presence:acl-version:{user_id}` | string | 1 hour | worker | worker | Raised whenever something about the rights of this person is forgotten, so that an answer looked up before that is not stored (F08) |
+| `presence:asked` | set | none; emptied by the worker | gateway | worker | `viewer:{user_id}` or `person:{user_id}`: whose `user:shares` and `presence:hidden`, or whose `presence:hidden` and "last seen", a gateway has not found |
+| `ch:presence:{user_id}` | Pub/Sub | — | gateway, worker | gateway | Empty message: something about this person is different. What it is, the gateway reads together with the rights of each viewer |
+| `ch:presence-acl` | Pub/Sub | — | worker | gateway | User IDs, separated by commas: whom these people may see has changed |
 | `ch:typing:{conversation_id}` | Pub/Sub | — | gateway | gateway | Typing signals |
 | `conv:members:{conversation_id}` | hash | 1 hour | api | api | `version` (the `membership_version`), `members` (JSON array with the user IDs of the current members at that version). Used only for messages that were stored with the same version, for which these are exactly the recipients (`RV-006`); everything else reads PostgreSQL |
-| `user:shares:{user_id}` | set | 10 minutes | api | gateway | IDs of users sharing a conversation (presence rights, `BR-016`) |
+| `user:shares:{user_id}` | set | 10 minutes | worker (`presence-acl`) | gateway | IDs of the people whose status this person may see: those who share a conversation now (`BR-016`), later without blocked ones (`BR-018`), and `-`, so that it also exists for nobody. Missing: not known, neither yes nor no (F08) |
 | `auth:revoked:{session_id}` | string | 960 s: the longest lifetime of an access token that can be configured (15 minutes), 30 s of clock tolerance, 30 s margin | api, worker | api, gateway | Revoked session (ADR-0013); without Valkey the api reads `sessions.revoked_at` |
 | `rl:{scope}:{id}` | hash | per window | api, gateway | api, gateway | Token bucket (`BR-025`): `tokens`, `at` (clock of Valkey, ms). The ID is a user or conversation ID, a hash of the typed account name (also with a device ID or an address after it), or an IP address (IPv6: the /64 network) |
 | `events:{context}` | stream | 7 days / `MAXLEN` | worker (relay) | worker (consumer group) | CloudEvents |

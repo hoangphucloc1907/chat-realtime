@@ -182,7 +182,7 @@ The detailed rationale is in [ADR-0002](../04-decisions/ADR-0002-modular-monolit
 
 | Module | Responsibility | Data owned (schema) | Main public interfaces | Events published (examples) | Runs in role |
 |---|---|---|---|---|---|
-| Identity | Registration, sign-in, sessions, devices, profile, coordination of data export/deletion | `identity`: users, credentials, sessions, devices | `IUserDirectory`, `ISessionValidator` | `user.registered`, `user.deleted`, `session.revoked` | api, worker |
+| Identity | Registration, sign-in, sessions, devices, profile, coordination of data export/deletion | `identity`: users, credentials, sessions, devices | `IUserDirectory`, `ISessionValidator`, `IHiddenPeople` | `user.registered`, `user.deleted`, `session.revoked` | api, worker |
 | Messaging | Conversations, members, roles, messages, `seq`, reactions, receipts, sync | `messaging`: conversations, conversation_members, messages, reactions | `IMembershipQuery`, `IConversationHeads`, `IMessageTypeRegistry` | `message.created`, `message.edited`, `message.recalled`, `member.added`, `member.removed` | api, worker |
 | Realtime Gateway | Holds WebSocket connections, validates tickets, delivers events to devices, transient signals, draining | None in PostgreSQL; registry in Redis/Valkey | Streams `rt:gw:{id}` (in), `cmd:receipts` (out) | — | gateway |
 | Presence | Online, last seen, presence subscriptions, typing | `presence`: last_seen; TTL keys in Redis/Valkey | `IPresenceConnections`; `IPresenceQuery` (STORY-0505) | `presence.changed` (transient, not through the outbox) | gateway, worker |
