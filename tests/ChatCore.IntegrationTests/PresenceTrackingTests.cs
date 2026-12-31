@@ -4,7 +4,24 @@ using StackExchange.Redis;
 
 namespace ChatCore.IntegrationTests;
 
-/// <summary>Two gateways and a worker on a Valkey server that the tests may stop.</summary>
+/// <summary>
+/// The tests about presence share one system and run one after the other: a system of their own for each class would leave
+/// too few connections of the shared PostgreSQL server to the other tests.
+/// </summary>
+[CollectionDefinition(Name)]
+public sealed class PresenceTests : ICollectionFixture<PresenceSystem>
+{
+    public const string Name = "Presence";
+}
+
+/// <summary>For the same reason, but each class has a system of its own, whose Valkey server it stops or empties.</summary>
+[CollectionDefinition(Name)]
+public sealed class PresenceInterruptions
+{
+    public const string Name = "Presence interruptions";
+}
+
+/// <summary>Two gateways and a worker.</summary>
 public sealed class PresenceSystem(PostgreSqlFixture postgreSql) : IAsyncLifetime
 {
     public ValkeyServer Valkey { get; } = new();
@@ -44,7 +61,8 @@ public sealed class PresenceSystem(PostgreSqlFixture postgreSql) : IAsyncLifetim
 }
 
 /// <summary>FR-062 from the connection to Valkey and PostgreSQL; the rules of time are in <see cref="PresenceStoreContract"/>.</summary>
-public sealed class PresenceTrackingTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
+[Collection(PresenceTests.Name)]
+public sealed class PresenceTrackingTests(PresenceSystem presence)
 {
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
     private TestSystem System => presence.System;
@@ -167,6 +185,7 @@ public sealed class PresenceTrackingTests(PresenceSystem presence) : IClassFixtu
 }
 
 /// <summary>Apart, because these tests take Valkey away.</summary>
+[Collection(PresenceInterruptions.Name)]
 public sealed class PresenceWithoutValkeyTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
 {
     private TestSystem System => presence.System;
