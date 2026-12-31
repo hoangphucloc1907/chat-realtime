@@ -45,6 +45,7 @@ internal interface IVisibilityCache
 
     /// <summary>
     /// When somebody was last seen, unless a later time is known. Null: nothing is known, but the question is answered.
+    /// With <paramref name="isUnsaved"/> it is a new sign of life, which PostgreSQL does not have yet.
     /// </summary>
     Task StoreLastSeenAsync(Guid userId, DateTimeOffset? at, bool isUnsaved);
 }

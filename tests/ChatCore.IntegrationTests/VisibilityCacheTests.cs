@@ -168,6 +168,23 @@ public abstract class VisibilityCacheContract
         Assert.Equal(now.AddSeconds(80).ToUnixTimeMilliseconds(), (await LookAsync())?.LastSeenAt?.ToUnixTimeMilliseconds());
     }
 
+    /// <summary>The connection may break right after the change, before the next sign of life.</summary>
+    [Fact]
+    public async Task Whoever_was_online_when_they_showed_the_status_again_is_not_last_seen_before_that()
+    {
+        await StoreAsync(_viewer, isHiding: false, _person);
+        await StoreAsync(_person, isHiding: true, null);
+        var now = TimeProvider.System.GetUtcNow();
+        await Presence.SeeAsync(_person, Cluster.NewId(), now);
+        await Cache.StoreLastSeenAsync(_person, now.AddSeconds(40), isUnsaved: true);
+        await StoreAsync(_person, isHiding: false, null);
+        await Presence.SettleDueAsync(now.AddSeconds(61));
+
+        var status = await LookAsync();
+        Assert.Equal("offline", status?.Status);
+        Assert.Equal(now.AddSeconds(40).ToUnixTimeMilliseconds(), status?.LastSeenAt?.ToUnixTimeMilliseconds());
+    }
+
     [Fact]
     public async Task Questions_are_taken_once()
     {

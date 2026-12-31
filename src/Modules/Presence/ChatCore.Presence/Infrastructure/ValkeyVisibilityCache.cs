@@ -59,6 +59,9 @@ internal sealed class ValkeyVisibilityCache(IConnectionMultiplexer valkey) : IVi
         if at and at > tonumber(redis.call('HGET', key, 'last') or 0) and redis.call('HGET', key, 'status') ~= 'online' then
           redis.call('HSET', key, 'last', at)
         end
+        if at and ARGV[4] == '1' and at > tonumber(redis.call('HGET', key, 'seen') or 0) then
+          redis.call('HSET', key, 'seen', at)
+        end
         if at and ARGV[4] == '1' and at > tonumber(redis.call('HGET', 'presence:unsaved', ARGV[1]) or 0) then
           redis.call('HSET', 'presence:unsaved', ARGV[1], at)
         end
