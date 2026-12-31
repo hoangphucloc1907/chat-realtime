@@ -2,7 +2,7 @@ import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { session } from '../api/session';
 import { createHistory, type History } from '../test/history';
-import { ME, serve } from '../test/server';
+import { ME, problem, serve } from '../test/server';
 import { FakeSocket } from '../test/tabs';
 import { createEngine, type Engine } from './engine';
 import { deleteStores } from './store';
@@ -67,6 +67,18 @@ const reported = (socket: FakeSocket) =>
       .filter(({ type }) => type === 'ack_delivered')
       .flatMap(({ data }) => (data?.items ?? []).map(({ seq }) => seq)),
   );
+
+/** Nothing that arrives is stored until the returned function is called. */
+function holdBack({ store }: Engine) {
+  const together = store.together.bind(store);
+  let goOn: () => void = () => undefined;
+  const isReady = new Promise<void>((resolve) => (goOn = resolve));
+  const held = vi.spyOn(store, 'together').mockImplementation(async (work) => {
+    await isReady;
+    return together(work);
+  });
+  return { goOn, held };
+}
 
 describe('many frames at once', () => {
   test('1,000 messages are few changes of the store, without a request', async () => {
@@ -221,17 +233,23 @@ describe('what ends while many frames wait', () => {
   test('after signing out nothing is written any more (FR-004)', async () => {
     const history = createHistory(5, 5);
     const { engine, socket, stop } = await open(history);
-    const together = vi.spyOn(engine.store, 'together');
-    for (let count = 0; count < 500; count++) socket.say('message.new', { message: history.add() });
-    await vi.waitFor(() => {
-      expect(together).toHaveBeenCalledTimes(2);
+    const together = engine.store.together.bind(engine.store);
+    let calls = 0;
+    const hasStopped = new Promise<void>((resolve) => {
+      vi.spyOn(engine.store, 'together').mockImplementation((work) => {
+        // In the middle: the second change is on its way, and others wait.
+        if (++calls === 2) {
+          stop();
+          resolve();
+        }
+        return together(work);
+      });
     });
-    stop();
+    for (let count = 0; count < 500; count++) socket.say('message.new', { message: history.add() });
+    await hasStopped;
     await deleteStores();
-    const calls = together.mock.calls.length;
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(together.mock.calls.length).toBe(calls);
-    expect(calls).toBeLessThan(5);
+    expect(calls).toBe(2);
     const names = (await indexedDB.databases()).map(({ name }) => name);
     expect(names.filter((name) => name?.startsWith('chat-core.data.'))).toEqual([]);
   });
@@ -240,35 +258,90 @@ describe('what ends while many frames wait', () => {
     const history = createHistory(5, 5);
     const { engine, socket } = await open(history);
     const { store } = engine;
-    const together = store.together.bind(store);
-    let goOn: () => void = () => undefined;
-    const isReady = new Promise<void>((resolve) => (goOn = resolve));
-    const held = vi.spyOn(store, 'together').mockImplementation(async (work) => {
-      await isReady;
-      return together(work);
-    });
+    const { goOn, held } = holdBack(engine);
     const old = Array.from({ length: 400 }, () => ({ ...history.add(), id: crypto.randomUUID() }));
     for (const message of old) socket.say('message.new', { message });
     // The server has fewer messages now, and another one has the number of an old one.
     history.messages.length = 5;
     history.epoch = 2;
     history.add();
+    const stored = async () => (await store.messages.toArray()).map(({ id }) => id);
+    const expectRestored = () =>
+      vi.waitFor(async () => {
+        expect(await store.epoch()).toBe(2);
+        expect(await stored()).toEqual(history.messages.map(({ id }) => id));
+      });
+    // The list tells it first, as it does for another tab.
+    await engine.refresh();
+    await expectRestored();
+    goOn();
+    await vi.waitFor(() => {
+      expect(held.mock.calls.length).toBeGreaterThan(4);
+    });
     socket.onclose?.({ code: 1006 });
     await engine.connect();
-    const again = hello(history);
-    const stored = async () => (await store.messages.toArray()).map(({ id }) => id);
-    await vi.waitFor(async () => {
-      expect(await store.epoch()).toBe(2);
-      expect(await stored()).toEqual(history.messages.map(({ id }) => id));
-    });
-    // Only now it is their turn, and that of one from the new connection.
-    again.say('message.new', { message: history.add() });
-    goOn();
-    await vi.waitFor(async () => {
-      expect(held.mock.calls.length).toBeGreaterThan(4);
-      expect(await stored()).toEqual(history.messages.map(({ id }) => id));
-    });
+    hello(history).say('message.new', { message: history.add() });
+    await expectRestored();
     expect((await store.conversations.get('c1'))?.head.last_seq).toBe(7);
+  });
+
+  test('a removal from before an interruption does not take away what came after it', async () => {
+    const history = createHistory(5, 5);
+    const { engine, socket } = await open(history);
+    const { goOn } = holdBack(engine);
+    socket.say('membership.changed', { conversation_id: 'c1' });
+    // Somebody adds this user again while there is no connection, so no frame says so.
+    socket.onclose?.({ code: 1006 });
+    history.add();
+    await engine.connect();
+    hello(history);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    goOn();
+    await isCurrent(engine);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await engine.store.conversations.get('c1'))?.head.last_seq).toBe(6);
+    await engine.readThread('c1');
+    expect(await seqsOf(engine)).toEqual(upTo(6));
+  });
+
+  test('of too many also the end of an access counts, far down the list (BR-007)', async () => {
+    const history = createHistory(5, 5);
+    let isMember = true;
+    let isDown = false;
+    const far = () => ({
+      ...history.summary(),
+      id: 'far',
+      last_activity_at: '2026-12-01T00:00:00Z',
+      last_message: null,
+    });
+    history.routes['GET /v1/sync/inbox'] = ({ url }) => {
+      if (isDown) return problem(503, { code: 'unavailable' });
+      const answer = { data_epoch: 1, server_time: '2026-12-31T00:00:00Z' };
+      return new URL(url).searchParams.has('cursor')
+        ? Response.json({ ...answer, items: isMember ? [far()] : [] })
+        : Response.json({ ...answer, items: [history.summary()], next_cursor: 'next' });
+    };
+    history.routes['GET /v1/conversations/far/messages'] = () =>
+      isMember
+        ? Response.json({ items: [], has_more_before: false, has_more_after: false })
+        : problem(404, { code: 'not_found' });
+    const { engine, socket } = await open(history);
+    await engine.find('far');
+    expect(await engine.store.conversations.get('far')).toBeDefined();
+    isMember = false;
+    isDown = true;
+    socket.say('typing', {});
+    socket.say('membership.changed', { conversation_id: 'far' });
+    for (let count = 0; count < 2_100; count++) socket.say('typing', {});
+    await vi.waitFor(() => {
+      expect(engine.current().inboxProblem).not.toBeNull();
+    });
+    // The first attempt has failed; the next one still knows what it has to look for.
+    isDown = false;
+    await engine.refresh();
+    await vi.waitFor(async () => {
+      expect(await engine.store.conversations.get('far')).toBeUndefined();
+    });
   });
 
   test('after leaving nothing more is stored, and without access nothing stays (BR-007, BR-008)', async () => {

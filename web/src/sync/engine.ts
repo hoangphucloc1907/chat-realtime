@@ -122,6 +122,8 @@ interface Arrived {
   frame: ServerFrame;
   /** Of the connection that has brought it. */
   epoch: number | undefined;
+  /** The requests that had begun by then: their answers may be older than the frame. */
+  asked: number;
 }
 /** What to do once a change is stored, by its subject: only once for all frames that ask for the same. */
 type Then = Map<string, () => unknown>;
@@ -182,6 +184,8 @@ export function createEngine(userId: string) {
   /** Frames that are not stored yet. */
   const backlog: Arrived[] = [];
   let isApplying = false;
+  /** Ends when none of them waits any more. */
+  let applied = Promise.resolve();
   /** There may be something that is not here yet: no sync has got to its end since the last question. */
   let isBehind = true;
   /** How to end each pause, and whether the server has asked for it. */
@@ -270,6 +274,7 @@ export function createEngine(userId: string) {
       const { data, problem }: Result<InboxPage> = await readInbox(cursor);
       if (!isActive()) return;
       if (problem !== null) {
+        mustReadAll ||= isAllAsked;
         change({ inboxProblem: problem });
         return;
       }
@@ -1014,8 +1019,10 @@ export function createEngine(userId: string) {
       epochOfSocket = typeof epoch === 'number' ? epoch : undefined;
       wake();
       reports.startAgain();
-      // Whatever came before the connection is not an event.
-      void adoptEpoch(epoch)
+      // Whatever came before the connection is not an event. What still waits is older than the answers of the sync, and
+      // would undo them.
+      void applied
+        .then(() => adoptEpoch(epoch))
         .catch(() => undefined)
         .then(refresh);
     },
@@ -1035,12 +1042,14 @@ export function createEngine(userId: string) {
    */
   function receive(frame: ServerFrame) {
     if (backlog.length >= MOST_WAITING) {
-      // As after `resync_required`: the full sync brings what they would have said.
+      // As after `resync_required`: the full sync brings what they would have said. The whole list, because one of them may
+      // have been the end of an access (BR-007).
       backlog.length = 0;
+      mustReadAll = true;
       void refresh();
     }
-    backlog.push({ frame, epoch: epochOfSocket });
-    if (!isApplying) void applyBacklog();
+    backlog.push({ frame, epoch: epochOfSocket, asked: requests });
+    if (!isApplying) applied = applyBacklog();
   }
 
   async function applyBacklog() {
@@ -1055,10 +1064,11 @@ export function createEngine(userId: string) {
     const then: Then = new Map();
     try {
       await store.together(async (stored) => {
-        for (const { frame, epoch } of frames) {
+        for (const arrived of frames) {
+          const { epoch } = arrived;
           // From before a restore from a backup: its numbers belong to other messages now (RB-07).
           if (epoch !== undefined && stored !== undefined && epoch !== stored) continue;
-          await apply(frame, then);
+          await apply(arrived, then);
         }
       });
     } catch {
@@ -1080,7 +1090,7 @@ export function createEngine(userId: string) {
   }
 
   /** Changes only the store. Everything else belongs into `then`: the change may still fail, and is tried again. */
-  async function apply({ type, data }: ServerFrame, then: Then) {
+  async function apply({ frame: { type, data }, asked }: Arrived, then: Then) {
     switch (type) {
       case 'message.updated':
       case 'message.new': {
@@ -1143,7 +1153,7 @@ export function createEngine(userId: string) {
           }
         } else if (type === 'membership.changed' && typeof data.conversation_id === 'string') {
           const id = data.conversation_id;
-          forgotten.set(id, requests);
+          forgotten.set(id, Math.max(asked, forgotten.get(id) ?? 0));
           await store.forget(id);
           then.set(`gone ${id}`, () => {
             sayGone(id);
