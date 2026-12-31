@@ -6,13 +6,14 @@ related:
   - ./ADR-0008-delivery-semantics.md
   - ./ADR-0009-reconnect-multidevice-sync.md
   - ./ADR-0003-backend-language-framework.md
+  - ./ADR-0031-tabs-share-one-connection.md
 ---
 
 # ADR-0018: Web client architecture and client-side state sync
 
 ## Purpose & audience
 
-Fixes the web framework and how the client holds, updates and syncs conversation state. Audience: frontend engineers.
+Fixes the web framework and how the client holds, updates and syncs conversation state. The item "Multiple tabs" of the decision is supplemented by [ADR-0031](./ADR-0031-tabs-share-one-connection.md). Audience: frontend engineers.
 
 ## Context
 

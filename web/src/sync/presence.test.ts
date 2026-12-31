@@ -18,7 +18,7 @@ function start({ isOpen = true } = {}) {
     },
   });
   const tell = (user: string, status: string, seen: string | null = null) => {
-    presence.tell({ user_id: user, status, last_seen_at: seen }, TS);
+    presence.tell({ data: { user_id: user, status, last_seen_at: seen }, ts: TS });
   };
   return { state, lists, presence, tell };
 }
@@ -171,7 +171,7 @@ describe('what it knows', () => {
     const { presence, tell } = start();
     presence.watch(ANH);
     pass();
-    presence.tell({ user_id: 7, status: 'online' }, TS);
+    presence.tell({ data: { user_id: 7, status: 'online' }, ts: TS });
     tell(ANH, 'offline', 'yesterday');
     expect(presence.of(ANH)).toMatchObject({ status: 'offline', seenAt: null });
   });

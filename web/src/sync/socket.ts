@@ -15,7 +15,7 @@ export interface ServerFrame {
 }
 
 /** What the gateway closes with (realtime-protocol §13). */
-const REPLACED = 4002; // Another tab has taken over.
+const REPLACED = 4002; // Something else in this browser has connected, which does not share the connection.
 const TICKET_REFUSED = 4001;
 const SESSION_ENDED = 4003;
 const OUTDATED = 4009;
@@ -25,6 +25,8 @@ const PENALTY_SECONDS = 30;
 
 /** realtime-protocol §8: without an answer to this many pings the connection is dead. */
 const MISSED_PONGS = 2;
+/** realtime-protocol §8: after so long without a frame the gateway closes the connection, unless it says otherwise. */
+const DEFAULT_IDLE_TIMEOUT = 60_000;
 const DEFAULT_HEARTBEAT = 25_000;
 /** What the gateway can be set to (Gateway__HeartbeatSeconds). Anything else would send pings without a pause. */
 const SHORTEST_HEARTBEAT = 1_000;
@@ -36,8 +38,8 @@ const STABLE = 60_000;
 
 interface SocketOptions {
   isActive: () => boolean;
-  /** Whether somebody looks at the page. */
-  isSeen: () => boolean;
+  /** Whether to come back now after the connection has ended; otherwise once somebody looks at the page. */
+  mayReturn: () => boolean;
   onFrame: (frame: ServerFrame) => void;
   /** From now on every new message arrives; what came before has to be read. `data` is that of `hello_ok`. */
   onOpen: (data: ServerFrame['data']) => void;
@@ -50,24 +52,28 @@ interface SocketOptions {
 }
 
 /**
- * The WebSocket of this tab (realtime-protocol §2, §9). After connect() it keeps itself connected: after every end it
- * waits for a random time that grows with every failure, so that the clients of a gateway that died do not all come back
- * at once (FM-01). Everything also works without it, only later.
+ * The WebSocket, for the tab whose turn it is (realtime-protocol §2, §9). After connect() it keeps itself connected:
+ * after every end it waits for a random time that grows with every failure, so that the clients of a gateway that died do
+ * not all come back at once (FM-01). Everything also works without it, only later.
  */
 export function createSocket(options: SocketOptions) {
-  const { isActive, isSeen, onFrame, onOpen, onEnd, onSessionEnd, onOutdated } = options;
+  const { isActive, mayReturn, onFrame, onOpen, onEnd, onSessionEnd, onOutdated } = options;
   let socket: WebSocket | null = null;
   let isWanted = false;
   let isConnecting = false;
   let isOpen = false;
   let offered: unknown[] = [];
   let isFinal = false;
+  let isReplaced = false;
   let failures = 0;
   /** The server does not want to see this client before. */
   let notBefore = 0;
   let wasTicketRefused = false;
   let unanswered = 0;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let heartbeat: ReturnType<typeof setTimeout> | undefined;
+  /** When something has arrived last, and how long there may be nothing. */
+  let heardAt = 0;
+  let longestSilence = Infinity;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -76,7 +82,7 @@ export function createSocket(options: SocketOptions) {
     isWanted = true;
     clearTimeout(retry);
     retry = undefined;
-    if (socket !== null || isConnecting || isFinal || !isActive()) return;
+    if (socket !== null || isConnecting || isFinal || isReplaced || !isActive()) return;
     isConnecting = true;
     const { data, problem } = await requestTicket();
     isConnecting = false;
@@ -95,18 +101,21 @@ export function createSocket(options: SocketOptions) {
   const canGoOn = () => isWanted && isActive();
 
   function connectLater(problem: Problem = { code: 'network' }) {
-    if (isFinal || !canGoOn()) return;
+    if (isFinal || isReplaced || !canGoOn()) return;
     failures++;
     notBefore = Date.now() + (problem.retryAfterSeconds ?? 0) * 1_000;
     clearTimeout(retry);
-    // A tab in the background waits until somebody looks at it: a device has one connection, and coming back now would take
-    // it from the tab that is being read (4002). One connection for all of them comes with STORY-0405.
     retry = setTimeout(
       () => {
-        if (isSeen()) void connect();
+        if (mayReturn()) void connect();
       },
       pauseBefore(failures, problem, Math.random()),
     );
+  }
+
+  /** There may be a network again: an attempt that waits comes now. */
+  function hurry() {
+    if (retry !== undefined && Date.now() >= notBefore) void connect();
   }
 
   function send(type: string, data: object) {
@@ -120,6 +129,21 @@ export function createSocket(options: SocketOptions) {
       opened.close();
       connectLater();
     };
+    let interval = DEFAULT_HEARTBEAT;
+    // Begins again with every answer: a browser lets a chain of timers in a tab in the background go on only once per
+    // minute, but not a timer that begins with a message. With gaps of a minute the gateway closes the connection.
+    const pingLater = () => {
+      clearTimeout(heartbeat);
+      heartbeat = setTimeout(() => {
+        if (unanswered >= MISSED_PONGS) {
+          giveUp();
+          return;
+        }
+        unanswered++;
+        send('ping', {});
+        pingLater();
+      }, interval);
+    };
     deadline = setTimeout(giveUp, HANDSHAKE_TIMEOUT);
     opened.onopen = () => {
       send('hello', {
@@ -130,8 +154,16 @@ export function createSocket(options: SocketOptions) {
     opened.onmessage = ({ data }: MessageEvent<unknown>) => {
       const frame = read(data);
       if (frame === null || socket !== opened) return;
+      // The browser has stopped this page, or the computer was asleep. The gateway has given up long ago, and what still
+      // comes out of this connection is older than what another tab may have stored since.
+      if (isOpen && Date.now() - heardAt > longestSilence) {
+        giveUp();
+        return;
+      }
+      heardAt = Date.now();
       unanswered = 0;
       if (frame.type !== 'hello_ok') {
+        if (frame.type === 'pong') pingLater();
         onFrame(frame);
         return;
       }
@@ -143,22 +175,18 @@ export function createSocket(options: SocketOptions) {
       clearTimeout(deadline);
       deadline = setTimeout(() => (failures = 0), STABLE);
       const asked = Number(frame.data.heartbeat_interval_ms);
-      const interval =
+      interval =
         asked >= SHORTEST_HEARTBEAT && asked <= LONGEST_HEARTBEAT ? asked : DEFAULT_HEARTBEAT;
-      heartbeat = setInterval(() => {
-        if (unanswered >= MISSED_PONGS) {
-          giveUp();
-          return;
-        }
-        unanswered++;
-        send('ping', {});
-      }, interval);
+      const idle = Number(frame.data.idle_timeout_ms);
+      longestSilence = Math.max(idle > interval ? idle : DEFAULT_IDLE_TIMEOUT, 2 * interval);
+      pingLater();
       onOpen(frame.data);
     };
     opened.onclose = ({ code }) => {
       if (socket !== opened) return;
       detach();
-      if (code === REPLACED || code === OUTDATED) isFinal = true;
+      if (code === REPLACED) isReplaced = true;
+      if (code === OUTDATED) isFinal = true;
       if (code === OUTDATED) onOutdated();
       if (code === SESSION_ENDED) onSessionEnd();
       if (code === TICKET_REFUSED && !wasTicketRefused) {
@@ -176,7 +204,7 @@ export function createSocket(options: SocketOptions) {
   }
 
   function detach() {
-    clearInterval(heartbeat);
+    clearTimeout(heartbeat);
     clearTimeout(deadline);
     socket = null;
     unanswered = 0;
@@ -187,9 +215,13 @@ export function createSocket(options: SocketOptions) {
 
   return {
     connect,
-    /** There may be a network again, or somebody looks at the page: an attempt that waits comes now. */
-    hurry() {
-      if (retry !== undefined && Date.now() >= notBefore) void connect();
+    hurry,
+    /** Somebody looks at the page. Only then it takes a connection back that something else has replaced. */
+    look() {
+      if (isReplaced && isWanted) {
+        isReplaced = false;
+        void connect();
+      } else hurry();
     },
     isOpen: () => isOpen,
     /** Whether the gateway of the open connection knows this capability. */
@@ -197,6 +229,7 @@ export function createSocket(options: SocketOptions) {
     send,
     close() {
       isWanted = false;
+      isReplaced = false;
       clearTimeout(retry);
       retry = undefined;
       const opened = socket;

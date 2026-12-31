@@ -2,7 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
 import { session } from '../api/session';
 import { createEngine, type Engine } from '../sync/engine';
-import { deleteStores } from '../sync/store';
+import { canTakeTurns } from '../shared/tabs';
+import { deleteStores, isStoreAsleep } from '../sync/store';
 import { keepFresh } from './keepFresh';
 import { openedConversations } from './openedConversations';
 import { createPeople } from './people';
@@ -15,11 +16,17 @@ const readConversations = ({ store, userId }: Engine) =>
     opened: openedConversations(userId),
   }));
 
-/** What the store cannot answer (it is closed after signing out, or the browser blocks it) is not there. */
+/**
+ * What the store cannot answer (it is closed after signing out, or the browser blocks it) is not there. While the page is
+ * frozen nobody asks it, and what was there last stays.
+ */
 export const orNothing = <Data>(query: () => Promise<Data>) => {
+  let last: Data | undefined;
   return async () => {
+    if (isStoreAsleep()) return last;
     try {
-      return await query();
+      last = await query();
+      return last;
     } catch {
       return undefined;
     }
@@ -34,10 +41,10 @@ export function useLiveEngine(userId: string) {
   });
   useEffect(() => {
     const stop = engine.start();
-    // Not for a tab that was opened in the background: it would take the connection from the one that somebody reads,
-    // because a device has only one (4002).
+    // Where tabs cannot take turns, not one that was opened in the background: it would take the connection from the one
+    // that somebody reads, because a device has only one (4002).
     const connectOnceSeen = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (!canTakeTurns() && document.visibilityState !== 'visible') return;
       document.removeEventListener('visibilitychange', connectOnceSeen);
       void engine.connect();
     };

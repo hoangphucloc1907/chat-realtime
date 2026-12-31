@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
 import { ME, problem, serve, signedIn, TICKET } from '../test/server';
-import { FakeSocket } from '../test/tabs';
+import { FakeSocket, withoutTurns } from '../test/tabs';
 import { version } from '../../package.json';
 import { createEngine, type Engine } from './engine';
 import { deleteStores } from './store';
@@ -891,7 +891,18 @@ describe('several things at once', () => {
     expect(server.asked.filter((path) => path.includes('changes'))).toEqual([]);
   });
 
-  test('a tab that nobody looks at does not take the connection back', async () => {
+  test('the connection comes back also while nobody looks at the tab that has it', async () => {
+    const { engine, socket } = await online(createServer(), []);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    socket?.onclose?.({ code: 1001 });
+    await welcome(2);
+    await until(() => {
+      expect(engine.isCurrent()).toBe(true);
+    });
+  });
+
+  test('without Web Locks a tab that nobody looks at does not take the connection back', async () => {
+    withoutTurns();
     const { socket } = await online(createServer(), []);
     const look = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     socket?.onclose?.({ code: 1006 });

@@ -94,7 +94,7 @@ test('two tabs: every message is in both, once and in the same order', async ({
   const second = await context.newPage();
   const socketOfSecond = watchSocket(second);
   await second.goto(`/c/${id}`);
-  await socketOfSecond.ready(); // The gateway has closed the one of the first tab (4002).
+  await expect(composer(second)).toBeVisible();
   const connections = socket.opened.length;
 
   await Promise.all([
@@ -120,10 +120,10 @@ test('two tabs: every message is in both, once and in the same order', async ({
     }
   }).toPass({ timeout: 10_000 });
   await expect(page.getByText('Waiting for the network')).toHaveCount(0);
-  // The first tab does not take the connection back, or the two would take turns for ever.
+  // Both use the connection of the first tab (STORY-0405).
   await page.waitForTimeout(16_000);
   expect(socket.opened).toHaveLength(connections);
-  expect(socketOfSecond.opened).toHaveLength(1);
+  expect(socketOfSecond.opened).toHaveLength(0);
 });
 
 test('signing out in one tab deletes the messages for all of them (FR-004)', async ({

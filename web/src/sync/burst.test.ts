@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { session } from '../api/session';
 import { createHistory, type History } from '../test/history';
 import { ME, problem, serve } from '../test/server';
-import { FakeSocket } from '../test/tabs';
+import { FakeSocket, withoutTurns } from '../test/tabs';
 import { createEngine, type Engine } from './engine';
 import { deleteStores } from './store';
 
@@ -395,6 +395,7 @@ describe('what ends while many frames wait', () => {
   });
 
   test('two tabs that get the same frames have each message once', async () => {
+    withoutTurns(); // Or only one of them would connect.
     const history = createHistory(5, 5);
     const { engine, socket } = await open(history);
     const other = createEngine(ME);

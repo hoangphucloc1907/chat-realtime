@@ -9,14 +9,27 @@ import {
 } from '../api/messages';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
+import { canTakeTurns, hasChannels, openChannel } from '../shared/tabs';
+import { createAudience } from './audience';
 import { isPageOld, type Place } from './core/conversations';
 import { isHeld, type Held } from './core/messages';
 import { applyReceipt, applySummary } from './core/receipts';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
-import { createPresence, PRESENCE } from './presence';
+import { createPresence, PRESENCE, type PresenceNews } from './presence';
 import { createReports } from './reports';
 import { createSocket, RECEIPTS, type ServerFrame } from './socket';
-import { deleteStores, isListed, LocalStore, type Page, type Pending } from './store';
+import {
+  deleteStores,
+  isListed,
+  isStoreAsleep,
+  letStoreSleep,
+  LocalStore,
+  readStoreAgain,
+  wakeStore,
+  type Page,
+  type Pending,
+} from './store';
+import { createTurns, type TurnNews } from './turns';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -126,13 +139,50 @@ interface Arrived {
   /** The requests that had begun by then: their answers may be older than the frame. */
   asked: number;
 }
+/** ASSUMPTION: how often the tab with the connection finds out which of the others are still there. */
+const ROUND = 30_000;
+
+/** The connection of this browser, whichever tab has it. */
+interface Connection {
+  /** Another one for each WebSocket; null while there is none. */
+  id: string | null;
+  hasPresence: boolean;
+  epoch: number | undefined;
+}
+const NO_CONNECTION: Connection = { id: null, hasPresence: false, epoch: undefined };
+
+/** What the tabs of one account tell each other. Never a message or a token: the store has the messages. */
+type News =
+  | TurnNews
+  /** The user does not want to wait any more. */
+  | { type: 'wake' }
+  /** Somebody looks at another tab. */
+  | { type: 'look' }
+  /** Something waits to be sent. All tabs get in line, so whoever is left sends it when the others are gone. */
+  | { type: 'queued'; id: string }
+  /** A new tab asks what there is. */
+  | { type: 'hello' }
+  | { type: 'connection'; connection: Connection }
+  /** The tab with the connection asks whom the others want to see. */
+  | { type: 'who' }
+  | { type: 'watch'; tab: string; people: string[] }
+  | { type: 'presence'; news: PresenceNews }
+  /** The store has another epoch now, and what the tabs have in memory is from before (RB-07). */
+  | { type: 'epoch'; epoch: number }
+  /** Messages were deleted, or receipts are not complete: a tab that shows them reads them again. */
+  | { type: 'dropped'; ids: string[] }
+  /** Nobody has access to this conversation any more (BR-007). */
+  | { type: 'gone'; id: string }
+  | { type: 'receipts'; id: string };
+
 /** What to do once a change is stored, by its subject: only once for all frames that ask for the same. */
 type Then = Map<string, () => unknown>;
 
 /**
  * The sync engine of one account in one tab (ADR-0018): the only place that writes to the local store. It reads over REST,
  * applies the events of the WebSocket and sends what waits in the queue. Several tabs may run one each: every change is a
- * transaction that can be repeated, and only one tab at a time sends for a conversation.
+ * transaction that can be repeated, and only one tab at a time sends for a conversation. One of them has the connection
+ * and stores the events for all; the others read only what their own screen needs.
  */
 export function createEngine(userId: string) {
   const store = new LocalStore(userId);
@@ -172,8 +222,16 @@ export function createEngine(userId: string) {
   /** When conversations were deleted, so that an answer to an earlier request does not bring them back. */
   const forgotten = new Map<string, number>();
   let requests = 0;
+  const tab = crypto.randomUUID();
   /** The other tabs of this account. */
   let tabs: BroadcastChannel | null = null;
+  const tell = (news: News) => tabs?.postMessage(news);
+  let turns = createTurns(tell);
+  /** The connection is the turn of this tab; the function gives it up for good. */
+  let endLead: (() => void) | null = null;
+  let isInLine = false;
+  /** What the tab with the connection has said last; undefined before that. */
+  let shared: Connection | undefined;
   let queuedLoad: Promise<void> | null = null;
   let lastSync = 0;
   /** Everything was deleted: the open conversations are read as soon as the list has brought them back. */
@@ -222,6 +280,10 @@ export function createEngine(userId: string) {
     sayGone(id);
   }
   const sayGone = (id: string) => {
+    tell({ type: 'gone', id });
+    sayGoneHere(id);
+  };
+  const sayGoneHere = (id: string) => {
     change({ searches: new Map(status.searches).set(id, 'missing') });
   };
 
@@ -311,7 +373,7 @@ export function createEngine(userId: string) {
     if (startedAt !== undefined) await store.setSynced(startedAt);
     if (mustReadOpen) {
       mustReadOpen = false;
-      readDropped([...openThreads.keys()]);
+      readDroppedHere([...openThreads.keys()]);
     }
     const hadProblem = status.inboxProblem !== null;
     // The server answers again, so searches that failed may start again. Not after every load: a page that always fails
@@ -344,6 +406,7 @@ export function createEngine(userId: string) {
     // Another tab may have done it. What this one knows is just as old.
     const isOther = epochSeen !== undefined && epochSeen !== epoch;
     epochSeen = epoch;
+    if (wasEmptied) tell({ type: 'epoch', epoch });
     if (!wasEmptied && !isOther) return false;
     change({ unlisted: new Map(), searches: new Map(), threads: new Map() });
     for (const id of openThreads.keys()) arrive(id, 0);
@@ -374,6 +437,10 @@ export function createEngine(userId: string) {
 
   /** Their messages belonged to a membership that is over. */
   function readDropped(ids: string[]) {
+    if (ids.length > 0) tell({ type: 'dropped', ids });
+    readDroppedHere(ids);
+  }
+  function readDroppedHere(ids: string[]) {
     for (const id of ids) if (openThreads.has(id)) void readThread(id).then(() => loadReceipts(id));
   }
 
@@ -867,10 +934,12 @@ export function createEngine(userId: string) {
 
   /** After a change of the members that does not say how far those who are there now have read. */
   async function checkReceipts(id: string) {
-    if (openThreads.has(id) && (await store.areReceiptsOld(id))) askReceiptsSoon(id);
+    if (await store.areReceiptsOld(id)) askReceiptsSoon(id);
   }
   const askReceiptsSoon = (id: string) => {
     if (openThreads.has(id)) soon(`receipts ${id}`, () => loadReceipts(id));
+    // One answer is enough for all.
+    else tell({ type: 'receipts', id });
   };
 
   // The queue (FR-050)
@@ -887,6 +956,7 @@ export function createEngine(userId: string) {
       mayBeStored: false,
       isRefused: false,
     });
+    tell({ type: 'queued', id });
     void deliver(id);
   }
 
@@ -900,6 +970,7 @@ export function createEngine(userId: string) {
       isRefused: false,
     });
     wakeAllTabs();
+    tell({ type: 'queued', id: pending.conversation_id });
     void deliver(pending.conversation_id);
   }
 
@@ -914,8 +985,9 @@ export function createEngine(userId: string) {
   }
 
   /**
-   * Sends what waits in one conversation, one after the other in the order in which it was written. The lock is there for
-   * the other tabs: whoever has it sends for all of them, and when that tab closes, the next one goes on.
+   * Sends what waits in one conversation, one after the other in the order in which it was written. Only the tab whose turn
+   * it is does so, for all of them, and when that tab closes or is frozen, the next one goes on. It begins with the same
+   * message, which the server stores only once (ADR-0008), and nobody sends one before the server has the one before it.
    */
   async function deliver(id: string) {
     if (delivering.has(id)) {
@@ -923,38 +995,36 @@ export function createEngine(userId: string) {
       return;
     }
     delivering.add(id);
-    try {
-      await navigator.locks.request(`chat-core.send.${userId}.${id}`, async () => {
-        for (let failures = 0; isActive();) {
-          try {
-            if (!(await sendNext(id))) return;
-            failures = 0;
-          } catch {
-            // The browser does not store what has happened. After signing out that is on purpose; otherwise the message is
-            // still in the queue, and sending it again changes nothing at the server.
-            failures++;
-            await pause(pauseBefore(failures, unknown, 1), false);
-          }
+    await turns.take(`chat-core.send.${userId}.${id}`, async (lost) => {
+      const isLost = () => lost.aborted;
+      for (let failures = 0; isActive() && !isLost();) {
+        try {
+          if (!(await sendNext(id, isLost))) return;
+          failures = 0;
+        } catch {
+          // The browser does not store what has happened. After signing out that is on purpose; otherwise the message is
+          // still in the queue, and sending it again changes nothing at the server.
+          failures++;
+          await pause(pauseBefore(failures, unknown, 1), false);
         }
-      });
-    } catch {
-      // The browser has no locks for a page that is closing.
-    }
+      }
+    });
     delivering.delete(id);
     if (askedAgain.delete(id) && isActive()) void deliver(id);
   }
 
   /** False when nothing waits any more. */
-  async function sendNext(id: string): Promise<boolean> {
+  async function sendNext(id: string, isLost: () => boolean): Promise<boolean> {
     const [next] = await store.pending_messages
       .where('conversation_id')
       .equals(id)
       .filter(({ isRefused }) => !isRefused)
       .sortBy('order');
     if (next?.order === undefined) return false;
-    // While it is on its way nobody may delete it.
-    if (next.problem !== null) await store.pending_messages.update(next.order, { problem: null });
-    if (!isActive()) return false;
+    // While it is on its way nobody may delete it. This tab may be gone before the answer comes, and then nobody knows
+    // whether the server has the message.
+    await store.pending_messages.update(next.order, { problem: null, mayBeStored: true });
+    if (!isActive() || isLost()) return false;
     const { data, problem } = await sendMessage(id, {
       client_msg_id: next.client_msg_id,
       type: 'text',
@@ -969,13 +1039,15 @@ export function createEngine(userId: string) {
       if (missing.isSummaryUnsure) void loadInbox();
       return true;
     }
+    if (isLost()) return false; // Whoever sends it now finds out for themselves.
     if (isTemporary(problem)) {
       const attempts = next.attempts + 1;
       const mayBeStored = next.mayBeStored || isUncertain(problem);
       await store.pending_messages.update(next.order, { attempts, problem, mayBeStored });
       await pause(pauseBefore(attempts, problem, Math.random()), problem.code === 'rate_limited');
     } else {
-      await store.pending_messages.update(next.order, { problem, isRefused: true });
+      const { mayBeStored } = next;
+      await store.pending_messages.update(next.order, { problem, mayBeStored, isRefused: true });
     }
     return true;
   }
@@ -1000,7 +1072,7 @@ export function createEngine(userId: string) {
   /** The tab that sends may be another one, and it sleeps with the lock. */
   function wakeAllTabs() {
     wake(true);
-    tabs?.postMessage('wake');
+    tell({ type: 'wake' });
   }
 
   async function deliverAll() {
@@ -1013,18 +1085,169 @@ export function createEngine(userId: string) {
   // Events (realtime-protocol §6, §7)
 
   const isSeen = () => document.visibilityState === 'visible';
+  const connection = () => (endLead !== null ? ownConnection : (shared ?? NO_CONNECTION));
   const presence = createPresence({
-    canAsk: () => socket.offers(PRESENCE),
+    canAsk: () => connection().hasPresence,
     isSeen,
     send: (people) => {
-      socket.send('presence_subscribe', { user_ids: people });
+      if (endLead !== null) audience.set(tab, people);
+      else tell({ type: 'watch', tab, people });
     },
   });
+  const audience = createAudience({
+    ask: (people) => {
+      if (socket.offers(PRESENCE)) socket.send('presence_subscribe', { user_ids: people });
+    },
+    tell: (news) => {
+      presence.tell(news);
+      tell({ type: 'presence', news });
+    },
+  });
+  let ownConnection = NO_CONNECTION;
+  function setConnection(next: Connection) {
+    ownConnection = next;
+    audience.forget();
+    // Not after the turn was lost: another tab speaks for the connection by then.
+    if (endLead !== null) tell({ type: 'connection', connection: next });
+  }
+
+  /**
+   * Gets in line for the connection. One tab has it for all of this browser, also while nobody looks at it; when that tab
+   * closes, crashes or is frozen, the next one connects. The promise ends after the first attempt of this tab.
+   */
+  function connect(): Promise<void> {
+    if (endLead !== null) return socket.connect();
+    if (isInLine) return Promise.resolve();
+    isInLine = true;
+    const line = turns;
+    return new Promise((resolve) => {
+      void line
+        .take(`chat-core.connection.${userId}`, async (lost) => {
+          const isOver = new Promise<void>((end) => {
+            endLead = end;
+          });
+          shared = undefined;
+          presence.end();
+          setConnection(NO_CONNECTION);
+          const round = setInterval(() => {
+            audience.sweep();
+            audience.set(tab, presence.asked());
+            tell({ type: 'who' });
+          }, ROUND);
+          lost.addEventListener('abort', () => {
+            clearInterval(round);
+            endLead = null;
+            socket.close();
+            // What the new one has said may have come before this tab knew that its turn is lost.
+            tell({ type: 'hello' });
+          });
+          await socket.connect();
+          resolve();
+          await isOver;
+          clearInterval(round);
+          endLead = null;
+        })
+        .then(() => {
+          if (line === turns) isInLine = false;
+        });
+    });
+  }
+
+  /** What the others have said about the store while this page was frozen, each once. */
+  const missed = new Map<string, News>();
+
+  function hear(news: News) {
+    if (isStoreAsleep()) {
+      // The rest is only about that moment.
+      if (['gone', 'epoch', 'dropped', 'receipts', 'queued'].includes(news.type))
+        missed.set(JSON.stringify(news), news);
+      return;
+    }
+    switch (news.type) {
+      case 'ask':
+      case 'held':
+        turns.hear(news);
+        break;
+      case 'wake':
+        wake(true);
+        break;
+      case 'look':
+        if (endLead !== null) socket.look();
+        break;
+      case 'queued':
+        if (canTakeTurns()) void deliver(news.id);
+        break;
+      case 'hello':
+        if (endLead !== null) tell({ type: 'connection', connection: ownConnection });
+        break;
+      case 'connection':
+        if (endLead === null) follow(news.connection);
+        break;
+      case 'who':
+        if (presence.asked().length > 0) tell({ type: 'watch', tab, people: presence.asked() });
+        break;
+      case 'watch':
+        if (endLead !== null) audience.set(news.tab, news.people);
+        break;
+      case 'presence':
+        if (endLead === null) presence.tell(news.news);
+        break;
+      case 'epoch':
+        void adoptEpoch(news.epoch)
+          .then((isOther) => (isOther ? loadInbox() : undefined))
+          .catch(() => undefined);
+        break;
+      case 'dropped':
+        readDroppedHere(news.ids);
+        break;
+      case 'gone':
+        void hearGone(news.id).catch(() => undefined);
+        break;
+      case 'receipts':
+        if (openThreads.has(news.id)) askReceiptsSoon(news.id);
+        break;
+      default: // From a newer version in another tab.
+    }
+  }
+
+  /** An answer that this tab still waits for must not bring it back. */
+  async function hearGone(id: string) {
+    forgotten.set(id, Math.max(requests, forgotten.get(id) ?? 0));
+    sayGoneHere(id);
+    // One has come a moment ago, or they have access again. The whole list knows.
+    if ((await store.conversations.get(id)) === undefined) return;
+    mustReadAll = true;
+    void loadInbox();
+  }
+
+  /** Another tab has the connection, and says how it is. */
+  function follow(next: Connection) {
+    const before = shared;
+    shared = next;
+    if (before?.id === next.id) return;
+    if (next.id === null) presence.end();
+    else {
+      reports.startAgain();
+      presence.begin();
+    }
+    // The other tab catches up as well, but not with what only this screen shows. In the background that waits: the page
+    // reads everything again when somebody comes back to it (keepFresh).
+    if (next.id === null || before === undefined) return;
+    isBehind = true;
+    if (isSeen()) void refresh();
+  }
+
   const socket = createSocket({
     isActive,
-    isSeen,
+    // Without turns it would take the connection from the tab that somebody reads: a device has only one (4002).
+    mayReturn: () => canTakeTurns() || isSeen(),
     onOpen: ({ data_epoch: epoch }) => {
       epochOfSocket = typeof epoch === 'number' ? epoch : undefined;
+      setConnection({
+        id: crypto.randomUUID(),
+        hasPresence: socket.offers(PRESENCE),
+        epoch: epochOfSocket,
+      });
       wake();
       reports.startAgain();
       presence.begin();
@@ -1035,9 +1258,13 @@ export function createEngine(userId: string) {
         .catch(() => undefined)
         .then(refresh);
     },
-    onEnd: presence.end,
+    onEnd: () => {
+      setConnection(NO_CONNECTION);
+      presence.end();
+    },
     onOutdated: () => {
       change({ isOutdated: true });
+      endLead?.(); // Another tab may have the new version.
     },
     onFrame: receive,
     onSessionEnd: () => {
@@ -1052,7 +1279,7 @@ export function createEngine(userId: string) {
    */
   function receive(frame: ServerFrame) {
     if (frame.type === 'presence') {
-      presence.tell(frame.data, frame.ts); // Not stored: it would be wrong after a reload.
+      audience.hear({ data: frame.data, ts: frame.ts }); // Not stored: it would be wrong after a reload.
       return;
     }
     if (backlog.length >= MOST_WAITING) {
@@ -1201,6 +1428,7 @@ export function createEngine(userId: string) {
     const sync = ++lastSync;
     isBehind = true;
     await Promise.all([loadInbox(), ...[...openThreads.keys()].map(readThread)]);
+    if (!hasChannels()) readStoreAgain();
     for (const id of openThreads.keys()) {
       void loadReceipts(id);
     }
@@ -1236,7 +1464,8 @@ export function createEngine(userId: string) {
   const onVisible = () => {
     presence.look();
     if (isSeen()) {
-      socket.hurry();
+      if (endLead !== null) socket.look();
+      else tell({ type: 'look' });
       for (const id of openThreads.keys()) {
         // A tab that was opened in the background may have a place by now, but nobody has been there.
         changeThread(id, { visit: null });
@@ -1248,6 +1477,20 @@ export function createEngine(userId: string) {
   };
   const onLeave = () => {
     reports.flush(true);
+    onFreeze();
+  };
+  /** The browser stops this page now, and maybe for ever. What it holds goes to the other tabs at once. */
+  const onFreeze = () => {
+    tell({ type: 'watch', tab, people: [] });
+    turns.pause();
+    letStoreSleep();
+  };
+  const onResume = () => {
+    turns.resume();
+    wakeStore();
+    for (const news of missed.values()) hear(news);
+    missed.clear();
+    tell({ type: 'hello' });
   };
 
   return {
@@ -1285,30 +1528,42 @@ export function createEngine(userId: string) {
     discard,
     /** Whether everything arrives by itself, so that nobody has to ask every 15 s. */
     isCurrent: () =>
-      socket.isOpen() &&
+      connection().id !== null &&
+      // After a restore its events are left out until it is a new one (RB-07).
+      (connection().epoch ?? epochSeen) === (epochSeen ?? connection().epoch) &&
       !isBehind &&
       status.inboxProblem === null &&
       [...openThreads.keys()].every((id) => {
         const { problem, line } = status.threads.get(id) ?? IDLE;
         return problem === null && line !== 'failed' && !receiptsFailed.has(id);
       }),
-    isLive: socket.isOpen,
+    isLive: () => connection().id !== null,
     presence,
-    connect: socket.connect,
+    connect,
     /** Goes on with what earlier visits have left. Returns how to stop. */
     start() {
       isStopped = false;
+      wakeStore();
+      missed.clear();
       void deleteStores(userId).catch(() => undefined);
       void deliverAll().catch(() => undefined);
-      tabs = new BroadcastChannel(`chat-core.wake.${userId}`);
-      tabs.onmessage = () => {
-        wake(true);
-      };
+      turns = createTurns(tell);
+      tabs = openChannel(`chat-core.tabs.${userId}`);
+      tabs?.addEventListener('message', ({ data }: MessageEvent<News>) => {
+        if (!isStopped) hear(data);
+      });
+      tell({ type: 'hello' });
+      document.addEventListener('freeze', onFreeze);
+      document.addEventListener('resume', onResume);
+      addEventListener('pageshow', onResume);
       addEventListener('online', onOnline);
       document.addEventListener('visibilitychange', onVisible);
       addEventListener('pagehide', onLeave);
       return () => {
         isStopped = true;
+        document.removeEventListener('freeze', onFreeze);
+        document.removeEventListener('resume', onResume);
+        removeEventListener('pageshow', onResume);
         removeEventListener('online', onOnline);
         document.removeEventListener('visibilitychange', onVisible);
         removeEventListener('pagehide', onLeave);
@@ -1316,7 +1571,11 @@ export function createEngine(userId: string) {
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
         backlog.length = 0;
-        socket.close();
+        tell({ type: 'watch', tab, people: [] });
+        turns.close();
+        isInLine = false;
+        shared = undefined;
+        presence.end();
         tabs?.close();
         tabs = null;
         wake(true);

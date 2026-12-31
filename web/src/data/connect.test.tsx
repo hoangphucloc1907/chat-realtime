@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { session } from '../api/session';
 import { deleteStores } from '../sync/store';
 import { ME, serve, signedIn, TICKET } from '../test/server';
-import { FakeSocket } from '../test/tabs';
+import { FakeSocket, withoutTurns } from '../test/tabs';
 import { useLiveEngine } from './engine';
 
 function Page() {
@@ -28,7 +28,16 @@ afterEach(async () => {
   await deleteStores();
 });
 
-test('a tab opened in the background does not take the connection from the one somebody reads', async () => {
+test('a tab opened in the background connects when no other one has the connection', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  const views = [render(<Page />), render(<Page />)];
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(FakeSocket.all).toHaveLength(1);
+  for (const view of views) view.unmount();
+});
+
+test('without Web Locks it does not take the connection from the one somebody reads', async () => {
+  withoutTurns();
   const look = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   const view = render(<Page />);
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));

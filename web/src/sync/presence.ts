@@ -10,13 +10,22 @@ export type PresenceOf =
    */
   | { status: 'offline'; seenAt: string | null; age: number; at: number };
 
+/** What the gateway has said about somebody, on its way to all tabs. */
+export interface PresenceNews {
+  data: Record<string, unknown>;
+  /** When the server has sent it. */
+  ts?: string | undefined;
+  /** How long it has been here since then. */
+  ago?: number;
+}
+
 /** realtime-protocol §12. */
 const MOST_PEOPLE = 100;
 /** ASSUMPTION: rows that pass by while somebody scrolls are gone after this time. */
 const PAUSE = 300;
 
 interface PresenceOptions {
-  /** There is a connection, and its gateway knows presence. */
+  /** There is a connection, in whichever tab, and its gateway knows presence. */
   canAsk: () => boolean;
   /** Whether somebody looks at the page. */
   isSeen: () => boolean;
@@ -90,19 +99,21 @@ export function createPresence({ canAsk, isSeen, send }: PresenceOptions) {
       if (!isSeen()) keep(() => false);
       ask();
     },
-    /** The data of a `presence` frame that the server has sent at `sentAt`. */
-    tell(data: Record<string, unknown>, sentAt?: string) {
+    /** Whom this tab has asked for. */
+    asked: () => asked,
+    /** What a `presence` frame says. */
+    tell({ data, ts, ago = 0 }: PresenceNews) {
       const { user_id: id, status, last_seen_at: seen } = data;
       if (typeof id !== 'string' || !asked.includes(id)) return;
       const next = new Map(known);
       if (status === 'online') next.set(id, { status });
       else if (status === 'offline') {
-        const age = Date.parse(String(sentAt)) - Date.parse(String(seen));
+        const age = Date.parse(String(ts)) - Date.parse(String(seen));
         next.set(id, {
           status,
           seenAt: Number.isNaN(age) ? null : String(seen),
           age: Math.max(0, age || 0),
-          at: performance.now(),
+          at: performance.now() - ago,
         });
       } else next.delete(id); // `hidden`, or something that this version does not know (ADR-0016).
       known = next;
