@@ -113,6 +113,18 @@ const GAP_PAUSE = 300;
 const MARGIN = 5 * 60_000;
 /** FR-072: of more missing messages only the newest are read, and the others when somebody scrolls up to them. */
 const MOST_MISSING = 1_000;
+/** ASSUMPTION: so many frames are one change of the store at most, or what the user does would wait too long for its turn. */
+const MOST_AT_ONCE = 100;
+/** ASSUMPTION: of more frames that wait to be stored a full sync costs less, and the memory has a limit. */
+const MOST_WAITING = 2_000;
+
+interface Arrived {
+  frame: ServerFrame;
+  /** Of the connection that has brought it. */
+  epoch: number | undefined;
+}
+/** What to do once a change is stored, by its subject: only once for all frames that ask for the same. */
+type Then = Map<string, () => unknown>;
 
 /**
  * The sync engine of one account in one tab (ADR-0018): the only place that writes to the local store. It reads over REST,
@@ -166,6 +178,10 @@ export function createEngine(userId: string) {
   /** A conversation answers 404. Only the whole list tells whether it is gone (BR-007). */
   let mustReadAll = false;
   let epochSeen: number | undefined;
+  let epochOfSocket: number | undefined;
+  /** Frames that are not stored yet. */
+  const backlog: Arrived[] = [];
+  let isApplying = false;
   /** There may be something that is not here yet: no sync has got to its end since the last question. */
   let isBehind = true;
   /** How to end each pause, and whether the server has asked for it. */
@@ -198,8 +214,11 @@ export function createEngine(userId: string) {
   async function forget(id: string) {
     forgotten.set(id, requests);
     await store.forget(id);
-    change({ searches: new Map(status.searches).set(id, 'missing') });
+    sayGone(id);
   }
+  const sayGone = (id: string) => {
+    change({ searches: new Map(status.searches).set(id, 'missing') });
+  };
 
   function inTurn(key: string, work: () => Promise<void>, onError: () => void) {
     const next = (chains.get(key) ?? Promise.resolve()).then(work).catch(() => {
@@ -992,6 +1011,7 @@ export function createEngine(userId: string) {
     isActive,
     isSeen,
     onOpen: ({ data_epoch: epoch }) => {
+      epochOfSocket = typeof epoch === 'number' ? epoch : undefined;
       wake();
       reports.startAgain();
       // Whatever came before the connection is not an event.
@@ -1002,39 +1022,91 @@ export function createEngine(userId: string) {
     onOutdated: () => {
       change({ isOutdated: true });
     },
-    onFrame: (frame) => {
-      apply(frame).catch(() => {
-        // Not as in the contract, or signed out meanwhile. The next load brings the state of the server.
-      });
-    },
+    onFrame: receive,
     onSessionEnd: () => {
       void session.refresh(); // The server says itself that the session has ended; the socket alone does not decide it.
     },
   });
 
-  async function apply({ type, data }: ServerFrame) {
+  /**
+   * What arrives while something is being stored waits, and all of it is one change of the store afterwards. Everybody who
+   * watches the store reads it again after each change, and the next change waits for them: with one for each message a
+   * page never caught up with many of them. A single message does not wait for others.
+   */
+  function receive(frame: ServerFrame) {
+    if (backlog.length >= MOST_WAITING) {
+      // As after `resync_required`: the full sync brings what they would have said.
+      backlog.length = 0;
+      void refresh();
+    }
+    backlog.push({ frame, epoch: epochOfSocket });
+    if (!isApplying) void applyBacklog();
+  }
+
+  async function applyBacklog() {
+    isApplying = true;
+    while (backlog.length > 0) await applyTogether(backlog.splice(0, MOST_AT_ONCE));
+    isApplying = false;
+  }
+
+  /** In the order in which they came. */
+  async function applyTogether(frames: Arrived[]) {
     if (!isActive()) return;
+    const then: Then = new Map();
+    try {
+      await store.together(async (stored) => {
+        for (const { frame, epoch } of frames) {
+          // From before a restore from a backup: its numbers belong to other messages now (RB-07).
+          if (epoch !== undefined && stored !== undefined && epoch !== stored) continue;
+          await apply(frame, then);
+        }
+      });
+    } catch {
+      // Nothing of it is stored. One that is not as in the contract must not take the others with it; what it would have
+      // said comes with the next load.
+      if (frames.length === 1) return;
+      const half = Math.ceil(frames.length / 2);
+      await applyTogether(frames.slice(0, half));
+      await applyTogether(frames.slice(half));
+      return;
+    }
+    if (!isActive()) return;
+    for (const work of then.values()) {
+      // Whatever goes wrong there, the next frames are stored.
+      void Promise.resolve()
+        .then(work)
+        .catch(() => undefined);
+    }
+  }
+
+  /** Changes only the store. Everything else belongs into `then`: the change may still fail, and is tried again. */
+  async function apply({ type, data }: ServerFrame, then: Then) {
     switch (type) {
-      case 'message.updated': {
-        const message = data.message as Message;
-        const id = message.conversation_id;
-        const isKnown = (await store.conversations.get(id)) !== undefined;
-        const { missing, isNext } = await store.putChange(id, message);
-        if (!isKnown) await loadInbox();
-        if (missing.isSummaryUnsure) soon('the list', loadInbox);
-        if (missing.after !== null || !isNext) soon(id, () => readThread(id));
-        break;
-      }
+      case 'message.updated':
       case 'message.new': {
         const message = data.message as Message;
         const id = message.conversation_id;
-        const isKnown = (await store.conversations.get(id)) !== undefined;
-        const missing = await store.putMessages(id, [message]);
-        if (!isKnown) await loadInbox();
-        if (missing.isSummaryUnsure) soon('the list', loadInbox);
-        if (missing.after !== null) soon(id, () => readThread(id));
-        if (message.sender_id !== userId) await reportArrived([id]);
-        await checkReceipts(id);
+        // The list reports what has arrived, too.
+        if ((await store.conversations.get(id)) === undefined) then.set('list', loadInbox);
+        const isNew = type === 'message.new';
+        const { missing, isNext } = isNew
+          ? { missing: await store.putMessages(id, [message]), isNext: true }
+          : await store.putChange(id, message);
+        const readAgain = () => {
+          soon(id, () => readThread(id));
+        };
+        if (missing.isSummaryUnsure) {
+          then.set('list soon', () => {
+            soon('the list', loadInbox);
+          });
+        }
+        // A later one may have been what was missing.
+        if (missing.after !== null) then.set(`messages ${id}`, readAgain);
+        else then.delete(`messages ${id}`);
+        if (!isNext) then.set(`changes ${id}`, readAgain);
+        if (!isNew) break;
+        if (message.sender_id !== userId) then.set(`arrived ${id}`, () => reportArrived([id]));
+        then.set(`members ${id}`, () => checkReceipts(id));
         break;
       }
       case 'read_marker': {
@@ -1045,30 +1117,42 @@ export function createEngine(userId: string) {
         });
         break;
       }
-      case 'receipt': {
-        const { conversation_id: id, receipt } = data as Schema<'ReceiptData'>;
-        const isKnown = await store.changeReceipts(id, (stored) => applyReceipt(stored, receipt));
-        if (!isKnown) askReceiptsSoon(id);
-        break;
-      }
+      case 'receipt':
       case 'receipt.summary': {
-        const { conversation_id: id, items } = data as Schema<'ReceiptSummaryData'>;
-        const isKnown = await store.changeReceipts(id, (stored) => applySummary(stored, items));
-        if (!isKnown) askReceiptsSoon(id);
+        const { conversation_id: id } = data as { conversation_id: string };
+        const isKnown = await store.changeReceipts(id, (stored) =>
+          type === 'receipt'
+            ? applyReceipt(stored, (data as Schema<'ReceiptData'>).receipt)
+            : applySummary(stored, (data as Schema<'ReceiptSummaryData'>).items),
+        );
+        if (!isKnown) {
+          then.set(`receipts ${id}`, () => {
+            askReceiptsSoon(id);
+          });
+        }
         break;
       }
       case 'conversation.updated':
       case 'membership.changed': {
         const conversation = data.conversation as Conversation | undefined;
         if (conversation != null) {
-          readDropped(await store.putConversations([conversation]));
+          for (const id of await store.putConversations([conversation])) {
+            then.set(`dropped ${id}`, () => {
+              readDropped([id]);
+            });
+          }
         } else if (type === 'membership.changed' && typeof data.conversation_id === 'string') {
-          await forget(data.conversation_id);
+          const id = data.conversation_id;
+          forgotten.set(id, requests);
+          await store.forget(id);
+          then.set(`gone ${id}`, () => {
+            sayGone(id);
+          });
         }
         break;
       }
       case 'resync_required':
-        await refresh();
+        then.set('everything', refresh);
         break;
       default: // Unknown frames are ignored (ADR-0016).
     }
@@ -1205,6 +1289,7 @@ export function createEngine(userId: string) {
         reports.forget();
         for (const timer of gaps.values()) clearTimeout(timer);
         gaps.clear();
+        backlog.length = 0;
         socket.close();
         tabs?.close();
         tabs = null;

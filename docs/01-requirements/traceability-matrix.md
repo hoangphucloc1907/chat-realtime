@@ -50,7 +50,7 @@ related:
 | FR-030 | Archive a conversation | S | — | STORY-0207 | AT-FR030 |
 | FR-031 | Message requests from strangers | S | — | STORY-0208 | AT-FR031 |
 | FR-040 | Send a text message | M | F02, F13 | STORY-0002, STORY-0009, STORY-0301 | AT-FR040, E2E-UJ02 |
-| FR-041 | Receive messages in realtime | M | F02, F03 | STORY-0009, STORY-0305, STORY-0309, STORY-0402 | AT-FR041, E2E-UJ02 |
+| FR-041 | Receive messages in realtime | M | F02, F03 | STORY-0009, STORY-0305, STORY-0309, STORY-0402, STORY-0409 | AT-FR041, E2E-UJ02 |
 | FR-042 | History and pagination | M | F05 | STORY-0303, STORY-1210 | AT-FR042, E2E-UJ04 |
 | FR-043 | Send an image | M | F09 | STORY-0701, STORY-0702 | AT-FR043, E2E-UJ05 |
 | FR-044 | Send a file | M | F09 | STORY-0004, STORY-0701, STORY-0703 | AT-FR044, E2E-UJ05 |
@@ -135,7 +135,7 @@ Checked by script (automatic comparison) and manual cross-reading. IDs `CK-xx`.
 | Must FR traceability | Diagram, story | See section 3 |
 | QS | Every `QS` ↔ `performance-and-chaos-plan.md` | 22/22 (including `QS-008b`) |
 | Referenced IDs | `STORY-xxxx`, `RB-xx` mentioned ↔ exist | 0 mismatches |
-| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 0 mismatches (89 stories) |
+| Backlog dependencies | Dependencies exist and never point to a story in a later milestone | 1 mismatch (90 stories): STORY-0409 (M2, added on 2026-12-31) depends on STORY-0508 (M3), which was built before it |
 | Internal links | Every relative link in `docs/` and the repo's root files | 0 broken |
 | Mandatory sections | Front matter, "Purpose & audience", "Recommendations & future extensions", "Open questions" | Present in every file |
 

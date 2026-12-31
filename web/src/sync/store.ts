@@ -186,6 +186,14 @@ export class LocalStore extends Dexie {
     return (await this.inbox.get('inbox'))?.epoch;
   }
 
+  /**
+   * Several changes as one: all of them are stored or none, and whoever watches the store reads it again only once. `work`
+   * gets the epoch of what is stored.
+   */
+  together(work: (epoch: number | undefined) => Promise<void>): Promise<void> {
+    return this.transaction('rw', this.tables, async () => work(await this.epoch()));
+  }
+
   /** The conversations with messages here of which the server has more or newer ones. */
   behind(): Promise<string[]> {
     return this.transaction('r', this.conversations, this.sync_state, async () => {
