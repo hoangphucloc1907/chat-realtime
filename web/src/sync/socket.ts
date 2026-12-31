@@ -1,6 +1,7 @@
 import { requestTicket } from '../api/realtime';
 import type { Problem } from '../api/problem';
 import { pauseBefore } from './core/retry';
+import { PRESENCE } from './presence';
 
 /** Without it the gateway sends nothing about what the others have received and read (realtime-protocol §4). */
 export const RECEIPTS = 'receipts.v1';
@@ -9,6 +10,8 @@ export const RECEIPTS = 'receipts.v1';
 export interface ServerFrame {
   type: string;
   data: Record<string, unknown>;
+  /** When the server made it. */
+  ts?: string | undefined;
 }
 
 /** What the gateway closes with (realtime-protocol §13). */
@@ -38,6 +41,8 @@ interface SocketOptions {
   onFrame: (frame: ServerFrame) => void;
   /** From now on every new message arrives; what came before has to be read. `data` is that of `hello_ok`. */
   onOpen: (data: ServerFrame['data']) => void;
+  /** The connection that was open has ended, for whatever reason. */
+  onEnd: () => void;
   /** The server says that the session has ended (4003). */
   onSessionEnd: () => void;
   /** The server no longer speaks with this version (4009). */
@@ -50,7 +55,7 @@ interface SocketOptions {
  * at once (FM-01). Everything also works without it, only later.
  */
 export function createSocket(options: SocketOptions) {
-  const { isActive, isSeen, onFrame, onOpen, onSessionEnd, onOutdated } = options;
+  const { isActive, isSeen, onFrame, onOpen, onEnd, onSessionEnd, onOutdated } = options;
   let socket: WebSocket | null = null;
   let isWanted = false;
   let isConnecting = false;
@@ -119,7 +124,7 @@ export function createSocket(options: SocketOptions) {
     opened.onopen = () => {
       send('hello', {
         client: { name: 'web', version: __APP_VERSION__ },
-        capabilities: [RECEIPTS],
+        capabilities: [RECEIPTS, PRESENCE],
       });
     };
     opened.onmessage = ({ data }: MessageEvent<unknown>) => {
@@ -174,8 +179,10 @@ export function createSocket(options: SocketOptions) {
     clearInterval(heartbeat);
     clearTimeout(deadline);
     socket = null;
-    isOpen = false;
     unanswered = 0;
+    const wasOpen = isOpen;
+    isOpen = false;
+    if (wasOpen) onEnd();
   }
 
   return {
@@ -204,7 +211,7 @@ function read(text: unknown): ServerFrame | null {
   try {
     const frame = JSON.parse(String(text)) as Partial<ServerFrame> | null;
     return typeof frame?.type === 'string'
-      ? { type: frame.type, data: typeof frame.data === 'object' ? frame.data : {} }
+      ? { type: frame.type, data: typeof frame.data === 'object' ? frame.data : {}, ts: frame.ts }
       : null;
   } catch {
     return null;

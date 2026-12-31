@@ -636,6 +636,24 @@ describe('a sync that does not go smoothly', () => {
     });
   });
 
+  test('after a change that was skipped the client asks for the changes', async () => {
+    const server = createServer();
+    server.add('a', 4);
+    const { engine, socket } = await online(server, ['a']);
+    engine.openThread('a');
+    await quietly();
+    server.asked.length = 0;
+    server.edit('a', 2, 'lost'); // Its event never arrives, and no message is missing.
+    const message = server.edit('a', 3, 'edited');
+    socket?.say('message.updated', { conversation_id: 'a', seq: 3, mod_seq: 2, message });
+    await until(async () => {
+      expect(await textsOf(engine, 'a')).toEqual(['a 1', 'lost', 'edited', 'a 4']);
+    });
+    expect(server.asked.filter((path) => path.includes('/changes'))).toEqual([
+      'conversations/a/changes?after_mod_seq=0&limit=100',
+    ]);
+  });
+
   test('a conversation that always fails does not hold up the others', async () => {
     const server = createServer();
     for (const id of ['a', 'b', 'c']) server.add(id, 2);

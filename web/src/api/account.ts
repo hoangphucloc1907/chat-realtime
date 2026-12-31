@@ -2,7 +2,8 @@ import { authorized } from './authorized';
 import { api } from './client';
 import { deviceName, rememberDevice, rememberedDevice } from './device';
 import type { paths } from './generated/contract';
-import { problemIn, problemOf, settle, type Problem } from './problem';
+import { problemIn, problemOf, resultOf, settle, type Problem } from './problem';
+import { session } from './session';
 
 type Body<Path extends '/v1/auth/register' | '/v1/auth/verify-email' | '/v1/auth/password/change'> =
   paths[Path]['post']['requestBody']['content']['application/json'];
@@ -91,4 +92,19 @@ export async function changePassword(
   return problem?.code === 'auth.invalid_credentials'
     ? { ...problem, code: 'current_password.wrong' }
     : problem;
+}
+
+/** Reads the profile into the session, unless `isWanted` says that something newer is there by now. */
+export async function readProfile(isWanted: () => boolean) {
+  const { data } = await resultOf(authorized.GET('/v1/me', { signal: timeout() }));
+  if (data !== null && isWanted()) session.changeUser(data);
+}
+
+/** Hides from others whether this user is online, and from this user whether the others are (FR-063). */
+export async function hideStatus(isHidden: boolean): Promise<Problem | null> {
+  const { data, problem } = await resultOf(
+    authorized.PATCH('/v1/me', { body: { presence_hidden: isHidden }, signal: timeout() }),
+  );
+  if (data !== null) session.changeUser(data);
+  return problem?.status === 404 ? { ...problem, code: 'profile.closed' } : problem;
 }

@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
+import { usePresence } from '../../data/presence';
 import { Button } from '../../shared/ui/Button';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { countLabel, isMany } from '../../shared/countLabel';
@@ -11,7 +12,13 @@ import { useConversationName } from './names';
 import { ConversationPicture } from './Picture';
 import { timeLabel } from './timeLabel';
 
-export function ConversationList({ scroller }: { scroller: HTMLElement | null }) {
+interface ConversationListProps {
+  scroller: HTMLElement | null;
+  /** On a phone the list is still there while a conversation is open, but nobody sees it. */
+  isShown: boolean;
+}
+
+export function ConversationList({ scroller, isShown }: ConversationListProps) {
   const t = useTranslations('chat');
   const { all, listed, next, problem, isLoadingMore, load, loadMore } = useInbox();
 
@@ -46,6 +53,7 @@ export function ConversationList({ scroller }: { scroller: HTMLElement | null })
           <Row
             key={conversation.id}
             conversation={conversation}
+            isShown={isShown}
             today={today}
             props={props}
             position={index + 1}
@@ -71,6 +79,7 @@ export function ConversationList({ scroller }: { scroller: HTMLElement | null })
 
 interface RowInfo {
   conversation: Conversation;
+  isShown: boolean;
   today: number;
   props: RowProps;
   /** For screen readers, because only a part of the list is in the page; -1 when the length is not known. */
@@ -78,21 +87,24 @@ interface RowInfo {
   count: number;
 }
 
-function Row({ conversation, today, props, position, count }: RowInfo) {
+function Row({ conversation, isShown, today, props, position, count }: RowInfo) {
   const t = useTranslations('chat');
+  const tPresence = useTranslations('presence');
   const locale = useLocale();
   const name = useConversationName()(conversation);
   const preview = usePreview(conversation);
-  const { id, last_activity_at: at, me } = conversation;
+  const { id, last_activity_at: at, me, peer } = conversation;
+  const isOnline = usePresence(isShown ? (peer?.id ?? null) : null)?.status === 'online';
   const unread = me.unread_count;
 
   return (
     <li {...props} aria-posinset={position} aria-setsize={count}>
       <NavLink to={`/c/${id}`} className={styles.row ?? ''}>
-        <ConversationPicture of={conversation} name={name} />
+        <ConversationPicture of={conversation} name={name} isOnline={isOnline} />
         <span className={styles.name} dir="auto">
           {name}
         </span>{' '}
+        {isOnline && <span className={styles.spoken}>{tPresence('online')}</span>}
         <time className={styles.time} dateTime={at}>
           {timeLabel(at, today, locale, t('yesterday'))}
         </time>{' '}

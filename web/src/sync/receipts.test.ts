@@ -806,6 +806,33 @@ describe('what the others have received and read (FR-060)', () => {
     });
   });
 
+  test('are read again when a group grows from 50 to 51 people, which have numbers instead', async () => {
+    const server = createServer();
+    const group = server.of('c1');
+    group.last = 5;
+    group.members = 50;
+    group.receipts = { items: [state('anh', 5, 5)] };
+    await signIn(server.routes);
+    const { engine } = await openTab();
+    const socket = await connect(engine);
+    await until(async () => {
+      expect((await receiptsOf(engine))?.people).toEqual({ anh: { delivered: 5, read: 5 } });
+    });
+
+    Object.assign(group, { last: 6, members: 51, version: 2 });
+    group.receipts = { counts: [{ seq: 5, delivered_count: 49, read_count: 48 }] };
+    const content = [{ type: 'system', event: 'member_added', target_ids: ['dave'] }] as never;
+    socket.say('message.new', {
+      message: { ...server.message('c1', 6), type: 'system.member_added', content },
+    });
+    await until(async () => {
+      const receipts = await receiptsOf(engine);
+      expect(receipts?.counts).toEqual({ 5: { delivered: 49, read: 48 } });
+      expect(receipts?.people ?? {}).toEqual({});
+    });
+    expect((await engine.store.conversations.get('c1'))?.member_count).toBe(51);
+  });
+
   test('receipts that could not be read are asked for again', async () => {
     const server = createServer();
     server.of('c1').receipts = { items: [state('anh', 1, 1)] };

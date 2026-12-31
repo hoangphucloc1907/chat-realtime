@@ -147,7 +147,13 @@
   flex: none;
 }
 
-.password {
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
+
+.setting {
   /* At least 24 px high (WCAG 2.5.8). */
   padding: var(--space-1) 0;
   font-size: var(--text-label);

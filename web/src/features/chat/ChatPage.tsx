@@ -51,7 +51,7 @@ function Chat({ me }: { me: Schema<'Me'> }) {
             </header>
             <nav ref={setList} className={styles.list} aria-label={t('title')}>
               <ErrorBoundary>
-                <ConversationList scroller={list} />
+                <ConversationList scroller={list} isShown={isWide || isList} />
               </ErrorBoundary>
             </nav>
             <Account me={me} />
@@ -118,9 +118,14 @@ function Account({ me }: { me: Schema<'Me'> }) {
         </Button>
       </div>
       <div className={styles.accountRow}>
-        <Link to="/password" className={styles.password}>
-          {t('changePassword')}
-        </Link>
+        <span className={styles.settings}>
+          <Link to="/password" className={styles.setting}>
+            {t('changePassword')}
+          </Link>
+          <Link to="/status" className={styles.setting}>
+            {t('status')}
+          </Link>
+        </span>
         <DisplayOptions />
       </div>
     </footer>

@@ -17,6 +17,7 @@
   --on-accent: light-dark(#ffffff, #14233d);
   --selected: light-dark(#dfe5ef, #263043);
   --hover: light-dark(#eaedf2, #1f252f);
+  --online: light-dark(#1e7f45, #5cc98a);
   --focus: light-dark(#3f69ad, #8fb0ea);
   --danger: light-dark(#a3211a, #f2a59e);
   --warning: light-dark(#fbeccb, #3a2c0c);

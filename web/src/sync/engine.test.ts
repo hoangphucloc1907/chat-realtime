@@ -391,7 +391,11 @@ describe('events (realtime-protocol §7)', () => {
     expect(socket.url).toBe('ws://host/rt/v1?ticket=t%2F1');
     expect(socket.protocol).toBe('chatcore.v1');
     expect(socket.sent).toMatchObject([
-      { v: 1, type: 'hello', data: { client: { name: 'web' }, capabilities: ['receipts.v1'] } },
+      {
+        v: 1,
+        type: 'hello',
+        data: { client: { name: 'web' }, capabilities: ['receipts.v1', 'presence.v1'] },
+      },
     ]);
     expect(engine.isLive()).toBe(true);
   });

@@ -1,5 +1,6 @@
 .options {
   display: flex;
+  flex: none; /* What stands beside it gives way. */
   gap: var(--space-1);
   margin-left: auto;
 }
