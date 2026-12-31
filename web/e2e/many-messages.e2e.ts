@@ -101,6 +101,14 @@ const stored = (page: Page, id: string) =>
     });
   }, id);
 
+/** Each message once and in order, in time: a question to the store waits for its turn, so a timeout alone says nothing. */
+async function expectStored(page: Page, id: string, all: string[]) {
+  const start = Date.now();
+  await expect.poll(async () => (await stored(page, id)).length, CAUGHT_UP).toBe(all.length);
+  expect(Date.now() - start).toBeLessThan(CAUGHT_UP.timeout);
+  expect(await stored(page, id)).toEqual(all);
+}
+
 test.describe('about 1,000 messages within seconds', () => {
   test.setTimeout(150_000);
 
@@ -144,12 +152,9 @@ test.describe('about 1,000 messages within seconds', () => {
     const before = await place();
     await flood(id);
     await expect(jump(page)).toHaveText('99+ new messages');
-    await expect
-      .poll(async () => (await stored(page, id)).length, CAUGHT_UP)
-      .toBe((await onServer(id)).length);
+    await expectStored(page, id, await onServer(id));
     expect(await place()).toBe(before);
     await expect(row(page, id)).toContainText('99+ unread messages');
-    expect(await stored(page, id)).toEqual(await onServer(id));
 
     await jump(page).click();
     await expect(bubble(page, 'Tin cuối cùng')).toBeInViewport();
@@ -177,10 +182,7 @@ test.describe('about 1,000 messages within seconds', () => {
     await expect(row(page, busy)).toContainText('99+ unread messages');
     await expect(bubble(page, `Của tôi ${String(mine)}`)).toBeInViewport(CAUGHT_UP);
     await expect(log(page).getByText(/^Của tôi/)).toHaveCount(mine);
-    await expect
-      .poll(async () => (await stored(page, busy)).length, CAUGHT_UP)
-      .toBe((await onServer(busy)).length);
-    expect(await stored(page, busy)).toEqual(await onServer(busy));
+    await expectStored(page, busy, await onServer(busy));
   });
 
   test('a reload in the middle loses nothing', async ({ page, request }) => {
@@ -193,9 +195,6 @@ test.describe('about 1,000 messages within seconds', () => {
       if (sent === 500) await page.reload({ waitUntil: 'commit' });
     });
     await expect(row(page, id)).toContainText('Tin cuối cùng', CAUGHT_UP);
-    await expect
-      .poll(async () => (await stored(page, id)).length, CAUGHT_UP)
-      .toBe((await onServer(id)).length);
-    expect(await stored(page, id)).toEqual(await onServer(id));
+    await expectStored(page, id, await onServer(id));
   });
 });
