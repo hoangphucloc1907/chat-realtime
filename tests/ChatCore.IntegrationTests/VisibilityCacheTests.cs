@@ -224,7 +224,8 @@ public sealed class ValkeyVisibilityCacheTests(ValkeyVisibilityCacheTests.Server
 }
 
 /// <summary>BR-016 and FR-063 in the worker: what the gateways find in the cache after something has happened.</summary>
-public sealed class PresenceRightsTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
+[Collection(PresenceTests.Name)]
+public sealed class PresenceRightsTests(PresenceSystem presence)
 {
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(5);
 
