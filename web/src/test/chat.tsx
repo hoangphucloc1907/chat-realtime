@@ -8,6 +8,7 @@ import { deleteStoresWithoutSession } from '../data/engine';
 import { forgetOpenedOnSignOut } from '../data/openedConversations';
 import { deleteStores } from '../sync/store';
 import { serve, signedIn } from './server';
+import { settled } from './settled';
 
 // A signed-in user in front of the whole client, with a replaced network and clock.
 
@@ -107,20 +108,17 @@ export function look(visibility: 'visible' | 'hidden') {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
   document.dispatchEvent(new Event('visibilitychange'));
 }
-const realTimeout = globalThis.setTimeout.bind(globalThis);
-/** The local store answers in real time, whatever the clock of the test says. */
-const settle = async () => {
-  for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => realTimeout(resolve, 1));
-};
-/** Time goes by in small steps, and what is stored on the way is on screen afterwards. */
-export const pass = (milliseconds: number) =>
-  act(async () => {
-    await settle();
-    for (let left = milliseconds; left > 0; left -= 5_000) {
-      await vi.advanceTimersByTimeAsync(Math.min(left, 5_000));
-      await settle();
-    }
-  });
+/**
+ * Time goes by in small steps, and what was stored on the way is on screen afterwards. The clock moves on a little more
+ * than that while the client comes to rest.
+ */
+export async function pass(milliseconds: number) {
+  await settled();
+  for (let left = milliseconds; left > 0; left -= 5_000) {
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 5_000)));
+    await settled();
+  }
+}
 
 /** An answer that arrives when the test says so. */
 export function pending() {
