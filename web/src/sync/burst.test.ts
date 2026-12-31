@@ -44,8 +44,16 @@ async function open(history: History) {
   await engine.loadInbox();
   await engine.connect();
   const socket = hello(history);
-  stops.push(engine.openThread(history.id));
+  // The sync asks for the receipts of whatever is open, too. Afterwards only opening the conversation does, once.
   await isCurrent(engine);
+  stops.push(engine.openThread(history.id));
+  // The last thing that opening asks for. Later it would look like a request because of the messages of a test.
+  await vi.waitFor(
+    async () => {
+      expect((await engine.store.sync_state.get(history.id))?.receipts?.people).toEqual({});
+    },
+    { timeout: 4_000 },
+  );
   return { engine, socket, stop, sent };
 }
 
@@ -354,20 +362,36 @@ describe('what ends while many frames wait', () => {
       conversation: { ...summary, me: { ...summary.me, left_at_seq: 155 } },
     });
     for (let count = 0; count < 150; count++) socket.say('message.new', { message: history.add() });
-    await vi.waitFor(async () => {
-      expect((await store.sync_state.get('c1'))?.last).toBeGreaterThanOrEqual(155);
-    });
-    const left = await store.conversations.get('c1');
-    expect(left?.me.left_at_seq).toBe(155);
-    expect(left?.head.last_seq).toBe(155);
+    await vi.waitFor(
+      async () => {
+        expect((await store.sync_state.get('c1'))?.last).toBeGreaterThanOrEqual(155);
+        expect((await store.conversations.get('c1'))?.me.left_at_seq).toBe(155);
+      },
+      { timeout: 4_000 },
+    );
+    expect((await store.conversations.get('c1'))?.head.last_seq).toBe(155);
 
     for (let count = 0; count < 150; count++) socket.say('message.new', { message: history.add() });
+    // As the server does it: whoever has no access any more finds nothing there either. The messages after a gap make the
+    // client ask for the list again a moment later, and what the list names is stored.
+    let answer: () => void = () => undefined;
+    const isAnswered = new Promise<void>((resolve) => (answer = resolve));
+    history.routes['GET /v1/sync/inbox'] = async () => {
+      await isAnswered;
+      return Response.json({ items: [], data_epoch: history.epoch });
+    };
+    history.routes['GET /v1/conversations/c1/messages'] = () => problem(404, { code: 'not_found' });
     socket.say('membership.changed', { conversation_id: 'c1' });
-    await vi.waitFor(async () => {
+    const expectNothing = async () => {
       expect(engine.current().searches.get('c1')).toBe('missing');
       expect(await store.messages.count()).toBe(0);
       expect(await store.conversations.count()).toBe(0);
-    });
+    };
+    // The event alone deletes everything, before the list can say the same.
+    await vi.waitFor(expectNothing, { timeout: 4_000 });
+    answer();
+    await engine.loadInbox();
+    await expectNothing();
   });
 
   test('two tabs that get the same frames have each message once', async () => {
