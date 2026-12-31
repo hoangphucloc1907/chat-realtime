@@ -1,7 +1,7 @@
 ---
 title: "ADR-0031: One tab has the connection, every tab reads for its own screen, and a frozen tab loses its turn"
-status: review
-adr_status: proposed
+status: approved
+adr_status: accepted
 related:
   - ./ADR-0018-client-state-sync.md
   - ./ADR-0008-delivery-semantics.md
@@ -52,7 +52,7 @@ Support of `SharedWorker` in Chrome for Android is from memory and was not verif
 
 ## Decision
 
-Propose **B**.
+Choose **B**.
 
 1. The lock `chat-core.connection.{user}` decides which tab connects, also in the background. The lock `chat-core.send.{user}.{conversation}` decides which tab sends for a conversation, as before.
 2. A tab that waits for more than 10 s asks over the channel. After two questions without an answer within 5 to 7.5 s each it takes the lock (`steal`), at most 25 s after the last sign of life (all `ASSUMPTION`). With a last ping up to 25 s earlier this stays below the 60 s of the gateway.
