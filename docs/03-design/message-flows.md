@@ -379,6 +379,19 @@ sequenceDiagram
     Note over V,U: Typing (FR-064): typing {c, start} → PUBLISH ch:typing:{c} → typing to members with the conversation open
 ```
 
+**Who notices that somebody is gone (STORY-0504):** nobody publishes when a key expires, and a gateway that was killed cannot. So every connection has a time at which it ends, and `presence:due` lists the people by the next time at which something about them changes. Every gateway looks at this list at least once per second and settles whoever is due, also people of other gateways, in one script: remove the connections that have ended, compare with what others were told, publish the difference. Because the script is atomic, several gateways that look at the same time announce a change once. As long as anybody is connected to see the change, there is a gateway to notice it.
+
+| Case | How it ends | Others see it after |
+|---|---|---|
+| Opening the app | Counts from `hello_ok` | At once |
+| Closing the tab, signing out, a gateway that stops | The connection counts for 5 s more (`ASSUMPTION`), so a page that reloads or moves to another gateway changes nothing | 5 to 6 s |
+| Network gone, browser or gateway killed | 60 s after the last ping | 60 to 61 s after that ping |
+| Any of these within 10 s of the previous change | Waits until the 10 s are over; then the state at that moment counts, or nothing if the person is back | At most 10 s after the previous change |
+
+With several devices the last connection decides. Reports of the gateway go through a queue with a limit and never hold up a connection; one that is lost is made up for by the next ping. After an interruption of Valkey each gateway first reports all its connections again and settles nobody for 5 s, or everybody would go offline and come back.
+
+**Last seen** is the last sign of life: the last ping, or the moment of closing. The gateway notes it in Valkey when somebody goes offline, and every 5 minutes while they are online; the worker stores the notes every 2 s (`presence.last_seen`), without those about people who hide.
+
 ## F09. Upload a file
 
 ```mermaid

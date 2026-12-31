@@ -1,0 +1,178 @@
+using System.Net;
+using ChatCore.Presence.Infrastructure;
+using StackExchange.Redis;
+
+namespace ChatCore.IntegrationTests;
+
+/// <summary>Two gateways and a worker on a Valkey server that the tests may stop.</summary>
+public sealed class PresenceSystem(PostgreSqlFixture postgreSql) : IAsyncLifetime
+{
+    public ValkeyServer Valkey { get; } = new();
+
+    public TestSystem System { get; private set; } = null!;
+
+    public ConnectionMultiplexer Client { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await Valkey.InitializeAsync();
+        System = new TestSystem(postgreSql, Valkey);
+        await System.InitializeAsync();
+        System.Start("worker");
+        Client = await Valkey.ConnectAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Client.DisposeAsync();
+        await System.DisposeAsync();
+        await Valkey.DisposeAsync();
+    }
+
+    public async Task WaitForStatusAsync(User user, string status, TimeSpan limit)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        while (await StatusAsync(user) != status)
+        {
+            Assert.True(TimeProvider.System.GetElapsedTime(started) < limit, $"Not {status} after {limit}");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+    }
+
+    public async Task<string?> StatusAsync(User user) =>
+        await Client.GetDatabase().HashGetAsync($"presence:state:{user.Id}", "status");
+}
+
+/// <summary>FR-062 from the connection to Valkey and PostgreSQL; the rules of time are in <see cref="PresenceStoreContract"/>.</summary>
+public sealed class PresenceTrackingTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
+{
+    private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
+    private TestSystem System => presence.System;
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Opening_and_closing_the_app_is_noted_within_10_seconds_and_stored()
+    {
+        var alice = User.Create();
+        await System.StorePeopleAsync();
+        var client = await RealtimeClient.ConnectAsync(System.Gateway1, alice);
+        await presence.WaitForStatusAsync(alice, "online", _limit);
+        await Task.Delay(TimeSpan.FromSeconds(6), Token); // Not within the pause between changes.
+
+        var closedAt = TimeProvider.System.GetUtcNow();
+        await client.DisposeAsync();
+
+        await presence.WaitForStatusAsync(alice, "offline", _limit);
+        await WaitForStoredAsync(alice, closedAt);
+    }
+
+    [Fact]
+    public async Task Person_moves_from_a_stopping_gateway_to_another_without_going_offline()
+    {
+        var bob = User.Create();
+        await using var stopping = System.Start("gateway");
+        await using var before = await RealtimeClient.ConnectAsync(stopping, bob);
+        await presence.WaitForStatusAsync(bob, "online", _limit);
+        using var publishes = new GaugeReader(System.Gateway2, "chat_presence_publishes_total");
+
+        await stopping.DisposeAsync();
+        await using var after = await RealtimeClient.ConnectAsync(System.Gateway1, bob);
+
+        for (var seconds = 0; seconds < 12; seconds++)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), Token);
+            Assert.Equal("online", await presence.StatusAsync(bob));
+        }
+
+        // The stopped gateway has reported its connection as closed, instead of leaving it to run out.
+        Assert.Equal(1, await presence.Client.GetDatabase().SortedSetLengthAsync($"presence:{bob.Id}"));
+        Assert.Equal(0, publishes.Read("chat_presence_publishes_total"));
+    }
+
+    [Fact]
+    public async Task Connection_of_a_gateway_that_was_killed_is_settled_by_one_that_is_left()
+    {
+        var carol = User.Create();
+        _ = System.Gateway1;
+        // What a gateway leaves behind that died 58 s after the last ping.
+        var store = new ValkeyPresenceStore(presence.Client);
+        await store.SeeAsync(carol.Id, Cluster.NewId(), TimeProvider.System.GetUtcNow().AddSeconds(-58));
+        Assert.Equal("online", await presence.StatusAsync(carol));
+
+        // 2 s are left of its life.
+        await presence.WaitForStatusAsync(carol, "offline", TimeSpan.FromSeconds(6));
+    }
+
+    [Fact]
+    public async Task About_somebody_who_hides_nothing_is_stored()
+    {
+        var (dave, eve) = (User.Create(), User.Create());
+        await System.StorePeopleAsync();
+        await System.ExecuteAsync($"UPDATE identity.users SET presence_hidden = true WHERE id = '{dave.Id}'");
+        await using var ofDave = await RealtimeClient.ConnectAsync(System.Gateway1, dave);
+        await using var ofEve = await RealtimeClient.ConnectAsync(System.Gateway1, eve);
+
+        // The note is written together with the status.
+        await presence.WaitForStatusAsync(dave, "online", _limit);
+        await WaitForStoredAsync(eve, DateTimeOffset.UnixEpoch);
+        while (await presence.Client.GetDatabase().HashExistsAsync("presence:unsaved", dave.Id.ToString()))
+        {
+            await Task.Delay(50, Token);
+        }
+
+        Assert.Equal(0, await System.CountAsync($"presence.last_seen WHERE user_id = '{dave.Id}'"));
+    }
+
+    [Fact]
+    public async Task Switched_off_nothing_is_noted()
+    {
+        var frank = User.Create();
+        await using var gateway = System.Start("gateway", ("Features:presence.status", "false"));
+        await using var client = await RealtimeClient.ConnectAsync(gateway, frank);
+        await client.DrainAsync();
+        await Task.Delay(500, Token);
+
+        Assert.Null(await presence.StatusAsync(frank));
+    }
+
+    private async Task WaitForStoredAsync(User user, DateTimeOffset since)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        while (await System.CountAsync(
+            $"presence.last_seen WHERE user_id = '{user.Id}' AND last_seen_at >= '{since.AddSeconds(-1):O}'") == 0)
+        {
+            Assert.True(TimeProvider.System.GetElapsedTime(started) < _limit, "Not stored");
+            await Task.Delay(100, Token);
+        }
+    }
+}
+
+/// <summary>Apart, because these tests take Valkey away.</summary>
+public sealed class PresenceWithoutValkeyTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
+{
+    private TestSystem System => presence.System;
+
+    [Fact]
+    public async Task Nobody_goes_offline_because_Valkey_was_away_and_messages_do_not_wait_for_presence()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var conversation = await System.CreateConversationAsync(alice.Id, bob.Id);
+        await using var ofAlice = await RealtimeClient.ConnectAsync(System.Gateway1, alice);
+        await using var ofBob = await RealtimeClient.ConnectAsync(System.Gateway2, bob);
+        await presence.WaitForStatusAsync(alice, "online", TimeSpan.FromSeconds(5));
+        await presence.WaitForStatusAsync(bob, "online", TimeSpan.FromSeconds(5));
+
+        await presence.Valkey.StopAsync();
+        using var sent = await System.SendAsync(alice, conversation, "without Valkey");
+        Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
+        await presence.Valkey.StartEmptyAsync(); // Nothing of what was known is left.
+
+        // The gateways tell again who is connected; no ping is needed for it.
+        await presence.WaitForStatusAsync(alice, "online", TimeSpan.FromSeconds(15));
+        await presence.WaitForStatusAsync(bob, "online", TimeSpan.FromSeconds(15));
+        Assert.Equal("resync_required", (await ofBob.ReceiveAsync(TimeSpan.FromSeconds(15))).GetProperty("type").GetString());
+        await System.SentAsync(alice, conversation, "with Valkey");
+        Assert.Equal("message.new", (await ofBob.ReceiveAsync()).GetProperty("type").GetString());
+    }
+}

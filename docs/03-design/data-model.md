@@ -388,7 +388,7 @@ CREATE INDEX reports_queue_idx ON trust.reports (status, created_at);
 CREATE SCHEMA presence;
 CREATE TABLE presence.last_seen (
   user_id       uuid PRIMARY KEY,
-  last_seen_at  timestamptz NOT NULL
+  last_seen_at  timestamptz NOT NULL  -- never written while the person hides (BR-016)
 );
 
 CREATE SCHEMA search;   -- Could (FR-100)
@@ -530,7 +530,10 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `rt:gw:{gateway_id}:alive` | string | 30 s | gateway | api, worker | Liveness key (ADR-0005 §8) |
 | `rt:route:{user_id}` | hash | 120 s, refreshed | gateway | api, worker | `device_id → gateway_id|connection_id|expires_epoch` |
 | `rt:session:{session_id}` | set | 120 s, refreshed every 20 s | gateway | worker (`realtime-control`) | IDs of the gateways with a connection of the session (F16) |
-| `presence:{user_id}` | string | 60 s | gateway | gateway, api | `online` |
+| `presence:{user_id}` | sorted set | 60 s | gateway | gateway | The open connections of a person: `connection_id` → the time (Unix ms) at which it ends without another sign of life. A set instead of the one value `online`, so that several devices and gateways can neither overwrite nor delete each other (F08) |
+| `presence:state:{user_id}` | hash | 7 days (`ASSUMPTION`) | gateway | gateway | `status` (`online`, `offline`) and `at`: what others were told, and when; `last`: "last seen" as told with `offline`; `seen`: the last sign of life; `saved`: when that was handed over for PostgreSQL. All times in Unix ms |
+| `presence:due` | sorted set | none; a person leaves it when they are offline and nothing waits | gateway | gateway | `user_id` → the time at which a gateway has to look at them again: a connection ends, or a change may be told (F08) |
+| `presence:unsaved` | hash | none; emptied by the worker | gateway | worker | `user_id` → "last seen" that is not in `presence.last_seen` yet |
 | `presence:active:{user_id}` | hash | 120 s | gateway | worker (Notification) | `device_id → epoch of the last visible time` |
 | `ch:presence:{user_id}` | Pub/Sub | — | gateway | gateway | Presence changes |
 | `ch:typing:{conversation_id}` | Pub/Sub | — | gateway | gateway | Typing signals |

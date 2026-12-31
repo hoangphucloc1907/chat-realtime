@@ -49,7 +49,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Reports about received and read messages that are not applied yet (IDs of user, device and conversation, `seq`, time) | Valkey `cmd:receipts` | Confidential | `FR-060`, `FR-071` | Until a worker has applied them, normally less than 1 s | Deleted by the worker with the acknowledgement |
 | Message content | `messaging.messages` | Confidential | Core service | Indefinite; recall → content deleted; account deletion → sender anonymised (`OQ-017`) | Overwrite/anonymise |
 | Files, images, thumbnails | Object storage `uploads/`, `media/` | Confidential | Service | Same as the containing message; unattached: 24 hours | Object deleted |
-| Last seen | `presence.last_seen` | Internal | `FR-062` | Until account deletion | Row deleted |
+| Last seen | `presence.last_seen`; Valkey `presence:state`, `presence:unsaved` | Internal | `FR-062` | Until account deletion; in Valkey 7 days after the last visit. Not stored in PostgreSQL while the person hides their status | Row deleted; expiry |
 | Online status, device routes | Redis/Valkey | Internal | Realtime | TTL 60–120 s | Expiry |
 | Web Push subscriptions | `notification.push_subscriptions` | Confidential | `FR-080` | Until the device signs out/the account is deleted/the push service rejects it | Row deleted |
 | Blocks | `trust.blocks` | Confidential | `FR-090` | Until unblocked or either party deletes their account | Row deleted |

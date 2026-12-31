@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Identity;
 using ChatCore.Platform.Realtime;
+using ChatCore.Presence.Contracts;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -17,6 +18,7 @@ internal sealed partial class ConnectionHandler(
     SessionGuard sessions,
     IEnumerable<GatewayCapability> capabilities,
     IReceiptCommands receipts,
+    IPresenceConnections presence,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
@@ -63,6 +65,8 @@ internal sealed partial class ConnectionHandler(
             connection.Close(CloseCode.InternalError);
         }
 
+        // Before the last frames are sent, which can take a moment.
+        presence.Closed(connection.Identity.UserId, connection.Id);
         await writing;
         connections.Untrack(connection);
         if (connections.Remove(connection))
@@ -164,6 +168,7 @@ internal sealed partial class ConnectionHandler(
                     break;
                 case { Type: "ping" }:
                     connection.TrySend(Frames.Write("pong", new { ServerTime = Now() }, time, frame.Id));
+                    presence.Seen(connection.Identity.UserId, connection.Id);
                     await IgnoreValkeyErrorsAsync(() => RefreshRouteAsync(connection), connection);
                     break;
                 case { Type: ReceiptReport.DeliveredType or ReceiptReport.ReadType }
@@ -254,6 +259,7 @@ internal sealed partial class ConnectionHandler(
                 epoch.Value),
             time,
             hello.Id));
+        presence.Seen(connection.Identity.UserId, connection.Id);
         metrics.CountConnect("ok");
         return true;
     }
