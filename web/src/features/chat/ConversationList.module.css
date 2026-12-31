@@ -140,11 +140,6 @@ a.row:focus-visible {
   }
 }
 
-.first {
-  align-content: center;
-  min-height: var(--target);
-}
-
 .status {
   padding: var(--space-2) var(--space-3);
   color: var(--mute);

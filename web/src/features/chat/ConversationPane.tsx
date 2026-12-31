@@ -5,7 +5,7 @@ import { useConversation, useInbox, useIsOffline, type Conversation } from '../.
 import { usePresence } from '../../data/presence';
 import { useThread } from '../../data/threads';
 import { BackToList } from '../../shared/ui/BackToList';
-import { Button } from '../../shared/ui/Button';
+import { Button, ButtonLink } from '../../shared/ui/Button';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
@@ -31,6 +31,10 @@ export function StartPane() {
   return (
     <div className={styles.notice}>
       <ScreenTitle>{t('choose')}</ScreenTitle>
+      <p>{t('orNew')}</p>
+      <div>
+        <ButtonLink to="/new">{t('new')}</ButtonLink>
+      </div>
     </div>
   );
 }

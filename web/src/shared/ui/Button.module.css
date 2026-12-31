@@ -10,6 +10,12 @@
   cursor: pointer;
 }
 
+a.primary {
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
+}
+
 .primary {
   background: var(--accent);
   color: var(--on-accent);

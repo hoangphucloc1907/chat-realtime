@@ -39,7 +39,7 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 | `accent`, `on-accent` | `#0f4650`, `#ffffff` | `#1f7380`, `#ffffff` | Main button, unread count, selected text. **Never text or a thin line** |
 | `selected`, `hover` | `#e0e1e4`, `#e8e8eb` | `#292b2f`, `#1e2023` | Rows of the list |
 | `online` | `#1f7a4a` | `#74cd9b` | Only the dot on the picture of somebody who is online |
-| `focus` | `#17181a` | `#eff0f1` | Focus outline, 2 px with a 2 px offset |
+| `focus` | `#17181a` | `#eff0f1` | Focus outline, 2 px with a 2 px offset; on the border of inputs and the composer |
 | `danger` | `#ad1f1a` | `#ff9f95` | Errors and failed messages |
 | `warning`, `on-warning` | `#fbeccb`, `#5a3d00` | `#3a2c0c`, `#f6dca4` | Offline bar |
 | `account` | `#0c3a43` | `#0b2d34` | The ground of the account screens |

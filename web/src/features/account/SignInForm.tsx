@@ -1,4 +1,3 @@
-import { Link } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Problem } from '../../api/problem';
 import { AccountForm } from './AccountForm';
@@ -32,7 +31,6 @@ export function SignInForm(props: SignInFormProps) {
           name: 'password',
           label: t('password'),
           input: { type: 'password', autoComplete: 'current-password' },
-          aside: <Link to="/forgot-password">{t('forgot')}</Link>,
           check: (password) => (password === '' ? 'password.required' : null),
         },
       ]}

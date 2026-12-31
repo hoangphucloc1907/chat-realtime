@@ -207,6 +207,10 @@
 }
 
 @media (width >= 760px) {
+  .notice {
+    min-height: 100%;
+  }
+
   .bar {
     display: none;
   }

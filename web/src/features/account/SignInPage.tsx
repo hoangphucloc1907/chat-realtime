@@ -2,12 +2,10 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { session } from '../../api/session';
 import { useSession } from '../../data/session';
-import { DisplayOptions } from '../../shared/ui/DisplayOptions';
-import { Logo } from '../../shared/ui/Logo';
 import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import styles from './account.module.css';
-import { SampleConversation } from './SampleConversation';
+import { AccountFrame } from './AccountFrame';
 import { useProblemText } from '../../data/problemText';
 import { SignInForm } from './SignInForm';
 import { useRequest } from '../../data/useRequest';
@@ -29,39 +27,29 @@ export function SignInPage() {
       : hasEnded && textOf({ code: 'auth.session_ended' });
 
   return (
-    <div className={styles.split}>
-      <div className={styles.signIn}>
-        <header className={styles.header}>
-          <DisplayOptions />
-        </header>
-        <main className={styles.content}>
-          <div className={styles.brand}>
-            <Logo />
-          </div>
-          <ScreenTitle>{t('title')}</ScreenTitle>
-          <p className={styles.subtitle}>
-            {t('noAccount')} <Link to="/register">{t('register')}</Link>
-          </p>
-          {news && problem === null && (
-            <div className={styles.notice}>
-              <Notice tone="info">{news}</Notice>
-            </div>
-          )}
-          <SignInForm
-            busy={busy}
-            problem={problem}
-            onSubmit={(credentials) => {
-              void run(
-                () => session.signIn(credentials),
-                () => {
-                  void navigate('/', { replace: true });
-                },
-              );
-            }}
-          />
-        </main>
-      </div>
-      <SampleConversation />
-    </div>
+    <AccountFrame>
+      <ScreenTitle>{t('title')}</ScreenTitle>
+      {news && problem === null && (
+        <div className={styles.notice}>
+          <Notice tone="info">{news}</Notice>
+        </div>
+      )}
+      <SignInForm
+        busy={busy}
+        problem={problem}
+        onSubmit={(credentials) => {
+          void run(
+            () => session.signIn(credentials),
+            () => {
+              void navigate('/', { replace: true });
+            },
+          );
+        }}
+      />
+      <p className={styles.links}>
+        <Link to="/forgot-password">{t('forgot')}</Link>
+        <Link to="/register">{t('register')}</Link>
+      </p>
+    </AccountFrame>
   );
 }

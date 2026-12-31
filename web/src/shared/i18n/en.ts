@@ -11,8 +11,7 @@ export const en: Messages = {
   },
   signIn: {
     title: 'Sign in',
-    noAccount: 'No account yet?',
-    register: 'Register',
+    register: 'Create an account',
     email: 'Email',
     password: 'Password',
     submit: 'Sign in',
@@ -33,6 +32,7 @@ export const en: Messages = {
     empty: 'Your conversations will be here.',
     new: 'Write to somebody',
     choose: 'Choose a conversation',
+    orNew: 'Or start a new one.',
     loading: 'Loading your conversations…',
     loadFailed: 'Your conversations could not be loaded.',
     updateFailed: 'The list could not be updated. The page tries again by itself.',
@@ -163,12 +163,6 @@ export const en: Messages = {
   password: {
     show: 'Show password',
     hide: 'Hide password',
-  },
-  sample: {
-    first: 'Are you there yet?',
-    second: 'Just got off the bus, no signal in the tunnel',
-    third: 'Only now I see what you wrote',
-    fourth: 'Good, as long as you made it. Go eat something',
   },
   register: {
     title: 'Create an account',

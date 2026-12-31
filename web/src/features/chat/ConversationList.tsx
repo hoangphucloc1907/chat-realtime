@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { Link, NavLink } from 'react-router';
+import { NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
 import { usePresence } from '../../data/presence';
-import { Button } from '../../shared/ui/Button';
+import { Button, ButtonLink } from '../../shared/ui/Button';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { countLabel, isMany } from '../../shared/countLabel';
 import { useToday } from '../../shared/useToday';
@@ -38,9 +38,9 @@ export function ConversationList({ scroller, isShown }: ConversationListProps) {
       {listed.length === 0 && next === null && (
         <div className={styles.message}>
           <p>{t('empty')}</p>
-          <Link to="/new" className={styles.first}>
-            {t('new')}
-          </Link>
+          <div className={styles.first}>
+            <ButtonLink to="/new">{t('new')}</ButtonLink>
+          </div>
         </div>
       )}
       <VirtualRows
