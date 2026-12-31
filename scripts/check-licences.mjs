@@ -26,6 +26,9 @@ const npmDevelopmentOnly = {
 };
 // Font files only (OQ-032): the scopes of Fontsource contain nothing else.
 const isFont = (name, licence) => licence === 'OFL-1.1' && /^@fontsource(-variable)?\//.test(name);
+// Table "Licensing" of the skill: LGPL only for an unmodified native library that is loaded at run time. libvips is
+// decided by ADR-0012; its packages contain nothing else, and only the image processor may refer to them.
+const nugetNative = /^NetVips\.Native\.(linux|win)-x64$/;
 const nugetTestsOnly = { CycleDetection: '2.0.0' };
 
 const errors = [];
@@ -74,6 +77,8 @@ for (const [id, files] of nuget) {
   const pinned = nugetTestsOnly[name];
   if (pinned && (version !== pinned || files.some((file) => !file.startsWith('tests/')))) {
     errors.push(`NuGet ${id}: the exception covers only ${pinned} in tests/ (used by ${files})`);
+  } else if (nugetNative.test(name) && licence?.trim() === 'LGPL-3.0-or-later') {
+    continue;
   } else if (!isAllowed(licence?.trim())) {
     report('NuGet', id, licence, files.join(', '));
   }

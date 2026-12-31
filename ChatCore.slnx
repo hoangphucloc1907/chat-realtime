@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ChatCore.Host/ChatCore.Host.csproj" />
+    <Project Path="src/ChatCore.ImageProcessor/ChatCore.ImageProcessor.csproj" />
     <Project Path="src/ChatCore.Migrator/ChatCore.Migrator.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
