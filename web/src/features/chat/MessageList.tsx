@@ -91,10 +91,14 @@ export function MessageList({
     before.current = { length, key: last?.key };
     if (length !== lengthBefore + 1 || key === undefined || key === last?.key) return;
     if (!isVisible || isApart || !(isAtEnd || last?.outgoing)) return;
+    // Nothing would end then, and the row would rise as soon as somebody allows effects again.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const row = scroller?.querySelector<HTMLElement>(`[data-index="${String(length - 1)}"]`);
     if (!row) return;
     row.dataset.rises = '';
-    row.addEventListener('animationend', () => delete row.dataset.rises, { once: true });
+    const stop = () => delete row.dataset.rises;
+    row.addEventListener('animationend', stop, { once: true });
+    row.addEventListener('animationcancel', stop, { once: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Only for another last row; the rest is how it was found then.
   }, [length, last?.key]);
   const start = visit?.start ?? null;
@@ -438,27 +442,29 @@ function NotSent({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
           </>
         )}
       </span>{' '}
-      <button
-        type="button"
-        className={styles.link}
-        onClick={() => {
-          thread.retry(clientMsgId);
-        }}
-      >
-        {t('again')}
-      </button>{' '}
-      {/* Not while the others may have it already. */}
-      {canDiscard && (
+      <span className={styles.actions}>
         <button
           type="button"
           className={styles.link}
           onClick={() => {
-            thread.discard(clientMsgId);
+            thread.retry(clientMsgId);
           }}
         >
-          {t('discard')}
-        </button>
-      )}
+          {t('again')}
+        </button>{' '}
+        {/* Not while the others may have it already. */}
+        {canDiscard && (
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              thread.discard(clientMsgId);
+            }}
+          >
+            {t('discard')}
+          </button>
+        )}
+      </span>
     </p>
   );
 }

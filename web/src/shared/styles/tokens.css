@@ -73,6 +73,12 @@
   --radius-sheet: 18px;
 
   --target: 44px;
+
+  /* Effects (design.md §2). Something that moves to its place, and something that appears where it is. */
+  --motion-move: 200ms;
+  --motion-fade: 160ms;
+  --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-fade: ease-out;
 }
 
 :root[data-theme='light'] {

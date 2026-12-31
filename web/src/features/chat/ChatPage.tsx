@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
@@ -25,6 +25,21 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const isList = pathname === '/';
   const isWide = useIsWide();
   const [list, setList] = useState<HTMLElement | null>(null);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  const [goesOn, setGoesOn] = useState(false);
+
+  useEffect(() => {
+    if (list === null || end === null) return;
+    const onChange = (entries: IntersectionObserverEntry[]) => {
+      setGoesOn(entries.at(-1)?.isIntersecting === false);
+    };
+    // One pixel of margin, because heights are not always whole numbers.
+    const observer = new IntersectionObserver(onChange, { root: list, rootMargin: '1px' });
+    observer.observe(end);
+    return () => {
+      observer.disconnect();
+    };
+  }, [list, end]);
 
   return (
     <EngineContext value={engine}>
@@ -45,10 +60,16 @@ function Chat({ me }: { me: Schema<'Me'> }) {
                 </svg>
               </Link>
             </header>
-            <nav ref={setList} className={styles.list} aria-label={t('title')}>
+            <nav
+              ref={setList}
+              className={styles.list}
+              data-goes-on={goesOn || undefined}
+              aria-label={t('title')}
+            >
               <ErrorBoundary>
                 <ConversationList scroller={list} isShown={isWide || isList} />
               </ErrorBoundary>
+              <div ref={setEnd} />
             </nav>
             <Account me={me} />
           </div>

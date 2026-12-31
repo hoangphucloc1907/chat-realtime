@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { meet, register, settings, signIn } from './account';
+import { meet, register, settings, signIn, tokenOf } from './account';
 
 // STORY-0605: the parts of the look that can break something (design.md §2 and §3).
 
@@ -91,10 +91,17 @@ test('nothing moves for somebody who does not want it', async ({ page, request }
   const count = await watchAnimations(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openAs(page, anh);
+  // Or both would come together, as history that never rises.
+  await expect(bubble(page, 'Đầu tiên')).toBeVisible();
   await say('Vừa tới');
   await expect(bubble(page, 'Vừa tới')).toBeInViewport();
   await page.waitForTimeout(300);
   expect(await count('')).toBe(0);
+
+  // Nor later, when effects are allowed again: nothing of what came meanwhile rises then.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(300);
+  expect(await count('rise')).toBe(0);
 });
 
 test('the settings menu is whole in a low window, and closes in every way', async ({
@@ -129,4 +136,55 @@ test('the settings menu is whole in a low window, and closes in every way', asyn
   await settings(page).press('Shift+Tab');
   await expect(menu).toBeHidden();
   await expect(settings(page)).not.toBeFocused();
+});
+
+test('the selection glides to the next row, and another conversation fades in', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  await say('Chào');
+  const headers = await tokenOf(request, anh);
+  const data = { title: 'Đà Lạt', member_ids: [] };
+  expect((await request.post('/v1/conversations/groups', { headers, data })).status()).toBe(201);
+  const count = await watchAnimations(page);
+  await openAs(page, anh);
+  await expect(bubble(page, 'Chào')).toBeVisible();
+  // Nothing was open before, so there is nowhere to glide from.
+  expect(await count('glide')).toBe(0);
+  await expect.poll(() => count('fade')).toBeGreaterThan(0);
+  const fades = await count('fade');
+  await page.getByRole('navigation').getByRole('link', { name: 'Đà Lạt' }).click();
+  await expect.poll(() => count('glide')).toBe(1);
+  await expect.poll(() => count('fade')).toBeGreaterThan(fades);
+});
+
+test('a line only where something is hidden: under the header, and at the end of the list', async ({
+  page,
+  request,
+}) => {
+  const { anh, say, openAs } = await meet(request);
+  await say('Chào');
+  await openAs(page, anh);
+  const frame = log(page).locator('..');
+  const list = page.getByRole('navigation', { name: 'Conversations' });
+  await expect(bubble(page, 'Chào')).toBeVisible();
+  await expect(frame).not.toHaveAttribute('data-scrolled');
+  await expect(list).not.toHaveAttribute('data-goes-on');
+
+  for (let number = 1; number <= 30; number++) await say(`Tin ${String(number)}`);
+  await expect(bubble(page, 'Tin 30')).toBeInViewport();
+  await expect(frame).toHaveAttribute('data-scrolled');
+  await log(page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(frame).not.toHaveAttribute('data-scrolled');
+
+  // So low that the only row does not fit.
+  await page.setViewportSize({ width: 1024, height: 160 });
+  await expect(list).toHaveAttribute('data-goes-on');
+  await list.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(list).not.toHaveAttribute('data-goes-on');
 });

@@ -29,3 +29,11 @@ test('the colours are those of the table in design.md', () => {
   expect(wanted).toHaveLength(27);
   expect(declared.filter(([name]) => name !== 'on-person')).toEqual(wanted);
 });
+
+test('the durations and easings are those of design.md', () => {
+  const declared = [...css.matchAll(/--((?:motion|ease)-[\w-]+): ([^;]+);/g)];
+  expect(declared).toHaveLength(4);
+  for (const [, name = '', value = ''] of declared) {
+    expect(design).toContain(`\`${name}\` (\`${value}\`)`);
+  }
+});

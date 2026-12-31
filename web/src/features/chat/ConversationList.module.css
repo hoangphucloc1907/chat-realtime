@@ -20,7 +20,7 @@
 }
 
 .selection[data-glides] {
-  animation: glide 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: glide var(--motion-move) var(--ease-move);
 }
 
 @keyframes glide {

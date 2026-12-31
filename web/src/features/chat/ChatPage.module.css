@@ -133,5 +133,11 @@
 
 .list {
   overflow-y: auto;
+  /* Always there, so that nothing moves; seen only while rows are hidden below it, like the line under a header. */
+  border-bottom: 1px solid transparent;
   padding: 0 var(--space-3);
+}
+
+.list[data-goes-on] {
+  border-color: var(--line);
 }

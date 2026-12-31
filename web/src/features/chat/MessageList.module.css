@@ -1,7 +1,7 @@
 .frame {
   position: relative;
   min-height: 0;
-  animation: fade 160ms ease-out;
+  animation: fade var(--motion-fade) var(--ease-fade);
 }
 
 @keyframes fade {
@@ -124,7 +124,7 @@
 
 /* See the end of MessageList: set for a message that arrives, never for those that are loaded. */
 [data-rises] > .row {
-  animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: rise var(--motion-move) var(--ease-move);
 }
 
 @keyframes rise {
@@ -189,14 +189,7 @@
   unicode-bidi: isolate;
 }
 
-.row[data-mine] /* The colours of the page for selected text would not be seen here. */
-.row[data-mine] .bubble:not([data-state])::selection,
-.row[data-mine] .bubble:not([data-state]) a::selection {
-  background: var(--on-bubble-out);
-  color: var(--bubble-out);
-}
-
-.bubble a {
+.row[data-mine] .bubble a {
   color: inherit;
 }
 
@@ -287,6 +280,11 @@
 
 .failed {
   color: var(--danger);
+}
+
+/* They go to the next line together. */
+.actions {
+  display: inline-block;
 }
 
 .link {

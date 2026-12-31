@@ -41,7 +41,7 @@ textarea {
 
 /* `accent` is no colour for text: too little contrast in the dark theme. The underline shows what is a link. */
 a {
-  color: inherit;
+  color: var(--ink);
   text-underline-offset: 0.25em;
 }
 
