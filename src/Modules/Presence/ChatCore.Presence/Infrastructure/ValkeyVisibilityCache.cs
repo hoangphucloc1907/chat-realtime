@@ -59,7 +59,7 @@ internal sealed class ValkeyVisibilityCache(IConnectionMultiplexer valkey) : IVi
         if at and at > tonumber(redis.call('HGET', key, 'last') or 0) and redis.call('HGET', key, 'status') ~= 'online' then
           redis.call('HSET', key, 'last', at)
         end
-        if at and ARGV[4] == '1' then
+        if at and ARGV[4] == '1' and at > tonumber(redis.call('HGET', 'presence:unsaved', ARGV[1]) or 0) then
           redis.call('HSET', 'presence:unsaved', ARGV[1], at)
         end
         """;
@@ -110,6 +110,17 @@ internal sealed class ValkeyVisibilityCache(IConnectionMultiplexer valkey) : IVi
         var change = database.CreateTransaction();
         change.AddCondition(Condition.StringEqual(Version(userId), version));
         _ = change.StringSetAsync(Hidden(userId), isHiding ? "1" : "0", _lifetime);
+        if (isHiding)
+        {
+            _ = change.HashSetAsync(State(userId), "hides", 1);
+            _ = change.HashDeleteAsync(State(userId), "last");
+            _ = change.KeyExpireAsync(State(userId), ValkeyPresenceStore.StateLifetime);
+        }
+        else
+        {
+            _ = change.HashDeleteAsync(State(userId), "hides");
+        }
+
         if (visible is not null)
         {
             _ = change.KeyDeleteAsync(Shares(userId));
@@ -161,6 +172,8 @@ internal sealed class ValkeyVisibilityCache(IConnectionMultiplexer valkey) : IVi
     };
 
     private static string Hidden(Guid user) => $"presence:hidden:{user}";
+
+    private static string State(Guid user) => $"presence:state:{user}";
 
     private static string Shares(Guid user) => $"user:shares:{user}";
 

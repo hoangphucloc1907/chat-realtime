@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using ChatCore.Presence.Application.Ports;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -24,9 +25,22 @@ internal sealed partial class PresenceAnswers(
                 var questions = await cache.TakeQuestionsAsync();
                 if (questions.Count > 0)
                 {
+                    var failed = new ConcurrentQueue<Question>();
                     await Parallel.ForEachAsync(questions, _few, async (question, _) =>
-                        await visibility.RefreshAsync(question.UserId, question.IsViewer, hereAt: null, stoppingToken));
-                    continue;
+                    {
+                        if (!await TryAnswerAsync(question, stoppingToken))
+                        {
+                            failed.Enqueue(question);
+                        }
+                    });
+                    if (failed.IsEmpty)
+                    {
+                        continue;
+                    }
+
+                    // The gateways ask again only after a while.
+                    await cache.AskAsync(failed);
+                    wait = _errorDelay;
                 }
             }
 #pragma warning disable CA1031 // The boundary of a background loop (CG-27). The gateways ask again.
@@ -42,6 +56,22 @@ internal sealed partial class PresenceAnswers(
             }
 
             await Task.Delay(wait, time, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    private async Task<bool> TryAnswerAsync(Question question, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await visibility.RefreshAsync(question.UserId, question.IsViewer, hereAt: null, cancellationToken);
+            return true;
+        }
+#pragma warning disable CA1031 // One that fails must not take the others with it.
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            LogFailed(logger, exception);
+            return false;
         }
     }
 

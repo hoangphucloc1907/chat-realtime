@@ -138,6 +138,37 @@ public abstract class VisibilityCacheContract
     }
 
     [Fact]
+    public async Task Note_of_a_late_event_does_not_replace_a_later_one()
+    {
+        await Cache.StoreLastSeenAsync(_person, _then.AddMinutes(30), isUnsaved: true);
+        await Cache.StoreLastSeenAsync(_person, _then, isUnsaved: true);
+
+        Assert.Equal(_then.AddMinutes(30), (await Presence.ReadUnsavedAsync(500))[_person]);
+    }
+
+    /// <summary>The rights may be looked up before the event says when the person has shown the status again.</summary>
+    [Fact]
+    public async Task When_somebody_was_here_while_they_hid_is_noted_nowhere()
+    {
+        await ShareAsync();
+        await StoreAsync(_person, isHiding: true, null);
+        var (connection, now) = (Cluster.NewId(), TimeProvider.System.GetUtcNow());
+        await Presence.SeeAsync(_person, connection, now);
+        await Presence.SettleDueAsync(now.AddSeconds(61));
+
+        Assert.DoesNotContain(_person, (await Presence.ReadUnsavedAsync(500)).Keys);
+        await StoreAsync(_person, isHiding: false, null);
+        var status = await LookAsync();
+        Assert.Equal("offline", status?.Status);
+        Assert.True(status?.LastSeenAt is null || status.LastSeenAt <= _then, $"{status}");
+
+        // From now on it counts again.
+        await Presence.SeeAsync(_person, connection, now.AddSeconds(80));
+        await Presence.SettleDueAsync(now.AddSeconds(141));
+        Assert.Equal(now.AddSeconds(80).ToUnixTimeMilliseconds(), (await LookAsync())?.LastSeenAt?.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
     public async Task Questions_are_taken_once()
     {
         Question[] questions = [new(_viewer, IsViewer: true), new(_person, IsViewer: false)];

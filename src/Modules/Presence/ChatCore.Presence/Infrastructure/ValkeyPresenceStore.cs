@@ -19,7 +19,8 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
 
     // presence:{user}        the connections, each with the time at which it ends
     // presence:state:{user}  status and at: what others were told, and when; last: "last seen" as told with offline;
-    //                        seen: the last sign of life; saved: when that was handed over for PostgreSQL
+    //                        seen: the last sign of life; saved: when that was handed over for PostgreSQL;
+    //                        hides: while the person hides, so that nobody can learn later when they were here
     // presence:due           the people, each with the time at which to look at them again
     private static readonly string _settle = $$"""
         local function settle(user, now)
@@ -28,7 +29,7 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
           local first = redis.call('ZRANGE', connections, 0, 0, 'WITHSCORES')
           local due = first[2]
           local status = due and 'online' or 'offline'
-          local state = redis.call('HMGET', key, 'status', 'at', 'seen')
+          local state = redis.call('HMGET', key, 'status', 'at', 'seen', 'hides')
           local changed = 0
           if status ~= (state[1] or 'offline') then
             local free = tonumber(state[2] or 0) + {{Milliseconds(PresenceRules.PauseBetweenChanges)}}
@@ -36,7 +37,9 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
               due = free
             else
               redis.call('HSET', key, 'status', status, 'at', now)
-              if status == 'offline' and state[3] then
+              if state[4] then
+                redis.call('HDEL', key, 'last')
+              elseif status == 'offline' and state[3] then
                 redis.call('HSET', key, 'last', state[3])
                 redis.call('HSET', '{{Unsaved}}', user, state[3])
               end
@@ -63,7 +66,7 @@ internal sealed class ValkeyPresenceStore(IConnectionMultiplexer valkey) : IPres
         redis.call('PEXPIRE', connections, {{Milliseconds(PresenceRules.ConnectionLifetime)}})
         redis.call('HSET', key, 'seen', now)
         redis.call('PEXPIRE', key, {{Milliseconds(StateLifetime)}})
-        if now - tonumber(redis.call('HGET', key, 'saved') or 0) >= {{Milliseconds(PresenceRules.SaveInterval)}} then
+        if redis.call('HEXISTS', key, 'hides') == 0 and now - tonumber(redis.call('HGET', key, 'saved') or 0) >= {{Milliseconds(PresenceRules.SaveInterval)}} then
           redis.call('HSET', key, 'saved', now)
           redis.call('HSET', '{{Unsaved}}', user, now)
         end
