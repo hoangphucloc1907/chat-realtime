@@ -228,6 +228,7 @@ components:
       payload: { $ref: '#/components/schemas/TypingServerFrame' }
     presence:
       name: presence
+      summary: Status of a subscribed person, as far as I may see it; requires presence.v1
       payload: { $ref: '#/components/schemas/PresenceFrame' }
     resyncRequired:
       name: resync_required

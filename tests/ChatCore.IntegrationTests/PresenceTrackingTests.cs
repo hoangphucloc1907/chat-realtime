@@ -161,12 +161,42 @@ public sealed class PresenceTrackingTests(PresenceSystem presence)
     }
 
     [Fact]
+    public async Task Metrics_count_the_people_on_screen_and_the_changes()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        await System.StorePeopleAsync();
+        await System.CreateConversationAsync(alice.Id, bob.Id);
+        await using var gateway = System.Start("gateway");
+        using var metrics = new GaugeReader(
+            gateway, "chat_presence_subscriptions", "chat_presence_frames_total", "chat_presence_publishes_total");
+        await using (var viewer = await Viewer.OpenAsync(gateway, alice, bob.Id, Cluster.NewId()))
+        {
+            await viewer.WaitAsync(bob.Id, "offline", _limit);
+            await using var ofBob = await RealtimeClient.ConnectAsync(gateway, bob);
+            await viewer.WaitAsync(bob.Id, "online", _limit);
+
+            Assert.Equal(2, metrics.Read("chat_presence_subscriptions"));
+            Assert.Equal(viewer.Frames.Count, metrics.Read("chat_presence_frames_total"));
+            Assert.Equal(2, metrics.Read("chat_presence_publishes_total")); // Alice and Bob have come.
+        }
+
+        var started = TimeProvider.System.GetTimestamp();
+        while (metrics.Read("chat_presence_subscriptions") > 0)
+        {
+            Assert.True(TimeProvider.System.GetElapsedTime(started) < _limit, "Still subscribed");
+            await Task.Delay(50, Token);
+        }
+    }
+
+    [Fact]
     public async Task Switched_off_nothing_is_noted()
     {
         var frank = User.Create();
         await using var gateway = System.Start("gateway", ("Features:presence.status", "false"));
-        await using var client = await RealtimeClient.ConnectAsync(gateway, frank);
-        await client.DrainAsync();
+        await using var client = await RealtimeClient.ConnectAsync(gateway, frank, Viewer.Capability);
+        await client.SendAsync("presence_subscribe", new { user_ids = new[] { frank.Id } });
+        var error = await client.ReceiveAsync();
+        Assert.Equal("capability_not_negotiated", error.GetProperty("data").GetProperty("code").GetString());
         await Task.Delay(500, Token);
 
         Assert.Null(await presence.StatusAsync(frank));
@@ -211,5 +241,28 @@ public sealed class PresenceWithoutValkeyTests(PresenceSystem presence) : IClass
         Assert.Equal("resync_required", (await ofBob.ReceiveAsync(TimeSpan.FromSeconds(15))).GetProperty("type").GetString());
         await System.SentAsync(alice, conversation, "with Valkey");
         Assert.Equal("message.new", (await ofBob.ReceiveAsync()).GetProperty("type").GetString());
+    }
+}
+
+/// <summary>Apart from the other one, after which nobody can connect for a while: Valkey has lost the data epoch.</summary>
+public sealed class PresenceDuringInterruptionTests(PresenceSystem presence) : IClassFixture<PresenceSystem>
+{
+    private TestSystem System => presence.System;
+
+    [Fact]
+    public async Task Status_does_not_stay_on_the_screen_when_nobody_can_say_any_more_whether_it_is_true()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        await System.StorePeopleAsync();
+        await System.CreateConversationAsync(alice.Id, bob.Id);
+        await using var ofBob = await RealtimeClient.ConnectAsync(System.Gateway2, bob);
+        await using var viewer = await Viewer.OpenAsync(System.Gateway1, alice, bob.Id);
+        await viewer.WaitAsync(bob.Id, "online", TimeSpan.FromSeconds(10));
+
+        await presence.Valkey.StopAsync();
+        await viewer.WaitAsync(bob.Id, "hidden", TimeSpan.FromSeconds(45));
+
+        await presence.Valkey.StartAgainAsync();
+        await viewer.WaitAsync(bob.Id, "online", TimeSpan.FromSeconds(20));
     }
 }

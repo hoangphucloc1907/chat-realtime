@@ -29,9 +29,15 @@ public static class PresenceModule
                 services.AddSingleton<PresenceTracker>();
                 services.AddSingleton<IPresenceConnections>(provider => provider.GetRequiredService<PresenceTracker>());
                 services.AddHostedService(provider => provider.GetRequiredService<PresenceTracker>());
+                services.AddSingleton<IVisibilityCache, ValkeyVisibilityCache>();
+                services.AddSingleton<IEphemeralBus, ValkeyEphemeralBus>();
+                services.AddSingleton<PresenceViewers>();
+                services.AddSingleton<IPresenceViewers>(provider => provider.GetRequiredService<PresenceViewers>());
+                services.AddHostedService(provider => provider.GetRequiredService<PresenceViewers>());
                 break;
             case AppRole.Gateway:
                 services.AddSingleton<IPresenceConnections, NoPresence>();
+                services.AddSingleton<IPresenceViewers, NoPresence>();
                 break;
             case AppRole.Worker when isOn:
                 services.AddSingleton<IPresenceStore, ValkeyPresenceStore>();

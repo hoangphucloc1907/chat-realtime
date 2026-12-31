@@ -9,7 +9,9 @@ namespace ChatCore.Realtime.Application;
 /// <param name="Id">Chosen by the client; answers refer to it.</param>
 /// <param name="Hello">The data of a frame of this type; null when they are not as in the contract.</param>
 /// <param name="Receipts">The same for <c>ack_delivered</c> and <c>mark_read</c>.</param>
-internal sealed record ClientFrame(string Type, Guid Id, Hello? Hello, IReadOnlyList<ReceiptReport>? Receipts);
+/// <param name="People">The same for <c>presence_subscribe</c>.</param>
+internal sealed record ClientFrame(
+    string Type, Guid Id, Hello? Hello, IReadOnlyList<ReceiptReport>? Receipts, IReadOnlyList<Guid>? People);
 
 /// <summary>Reads and writes the envelope of chatcore.v1 (realtime-protocol §3).</summary>
 internal static class Frames
@@ -42,7 +44,11 @@ internal static class Frames
             {
                 var name = type.GetString()!;
                 frame = new ClientFrame(
-                    name, frameId, name == "hello" ? Hello.Read(root) : null, ReceiptReport.Read(name, root));
+                    name,
+                    frameId,
+                    name == "hello" ? Hello.Read(root) : null,
+                    ReceiptReport.Read(name, root),
+                    PresenceList.Read(name, root));
             }
 
             return true;
