@@ -13,13 +13,13 @@ related:
 
 ## Purpose & audience
 
-The rules every screen of the web client follows, and the sketches they come from. The EM/PO approved the rules on 2026-12-25, together with the direction "A2", and on 2027-01-01 a new look (STORY-0605): a sheet on a ground, petrol as the only accent, times in a column of their own. **Where the two differ, the look of 2027-01-01 replaces "A2" (EM/PO, 2027-01-01)**; the rules below say what applies now. Audience: whoever builds or reviews UI. Update it when a shared value or component changes, in the same PR as the code. Checks for a finished screen are in `.claude/rules/ui-checklist.md`.
+The rules every screen of the web client follows, and pictures of the screens. The EM/PO approved the rules on 2026-12-25, together with the direction "A2", and on 2027-01-01 a new look (STORY-0605): a sheet on a ground, petrol as the only accent, times in a column of their own. **Where the two differ, the look of 2027-01-01 replaces "A2" (EM/PO, 2027-01-01)**; the rules below say what applies now. Audience: whoever builds or reviews UI. Update it when a shared value or component changes, in the same PR as the code. Checks for a finished screen are in `.claude/rules/ui-checklist.md`.
 
 ## 1. Principles
 
 1. **Messages first.** Everything else is quieter than the conversation. The accent colour is only for the main action, the user's own messages and unread counts. Red is only for errors and for actions that destroy something.
 2. **Say what happened to a message, in words.** "Waiting for the network", "Not sent. Try again", "Seen by Ánh": never an icon or a colour alone.
-3. **Show where people have read to.** The small pictures of the readers sit under the last own message; the sketches show them at the last message each person has read, which the decision of the EM/PO of 2026-12-29 replaces. This is the one distinctive detail of the product; do not add others that compete with it.
+3. **Show where people have read to.** The small pictures of the readers sit under the last own message (EM/PO, 2026-12-29). This is the one distinctive detail of the product; do not add others that compete with it.
 4. **Few lines and boxes.** Separate with space and a change of background first. The list lies directly on the ground (`side`); what is beside it is one sheet (`bg`). Failed and waiting messages are the only bubbles with an outline, on purpose: it says that the message is not at the server (EM/PO, 2027-01-01).
 
 ## 2. Shared values
@@ -114,11 +114,11 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 - Emoji as interface icons. Icons are 20 px outlines of 1.6 px, with a label for screen readers.
 - Controls for features that do not exist yet, such as calls.
 
-## 6. Sketches
+## 6. Pictures
 
-They fix layout, content and tone, not pixels. Names and messages are invented. "chat-core" is a working name (`OQ-031`).
+Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Only [new-group.png](./new-group.png) is still a sketch in the old look: it fixes layout and content of a screen that is not built yet, not its colours. "chat-core" is a working name (`OQ-031`).
 
-| Screen | Sketch | Story |
+| Screen | Picture | Story |
 |---|---|---|
 | Sign-in, with an error | [sign-in.png](./sign-in.png) | STORY-0304 |
 | Registration with the email only, message about the link, page behind the link with password, display name and username | [sign-up.png](./sign-up.png), [verify-email.png](./verify-email.png), [set-name.png](./set-name.png) | STORY-0304 |
@@ -127,16 +127,16 @@ They fix layout, content and tone, not pixels. Names and messages are invented. 
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | New group | [new-group.png](./new-group.png) | After STORY-0315 |
 
-**Approved by the EM/PO on 2026-12-26**, for part 2 of STORY-0104. "Đổi mật khẩu" is a link under the name of the user, beside the language; after a reset the user signs in with the new password:
+**Content and layout of the passwords, approved by the EM/PO on 2026-12-26** for part 2 of STORY-0104. "Đổi mật khẩu" is in the settings menu; after a reset the user signs in with the new password:
 
-| Screen | Sketch |
+| Screen | Picture |
 |---|---|
 | Forgotten password: the form, with an error, and after sending. The text is the same whether the email has an account or not (`TH-11`) | [forgot-password.png](./forgot-password.png), [forgot-password-error.png](./forgot-password-error.png), [forgot-password-sent.png](./forgot-password-sent.png), phone: [phone-forgot-password.png](./phone-forgot-password.png), [phone-forgot-password-sent.png](./phone-forgot-password-sent.png) |
 | New password behind the link of the email: the form, with an error, a used or expired link, and a `410` after an answer that was lost (the new password may be active already, as in the registration). The used or expired link shows as soon as it is opened (`OQ-037`) | [reset-password.png](./reset-password.png), [reset-password-error.png](./reset-password-error.png), [reset-password-expired.png](./reset-password-expired.png), [reset-password-uncertain.png](./reset-password-uncertain.png), phone: [phone-reset-password.png](./phone-reset-password.png), [phone-reset-password-expired.png](./phone-reset-password-expired.png) |
 | After the reset: sign-in with a notice, because a reset ends every session. The link "Quên mật khẩu?" is the one of [sign-in.png](./sign-in.png) | [reset-password-done.png](./reset-password-done.png) |
 | Change of the password while signed in, beside the list: the form, a wrong current password, done, and dark. Signing out the other devices is on by default (`FR-009`) | [change-password.png](./change-password.png), [change-password-error.png](./change-password-error.png), [change-password-done.png](./change-password-done.png), [change-password-dark.png](./change-password-dark.png), phone: [phone-change-password.png](./phone-change-password.png) |
 
-The sketches also show parts of later stories: files (STORY-0704) and reactions (STORY-0313). The field that searches the list has no story yet. Leave them out until their story; do not draw inactive controls.
+Files come with STORY-0704 and reactions with STORY-0313; a field that searches the list, as in the sketch of the new group, has no story yet. Leave them out until their story; do not draw inactive controls.
 
 ## References
 
@@ -148,7 +148,7 @@ The sketches also show parts of later stories: files (STORY-0704) and reactions 
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
-| `OQ-031` | What is the product called, and does the logo stay as sketched? | Header, account screens, emails, PWA manifest | "chat-core" and the sketched logo, each defined in one place | EM/PO; before the demo is public (STORY-0010) |
+| `OQ-031` | What is the product called, and does the logo stay as sketched? | Account screens, emails, PWA manifest | "chat-core" and the sketched logo, each defined in one place | EM/PO; before the demo is public (STORY-0010) |
 | `OQ-032` | May fonts under the SIL Open Font License 1.1 be used? | Be Vietnam Pro; the licence check in CI | **Closed at the review of the design rules (2026-12-25):** yes, for fonts only. The alternatives were system fonts, which look different on every system, and other open fonts: Roboto, Inter, Open Sans and Noto Sans have the same licence (`LICENSE` of the Fontsource packages 5.3 read) | EM/PO |
 | `OQ-034` | How does the web client learn that a verification link is used or expired when it is opened? | `FR-002` shows the error when the link is opened. The API tells it only in the answer to `POST /v1/auth/verify-email` with password and names, so somebody with an old link fills in the form first | **Closed by the EM/PO (2026-12-25):** an endpoint that only checks a verification token. `POST` with the token in the body, never in the URL; it does not use up the link; the same `410` as `verify-email`; limited per address; contract first. If the check itself fails because of the network, the form is shown anyway. Built in part 2 of STORY-0304 as `POST /v1/auth/verify-email/check`; the answer also names the email, so that the client can sign in after the registration (F14) | EM/PO; STORY-0304 part 2 |
 | `OQ-037` | How does the web client learn that a link for a new password is used or expired when it is opened? | `FR-005`. `POST /v1/auth/password/reset` tells it only in the answer to the new password, so somebody with an old link types one first: the same as `OQ-034`, but for the other link | **Closed by the EM/PO (2026-12-26):** an endpoint that only checks the link, by the same rules as `OQ-034`: `POST` with the token in the body, never in the URL; it does not use up the link; the same `410` as the reset; limited per address; contract first; without an answer the form is shown anyway. Built in part 2 of STORY-0104 as `POST /v1/auth/password/reset/check`, which answers `204` | EM/PO; STORY-0104 part 2 |
