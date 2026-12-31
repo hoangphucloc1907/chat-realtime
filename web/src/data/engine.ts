@@ -3,7 +3,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import { session } from '../api/session';
 import { createEngine, type Engine } from '../sync/engine';
 import { canTakeTurns } from '../shared/tabs';
-import { deleteStores } from '../sync/store';
+import { deleteStores, isStoreAsleep } from '../sync/store';
 import { keepFresh } from './keepFresh';
 import { openedConversations } from './openedConversations';
 import { createPeople } from './people';
@@ -16,11 +16,17 @@ const readConversations = ({ store, userId }: Engine) =>
     opened: openedConversations(userId),
   }));
 
-/** What the store cannot answer (it is closed after signing out, or the browser blocks it) is not there. */
+/**
+ * What the store cannot answer (it is closed after signing out, or the browser blocks it) is not there. While the page is
+ * frozen nobody asks it, and what was there last stays.
+ */
 export const orNothing = <Data>(query: () => Promise<Data>) => {
+  let last: Data | undefined;
   return async () => {
+    if (isStoreAsleep()) return last;
     try {
-      return await query();
+      last = await query();
+      return last;
     } catch {
       return undefined;
     }

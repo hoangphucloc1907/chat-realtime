@@ -21,8 +21,11 @@ import { createSocket, RECEIPTS, type ServerFrame } from './socket';
 import {
   deleteStores,
   isListed,
+  isStoreAsleep,
+  letStoreSleep,
   LocalStore,
   readStoreAgain,
+  wakeStore,
   type Page,
   type Pending,
 } from './store';
@@ -1150,7 +1153,16 @@ export function createEngine(userId: string) {
     });
   }
 
+  /** What the others have said about the store while this page was frozen, each once. */
+  const missed = new Map<string, News>();
+
   function hear(news: News) {
+    if (isStoreAsleep()) {
+      // The rest is only about that moment.
+      if (['gone', 'epoch', 'dropped', 'receipts', 'queued'].includes(news.type))
+        missed.set(JSON.stringify(news), news);
+      return;
+    }
     switch (news.type) {
       case 'ask':
       case 'held':
@@ -1471,10 +1483,14 @@ export function createEngine(userId: string) {
   const onFreeze = () => {
     tell({ type: 'watch', tab, people: [] });
     turns.pause();
+    letStoreSleep();
   };
   const onResume = () => {
     turns.resume();
-    tell({ type: 'hello' }); // What was said meanwhile may not have reached a tab that was stopped.
+    wakeStore();
+    for (const news of missed.values()) hear(news);
+    missed.clear();
+    tell({ type: 'hello' });
   };
 
   return {
@@ -1527,6 +1543,8 @@ export function createEngine(userId: string) {
     /** Goes on with what earlier visits have left. Returns how to stop. */
     start() {
       isStopped = false;
+      wakeStore();
+      missed.clear();
       void deleteStores(userId).catch(() => undefined);
       void deliverAll().catch(() => undefined);
       turns = createTurns(tell);

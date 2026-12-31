@@ -567,6 +567,21 @@ export function readStoreAgain() {
   Dexie.on.storagemutated.fire({ all: new RangeSet(-Infinity, [[]]) });
 }
 
+let isAsleep = false;
+/**
+ * The browser is about to freeze this page. It would still hear that another tab has stored something, but get no answer
+ * from the database any more: a read that begins then never ends, and holds up what the other tabs want to write.
+ */
+export const letStoreSleep = () => {
+  isAsleep = true;
+};
+export const isStoreAsleep = () => isAsleep;
+export function wakeStore() {
+  if (!isAsleep) return;
+  isAsleep = false;
+  readStoreAgain();
+}
+
 /** Deletes the data of every account, or of every one but this (FR-004). Other tabs close theirs by themselves. */
 export async function deleteStores(except?: string) {
   const names = await Dexie.getDatabaseNames();

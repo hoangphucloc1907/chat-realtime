@@ -170,6 +170,45 @@ test('a frozen tab that wakes up is complete, and does not take the connection b
   expect(tabs.map(({ seen }) => seen.opened)).toEqual([1, 1]);
 });
 
+test('a frozen tab leaves the store alone, or the others could not write any more', async ({
+  context,
+  page,
+  request,
+}) => {
+  await context.addInitScript(() => {
+    const begin = Reflect.get(IDBDatabase.prototype, 'transaction') as (
+      ...all: unknown[]
+    ) => unknown;
+    const seen = { transactions: 0 };
+    Object.assign(window, { seen });
+    Object.assign(IDBDatabase.prototype, {
+      transaction(this: IDBDatabase, ...all: unknown[]) {
+        seen.transactions++;
+        return Reflect.apply(begin, this, all);
+      },
+    });
+  });
+  const { id, anh, say, openAs } = await meet(request);
+  await openAs(page, anh);
+  await page.goto('about:blank');
+  const tabs = await openTabs(context, id, 2);
+  const { first, others } = byConnection(tabs);
+  await page.waitForTimeout(2_000);
+  const count = () =>
+    first.page.evaluate(() => (window as unknown as { seen: { transactions: number } }).seen);
+  // A frozen page in Chrome still hears what other tabs say; only the answers of the database do not come any more.
+  await first.page.evaluate(() => document.dispatchEvent(new Event('freeze')));
+  const before = await count();
+  await expect.poll(() => open(others.map(({ seen }) => seen))).toBe(1);
+  for (const text of ['1', '2', '3']) {
+    await say(text);
+    for (const { page: each } of others) await expect(texts(each).last()).toHaveText(text, LIVE);
+  }
+  expect(await count()).toEqual(before);
+  await first.page.evaluate(() => document.dispatchEvent(new Event('resume')));
+  await expect(texts(first.page)).toHaveText(['1', '2', '3'], LIVE);
+});
+
 test('signing out in a tab without the connection ends it for all of them', async ({
   context,
   page,
