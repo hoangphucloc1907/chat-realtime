@@ -193,6 +193,7 @@ for (const missing of ['locks', 'BroadcastChannel']) {
     page,
     request,
   }) => {
+    test.setTimeout(90_000);
     await context.addInitScript((name) => {
       Reflect.deleteProperty(name === 'locks' ? Navigator.prototype : globalThis, name);
     }, missing);
@@ -206,8 +207,10 @@ for (const missing of ['locks', 'BroadcastChannel']) {
     await expect(texts(second)).toHaveText(['1'], LIVE);
     await second.getByRole('textbox').fill('2');
     await second.getByRole('textbox').press('Enter');
-    for (const each of [second, page])
-      await expect(texts(each)).toHaveText(['1', '2'], { timeout: 20_000 });
+    await expect(texts(second)).toHaveText(['1', '2'], LIVE);
+    // A gateway closes the older connection at its next ping (25 s) when the newer one is at another gateway. From then on
+    // the tab asks every 15 s.
+    await expect(texts(page)).toHaveText(['1', '2'], { timeout: 45_000 });
     await expect(second.getByText('Sent', { exact: true })).toBeVisible();
   });
 }
