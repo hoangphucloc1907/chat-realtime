@@ -17,6 +17,7 @@ import {
   rows,
   startAsChatUser,
   waitForRows,
+  choose,
 } from '../test/chat';
 import { ME, problem, signedIn, TICKET } from '../test/server';
 import { FakeSocket } from '../test/tabs';
@@ -231,7 +232,7 @@ describe('hiding the own status (FR-063)', () => {
         return Response.json(me(isHidden));
       },
     });
-    await user.click(screen.getByRole('link', { name: 'Online status' }));
+    await choose(user, 'Online status');
     await heading('Online status');
     await waitFor(box);
     const hint = document.getElementById(box().getAttribute('aria-describedby') ?? '');
@@ -252,7 +253,7 @@ describe('hiding the own status (FR-063)', () => {
     await user.click(box());
     await screen.findByText('Your status is hidden.');
     await user.click(button('Go back'));
-    await user.click(screen.getByRole('link', { name: 'Online status' }));
+    await choose(user, 'Online status');
     await waitFor(() => {
       expect(box().checked).toBe(true);
     });
@@ -325,7 +326,7 @@ describe('hiding the own status (FR-063)', () => {
     });
     await heading('Online status');
     await user.click(button('Go back'));
-    await user.click(screen.getByRole('link', { name: 'Online status' }));
+    await choose(user, 'Online status');
     await user.click(await waitFor(box));
     await screen.findByText('Your status is hidden.');
     await slow.answer(Response.json(me(false)));

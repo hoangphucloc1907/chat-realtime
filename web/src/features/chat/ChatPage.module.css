@@ -65,7 +65,7 @@
     display: grid;
     /* The row is as high as the page, so that the list scrolls and not the page. */
     grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: 328px minmax(0, 1fr);
+    grid-template-columns: 312px minmax(0, 1fr);
   }
 
   .page[data-shows='pane'] .side {
@@ -82,12 +82,21 @@
   }
 }
 
+.title {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-title);
+  line-height: 1.33;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-3) var(--space-2) var(--space-6);
 }
 
 .new {
@@ -100,7 +109,11 @@
 }
 
 .new:hover {
-  background: var(--hover);
+  background: var(--veil);
+}
+
+.new:active {
+  background: var(--veil-pressed);
 }
 
 .icon {
@@ -113,56 +126,7 @@
   stroke-linejoin: round;
 }
 
-/* Only for screen readers: the sketch of the phone has no title above the list. */
-.heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 .list {
   overflow-y: auto;
-  padding: var(--space-1) var(--space-2);
-}
-
-.account {
-  display: grid;
-  /* A long name is cut instead of making the page wider. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-5);
-  border-top: 1px solid var(--line);
-}
-
-.accountRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.accountRow button {
-  flex: none;
-}
-
-.settings {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-4);
-}
-
-.setting {
-  /* At least 24 px high (WCAG 2.5.8). */
-  padding: var(--space-1) 0;
-  font-size: var(--text-label);
-}
-
-.name {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 0 var(--space-3);
 }

@@ -2,16 +2,12 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
-import { session } from '../../api/session';
 import { EngineContext, useEngine, useLiveEngine } from '../../data/engine';
 import { useSession } from '../../data/session';
-import { Button } from '../../shared/ui/Button';
-import { DisplayOptions } from '../../shared/ui/DisplayOptions';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
-import { Logo } from '../../shared/ui/Logo';
-import { Notice } from '../../shared/ui/Notice';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { useIsWide } from '../../shared/ui/useIsWide';
+import { Account } from './Account';
 import styles from './ChatPage.module.css';
 import { ConversationList } from './ConversationList';
 
@@ -36,13 +32,13 @@ function Chat({ me }: { me: Schema<'Me'> }) {
         <Outdated />
         <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
           <div className={styles.side}>
-            {isList && !isWide && (
-              <div className={styles.heading}>
-                <ScreenTitle>{t('title')}</ScreenTitle>
-              </div>
-            )}
             <header className={styles.header}>
-              <Logo />
+              {/* The heading of the screen only where nothing else is on it. */}
+              {isList && !isWide ? (
+                <ScreenTitle>{t('title')}</ScreenTitle>
+              ) : (
+                <h2 className={styles.title}>{t('title')}</h2>
+              )}
               <Link to="/new" className={styles.new} aria-label={t('new')} title={t('new')}>
                 <svg className={styles.icon} viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M10 3.5v13M3.5 10h13" />
@@ -87,47 +83,5 @@ function Outdated() {
         </>
       )}
     </p>
-  );
-}
-
-function Account({ me }: { me: Schema<'Me'> }) {
-  const t = useTranslations('chat');
-  const [signingOut, setSigningOut] = useState<'no' | 'running' | 'failed'>('no');
-
-  async function signOut() {
-    if (signingOut === 'running') return;
-    setSigningOut('running');
-    const problem = await session.signOut();
-    setSigningOut(problem === null ? 'no' : 'failed');
-  }
-
-  return (
-    <footer className={styles.account}>
-      {signingOut === 'failed' && <Notice tone="danger">{t('signOutFailed')}</Notice>}
-      <div className={styles.accountRow}>
-        <bdi className={styles.name}>{me.display_name}</bdi>
-        <Button
-          type="button"
-          variant="secondary"
-          busy={signingOut === 'running'}
-          onClick={() => {
-            void signOut();
-          }}
-        >
-          {signingOut === 'running' ? t('signingOut') : t('signOut')}
-        </Button>
-      </div>
-      <div className={styles.accountRow}>
-        <span className={styles.settings}>
-          <Link to="/password" className={styles.setting}>
-            {t('changePassword')}
-          </Link>
-          <Link to="/status" className={styles.setting}>
-            {t('status')}
-          </Link>
-        </span>
-        <DisplayOptions />
-      </div>
-    </footer>
   );
 }

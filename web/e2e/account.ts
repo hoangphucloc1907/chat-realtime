@@ -59,8 +59,15 @@ export async function signIn(page: Page, { email, password }: Account) {
   await expectSignedIn(page);
 }
 
-export const expectSignedIn = (page: Page) =>
-  expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+export const expectSignedIn = (page: Page) => expect(settings(page)).toBeVisible();
+
+export const settings = (page: Page) => page.getByRole('button', { name: 'Settings' });
+/** Status, password, language, theme and sign-out are in the settings menu. */
+export async function choose(page: Page, name: string) {
+  await settings(page).click();
+  await page.getByRole('group', { name: 'Settings' }).getByText(name).click();
+}
+export const signOut = (page: Page) => choose(page, 'Sign out');
 
 export const expectSignedOut = (page: Page) =>
   expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();

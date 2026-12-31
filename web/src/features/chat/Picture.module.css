@@ -53,6 +53,7 @@ a:hover .online {
   border-color: var(--hover);
 }
 
+a:active .online,
 a[aria-current] .online {
   border-color: var(--selected);
 }

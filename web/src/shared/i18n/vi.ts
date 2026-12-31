@@ -3,6 +3,10 @@ export const vi = {
   display: {
     useDark: 'Dùng giao diện tối',
     useLight: 'Dùng giao diện sáng',
+    language: 'Ngôn ngữ',
+    theme: 'Giao diện',
+    light: 'Sáng',
+    dark: 'Tối',
   },
   signIn: {
     title: 'Đăng nhập',
@@ -50,6 +54,7 @@ export const vi = {
     notHere: 'Có thể đường dẫn chưa đúng, hoặc bạn đang dùng tài khoản khác.',
     outdated: 'Có phiên bản mới. Trang này nhận tin chậm hơn cho đến khi tải lại.',
     reload: 'Tải lại trang',
+    settings: 'Cài đặt',
     changePassword: 'Đổi mật khẩu',
     status: 'Trạng thái hoạt động',
     signOut: 'Đăng xuất',

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { Link, NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
@@ -23,6 +24,7 @@ export function ConversationList({ scroller, isShown }: ConversationListProps) {
   const { all, listed, next, problem, isLoadingMore, load, loadMore } = useInbox();
 
   const today = useToday();
+  const lastSelected = useRef<number | null>(null);
 
   if (all === null) {
     return problem === null ? <Loading /> : <LoadFailed retry={load} />;
@@ -47,7 +49,7 @@ export function ConversationList({ scroller, isShown }: ConversationListProps) {
         rows={listed}
         keyOf={({ id }) => id}
         scroller={scroller}
-        estimate={66}
+        estimate={64}
       >
         {(conversation, props, index) => (
           <Row
@@ -55,6 +57,7 @@ export function ConversationList({ scroller, isShown }: ConversationListProps) {
             conversation={conversation}
             isShown={isShown}
             today={today}
+            lastSelected={lastSelected}
             props={props}
             position={index + 1}
             count={next === null ? listed.length : -1}
@@ -81,13 +84,15 @@ interface RowInfo {
   conversation: Conversation;
   isShown: boolean;
   today: number;
+  /** Where in the list the open conversation was, in pixels; null before one was open. */
+  lastSelected: RefObject<number | null>;
   props: RowProps;
   /** For screen readers, because only a part of the list is in the page; -1 when the length is not known. */
   position: number;
   count: number;
 }
 
-function Row({ conversation, isShown, today, props, position, count }: RowInfo) {
+function Row({ conversation, isShown, today, lastSelected, props, position, count }: RowInfo) {
   const t = useTranslations('chat');
   const tPresence = useTranslations('presence');
   const locale = useLocale();
@@ -98,33 +103,58 @@ function Row({ conversation, isShown, today, props, position, count }: RowInfo) 
   const unread = me.unread_count;
 
   return (
-    <li {...props} aria-posinset={position} aria-setsize={count}>
+    <li {...props} className={styles.item} aria-posinset={position} aria-setsize={count}>
       <NavLink to={`/c/${id}`} className={styles.row ?? ''}>
-        <ConversationPicture of={conversation} name={name} isOnline={isOnline} />
-        <span className={styles.name} dir="auto">
-          {name}
-        </span>{' '}
-        {isOnline && <span className={styles.spoken}>{tPresence('online')}</span>}
-        <time className={styles.time} dateTime={at}>
-          {timeLabel(at, today, locale, t('yesterday'))}
-        </time>{' '}
-        <span className={styles.preview} data-unread={unread > 0 || undefined} dir="auto">
-          {preview}
-        </span>
-        {unread > 0 && (
+        {({ isActive }) => (
           <>
-            {' '}
-            <span className={styles.count} aria-hidden="true">
-              {countLabel(unread)}
+            <ConversationPicture of={conversation} name={name} isOnline={isOnline} />
+            <span className={styles.name} data-unread={unread > 0 || undefined} dir="auto">
+              {name}
+            </span>{' '}
+            {isOnline && <span className={styles.spoken}>{tPresence('online')}</span>}
+            <time className={styles.time} dateTime={at}>
+              {timeLabel(at, today, locale, t('yesterday'))}
+            </time>{' '}
+            <span className={styles.preview} data-unread={unread > 0 || undefined} dir="auto">
+              {preview}
             </span>
-            <span className={styles.spoken}>
-              {isMany(unread) ? t('unreadMany') : t('unread', { count: unread })}
-            </span>
+            {unread > 0 && (
+              <>
+                {' '}
+                <span className={styles.count} aria-hidden="true">
+                  {countLabel(unread)}
+                </span>
+                <span className={styles.spoken}>
+                  {isMany(unread) ? t('unreadMany') : t('unread', { count: unread })}
+                </span>
+              </>
+            )}
+            {isActive && <Selection last={lastSelected} />}
           </>
         )}
       </NavLink>
     </li>
   );
+}
+
+/** The background of the open conversation. It glides here from the row that was open before. */
+function Selection({ last }: { last: RefObject<number | null> }) {
+  const place = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = place.current;
+    const list = element?.closest('ul');
+    if (!element || !list) return;
+    const top = () => element.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    const way = (last.current ?? top()) - top();
+    if (way !== 0) {
+      element.style.setProperty('--from', `${String(way)}px`);
+      element.dataset.glides = '';
+    }
+    return () => {
+      last.current = top();
+    };
+  }, [last]);
+  return <span ref={place} className={styles.selection} />;
 }
 
 /** Also in the place of a conversation: on a phone the list is not on screen then. */

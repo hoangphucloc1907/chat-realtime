@@ -4,6 +4,10 @@ export const en: Messages = {
   display: {
     useDark: 'Use dark theme',
     useLight: 'Use light theme',
+    language: 'Language',
+    theme: 'Theme',
+    light: 'Light',
+    dark: 'Dark',
   },
   signIn: {
     title: 'Sign in',
@@ -51,6 +55,7 @@ export const en: Messages = {
     notHere: 'The address may be wrong, or you are using another account.',
     outdated: 'There is a new version. Until you reload, messages arrive later on this page.',
     reload: 'Reload the page',
+    settings: 'Settings',
     changePassword: 'Change password',
     status: 'Online status',
     signOut: 'Sign out',

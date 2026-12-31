@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { meet, signIn, type Account } from './account';
+import { choose, meet, signIn, signOut, type Account } from './account';
 
 // STORY-0504: two people in browsers of their own, in front of the real servers (FR-062, FR-063, flow F08).
 
@@ -61,7 +61,7 @@ test('hides and shows again, in both directions', async ({ browser, page, reques
   await expect(header(page)).toContainText('Online', CHANGE);
   await expect(header(ofThu)).toContainText('Online', CHANGE);
 
-  await ofThu.getByRole('link', { name: 'Online status' }).click();
+  await choose(ofThu, 'Online status');
   const box = ofThu.getByRole('checkbox', { name: 'Hide my status' });
   await box.check();
   await expect(ofThu.getByText('Your status is hidden.')).toBeVisible();
@@ -161,7 +161,7 @@ test('on a phone, without the list', async ({ browser, request }) => {
   const status = header(page).getByText('Online', { exact: true });
   expect(await status.evaluate((it) => it.scrollWidth <= it.clientWidth)).toBe(true);
   await expect(status).toBeInViewport({ ratio: 1 });
-  await signOutOf(other.page);
+  await signOut(other.page);
   await expect(header(page)).toContainText('Last seen', CHANGE);
   await signIn(other.page, thu);
   await expect(header(page)).toContainText('Online', CHANGE);
@@ -227,5 +227,3 @@ for (const [locale, dated, recent] of [
     }
   });
 }
-
-const signOutOf = (page: Page) => page.getByRole('button', { name: 'Sign out' }).click();
