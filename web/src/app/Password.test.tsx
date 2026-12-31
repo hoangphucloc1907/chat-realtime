@@ -23,6 +23,8 @@ import {
   page,
   REFRESH,
   startAsChatUser,
+  choose,
+  settings,
 } from '../test/chat';
 import { App } from './App';
 
@@ -246,7 +248,7 @@ describe('while signed in', () => {
       [REFRESH]: () => (hasEnded ? sessionEnded() : signedIn()),
     };
     const { user, sent } = await openSignedIn('/', routes);
-    await screen.findByRole('button', { name: 'Sign out' });
+    await settings();
     act(() => {
       history.pushState(null, '', '/reset-password#token=t1');
       dispatchEvent(new PopStateEvent('popstate'));
@@ -268,7 +270,7 @@ describe('changing the password (FR-009)', () => {
   const start = async (answer: () => Response | Promise<Response>, more = {}) => {
     const routes = { [INBOX]: () => page([]), [CHANGE]: answer, ...more };
     const opened = await openSignedIn('/', routes);
-    await opened.user.click(await screen.findByRole('link', { name: 'Change password' }));
+    await choose(opened.user, 'Change password');
     await heading('Change password');
     return opened;
   };

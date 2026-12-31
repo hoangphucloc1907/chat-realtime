@@ -13,6 +13,18 @@ body {
   line-height: var(--leading);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Thin bars in the colours of the theme; with forced colours the browser draws its own. */
+* {
+  scrollbar-color: color-mix(in srgb, var(--control) 60%, transparent) transparent;
+  scrollbar-width: thin;
 }
 
 h1,
@@ -27,8 +39,10 @@ textarea {
   color: inherit;
 }
 
+/* `accent` is no colour for text: too little contrast in the dark theme. The underline shows what is a link. */
 a {
-  color: var(--accent);
+  color: var(--ink);
+  text-underline-offset: 0.25em;
 }
 
 :focus-visible {

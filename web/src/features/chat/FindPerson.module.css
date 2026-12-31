@@ -78,7 +78,7 @@
   padding: 0 var(--space-1);
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: inherit;
   font-weight: var(--weight-medium);
   text-decoration: underline;
   cursor: pointer;

@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { expectSignedIn, expectSignedOut, linkFor, meet, register, signIn } from './account';
+import {
+  choose,
+  expectSignedIn,
+  expectSignedOut,
+  linkFor,
+  meet,
+  register,
+  signIn,
+} from './account';
 
 const NEW = 'another long sentence 2026';
 
@@ -143,7 +151,7 @@ test('changing the password: a wrong one, then the right one; other devices sign
   const sent: string[] = [];
   page.on('request', (each) => sent.push(new URL(each.url()).pathname));
 
-  await page.getByRole('link', { name: 'Change password' }).click();
+  await choose(page, 'Change password');
   await page.getByLabel('Current password', { exact: true }).fill('not the password');
   await page.getByLabel('New password', { exact: true }).fill(NEW);
   await page.getByRole('button', { name: 'Change password' }).click();

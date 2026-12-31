@@ -24,6 +24,8 @@ import {
   pass,
   pending,
   type Conversation,
+  choose,
+  settings,
 } from '../test/chat';
 import { LocalStore } from '../sync/store';
 import { ME, noContent, problem, serve, sessionEnded, signedIn } from '../test/server';
@@ -200,7 +202,7 @@ describe('the list stays current without a WebSocket', () => {
       'POST /v1/auth/logout': noContent,
     });
     await waitForRows(1);
-    await user.click(button('Sign out'));
+    await choose(user, 'Sign out');
     await heading('Sign in');
     const before = sent.length;
     await pass(60_000);
@@ -441,7 +443,7 @@ describe('what stays in the browser after signing out (FR-004)', () => {
     await user.type(await screen.findByLabelText('Username'), 'minhthu');
     await user.click(button('Find'));
     await user.click(await screen.findByRole('button', { name: 'Send a message' }));
-    await user.click(button('Sign out'));
+    await choose(user, 'Sign out');
     await heading('Sign in');
     await slow.answer(Response.json(friend, { status: 201 }));
     await pass(100);
@@ -455,7 +457,7 @@ describe('what stays in the browser after signing out (FR-004)', () => {
       [LOGOUT]: () => problem(503, { code: 'unavailable' }),
     });
     await waitForRows(1);
-    await user.click(button('Sign out'));
+    await choose(user, 'Sign out');
     await screen.findByText(/You are still signed in/);
     expect(localStorage.getItem(OPENED)).not.toBeNull();
 
@@ -485,7 +487,7 @@ test('signing in as somebody else on the sign-in page also forgets what the firs
     [LOGOUT]: noContent,
     'POST /v1/auth/login': () => Response.json({ ...other, user: { ...other.user, id: id(77) } }),
   });
-  await screen.findByRole('button', { name: 'Sign out' });
+  await settings();
   // As after completing the registration of another account.
   act(() => {
     history.pushState({ usr: { accountReady: true }, key: 'x' }, '', '/sign-in');

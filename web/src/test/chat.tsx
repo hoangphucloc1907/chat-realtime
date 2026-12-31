@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { Schema } from '../api/generated/contract';
 import { session } from '../api/session';
@@ -102,6 +102,12 @@ export const waitForRows = (count: number) =>
     expect(rows()).toHaveLength(count);
   });
 export const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** Language, theme, status, password and sign-out are behind this button. */
+export const settings = () => screen.findByRole('button', { name: 'Settings' });
+export async function choose(user: UserEvent, name: string | RegExp) {
+  await user.click(await settings());
+  await user.click(within(screen.getByRole('group', { name: 'Settings' })).getByText(name));
+}
 export const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
 export function look(visibility: 'visible' | 'hidden') {

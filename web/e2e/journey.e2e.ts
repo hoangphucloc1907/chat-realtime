@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectSignedIn, expectSignedOut, invent, linkFor } from './account';
+import { expectSignedIn, expectSignedOut, invent, linkFor, signOut } from './account';
 
 test('register, open the email, complete the account, reload, sign out', async ({
   page,
@@ -43,7 +43,7 @@ test('register, open the email, complete the account, reload, sign out', async (
     expect(readable).not.toContain(secret);
   }
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expectSignedOut(page);
   await page.reload();
   await expectSignedOut(page);

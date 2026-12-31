@@ -15,8 +15,6 @@ interface Field<Name extends string> {
     ComponentProps<'input'>,
     'type' | 'autoComplete' | 'autoCapitalize' | 'spellCheck' | 'defaultValue'
   >;
-  /** A link beside the label. */
-  aside?: ReactNode;
   /** The code of what is wrong with the value, checked before sending. */
   check: (value: string) => string | null;
 }
@@ -99,9 +97,9 @@ export function AccountForm<Name extends string>({
         submit(event.currentTarget);
       }}
     >
-      {fields.map(({ input, name, label, hint, aside }) => {
+      {fields.map(({ input, name, label, hint }) => {
         const mistake = problems.find((each) => fieldOf(each, names) === name);
-        const field = { ...input, name, label, hint, aside, error: mistake && textOf(mistake) };
+        const field = { ...input, name, label, hint, error: mistake && textOf(mistake) };
         if (input.type !== 'password') return <TextField key={name} {...field} />;
         return (
           <PasswordField

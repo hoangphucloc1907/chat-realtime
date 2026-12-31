@@ -1,7 +1,32 @@
 .rows {
+  /* The selection lies below all rows (.item). */
+  isolation: isolate;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* While it glides from the row chosen before, it passes under the others. */
+.item:has(> a[aria-current]) {
+  z-index: -1;
+}
+
+.selection {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-control);
+  background: var(--selected);
+}
+
+.selection[data-glides] {
+  animation: glide var(--motion-move) var(--ease-move);
+}
+
+@keyframes glide {
+  from {
+    transform: translateY(var(--from));
+  }
 }
 
 .row {
@@ -9,8 +34,10 @@
   grid-template-rows: auto auto;
   grid-template-columns: 44px minmax(0, 1fr) auto;
   column-gap: var(--space-3);
+  align-content: center;
   align-items: center;
-  padding: 10px var(--space-3);
+  min-height: 4rem; /* 64 px */
+  padding: 0 11px;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: inherit;
@@ -25,8 +52,13 @@ a.row:hover {
   background: var(--hover);
 }
 
-a.row[aria-current] {
+a.row:active {
   background: var(--selected);
+}
+
+/* Its colour comes from .selection. */
+a.row[aria-current] {
+  background: transparent;
 }
 
 /* The list cuts off what is outside of it. */
@@ -43,6 +75,10 @@ a.row:focus-visible {
 }
 
 .name {
+  font-weight: var(--weight-medium);
+}
+
+.name[data-unread] {
   font-weight: var(--weight-strong);
 }
 
@@ -54,9 +90,10 @@ a.row:focus-visible {
 
 .preview {
   grid-column: 2 / 4;
-  min-height: calc(1em * var(--leading));
+  min-height: 1.25rem;
   color: var(--mute);
   font-size: var(--text-label);
+  line-height: 1.25rem;
 }
 
 /* Something new stands out in more than the colour of the count. */
@@ -67,15 +104,15 @@ a.row:focus-visible {
 
 .count {
   justify-self: end;
-  min-width: 20px;
+  min-width: 1.25rem;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: var(--weight-strong);
+  font-weight: var(--weight-medium);
   font-size: var(--text-small);
-  line-height: 18px;
+  line-height: calc(1.25rem - 2px);
   text-align: center;
 }
 
@@ -101,11 +138,6 @@ a.row:focus-visible {
   .first {
     display: none;
   }
-}
-
-.first {
-  align-content: center;
-  min-height: var(--target);
 }
 
 .status {

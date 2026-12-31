@@ -1,0 +1,149 @@
+.account {
+  display: grid;
+  /* A long name is cut instead of making the page wider. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+/* The menu is above it, outside of the list, which would cut it off. */
+.me {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-left: var(--space-3);
+}
+
+.who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  color: var(--mute);
+  font-size: var(--text-small);
+}
+
+.open {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.open:hover,
+.open[aria-expanded='true'] {
+  background: var(--veil);
+}
+
+/* Everything beside the menu is this button, so a click there closes it and the focus is back. */
+.open[aria-expanded='true']::before {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  cursor: default;
+  content: '';
+}
+
+.open:active {
+  background: var(--veil-pressed);
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 1;
+  /* In a low window it scrolls; what is below it stays visible. */
+  max-height: calc(100dvh - var(--target) - 2 * var(--space-6));
+  padding: var(--space-2);
+  overflow-y: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sheet);
+  background: var(--bg);
+  box-shadow: var(--shade-over);
+}
+
+.menu hr {
+  height: 1px;
+  margin: var(--space-2) var(--space-3);
+  border: 0;
+  background: var(--line);
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  width: 100%;
+  min-height: var(--target);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--veil);
+}
+
+.item:active,
+.item[aria-disabled] {
+  background: var(--veil-pressed);
+}
+
+.item[aria-disabled] {
+  cursor: progress;
+}
+
+/* The menu cuts off what is outside of it. */
+.item:focus-visible {
+  outline-offset: -2px;
+}
+
+.value {
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+@media (forced-colors: active) {
+  .menu {
+    border-color: CanvasText;
+  }
+
+  .menu hr {
+    background: CanvasText;
+  }
+}

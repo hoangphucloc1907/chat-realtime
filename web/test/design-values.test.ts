@@ -26,6 +26,14 @@ test('the colours are those of the table in design.md', () => {
     ...css.matchAll(/--([\w-]+): (?:light-dark\((#\w{6}), (#\w{6})\)|(#\w{6}));/g),
   ].map(([, name, light, dark, both]) => [name, light ?? both, dark ?? both]);
 
-  expect(wanted).toHaveLength(26);
+  expect(wanted).toHaveLength(27);
   expect(declared.filter(([name]) => name !== 'on-person')).toEqual(wanted);
+});
+
+test('the durations and easings are those of design.md', () => {
+  const declared = [...css.matchAll(/--((?:motion|ease)-[\w-]+): ([^;]+);/g)];
+  expect(declared).toHaveLength(4);
+  for (const [, name = '', value = ''] of declared) {
+    expect(design).toContain(`\`${name}\` (\`${value}\`)`);
+  }
 });

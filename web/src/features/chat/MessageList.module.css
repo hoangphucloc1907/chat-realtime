@@ -1,6 +1,24 @@
 .frame {
   position: relative;
   min-height: 0;
+  animation: fade var(--motion-fade) var(--ease-fade);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Only while something has been scrolled below the header. A border, so that forced colours keep it. */
+.frame[data-scrolled]::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  border-top: 1px solid var(--line);
+  content: '';
 }
 
 .scroller {
@@ -8,8 +26,7 @@
   overflow-y: auto;
   /* The list keeps the reading position itself; both together would move it twice. */
   overflow-anchor: none;
-  /* What lies over the messages is measured by it (GroupReceipt). */
-  container-type: inline-size;
+  scrollbar-gutter: stable;
 }
 
 /* The page cuts off what is outside. */
@@ -23,10 +40,11 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  max-width: calc(820px + 2 * var(--space-4));
+  max-width: 800px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 0 var(--space-4);
+  /* A message that rises stays inside the room below, or the list would be longer for a moment. */
+  padding: 0 var(--space-4) var(--space-5);
 }
 
 /* Inside the room above the first message. */
@@ -63,8 +81,8 @@
 .unread {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding-top: 18px;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
   font-weight: var(--weight-medium);
   font-size: var(--text-small);
 }
@@ -78,9 +96,11 @@
 }
 
 .row {
+  position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  padding-top: 3px;
+  padding-top: var(--space-1);
 }
 
 .row[data-mine] {
@@ -88,12 +108,35 @@
 }
 
 .row[data-first] {
-  padding-top: 18px;
+  padding-top: var(--space-6);
+}
+
+/* Room for the picture, which stands beside the name and the first message. */
+.row[data-pictured] {
+  padding-left: calc(32px + var(--space-2));
+}
+
+.picture {
+  position: absolute;
+  top: var(--space-6);
+  left: 0;
+}
+
+/* See the end of MessageList: set for a message that arrives, never for those that are loaded. */
+[data-rises] > .row {
+  animation: rise var(--motion-move) var(--ease-move);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 .heading {
   max-width: 100%;
-  padding: 0 14px 2px;
+  padding-bottom: var(--space-1);
   overflow: hidden;
   color: var(--mute);
   font-size: var(--text-small);
@@ -101,8 +144,9 @@
   white-space: nowrap;
 }
 
-.heading[data-indented] {
-  padding-left: calc(32px + 10px + 14px);
+.name {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
 }
 
 .line {
@@ -116,30 +160,27 @@
   justify-content: flex-end;
 }
 
-.picture {
-  flex: none;
-  width: 32px;
-}
-
 .bubble {
-  max-width: 86%;
-  padding: 8px 14px;
+  max-width: 88%;
+  padding: 7px 15px;
   border: 1px solid transparent;
-  border-radius: var(--radius-bubble);
+  border-radius: var(--radius-sheet);
   background: var(--bubble-in);
   /* Line breaks as they were written; words without spaces wrap. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.row:not([data-mine]) .bubble {
-  border-bottom-left-radius: var(--radius-bubble-tail);
-}
-
 .row[data-mine] .bubble {
-  border-bottom-right-radius: var(--radius-bubble-tail);
   background: var(--bubble-out);
   color: var(--on-bubble-out);
+}
+
+/* The colours of the page for selected text would not be seen here. */
+.row[data-mine] .bubble:not([data-state])::selection,
+.row[data-mine] .bubble:not([data-state]) a::selection {
+  background: var(--on-bubble-out);
+  color: var(--bubble-out);
 }
 
 .bubble a {
@@ -169,6 +210,13 @@
   color: var(--mute);
 }
 
+/* Not at the server either, so an outline as well (design.md §1). */
+.row .bubble[data-state='failed'] {
+  border-color: var(--danger);
+  background: transparent;
+  color: inherit;
+}
+
 /* Beside the bubble, on the side where there is room. */
 .details {
   display: grid;
@@ -184,6 +232,14 @@
   background: transparent;
   color: var(--mute);
   cursor: pointer;
+}
+
+.details:hover {
+  background: var(--veil);
+}
+
+.details:active {
+  background: var(--veil-pressed);
 }
 
 .row[data-mine] .details {
@@ -213,14 +269,22 @@
 
 .state,
 .failed {
-  padding: 2px 4px 0;
+  /* As high as the state in a group (GroupReceipt). */
+  min-height: 1.5rem;
+  margin-top: 2px;
   color: var(--mute);
   font-size: var(--text-small);
+  line-height: 1.5rem;
   text-align: right;
 }
 
 .failed {
   color: var(--danger);
+}
+
+/* They go to the next line together. */
+.actions {
+  display: inline-block;
 }
 
 .link {
@@ -238,6 +302,9 @@
   position: absolute;
   bottom: var(--space-3);
   left: 50%;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: var(--shade-over);
   transform: translateX(-50%);
 }
 
@@ -246,15 +313,47 @@
   white-space: nowrap;
 }
 
-@media (width >= 760px) {
+/*
+ * The times have a column of their own at the right edge, so that nothing interrupts the messages. In a narrower
+ * conversation they stand above the group.
+ */
+@container conversation (width >= 640px) {
+  .content {
+    padding-inline: var(--space-6);
+  }
+
+  .row {
+    padding-right: calc(2.5rem + var(--space-5));
+  }
+
+  .row[data-pictured] {
+    padding-left: calc(32px + var(--space-3));
+  }
+
+  .heading time {
+    position: absolute;
+    right: 0;
+  }
+
+  /* Without a name it is on the first line of the message. */
+  .heading:not(:has(.name)) {
+    padding: 0;
+  }
+
+  /* The padding of the bubble, and the difference of the two text sizes. */
+  .heading:not(:has(.name)) time {
+    margin-top: calc(8px + 0.2rem);
+  }
+
   .bubble {
-    max-width: 72%;
+    max-width: min(80%, 560px);
   }
 }
 
 /* Backgrounds disappear here. */
 @media (forced-colors: active) {
-  .bubble {
+  .bubble,
+  .newer {
     border-color: CanvasText;
   }
 

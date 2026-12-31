@@ -1,14 +1,45 @@
+/*
+ * One container for header, messages and composer, so that all of them change their edges at the same width. The room for
+ * the scrollbar of the messages is kept in each of them, or the edges would not be in one line.
+ */
+.conversation {
+  display: grid;
+  /* The messages scroll between the name and the composer. */
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  container: conversation / inline-size;
+}
+
 .header,
-.bar {
+.offline,
+.below {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.inner {
+  max-width: 800px;
+  margin: 0 auto;
+  padding-inline: var(--space-4);
+}
+
+.header .inner {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  min-height: 68px;
+  padding-block: var(--space-2);
 }
 
-.header {
-  min-height: 68px;
-  border-bottom: 1px solid var(--line);
+@media (width < 760px) {
+  .header .inner {
+    padding-left: var(--space-1);
+  }
+}
+
+.bar {
+  padding: var(--space-3) var(--space-1) 0;
 }
 
 .title {
@@ -17,7 +48,8 @@
 
 .title h1 {
   overflow: hidden;
-  font-size: var(--text-input);
+  font-size: var(--text-name);
+  line-height: 1.5rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -68,30 +100,20 @@
   white-space: pre;
 }
 
-.conversation {
-  display: grid;
-  /* The messages scroll between the name and the composer. */
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  height: 100%;
-}
-
 .offline {
-  padding: var(--space-2) var(--space-4);
   background: var(--warning);
   color: var(--on-warning);
   font-size: var(--text-label);
 }
 
-.offline:empty {
-  padding: 0;
+.offline .inner {
+  display: block;
+  padding-block: var(--space-2);
 }
 
 .status,
 .left {
-  max-width: calc(820px + 2 * var(--space-4));
-  margin: 0 auto;
-  padding: var(--space-1) var(--space-4);
+  padding: var(--space-1) 0;
   color: var(--mute);
   font-size: var(--text-label);
 }
@@ -101,7 +123,7 @@
 }
 
 .left {
-  padding: var(--space-4);
+  padding: var(--space-4) 0;
   text-align: center;
 }
 
@@ -110,6 +132,9 @@
   gap: var(--space-3);
   align-content: start;
   justify-items: start;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
   padding: var(--space-4);
   color: var(--mute);
 }
@@ -126,13 +151,64 @@
   text-align: center;
 }
 
-@media (width >= 760px) {
-  .header {
-    padding-left: var(--space-6);
+.notice h1 {
+  color: var(--ink);
+}
+
+/* The shape of messages while they are loaded. */
+.blanks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  justify-content: flex-end;
+  position: relative;
+  /* In a low window the upper ones are cut off. */
+  min-height: 0;
+  overflow: hidden;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-5);
+}
+
+.blanks > div {
+  flex: none;
+  width: 45%;
+  height: 40px;
+  border: 1px solid transparent; /* Seen in forced colours. */
+  border-radius: var(--radius-sheet);
+  background: var(--bubble-in);
+}
+
+.blanks > div:nth-child(even) {
+  align-self: flex-end;
+  width: 32%;
+}
+
+/* Only for screen readers. */
+.blanks > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@container conversation (width >= 640px) {
+  .inner,
+  .searching,
+  .blanks {
+    padding-inline: var(--space-6);
   }
 
-  .offline {
-    padding-left: var(--space-6);
+  .header .inner {
+    min-height: 76px;
+  }
+}
+
+@media (width >= 760px) {
+  .notice {
+    min-height: 100%;
   }
 
   .bar {

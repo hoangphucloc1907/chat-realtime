@@ -88,6 +88,16 @@ async function start({ browser, page, request }: Fixtures) {
 }
 const expectLineAtTop = async (page: Page) => {
   await expect(line(page)).toBeInViewport();
+  // Where it comes to rest: messages that arrive in two parts move the list twice, a few frames apart.
+  await line(page).evaluate(async (element) => {
+    let [top, still] = [NaN, 0];
+    while (still < 20) {
+      await new Promise(requestAnimationFrame);
+      const now = element.getBoundingClientRect().top;
+      still = now === top ? still + 1 : 0;
+      top = now;
+    }
+  });
   const [box, frame] = [await line(page).boundingBox(), await log(page).boundingBox()];
   const below = (box?.y ?? NaN) - (frame?.y ?? NaN);
   expect(below).toBeGreaterThanOrEqual(0);

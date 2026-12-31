@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { expectSignedOut, meet } from './account';
+import { expectSignedOut, meet, signOut } from './account';
 
 // STORY-0405: the tabs of one browser share one connection, with the locks, channels and tabs of a real browser.
 
@@ -219,7 +219,7 @@ test('signing out in a tab without the connection ends it for all of them', asyn
   await page.goto('about:blank');
   const tabs = await openTabs(context, id, 3);
   const [other] = byConnection(tabs).others;
-  await other?.page.getByRole('button', { name: 'Sign out' }).click();
+  if (other) await signOut(other.page);
   for (const { page: each } of tabs) await expectSignedOut(each);
   await page.waitForTimeout(3_000);
   expect(open(tabs.map(({ seen }) => seen))).toBe(0);

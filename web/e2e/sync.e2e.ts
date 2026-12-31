@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectSignedOut, meet, tokenOf } from './account';
+import { expectSignedOut, meet, signOut, tokenOf } from './account';
 
 const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
 const composer = (page: Page) => page.getByRole('textbox');
@@ -144,7 +144,7 @@ test('signing out in one tab deletes the messages for all of them (FR-004)', asy
         .filter((name) => name?.includes('data')),
     );
   expect(await stored()).toHaveLength(1);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expectSignedOut(page);
   await expectSignedOut(second);
   await expect(async () => {

@@ -8,7 +8,7 @@
 }
 
 .info {
-  background: var(--selected);
+  background: var(--bubble-in);
 }
 
 /* The status stays in the page while it has nothing to say, or screen readers miss the first message. */

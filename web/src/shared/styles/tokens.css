@@ -4,45 +4,59 @@
   /* Follows the system until the user chooses a theme (shared/theme.ts, public/theme.js). */
   color-scheme: light dark;
 
-  --bg: light-dark(#ffffff, #11141a);
-  --side: light-dark(#f5f6f8, #171b22);
-  --ink: light-dark(#161b24, #e8ebf0);
-  --mute: light-dark(#59616f, #9da6b5);
-  --line: light-dark(#dfe3e9, #2a303a);
-  --control: light-dark(#7a8496, #737e91);
-  --bubble-in: light-dark(#eceff3, #222833);
-  --bubble-out: light-dark(#263d63, #34507f);
+  --bg: light-dark(#ffffff, #1d1e21);
+  --side: light-dark(#efeff1, #131416);
+  --ink: light-dark(#17181a, #eff0f1);
+  --mute: light-dark(#5a5d62, #a7aaaf);
+  --line: light-dark(#e2e3e6, #303236);
+  --control: light-dark(#7d8086, #7c8087);
+  --bubble-in: light-dark(#efeff2, #2b2d31);
+  --bubble-out: light-dark(#0f4650, #1f7380);
   --on-bubble-out: light-dark(#ffffff, #ffffff);
-  --accent: light-dark(#263d63, #b3c8ec);
-  --on-accent: light-dark(#ffffff, #14233d);
-  --selected: light-dark(#dfe5ef, #263043);
-  --hover: light-dark(#eaedf2, #1f252f);
-  --online: light-dark(#1e7f45, #5cc98a);
-  --focus: light-dark(#3f69ad, #8fb0ea);
-  --danger: light-dark(#a3211a, #f2a59e);
+  --accent: light-dark(#0f4650, #1f7380);
+  --on-accent: light-dark(#ffffff, #ffffff);
+  --selected: light-dark(#e0e1e4, #292b2f);
+  --hover: light-dark(#e8e8eb, #1e2023);
+  --online: light-dark(#1f7a4a, #74cd9b);
+  --focus: light-dark(#17181a, #eff0f1);
+  --danger: light-dark(#ad1f1a, #ff9f95);
   --warning: light-dark(#fbeccb, #3a2c0c);
   --on-warning: light-dark(#5a3d00, #f6dca4);
-  --person-1: #cfe3c4;
-  --person-2: #e9c8d8;
-  --person-3: #d6d0ee;
-  --person-4: #bcd3ea;
-  --person-5: #f3d9a4;
-  --person-6: #bfe0dc;
-  --person-7: #e3d3c2;
-  --person-8: #f0c9b4;
-  --on-person: #161b24;
+  --account: light-dark(#0c3a43, #0b2d34);
+  --person-1: light-dark(#ebd2d1, #523c3b);
+  --person-2: light-dark(#e8d5c7, #4f3f31);
+  --person-3: light-dark(#dddac5, #46432f);
+  --person-4: light-dark(#d0decd, #394737);
+  --person-5: light-dark(#c5dfdf, #2e4848);
+  --person-6: light-dark(#c8dde9, #324551);
+  --person-7: light-dark(#d8d6eb, #424053);
+  --person-8: light-dark(#e7d2df, #4e3c48);
+  --on-person: light-dark(#2b2d31, #eff0f1);
+
+  /* Under the pointer, and while pressed: visible on every background, which hover and selected are not on a sheet. */
+  --veil: color-mix(in srgb, var(--ink) 8%, transparent);
+  --veil-pressed: color-mix(in srgb, var(--ink) 14%, transparent);
+
+  /* A sheet on the ground: a very soft shadow in the light theme, a fine line in the dark one. */
+  --shade-sheet:
+    0 0 0 1px light-dark(transparent, var(--line)),
+    0 1px 2px light-dark(rgb(20 20 25 / 5%), transparent),
+    0 8px 24px light-dark(rgb(20 20 25 / 4%), transparent);
+  /* What lies over a sheet for a moment: the settings menu, the button for new messages, dialogs. */
+  --shade-over:
+    0 0 0 1px var(--line), 0 12px 32px light-dark(rgb(20 20 25 / 16%), rgb(0 0 0 / 40%));
 
   --font: 'Be Vietnam Pro', system-ui, sans-serif;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-strong: 600;
-  /* In rem, so that they follow the text size of the browser; px values are at 16 px per rem. */
+  /* In rem, so that they follow the text size of the browser; px values are at 16 px per rem. Nothing is smaller. */
   --text-small: 0.8125rem; /* 13 px */
   --text-label: 0.875rem; /* 14 px */
   --text-body: 1rem; /* 16 px on a phone, 15 px on a wide screen */
   --text-input: 1rem;
-  --text-brand: 1.125rem; /* 18 px */
-  --text-title: 1.75rem; /* 28 px, 32 px on a wide screen */
+  --text-name: 1.125rem; /* 18 px */
+  --text-title: 1.5rem; /* 24 px */
   --leading: 1.5;
 
   /* Steps of 4 px. */
@@ -54,13 +68,17 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-control: 11px;
-  --radius-bubble: 16px;
-  --radius-bubble-tail: 5px;
-  --radius-dialog: 18px;
-  --radius-group-picture: 14px;
+  /* Controls, rows and groups; bubbles, sheets, dialogs and the composer. People are round. */
+  --radius-control: 12px;
+  --radius-sheet: 18px;
 
   --target: 44px;
+
+  /* Effects (design.md §2). Something that moves to its place, and something that appears where it is. */
+  --motion-move: 200ms;
+  --motion-fade: 160ms;
+  --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-fade: ease-out;
 }
 
 :root[data-theme='light'] {
@@ -74,6 +92,5 @@
 @media (width >= 760px) {
   :root {
     --text-body: 0.9375rem;
-    --text-title: 2rem;
   }
 }

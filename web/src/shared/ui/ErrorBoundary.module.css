@@ -9,6 +9,7 @@
 
 .crash h1 {
   font-size: var(--text-title);
-  font-weight: var(--weight-strong);
-  line-height: 1.25;
+  font-weight: var(--weight-medium);
+  line-height: 1.33;
+  letter-spacing: -0.02em;
 }

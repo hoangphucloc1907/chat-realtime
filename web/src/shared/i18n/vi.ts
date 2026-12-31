@@ -3,11 +3,14 @@ export const vi = {
   display: {
     useDark: 'Dùng giao diện tối',
     useLight: 'Dùng giao diện sáng',
+    language: 'Ngôn ngữ',
+    theme: 'Giao diện',
+    light: 'Sáng',
+    dark: 'Tối',
   },
   signIn: {
     title: 'Đăng nhập',
-    noAccount: 'Chưa có tài khoản?',
-    register: 'Đăng ký',
+    register: 'Tạo tài khoản',
     email: 'Email',
     password: 'Mật khẩu',
     submit: 'Đăng nhập',
@@ -28,6 +31,7 @@ export const vi = {
     empty: 'Các cuộc trò chuyện của bạn sẽ nằm ở đây.',
     new: 'Nhắn cho người khác',
     choose: 'Chọn một cuộc trò chuyện',
+    orNew: 'Hoặc bắt đầu một cuộc trò chuyện mới.',
     loading: 'Đang tải các cuộc trò chuyện…',
     loadFailed: 'Chưa tải được các cuộc trò chuyện.',
     updateFailed: 'Chưa cập nhật được danh sách. Trang sẽ tự thử lại.',
@@ -50,6 +54,7 @@ export const vi = {
     notHere: 'Có thể đường dẫn chưa đúng, hoặc bạn đang dùng tài khoản khác.',
     outdated: 'Có phiên bản mới. Trang này nhận tin chậm hơn cho đến khi tải lại.',
     reload: 'Tải lại trang',
+    settings: 'Cài đặt',
     changePassword: 'Đổi mật khẩu',
     status: 'Trạng thái hoạt động',
     signOut: 'Đăng xuất',
@@ -157,12 +162,6 @@ export const vi = {
   password: {
     show: 'Hiện mật khẩu',
     hide: 'Ẩn mật khẩu',
-  },
-  sample: {
-    first: 'Con tới nơi chưa?',
-    second: 'Con vừa xuống xe, nãy trong hầm mất sóng',
-    third: 'Tin mẹ gửi lúc đó giờ mới thấy nè',
-    fourth: 'Ừ, tới là được rồi. Ăn gì đi con',
   },
   register: {
     title: 'Tạo tài khoản',

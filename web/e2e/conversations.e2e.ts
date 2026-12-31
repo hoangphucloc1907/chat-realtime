@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { register, signIn, tokenOf } from './account';
+import { register, settings, signIn, tokenOf } from './account';
 
 const INBOX = '**/v1/sync/inbox*';
 const list = (page: Page) => page.getByRole('navigation', { name: 'Conversations' });
@@ -76,7 +76,7 @@ test('a token that the server no longer accepts is replaced without anybody noti
   await expect
     .poll(() => answers)
     .toEqual(['401 /v1/sync/inbox', '200 /v1/auth/refresh', '200 /v1/sync/inbox']);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(settings(page)).toBeVisible();
 });
 
 test('a long list scrolls beside the page, not with it', async ({ page, request }) => {
@@ -98,12 +98,12 @@ test('a long list scrolls beside the page, not with it', async ({ page, request 
   await expect(list(page).getByRole('link', { name: 'Group 0' })).toBeVisible();
   // Only the rows in sight and a few around them are in the page (CG-61).
   expect(await list(page).getByRole('link').count()).toBeLessThan(40);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  await expect(settings(page)).toBeInViewport();
   const tooHigh = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   expect(tooHigh).toBe(0);
   await list(page).evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(list(page).getByRole('link', { name: 'Group 49' })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  await expect(settings(page)).toBeInViewport();
 });

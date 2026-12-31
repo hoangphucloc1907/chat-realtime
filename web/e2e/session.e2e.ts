@@ -1,5 +1,13 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { expectSignedIn, expectSignedOut, invent, linkFor, register, signIn } from './account';
+import {
+  expectSignedIn,
+  expectSignedOut,
+  invent,
+  linkFor,
+  register,
+  signIn,
+  signOut,
+} from './account';
 
 const REFRESH = '**/v1/auth/refresh';
 /** From this age on the server replaces a refresh token when it is used (ADR-0030: 20 s). */
@@ -130,7 +138,7 @@ test('signing out in one tab signs the others out, and signing in brings them ba
   await other.goto('/');
   await expectSignedIn(other);
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expectSignedOut(page);
   await expectSignedOut(other);
   await expect(other.getByText('Your session has ended.')).toBeHidden();

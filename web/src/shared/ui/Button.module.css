@@ -1,34 +1,73 @@
 .primary,
-.secondary {
+.secondary,
+.quiet {
   min-height: 48px;
   padding: var(--space-2) var(--space-5);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
+  font-weight: var(--weight-medium);
   font-size: var(--text-input);
   cursor: pointer;
+}
+
+a.primary {
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
 }
 
 .primary {
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: var(--weight-strong);
 }
 
 .secondary {
   border-color: var(--control);
-  background: var(--bg);
-  font-weight: var(--weight-medium);
+  background: transparent;
 }
 
+.quiet {
+  background: var(--bubble-in);
+  color: var(--mute);
+}
+
+.quiet:hover {
+  background: color-mix(in srgb, var(--bubble-in) 92%, var(--ink));
+}
+
+.quiet:active {
+  background: color-mix(in srgb, var(--bubble-in) 86%, var(--ink));
+  color: var(--ink);
+}
+
+/* Towards the background, so that the text keeps 5.28:1 or more in both themes. */
 .primary:hover {
-  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+  background: color-mix(in srgb, var(--accent) 88%, var(--bg));
+}
+
+.primary:active,
+.primary[aria-disabled] {
+  background: color-mix(in srgb, var(--accent) 76%, var(--bg));
 }
 
 .secondary:hover {
-  background: var(--hover);
+  background: var(--veil);
+}
+
+.secondary:active,
+.secondary[aria-disabled] {
+  background: var(--veil-pressed);
 }
 
 .primary[aria-disabled],
 .secondary[aria-disabled] {
   cursor: progress;
+}
+
+.primary:disabled,
+.secondary:disabled {
+  border-color: transparent;
+  background: var(--bubble-in);
+  color: var(--mute);
+  cursor: default;
 }

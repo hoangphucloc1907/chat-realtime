@@ -4,11 +4,14 @@ export const en: Messages = {
   display: {
     useDark: 'Use dark theme',
     useLight: 'Use light theme',
+    language: 'Language',
+    theme: 'Theme',
+    light: 'Light',
+    dark: 'Dark',
   },
   signIn: {
     title: 'Sign in',
-    noAccount: 'No account yet?',
-    register: 'Register',
+    register: 'Create an account',
     email: 'Email',
     password: 'Password',
     submit: 'Sign in',
@@ -29,6 +32,7 @@ export const en: Messages = {
     empty: 'Your conversations will be here.',
     new: 'Write to somebody',
     choose: 'Choose a conversation',
+    orNew: 'Or start a new one.',
     loading: 'Loading your conversations…',
     loadFailed: 'Your conversations could not be loaded.',
     updateFailed: 'The list could not be updated. The page tries again by itself.',
@@ -51,6 +55,7 @@ export const en: Messages = {
     notHere: 'The address may be wrong, or you are using another account.',
     outdated: 'There is a new version. Until you reload, messages arrive later on this page.',
     reload: 'Reload the page',
+    settings: 'Settings',
     changePassword: 'Change password',
     status: 'Online status',
     signOut: 'Sign out',
@@ -158,12 +163,6 @@ export const en: Messages = {
   password: {
     show: 'Show password',
     hide: 'Hide password',
-  },
-  sample: {
-    first: 'Are you there yet?',
-    second: 'Just got off the bus, no signal in the tunnel',
-    third: 'Only now I see what you wrote',
-    fourth: 'Good, as long as you made it. Go eat something',
   },
   register: {
     title: 'Create an account',

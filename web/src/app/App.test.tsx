@@ -13,6 +13,7 @@ import {
   sessionEnded,
   signedIn,
 } from '../test/server';
+import { choose } from '../test/chat';
 import { App } from './App';
 
 function open(address: string) {
@@ -25,7 +26,7 @@ function open(address: string) {
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 /** Only somebody who is signed in sees this. */
-const application = () => screen.findByRole('button', { name: 'Sign out' });
+const application = () => screen.findByRole('button', { name: 'Settings' });
 
 let stop: () => void;
 beforeEach(async () => {
@@ -448,7 +449,7 @@ describe('signing in and out (FR-003, FR-004)', () => {
     answerWith(signedIn(), noContent());
     const user = open('/sign-in');
     await enter(user);
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await choose(user, 'Sign out');
 
     await heading('Sign in');
     expect(document.body.textContent).not.toContain('session has ended');
@@ -458,10 +459,10 @@ describe('signing in and out (FR-003, FR-004)', () => {
     answerWith(signedIn(), new TypeError('Failed to fetch'), noContent());
     const user = open('/sign-in');
     await enter(user);
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await choose(user, 'Sign out');
 
     expect((await screen.findByRole('alert')).textContent).toContain('You are still signed in');
-    await user.click(button('Sign out'));
+    await choose(user, 'Sign out');
     await heading('Sign in');
   });
 
