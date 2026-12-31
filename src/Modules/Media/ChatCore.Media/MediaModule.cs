@@ -1,8 +1,10 @@
 using ChatCore.Media.Application;
 using ChatCore.Media.Application.Ports;
+using ChatCore.Media.Contracts;
 using ChatCore.Media.Endpoints;
 using ChatCore.Media.Infrastructure;
 using ChatCore.Platform.Configuration;
+using ChatCore.Platform.Events;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,17 +19,40 @@ public static class MediaModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        if (configuration.GetAppRole() is AppRole.Api)
+        var role = configuration.GetAppRole();
+        if (role is AppRole.Api or AppRole.Worker)
         {
             services.AddOptions<ObjectStorageOptions>().BindConfiguration(ObjectStorageOptions.Section).ValidateOnStart();
+            services.AddSingleton(role is AppRole.Api ? StorageKey.Api : StorageKey.Worker);
             services.AddSingleton<IValidateOptions<ObjectStorageOptions>, ObjectStorageOptionsValidator>();
+            services.AddSingleton<MediaMetrics>();
+        }
+
+        if (role is AppRole.Api)
+        {
             services.AddOptions<PublicFilesOptions>().BindConfiguration(PublicFilesOptions.Section).ValidateOnStart();
             services.AddSingleton<IValidateOptions<PublicFilesOptions>, PublicFilesOptionsValidator>();
             services.AddSingleton<IObjectStorage, S3ObjectStorage>();
             services.AddSingleton<IAttachmentStore, PostgreSqlAttachmentStore>();
-            services.AddSingleton<MediaMetrics>();
+            services.AddSingleton<IAttachmentQuery, PostgreSqlAttachmentQuery>();
             services.AddSingleton<CreateAttachmentHandler>();
             services.AddSingleton<CompleteAttachmentHandler>();
+            services.AddSingleton<ILeftoverStore, PostgreSqlLeftoverStore>();
+            services.AddHostedService<LeftoverRemover>();
+        }
+
+        // Read at startup, as for the other consumers. While it is off, files wait in the event stream.
+        if (role is AppRole.Worker && configuration.GetValue<bool>("Features:media.processing"))
+        {
+            services.AddSingleton<IProcessedFiles, S3ProcessedFiles>();
+            services.AddSingleton<IProcessingStore, PostgreSqlProcessingStore>();
+            services.AddSingleton<IImageProcessor, ChildProcessImageProcessor>();
+            services.AddSingleton<IMalwareScanner, NoopScanner>();
+            services.AddSingleton<MediaProcessing>();
+            services.AddEventConsumer(
+                MediaProcessing.Name,
+                provider => provider.GetRequiredService<MediaProcessing>(),
+                events => events.On<AttachmentUploadedV1>(AttachmentUploadedV1.EventType));
         }
 
         return services;

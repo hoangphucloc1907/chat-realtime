@@ -58,6 +58,7 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 | Sending | `chat_send_total` (result), `chat_seq_lock_wait_seconds` | counter, histogram | api |
 | Fan-out | `chat_fanout_xadd_total` (gateway count bucket), `chat_fanout_member_lists_total` (`source`: `cache` or `database`), `chat_fanout_duration_seconds`, `chat_after_persist_failed_total` (hook, reason), `chat_fanout_repair_total` (result: `not_needed`, `delivered`, `superseded`, `gone`) | counter, histogram | api, worker |
 | Files | `chat_media_uploads_total` (`result`: `requested`, `refused`, `uploaded`, `rejected`) | counter | api |
+| Files | `chat_media_processing_seconds` (`result`: `ready`, `decode_failed`, `too_many_pixels`, `infected`); many `decode_failed` can mean that the image processor cannot run | histogram | worker |
 | Delivery | `chat_delivery_latency_seconds`, `chat_frames_sent_total` (type) | histogram, counter | gateway |
 | Connections | `chat_ws_connections` (gauge), `chat_ws_connect_total` (result: `ok`, `invalid_ticket`, `session_ended`, `origin_not_allowed`, `unsupported_version`, `unavailable`), `chat_ws_close_total` (code), `chat_ws_frames_refused_total` (frames above the rate limit) | gauge, counter | gateway |
 | Backpressure | `chat_ws_send_queue_depth` (frames that wait for one client, measured whenever one is added), `chat_ws_slow_consumer_total` (connections closed because the queue was full, also when the client could not see `4008`) | histogram, counter | gateway |
@@ -77,7 +78,7 @@ Conventions: follow the OpenTelemetry semantic conventions; prefix `chat_` for o
 ## 5. Structured logs
 
 - JSON to stdout, and the same records over OTLP to the Collector, which stores them in Loki. OTLP records carry no `request_id`; use `trace_id`.
-- Mandatory fields: `timestamp`, `level`, `message`, `service.name` (role), `service.version`, `trace_id`, `span_id`, `request_id`; when available: `user_id`, `session_id`, `conversation_id`, `gateway_id`, `connection_id`, `event_id`.
+- Mandatory fields: `timestamp`, `level`, `message`, `service.name` (role), `service.version`, `trace_id`, `span_id`, `request_id`; when available: `user_id`, `session_id`, `conversation_id`, `gateway_id`, `connection_id`, `event_id`, `attachment_id`.
 - **Forbidden** (`NFR-030`): message content, `fallback`, original file names, emails, passwords, tokens, tickets, cookies, presigned keys. Enforced in two layers: (1) `ChatCore.Platform` drops every structured value whose name is not on its allowlist (`LogFields`), on stdout and over OTLP, and leaves it as a placeholder in the message text of our own logs; (2) the Collector removes attributes matching the forbidden list.
 - Levels: `Information` for important business events, `Warning` for self-recovering errors, `Error` for errors that need a person's attention; no per-frame logging.
 - **Correlation ID:** the W3C `trace_id` is the only correlation ID; error responses contain `trace_id` (Problem Details).

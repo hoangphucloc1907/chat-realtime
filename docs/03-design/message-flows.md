@@ -439,7 +439,8 @@ sequenceDiagram
     Note over API: before_persist: IAttachmentQuery (mine, uploaded|ready, not attached)
     API-->>C: 201 Message (attachments[].status = uploaded)
     WK->>WK: media-processing: safe decoding, remove EXIF, thumbnail → media/
-    WK->>PG: status = ready; outbox attachment.ready
+    WK->>PG: status = ready; outbox attachment.ready (or rejected; attachment.rejected)
+    API->>S3: DELETE the original from uploads (every 5 s)
     WK->>WK: media-binding (message.created): bound_at, conversation_id, seq
     WK->>WK: attachment.ready → fan-out message.updated {change: attachments}
     Note over C: Recipient: GET /v1/attachments/{id}/download → check the read window → 302 presigned GET 5 minutes (file domain)
@@ -448,6 +449,18 @@ sequenceDiagram
 **Why a copy** (STORY-0701): the form works until it expires, also after the check, so the uploader could replace a checked file. The copy is of exactly one version (`x-amz-copy-source-if-match`), only the copy is checked, and only its key is stored. What the form writes later belongs to nothing.
 
 **What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text (also UTF-16) is a file without control characters in its first 8 KB; what follows is not read, and a text is only ever a download. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, only take space; STORY-0703 deletes them.
+
+**The size of a picture is known early** (STORY-0702). `complete` reads it from the head of the file and stores it, so a client can leave the right place before the picture is ready, and nothing jumps. It follows the parts of the file until the one with the size (at most 32 reads of 8 KB) and applies the orientation of the camera. The processing measures again and has the last word.
+
+**What the processing does** (consumer `media-processing`, STORY-0702):
+
+1. It asks `MalwareScanner`. Until `OQ-015` is decided nothing is scanned, and the file keeps `not_scanned`. A file that is no picture is `ready` then, as it was uploaded.
+2. A picture is decoded and written anew by a program of its own, `ChatCore.ImageProcessor`, which the worker starts for each picture. A file that crashes the decoder, uses up the memory or does not end within 24 s (`ASSUMPTION`) ends only that program. The worker goes on, and the file is `rejected`; a crash is tried once more, because it can come from outside.
+3. More than 50 million pixels are refused before anything is decoded (`ASSUMPTION`, ADR-0012). All frames of a GIF or WebP count together. Only JPEG, PNG, WebP and GIF can be read, each only as the type that `complete` has found.
+4. The orientation is applied and the colours are converted to sRGB; then all metadata go: EXIF with GPS, XMP, IPTC, comments, previews and the colour profile. The type stays the same; a GIF keeps its motion. The thumbnail is one still frame as WebP, at most 640 × 640 pixels, for a profile picture a square of 256 out of the middle (`ASSUMPTION`).
+5. The copies go to the bucket `media` under keys that follow from the ID of the attachment. So the same event twice, two workers, or a crash before the database was written lead to the same two objects. Whoever is first in the database writes the event.
+
+**The original is not reachable.** No answer and no link ever names it: only copies of pictures are handed out. The api deletes it from `uploads` within a few seconds after the picture is ready or refused. The worker does not do it, because it handles files that nobody trusts and therefore may only read `uploads` ([ADR-0021](../04-decisions/ADR-0021-secrets-management.md) §3).
 
 ## F10. Push when offline
 

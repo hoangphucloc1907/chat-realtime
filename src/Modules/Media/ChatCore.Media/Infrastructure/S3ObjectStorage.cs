@@ -1,5 +1,4 @@
 using System.Net;
-using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
 using ChatCore.Media.Application.Ports;
@@ -21,24 +20,10 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
     public S3ObjectStorage(
         IOptions<ObjectStorageOptions> options, IOptions<PublicFilesOptions> publicOptions, ISecretSource secrets)
     {
-        var credentials = new BasicAWSCredentials(
-            secrets.Find(ObjectStorageOptions.AccessKeySecret), secrets.Find(ObjectStorageOptions.SecretKeySecret));
         _bucket = options.Value.Buckets.Uploads;
-        _client = CreateClient(options.Value.Endpoint);
+        _client = S3Connection.Create(options.Value, StorageKey.Api, secrets, options.Value.Endpoint);
         // Signs only; it never connects.
-        _publicClient = CreateClient(publicOptions.Value.FilesUrl);
-
-        AmazonS3Client CreateClient(string url) => new(credentials, new AmazonS3Config
-        {
-            ServiceURL = url,
-            AuthenticationRegion = options.Value.Region,
-            ForcePathStyle = true,
-            // The checksums that the SDK adds by itself are not part of every S3-compatible storage.
-            RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
-            ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
-            Timeout = TimeSpan.FromSeconds(10),
-            MaxErrorRetry = 1,
-        });
+        _publicClient = S3Connection.Create(options.Value, StorageKey.Api, secrets, publicOptions.Value.FilesUrl);
     }
 
     public UploadForm CreateUploadForm(string key, long sizeBytes, DateTimeOffset expiresAt)
@@ -51,7 +36,7 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
         return new UploadForm(form.Url, new Dictionary<string, string>(form.Fields));
     }
 
-    public Task<long?> CopyAsync(string key, string newKey, CancellationToken cancellationToken) => TryAsync(async () =>
+    public Task<long?> CopyAsync(string key, string newKey, CancellationToken cancellationToken) => S3Connection.TryAsync(async () =>
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -83,7 +68,7 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
     });
 
     public Task<byte[]> ReadAsync(string key, long offset, int length, CancellationToken cancellationToken) =>
-        TryAsync(async () =>
+        S3Connection.TryAsync(async () =>
         {
             using var response = await _client.GetObjectAsync(
                 new GetObjectRequest
@@ -99,24 +84,11 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
         });
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken) =>
-        TryAsync(() => _client.DeleteObjectAsync(_bucket, key, cancellationToken));
+        S3Connection.TryAsync(() => _client.DeleteObjectAsync(_bucket, key, cancellationToken));
 
     public void Dispose()
     {
         _client.Dispose();
         _publicClient.Dispose();
-    }
-
-    private static async Task<T> TryAsync<T>(Func<Task<T>> work)
-    {
-        try
-        {
-            return await work();
-        }
-        catch (Exception exception)
-            when (exception is AmazonServiceException or AmazonClientException or HttpRequestException or TimeoutException or IOException)
-        {
-            throw new ObjectStorageException("The object storage did not do what it was asked for.", exception);
-        }
     }
 }

@@ -176,6 +176,8 @@ stateDiagram-v2
 
 ## 5. Media
 
+The state `processing` is in the contract and the table, but nobody writes it: a worker that stops halfway would leave it behind (STORY-0702).
+
 | Aggregate | States |
 |---|---|
 | `Attachment` | See below |
@@ -185,9 +187,8 @@ stateDiagram-v2
     [*] --> pending: upload requested
     pending --> uploaded: complete, magic bytes check passed
     pending --> rejected: wrong type, too large
-    uploaded --> processing: picked up by worker
-    processing --> ready
-    processing --> rejected: decoding error, pixel limit exceeded
+    uploaded --> ready: scanned, a picture written anew
+    uploaded --> rejected: decoding error, pixel limit exceeded
     pending --> deleted: after 24 hours
     uploaded --> deleted: unattached after 24 hours
     ready --> deleted: message recalled, owner account deleted, unattached expiry

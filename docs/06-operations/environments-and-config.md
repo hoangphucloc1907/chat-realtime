@@ -83,7 +83,7 @@ Names follow the .NET convention (`Section__Key`). Secrets have no default value
 | `Proxy__TrustedNetworks` | all | private address ranges | same as left | CIDR ranges from which the reverse proxy connects. Only from there `X-Forwarded-For` names the client, for the audit log and IP rate limits; empty: the address of the connection counts. With Cloudflare Tunnel in front (STORY-0010), Traefik MUST also trust the address of `cloudflared` (`entryPoints.web.forwardedHeaders.trustedIPs`), or every client has the address of the tunnel |
 | `Database__ConnectionString` | api, worker | `Host=postgres;Database=chatcore;Username=app_rw;Maximum Pool Size=25` | same as left | Mandatory, without the password (secret `db_app_password`); the gateway does not have it. `Maximum Pool Size` × number of `api` and `worker` processes MUST stay below `max_connections` of PostgreSQL (100) |
 | `Redis__Configuration` | all | `valkey:6379` | same as left | Mandatory, without the password (secret `redis_password`) |
-| `ObjectStorage__Endpoint`, `__Region`, `__Buckets__Uploads` | api (worker from STORY-0702) | `http://objectstore:9000` | same as left | |
+| `ObjectStorage__Endpoint`, `__Region`, `__Buckets__Uploads`, `__Buckets__Media` | api, worker | `http://objectstore:9000`, `garage`; the buckets are `uploads` and `media` (defaults) | same as left | Endpoint and region are mandatory |
 | `Auth__Issuer`, `Auth__Audience` | api | `chat-core-local` | `chat-core-demo` | Mandatory; `iss` and `aud` of the access tokens. Different per environment, so a token of one is worth nothing in another |
 | `Auth__DevTokens` | api, gateway | `true` | `false` | For tests and development, next to the real sign-in: the token `dev.{user_id}.{device_id}` is accepted without proof. It also opens a WebSocket in place of a ticket. The process refuses to start with it outside `Development` |
 | `Auth__AccessTokenMinutes` | api | `5` (default) | `5` | ADR-0013 |
@@ -161,6 +161,8 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `search.messages` | off | FR-100 (Could) |
 | `members.non_user` | **off** (on in tests only) | Bots/agents (extensibility §2.5) |
 | `media.malware_scan` | off | `OQ-015` |
+| `media.processing` | on (`appsettings.json`) | FR-043; read at startup of the worker. Off: uploaded files stay `uploaded` and wait on the stream; those older than 7 days are not processed any more when it is switched on again |
+| `media.uploads` | on (`appsettings.json`) | FR-043, FR-044; off: `POST /v1/attachments` and `…/complete` answer `404` |
 | `push.preview_default` | on | BR-020 |
 
 ## Recommendations & future extensions

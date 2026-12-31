@@ -168,12 +168,14 @@ services:
       APP_ROLE: worker
       # Links in e-mails lead here.
       Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
+      ObjectStorage__Endpoint: http://objectstore:9000
+      ObjectStorage__Region: garage
       # Mailpit keeps every e-mail and sends none on. It has no TLS and is reached only inside this network.
       Email__SmtpHost: mailpit
       Email__SmtpPort: 1025
       Email__SmtpSecurity: None
       Email__From: chat-core <no-reply@chat-core.local>
-    # The key of the storage is for the processing of files (STORY-0702).
+    # Its key of the storage reads uploads and writes processed copies (ADR-0021 §3).
     secrets: [redis_password, db_app_password, objectstore_worker_access_key, objectstore_worker_secret_key]
     depends_on:
       migrate: { condition: service_completed_successfully }

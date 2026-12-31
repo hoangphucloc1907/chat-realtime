@@ -61,6 +61,10 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             _settings["Email:SmtpHost"] = Unreachable;
             _settings["Email:From"] = "no-reply@chat-core.test";
             _settings["Public:AppUrl"] = "http://localhost";
+            _settings["ObjectStorage:Endpoint"] = "http://127.0.0.1:1";
+            _settings["ObjectStorage:Region"] = "garage";
+            WriteSecret("objectstore_worker_access_key", "GK000000000000000000000000");
+            WriteSecret("objectstore_worker_secret_key", new string('0', 64));
         }
 
         foreach (var (key, value) in overrides)

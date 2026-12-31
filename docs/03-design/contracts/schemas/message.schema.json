@@ -79,10 +79,10 @@
         "name": { "type": "string" },
         "mime": { "type": "string" },
         "size_bytes": { "type": "integer" },
-        "width": { "type": ["integer", "null"] },
-        "height": { "type": ["integer", "null"] },
+        "width": { "type": ["integer", "null"], "description": "Of a picture as it is shown, after its orientation was applied. Known since `uploaded`, so that a client can leave the right place before the picture is `ready`; null for other files, and for a picture whose file does not say it before it is processed" },
+        "height": { "type": ["integer", "null"], "description": "See width" },
         "scan_status": { "type": "string", "enum": ["not_scanned", "clean", "infected"] },
-        "has_thumbnail": { "type": "boolean" }
+        "has_thumbnail": { "type": "boolean", "description": "A small still picture (WebP) exists; also of a GIF" }
       }
     },
     "ReactionSummary": {

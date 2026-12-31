@@ -16,4 +16,12 @@ internal static class ObjectKeys
 
     /// <summary>For the copy that is checked and kept. No form ever names such a key.</summary>
     public static string Checked(Guid workspaceId) => $"{workspaceId}/{RandomNumberGenerator.GetHexString(32, lowercase: true)}";
+
+    /// <summary>
+    /// The processed copy. Follows from the attachment, so whoever processes it again writes the same object. Nobody has to
+    /// guess it to read it: the bucket is private.
+    /// </summary>
+    public static string Processed(Guid workspaceId, Guid attachmentId) => $"{workspaceId}/{attachmentId:N}/image";
+
+    public static string Thumbnail(Guid workspaceId, Guid attachmentId) => $"{workspaceId}/{attachmentId:N}/thumbnail";
 }

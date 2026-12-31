@@ -30,6 +30,9 @@ internal sealed partial class CompleteAttachmentHandler(
     private static readonly Failure _unavailable =
         new(FailureKind.Unavailable, "attachment.storage_unavailable", "The storage does not answer.");
 
+    // Metadata in a JPEG comes in segments of at most 64 KB; a preview and a colour profile need a few of them.
+    private const int MaxHeaderReads = 32;
+
     public static Failure NotAllowed { get; } =
         new(FailureKind.UnsupportedType, "attachment.type_not_allowed", "Files of this type are not allowed.");
 
@@ -64,10 +67,12 @@ internal sealed partial class CompleteAttachmentHandler(
                 : size != attachment.SizeBytes || !FileTypes.IsAs(attachment.DeclaredMime, detected) ? RejectReason.Mismatch
                 : null;
             var mime = reason is null ? attachment.DeclaredMime : detected;
+            var file = reason is null
+                ? new CheckedFile(copy, mime, null, await ReadSizeAsync(copy, attachment.DeclaredMime, size, cancellationToken))
+                : new CheckedFile(attachment.ObjectKey, mime, reason, null);
             // From here on it may be stored even when the answer of the database is lost.
             mayBeKept = reason is null;
-            var isMine = await store.CompleteAsync(
-                attachment, reason is null ? copy : attachment.ObjectKey, mime, reason, cancellationToken);
+            var isMine = await store.CompleteAsync(attachment, file, cancellationToken);
             mayBeKept &= isMine;
             if (isMine)
             {
@@ -120,6 +125,28 @@ internal sealed partial class CompleteAttachmentHandler(
             { } directory => FileTypes.DetectArchive(
                 await storage.ReadAsync(key, directory.Offset, directory.Length, cancellationToken), directory.IsCut),
         };
+    }
+
+    /// <summary>
+    /// Clients show the place for a picture before it is processed, and need its size for that. Reads only the parts of the
+    /// file that say it, and not for ever: the processing finds it out as well.
+    /// </summary>
+    private async Task<(int Width, int Height)?> ReadSizeAsync(
+        string key, string mime, long fileSize, CancellationToken cancellationToken)
+    {
+        if (!FileTypes.IsImage(mime))
+        {
+            return null;
+        }
+
+        var header = new ImageHeader(mime);
+        for (var reads = 0; reads < MaxHeaderReads && header.Next is { } position && position < fileSize; reads++)
+        {
+            var length = (int)Math.Min(ImageHeader.PartBytes, fileSize - position);
+            header.Read(await storage.ReadAsync(key, position, length, cancellationToken));
+        }
+
+        return header.Size;
     }
 
     /// <summary>

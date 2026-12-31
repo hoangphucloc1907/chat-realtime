@@ -39,7 +39,7 @@ Every infrastructure dependency sits behind a port. Each port has a **shared con
 | `ActivityStore` | Presence | On which devices the page was visible lately (`BR-020`) | Redis/Valkey, one time per device | — | 0004 |
 | `ObjectStorage` | Media | Presign, read, delete objects | S3-compatible (Garage locally) | AWS S3; GCS (through the S3 compatibility layer) | 0012, 0024 |
 | `MalwareScanner` | Media | Scan files | `NoopScanner` | ClamAV; a provider's scanning service | 0012 |
-| `ImageProcessor` | Media | Safe decoding, metadata removal, thumbnails | NetVips (libvips) | Managed image processing service | 0012 |
+| `ImageProcessor` | Media | Safe decoding, metadata removal, thumbnails | NetVips (libvips) in a process of its own, `ChatCore.ImageProcessor` | Managed image processing service | 0012 |
 | `PushProvider` | Notification | Send notifications to devices | Web Push (VAPID) | FCM; APNs | — |
 | `EmailSender` | Identity | Send transactional email | SMTP (Mailpit locally) | An email provider's API | — |
 | `IdentityProvider` | Identity | Authenticate users | Local credentials | OIDC; enterprise SSO (SAML through a broker) | 0013 |

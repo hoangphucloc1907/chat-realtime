@@ -150,6 +150,9 @@
       "chatcore.identity.contracts": {
         "type": "Project"
       },
+      "chatcore.media.contracts": {
+        "type": "Project"
+      },
       "chatcore.platform": {
         "type": "Project",
         "dependencies": {

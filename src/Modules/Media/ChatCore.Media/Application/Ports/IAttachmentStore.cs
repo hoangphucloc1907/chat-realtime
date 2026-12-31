@@ -4,6 +4,14 @@ using ChatCore.Platform.Results;
 
 namespace ChatCore.Media.Application.Ports;
 
+/// <summary>What the check of an uploaded file has found.</summary>
+/// <param name="ObjectKey">Where the file is now.</param>
+/// <param name="DetectedMime">Null when it is none of the known types.</param>
+/// <param name="RejectReason">Null when it is accepted.</param>
+/// <param name="Size">Of a picture, as far as its head says so.</param>
+internal sealed record CheckedFile(
+    string ObjectKey, string? DetectedMime, string? RejectReason, (int Width, int Height)? Size);
+
 internal interface IAttachmentStore
 {
     /// <summary>
@@ -23,5 +31,5 @@ internal interface IAttachmentStore
     /// the same report has been handled meanwhile.
     /// </summary>
     Task<bool> CompleteAsync(
-        Attachment attachment, string objectKey, string? detectedMime, string? rejectReason, CancellationToken cancellationToken);
+        Attachment attachment, CheckedFile file, CancellationToken cancellationToken);
 }

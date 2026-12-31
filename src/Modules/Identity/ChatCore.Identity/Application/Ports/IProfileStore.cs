@@ -1,8 +1,11 @@
 namespace ChatCore.Identity.Application.Ports;
 
+/// <summary>A new picture, or none any more.</summary>
+internal sealed record AvatarChange(Guid? AttachmentId);
+
 /// <summary>New values; what is null stays as it is.</summary>
 internal sealed record ProfileChange(
-    string? DisplayName, bool RemovesAvatar, string? Locale, bool? IsPresenceHidden, bool? IsPushPreviewEnabled);
+    string? DisplayName, AvatarChange? Avatar, string? Locale, bool? IsPresenceHidden, bool? IsPushPreviewEnabled);
 
 internal enum UsernameChange
 {
