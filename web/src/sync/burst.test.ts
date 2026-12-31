@@ -44,8 +44,16 @@ async function open(history: History) {
   await engine.loadInbox();
   await engine.connect();
   const socket = hello(history);
-  stops.push(engine.openThread(history.id));
+  // The sync asks for the receipts of whatever is open, too. Afterwards only opening the conversation does, once.
   await isCurrent(engine);
+  stops.push(engine.openThread(history.id));
+  // The last thing that opening asks for. Later it would look like a request because of the messages of a test.
+  await vi.waitFor(
+    async () => {
+      expect((await engine.store.sync_state.get(history.id))?.receipts?.people).toEqual({});
+    },
+    { timeout: 4_000 },
+  );
   return { engine, socket, stop, sent };
 }
 
