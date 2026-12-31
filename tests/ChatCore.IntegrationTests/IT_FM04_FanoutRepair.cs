@@ -123,6 +123,7 @@ public sealed class IT_FM04_FanoutRepair(RepairSystem repair) : IClassFixture<Re
     {
         var (alice, bob, carol) = (User.Create(), User.Create(), User.Create());
         var group = await System.CreateGroupAsync(alice, bob, carol);
+        await WaitUntilMarkedAsync(group, 1); // Or whoever connects meanwhile gets "group created" as well.
         await using var ofBob = await RealtimeClient.ConnectAsync(System.Gateway1, bob);
         await using var ofCarol = await RealtimeClient.ConnectAsync(System.Gateway1, carol);
         await using var broken = System.StartApi(new LostFanout());
@@ -178,6 +179,17 @@ public sealed class IT_FM04_FanoutRepair(RepairSystem repair) : IClassFixture<Re
     {
         await using var admin = await repair.Valkey.ConnectAsync();
         return await admin.GetDatabase().KeyExistsAsync(GatewayKeys.FanoutDone(conversation, seq));
+    }
+
+    /// <summary>The api delivers in the background, after its answer.</summary>
+    private async Task WaitUntilMarkedAsync(Guid conversation, long seq)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!await IsMarkedAsync(conversation, seq))
+        {
+            Assert.True(watch.Elapsed < _limit, "The message was not delivered.");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
     }
 
     private async Task<string> OverRestAsync(User reader, Guid conversation)
