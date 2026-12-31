@@ -23,7 +23,7 @@ body {
 
 /* Thin bars in the colours of the theme; with forced colours the browser draws its own. */
 * {
-  scrollbar-color: var(--control) transparent;
+  scrollbar-color: color-mix(in srgb, var(--control) 60%, transparent) transparent;
   scrollbar-width: thin;
 }
 

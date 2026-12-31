@@ -9,9 +9,8 @@ interface Place {
   at: string;
   /** Midnight of a new day, which gets a line above; null on the same day. */
   day: number | null;
-  /** The first message of a group shows name and time, the last one the picture (design.md §3). */
+  /** The first message of a group shows name, time and picture (design.md §3). */
   isFirst: boolean;
-  isLast: boolean;
   /** The first of the messages that were new when the user came here: a line above says so. */
   isFirstNew: boolean;
 }
@@ -71,7 +70,6 @@ export function toRows(
       ...entry,
       day: isNewDay ? day : null,
       isFirst: !belongTogether(before, all[index]),
-      isLast: !belongTogether(all[index], all[index + 1]),
       isFirstNew: isFirstNew(entry, before),
     };
   });

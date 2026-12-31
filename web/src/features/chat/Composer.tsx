@@ -88,7 +88,9 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
           }}
           onKeyDown={onKeyDown}
         />
-        <Button type="submit">{t('send')}</Button>
+        <Button type="submit" variant={length === 0 ? 'quiet' : 'primary'}>
+          {t('send')}
+        </Button>
       </div>
     </form>
   );

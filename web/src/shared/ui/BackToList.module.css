@@ -9,7 +9,11 @@
 }
 
 .back:hover {
-  background: var(--hover);
+  background: var(--veil);
+}
+
+.back:active {
+  background: var(--veil-pressed);
 }
 
 .icon {

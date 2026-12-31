@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Message } from '../../api/messages';
 import type { Conversation } from '../../data/inbox';
@@ -70,6 +70,7 @@ export function MessageList({
   const myId = useMyId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [isAtEnd, setAtEnd] = useState(true);
+  const [isScrolled, setScrolled] = useState(false);
 
   // What is on its way would look like the next message there.
   const rows = toRows(messages, isApart ? [] : outgoing, myId, hasOlder, unread?.after);
@@ -81,6 +82,21 @@ export function MessageList({
     if (isReading && lowest > 0) thread.markRead(lowest);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `thread` is new with every change, always for this conversation.
   }, [isReading, visit?.number, lowest]);
+  // A single message that comes to the end rises: an own one, or one that somebody sees arrive. Several at once are
+  // history that is loaded. Set in the page and not by React, which may draw the row again when the server has answered.
+  const [length, last] = [rows.length, rows.at(-1)];
+  const before = useRef({ length, key: last?.key });
+  useLayoutEffect(() => {
+    const { length: lengthBefore, key } = before.current;
+    before.current = { length, key: last?.key };
+    if (length !== lengthBefore + 1 || key === undefined || key === last?.key) return;
+    if (!isVisible || isApart || !(isAtEnd || last?.outgoing)) return;
+    const row = scroller?.querySelector<HTMLElement>(`[data-index="${String(length - 1)}"]`);
+    if (!row) return;
+    row.dataset.rises = '';
+    row.addEventListener('animationend', () => delete row.dataset.rises, { once: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only for another last row; the rest is how it was found then.
+  }, [length, last?.key]);
   const start = visit?.start ?? null;
   const startRow = rows.findIndex(({ message }) => start !== null && message?.seq === start + 1);
   // Those that nobody has seen yet. At the end there are none, also while the list still goes there.
@@ -112,7 +128,7 @@ export function MessageList({
   // Or they would open by themselves when the message is loaded again.
   if (detailsOf !== null && detailed === undefined) setDetailsOf(null);
   return (
-    <div className={styles.frame}>
+    <div className={styles.frame} data-scrolled={isScrolled || undefined}>
       <div
         ref={setScroller}
         className={styles.scroller}
@@ -122,6 +138,9 @@ export function MessageList({
         aria-live="off"
         // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- Scrolling with the keyboard needs the focus.
         tabIndex={0}
+        onScroll={({ currentTarget }) => {
+          setScrolled(currentTarget.scrollTop > 0);
+        }}
       >
         <div className={styles.content}>
           <div className={styles.older} role="status">
@@ -224,6 +243,7 @@ export function MessageList({
         <div className={styles.newer}>
           <Button
             type="button"
+            variant="secondary"
             onClick={() => {
               thread.goToNewest();
               scroller?.focus();
@@ -264,7 +284,7 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
   const conversationName = useConversationName();
   const textOf = useMessageText(conversation);
 
-  const { message, outgoing, day, at, isFirst, isLast } = row;
+  const { message, outgoing, day, at, isFirst } = row;
   const { kind, text, hasLinks } =
     message === undefined
       ? { kind: 'text' as const, text: outgoing.text, hasLinks: true }
@@ -297,9 +317,19 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
     <div {...props}>
       {dayLine}
       {newLine}
-      <div className={styles.row} data-mine={isMine || undefined} data-first={isFirst || undefined}>
+      <div
+        className={styles.row}
+        data-mine={isMine || undefined}
+        data-first={isFirst || undefined}
+        data-pictured={hasPicture || undefined}
+      >
+        {isFirst && hasPicture && (
+          <span className={styles.picture}>
+            <Picture name={name} id={message.sender_id} size="small" />
+          </span>
+        )}
         {isFirst && (
-          <p className={styles.heading} data-indented={hasPicture || undefined}>
+          <p className={styles.heading}>
             {hasPicture && (
               <>
                 <bdi className={styles.name}>{name}</bdi>{' '}
@@ -309,15 +339,9 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
           </p>
         )}
         <div className={styles.line}>
-          {hasPicture && (
-            <span className={styles.picture}>
-              {isLast && <Picture name={name} id={message.sender_id} size="small" />}
-            </span>
-          )}
           <p
             className={styles.bubble}
             data-state={kind === 'recalled' ? 'recalled' : outgoing?.state}
-            data-last={isLast || undefined}
             dir="auto"
           >
             {hasLinks ? <TextWithLinks text={text} /> : text}

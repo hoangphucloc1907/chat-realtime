@@ -107,51 +107,62 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
   return (
     <div className={styles.conversation}>
       <header className={styles.header}>
-        <BackToList />
-        <ConversationPicture of={conversation} name={name} />
-        <div className={styles.title}>
-          <ScreenTitle>{name}</ScreenTitle>
-          {kind === 'group' ? (
-            <p className={styles.detail}>{count && t('memberCount', { count })}</p>
-          ) : (
-            (username ?? presence) !== null && (
-              <p className={styles.person}>
-                {username !== null && <span className={styles.username}>{username}</span>}
-                {presence !== null && (
-                  <span className={styles.presence}>
-                    {username !== null && <span className={styles.dot}>{' · '}</span>}
-                    <span>{presence}</span>
-                  </span>
-                )}
-              </p>
-            )
-          )}
+        <div className={styles.inner}>
+          <BackToList />
+          <ConversationPicture of={conversation} name={name} />
+          <div className={styles.title}>
+            <ScreenTitle>{name}</ScreenTitle>
+            {kind === 'group' ? (
+              <p className={styles.detail}>{count && t('memberCount', { count })}</p>
+            ) : (
+              (username ?? presence) !== null && (
+                <p className={styles.person}>
+                  {username !== null && <span className={styles.username}>{username}</span>}
+                  {presence !== null && (
+                    <span className={styles.presence}>
+                      {username !== null && <span className={styles.dot}>{' · '}</span>}
+                      <span>{presence}</span>
+                    </span>
+                  )}
+                </p>
+              )
+            )}
+          </div>
         </div>
       </header>
       {/* There from the beginning, so that a screen reader reads what comes into it. */}
       <p className={styles.offline} role="status">
-        {isOffline && tMessages('offline')}
+        {isOffline && <span className={styles.inner}>{tMessages('offline')}</span>}
       </p>
       {messages === null && outgoing.length === 0 ? (
-        <div className={styles.searching}>
-          {line === 'failed' ? (
-            <>
-              <p role="alert">{tMessages('lineFailed')}</p>
-              <Button type="button" variant="secondary" onClick={() => void thread.loadLine()}>
-                {tMessages('retry')}
-              </Button>
-            </>
-          ) : line === 'idle' && !isStoreRead ? null : line === 'loading' || problem === null ? (
-            <p role="status">{tMessages('loading')}</p>
-          ) : (
-            <>
-              <p role="alert">{tMessages('loadFailed')}</p>
-              <Button type="button" variant="secondary" onClick={() => void thread.load()}>
-                {tMessages('retry')}
-              </Button>
-            </>
-          )}
-        </div>
+        line === 'idle' && !isStoreRead ? (
+          <div />
+        ) : line === 'loading' || (line !== 'failed' && problem === null) ? (
+          <div className={styles.blanks} role="status">
+            {[1, 2, 3, 4, 5].map((bubble) => (
+              <div key={bubble} />
+            ))}
+            <span>{tMessages('loading')}</span>
+          </div>
+        ) : (
+          <div className={styles.searching}>
+            {line === 'failed' ? (
+              <>
+                <p role="alert">{tMessages('lineFailed')}</p>
+                <Button type="button" variant="secondary" onClick={() => void thread.loadLine()}>
+                  {tMessages('retry')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <p role="alert">{tMessages('loadFailed')}</p>
+                <Button type="button" variant="secondary" onClick={() => void thread.load()}>
+                  {tMessages('retry')}
+                </Button>
+              </>
+            )}
+          </div>
+        )
       ) : messages?.length === 0 && outgoing.length === 0 ? (
         <p className={styles.notice}>{tMessages('empty')}</p>
       ) : (
@@ -174,33 +185,35 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           receipts={receipts}
         />
       )}
-      <div>
+      <div className={styles.below}>
         <Arrivals
           conversation={conversation}
           messages={latest ?? []}
           after={openedAt}
           hasFailed={outgoing.some(({ state }) => state === 'failed')}
         />
-        <div className={styles.status} role="status">
-          {messages !== null && problem !== null && !isOffline && tMessages('updateFailed')}
-          {/* The new message is on screen, the ones before it are not. */}
-          {messages === null && outgoing.length > 0 && problem !== null && (
-            <>
-              {tMessages('loadFailed')}{' '}
-              <Button type="button" variant="secondary" onClick={() => void thread.load()}>
-                {tMessages('retry')}
-              </Button>
-            </>
+        <div className={styles.inner}>
+          <div className={styles.status} role="status">
+            {messages !== null && problem !== null && !isOffline && tMessages('updateFailed')}
+            {/* The new message is on screen, the ones before it are not. */}
+            {messages === null && outgoing.length > 0 && problem !== null && (
+              <>
+                {tMessages('loadFailed')}{' '}
+                <Button type="button" variant="secondary" onClick={() => void thread.load()}>
+                  {tMessages('retry')}
+                </Button>
+              </>
+            )}
+          </div>
+          {me.left_at_seq == null ? (
+            <Composer
+              thread={thread}
+              label={kind === 'group' ? tMessages('writeToGroup') : tMessages('write', { name })}
+            />
+          ) : (
+            <p className={styles.left}>{tMessages('left')}</p>
           )}
         </div>
-        {me.left_at_seq == null ? (
-          <Composer
-            thread={thread}
-            label={kind === 'group' ? tMessages('writeToGroup') : tMessages('write', { name })}
-          />
-        ) : (
-          <p className={styles.left}>{tMessages('left')}</p>
-        )}
       </div>
     </div>
   );

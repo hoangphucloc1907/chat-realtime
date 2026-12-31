@@ -77,8 +77,13 @@
     display: block;
   }
 
-  .side {
-    border-right: 1px solid var(--line);
+  /* A sheet on the ground. The border is only seen in forced colours, where shadow and backgrounds are gone. */
+  .pane {
+    height: auto;
+    margin: var(--space-2) var(--space-2) var(--space-2) 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sheet);
+    box-shadow: var(--shade-sheet);
   }
 }
 

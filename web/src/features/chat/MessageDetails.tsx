@@ -71,7 +71,14 @@ export function MessageDetails({
           ? t('detailsMissing')
           : failure === 'failed'
             ? t('detailsFailed')
-            : answer === null && t('detailsLoading')}
+            : answer === null && (
+                <div className={styles.blanks}>
+                  <div />
+                  <div />
+                  <div />
+                  <span>{t('detailsLoading')}</span>
+                </div>
+              )}
       </div>
       {failure === 'failed' && (
         <Button type="button" variant="secondary" onClick={retry}>

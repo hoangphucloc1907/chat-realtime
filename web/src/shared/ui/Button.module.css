@@ -1,5 +1,6 @@
 .primary,
-.secondary {
+.secondary,
+.quiet {
   min-height: 48px;
   padding: var(--space-2) var(--space-5);
   border: 1px solid transparent;
@@ -17,6 +18,20 @@
 .secondary {
   border-color: var(--control);
   background: transparent;
+}
+
+.quiet {
+  background: var(--bubble-in);
+  color: var(--mute);
+}
+
+.quiet:hover {
+  background: color-mix(in srgb, var(--bubble-in) 92%, var(--ink));
+}
+
+.quiet:active {
+  background: color-mix(in srgb, var(--bubble-in) 86%, var(--ink));
+  color: var(--ink);
 }
 
 /* Towards the background, so that the text keeps 5.28:1 or more in both themes. */

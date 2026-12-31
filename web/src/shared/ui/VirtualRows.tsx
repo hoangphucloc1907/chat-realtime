@@ -111,11 +111,18 @@ function Rows<Row>({
     lastTop.current = top;
   }, [scroller, isThere]);
   const tell = useRef<() => void>(undefined);
-  /** With the next frame: by then the rows that have just come on screen are measured. */
+  /**
+   * After the next frame, not in it: the browser measures the rows that have just come on screen at the end of a frame.
+   * Before that they stand where their estimated height puts them, and one that nobody gets to see would count as seen.
+   */
   const frame = useRef(0);
+  const afterFrame = useRef<number>(undefined);
   const tellSoon = useCallback(() => {
     cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => tell.current?.());
+    frame.current = requestAnimationFrame(() => {
+      clearTimeout(afterFrame.current);
+      afterFrame.current = window.setTimeout(() => tell.current?.());
+    });
   }, []);
   // eslint-disable-next-line react-hooks/incompatible-library -- CG-61: this component exists to keep the call apart.
   const virtualizer = useVirtualizer({
@@ -196,6 +203,7 @@ function Rows<Row>({
   useEffect(
     () => () => {
       cancelAnimationFrame(frame.current);
+      clearTimeout(afterFrame.current);
     },
     [],
   );
