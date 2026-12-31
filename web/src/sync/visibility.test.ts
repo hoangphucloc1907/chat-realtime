@@ -63,6 +63,20 @@ test('without a connection nothing is sent, also not later what is over by then'
   expect(sent).toEqual(['visible']);
 });
 
+test('a gateway that has dropped frames hears the state once more', () => {
+  visibility.repeat();
+  vi.advanceTimersByTime(5_000);
+  expect(sent).toEqual([]); // There is no connection.
+  visibility.begin();
+  visibility.set('a', true);
+  visibility.set('a', false);
+  vi.advanceTimersByTime(1_000);
+  visibility.repeat();
+  visibility.repeat();
+  vi.advanceTimersByTime(5_000);
+  expect(sent).toEqual(['visible', 'hidden', 'hidden']);
+});
+
 test('a tab that says nothing for two rounds has crashed; one that answers stays', () => {
   visibility.begin();
   visibility.set('a', true);

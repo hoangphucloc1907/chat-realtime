@@ -119,6 +119,7 @@ public sealed class ConfigurationTests
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example/", "Gateway__AllowedOrigins")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "https://chat.example, chat.example", "Gateway__AllowedOrigins")]
     [InlineData("gateway", "Gateway:SendQueueFrames", "0", "SendQueueFrames")]
+    [InlineData("gateway", "Gateway:HeartbeatSeconds", "30", "HeartbeatSeconds")] // BR-020 allows 30 s without a ping.
     [InlineData("gateway", "Gateway:SendQueueBytes", "65535", "SendQueueBytes")] // Less than the largest frame.
     [InlineData("api", "Public:RealtimeUrl", "https://chat.example/rt/v1", "Public__RealtimeUrl")]
     [InlineData("api", "Public:FilesUrl", "https://files.example/uploads", "Public__FilesUrl")]

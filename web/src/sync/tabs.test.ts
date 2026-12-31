@@ -574,6 +574,15 @@ describe('who has the page in front of them (STORY-0505, BR-020)', () => {
     await expectStates(await welcome(history, 2), ['visible']);
   });
 
+  test('a frame that the gateway has dropped is sent again', async () => {
+    const { socket } = await start(1);
+    await expectStates(socket, ['visible']);
+    look('hidden');
+    await expectStates(socket, ['visible', 'hidden']);
+    socket.say('error', { code: 'rate_limited', retryable: true, retry_after_ms: 1_000 });
+    await expectStates(socket, ['visible', 'hidden', 'hidden']);
+  });
+
   test('a page that was opened in the background says nothing until somebody looks at it', async () => {
     look('hidden');
     const { socket } = await start(1);

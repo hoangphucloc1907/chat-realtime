@@ -1303,6 +1303,10 @@ export function createEngine(userId: string) {
       audience.hear({ data: frame.data, ts: frame.ts }); // Not stored: it would be wrong after a reload.
       return;
     }
+    if (frame.type === 'error') {
+      if (frame.data.code === 'rate_limited') visibility.repeat();
+      return;
+    }
     if (backlog.length >= MOST_WAITING) {
       // As after `resync_required`: the full sync brings what they would have said. The whole list, because one of them may
       // have been the end of an access (BR-007).

@@ -24,7 +24,8 @@ internal sealed class GatewayOptions
     [Range(1, 3600)]
     public int IdleTimeoutSeconds { get; set; } = 60;
 
-    [Range(1, 3600)]
+    /// <summary>Not longer: with every ping the gateway notes who has the page in front of them, and that counts for 30 s (BR-020).</summary>
+    [Range(1, 25)]
     public int HeartbeatSeconds { get; set; } = 25;
 
     /// <summary>What may wait for one client, with the frame that is being sent; beyond either limit it is closed.</summary>

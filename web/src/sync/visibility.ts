@@ -1,5 +1,7 @@
 /** ASSUMPTION: from one tab to another there is a moment in which neither is visible. Nobody has to hear of it. */
 const PAUSE = 1_000;
+/** The gateway says at most once per second that it drops frames (realtime-protocol §12). */
+const UNTIL_REPEATED = 2_000;
 
 /**
  * Whether somebody has this browser in front of them (BR-020), in the tab with the connection: that is so while any of the
@@ -11,6 +13,7 @@ export function createVisibility(send: (state: 'visible' | 'hidden') => void) {
   let isConnected = false;
   let told: 'visible' | 'hidden' = 'hidden';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let repetition: ReturnType<typeof setTimeout> | undefined;
 
   function say(state: 'visible' | 'hidden') {
     if (!isConnected || told === state) return;
@@ -43,8 +46,17 @@ export function createVisibility(send: (state: 'visible' | 'hidden') => void) {
     },
     end() {
       isConnected = false;
+      clearTimeout(repetition);
       told = 'hidden';
       update();
+    },
+    /** The gateway has dropped frames unread, and nobody knows which. */
+    repeat() {
+      clearTimeout(repetition);
+      if (!isConnected) return;
+      repetition = setTimeout(() => {
+        send(told);
+      }, UNTIL_REPEATED);
     },
     /** Another tab may have known more, or less: all of them say it again. */
     forget() {
