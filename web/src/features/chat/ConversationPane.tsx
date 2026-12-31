@@ -116,11 +116,13 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           ) : (
             (username ?? presence) !== null && (
               <p className={styles.person}>
-                <span className={styles.detail}>{username}</span>
-                <span className={styles.presence}>
-                  {username !== null && presence !== null && ' · '}
-                  {presence}
-                </span>
+                {username !== null && <span className={styles.username}>{username}</span>}
+                {presence !== null && (
+                  <span className={styles.presence}>
+                    {username !== null && <span className={styles.dot}>{' · '}</span>}
+                    <span>{presence}</span>
+                  </span>
+                )}
               </p>
             )
           )}

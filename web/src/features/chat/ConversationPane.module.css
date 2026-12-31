@@ -30,15 +30,41 @@
   white-space: nowrap;
 }
 
+/*
+ * The status is never cut off. A long username gives way to it, and when hardly anything of the username would be left, the
+ * status goes to the next line.
+ */
 .person {
-  display: flex;
-}
+  --dot: 0.75rem;
 
-/* A long username gives way, never the status. */
-.presence {
-  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
   color: var(--mute);
   font-size: var(--text-small);
+}
+
+.username {
+  flex: 1 1 4rem;
+  max-width: max-content;
+  margin-right: var(--dot);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presence {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+}
+
+/* In the space after the username. At the beginning of a line it is outside, where nobody sees it. */
+.dot {
+  flex: none;
+  width: var(--dot);
+  margin-left: calc(-1 * var(--dot));
+  text-align: center;
   white-space: pre;
 }
 

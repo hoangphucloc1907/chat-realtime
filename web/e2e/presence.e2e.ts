@@ -158,7 +158,7 @@ test('on a phone, without the list', async ({ browser, request }) => {
         .map((element) => `${element.tagName} ${element.className} ${element.textContent}`),
     );
   expect(await tooWide()).toEqual([]);
-  const status = header(page).getByText('Online');
+  const status = header(page).getByText('Online', { exact: true });
   expect(await status.evaluate((it) => it.scrollWidth <= it.clientWidth)).toBe(true);
   await expect(status).toBeInViewport({ ratio: 1 });
   await signOutOf(other.page);
@@ -168,5 +168,64 @@ test('on a phone, without the list', async ({ browser, request }) => {
   await other.context.close();
   await context.close();
 });
+
+/** The gateway says of everybody that they were last seen at this time. */
+const seenAt = (page: Page, time: string) =>
+  page.routeWebSocket(/\/rt\/v1/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      const frame = JSON.parse(String(message)) as { type: string; data: Record<string, unknown> };
+      if (frame.type === 'presence')
+        Object.assign(frame.data, { status: 'offline', last_seen_at: time });
+      ws.send(JSON.stringify(frame));
+    });
+  });
+
+for (const [locale, dated, recent] of [
+  ['vi', /Hoạt động lần cuối 24 thg 12, 2025/, /Hoạt động \d+ ngày trước/],
+  ['en', /Last seen on Dec 24, 2025/, /Last seen \d+ days ago/],
+] as const) {
+  test(`the whole status can be read at 320 px: ${locale}`, async ({ browser, request }) => {
+    const { anh, openAs, id } = await meet(request);
+    for (const [time, text] of [
+      ['2025-12-24T08:00:00Z', dated],
+      [new Date(Date.now() - 5.5 * 86_400_000).toISOString(), recent],
+    ] as const) {
+      const context = await browser.newContext({ viewport: { width: 320, height: 640 } });
+      const page = await context.newPage();
+      await seenAt(page, time);
+      await openAs(page, anh);
+      await page.evaluate((to) => {
+        localStorage.setItem('chat-core.locale', to);
+      }, locale);
+      await page.goto(`/c/${id}`);
+      const status = header(page).getByText(text);
+      await expect(status).toBeVisible(CHANGE);
+      // Every line of the text, inside of everything that could cut it off.
+      const cut = await status.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = [...range.getClientRects()];
+        const found: string[] = [];
+        for (let around = element.parentElement; around; around = around.parentElement) {
+          const box = around.getBoundingClientRect();
+          if (getComputedStyle(around).overflowX === 'visible' && around !== document.body)
+            continue;
+          for (const line of lines) {
+            if (line.left < box.left - 0.5 || line.right > box.right + 0.5)
+              found.push([around.className, line.left, line.right, box.left, box.right].join(' '));
+          }
+        }
+        return found;
+      });
+      expect(cut).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      await context.close();
+    }
+  });
+}
 
 const signOutOf = (page: Page) => page.getByRole('button', { name: 'Sign out' }).click();

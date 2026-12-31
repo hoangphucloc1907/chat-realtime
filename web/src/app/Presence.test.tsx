@@ -68,6 +68,14 @@ const asked = () =>
   (FakeSocket.all.at(-1)?.sent ?? [])
     .filter(({ type }) => type === 'presence_subscribe')
     .map((frame) => (frame as unknown as { data: { user_ids: string[] } }).data.user_ids);
+/** A frame about somebody the client has not asked for yet would be ignored. */
+const askedFor = (person: string) =>
+  waitFor(
+    () => {
+      expect(asked().at(-1)).toContain(person);
+    },
+    { timeout: 4_000 },
+  );
 const header = () => {
   const found = screen.getByRole('heading', { level: 1, name: 'Ánh' }).closest('header');
   if (found === null) throw new Error('No header');
@@ -91,7 +99,7 @@ describe('status of the others (FR-062)', () => {
     await open('/', routes);
     await waitForRows(3);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     expect(rows()[0]?.textContent).not.toContain('Online');
     await tell(ANH, 'online');
     expect(rows()[0]?.textContent).toContain('Online');
@@ -113,7 +121,7 @@ describe('status of the others (FR-062)', () => {
   ])('is in the header of a 1-1: %d minutes', async (minutes, text) => {
     await open(`/c/${id(1)}`, routes);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     await tell(ANH, 'offline', before(minutes));
     expect(header().textContent).toContain(text);
     expect(header().textContent).toContain('@user1');
@@ -122,7 +130,7 @@ describe('status of the others (FR-062)', () => {
   test('"last seen" keeps counting while the page is open', async () => {
     await open(`/c/${id(1)}`, routes);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     await tell(ANH, 'offline', before(0));
     expect(header().textContent).toContain('Last seen just now');
     for (let step = 0; step < 2; step++) {
@@ -137,7 +145,7 @@ describe('status of the others (FR-062)', () => {
   test('somebody who was never here is offline', async () => {
     await open(`/c/${id(1)}`, routes);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     await tell(ANH, 'offline');
     expect(within(header()).getByText(/Offline/)).toBeTruthy();
   });
@@ -145,7 +153,7 @@ describe('status of the others (FR-062)', () => {
   test('nothing is left when the connection ends, also after the next one begins', async () => {
     await open(`/c/${id(1)}`, routes);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     await tell(ANH, 'online');
     expect(header().textContent).toContain('Online');
     await act(async () => {
@@ -154,9 +162,8 @@ describe('status of the others (FR-062)', () => {
     });
     expect(header().textContent).not.toContain('Online');
     expect(rows()[0]?.textContent).not.toContain('Online');
-    await waitFor(() => {
-      expect(FakeSocket.all).toHaveLength(2);
-    });
+    await pass(1_500); // The next attempt waits for up to 1 s.
+    expect(FakeSocket.all).toHaveLength(2);
     await connect();
     expect(header().textContent).not.toContain('Online');
     expect(rows()[0]?.textContent).not.toContain('Online');
@@ -166,7 +173,7 @@ describe('status of the others (FR-062)', () => {
   test('nothing is there while the browser is offline', async () => {
     await open(`/c/${id(1)}`, routes);
     await connect();
-    await pass(1_000);
+    await askedFor(ANH);
     await tell(ANH, 'online');
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await act(async () => {
@@ -174,6 +181,22 @@ describe('status of the others (FR-062)', () => {
       await Promise.resolve();
     });
     expect(header().textContent).not.toContain('Online');
+  });
+
+  test('on a phone nobody is asked for in the list that the conversation covers', async () => {
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      query.includes('width') ? matchMedia('not all') : matchMedia(query),
+    );
+    const { user } = await open(`/c/${id(1)}`, routes);
+    await connect();
+    await pass(1_000);
+    await askedFor(ANH);
+    await pass(1_000);
+    expect(asked()).toEqual([[ANH]]);
+    await user.click(screen.getByRole('link', { name: 'Back to the list' }));
+    await askedFor(id(502));
+    expect(asked().at(-1)?.toSorted()).toEqual([ANH, id(502)]);
   });
 
   test('a gateway without presence is not asked', async () => {
