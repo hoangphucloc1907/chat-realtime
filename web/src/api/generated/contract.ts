@@ -3125,6 +3125,7 @@ export interface Schemas {
     "conversation_id": Schemas["Uuid"];
     "state": "start" | "stop";
   };
+  /** The people on screen. Takes the place of the previous list; an empty one ends the subscription. The current state of each follows, also of those who were in the previous list. Of several lists within a second only the last one counts. */
   "PresenceSubscribeData": {
     "user_ids": Schemas["Uuid"][];
   };
@@ -3181,6 +3182,7 @@ export interface Schemas {
     "user_id": Schemas["Uuid"];
     "state": "start" | "stop";
   };
+  /** hidden means that the person who asks may not see this status. It is the same answer for every reason: no shared conversation, somebody hides their status, no such account. last_seen_at has a value only with offline, and is null when nothing is known about it. */
   "PresenceData": {
     "user_id": Schemas["Uuid"];
     "status": "online" | "offline" | "hidden";

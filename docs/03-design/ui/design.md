@@ -38,6 +38,7 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 | `bubble-out`, `on-bubble-out` | `#263d63`, `#ffffff` | `#34507f`, `#ffffff` | Own messages |
 | `accent`, `on-accent` | `#263d63`, `#ffffff` | `#b3c8ec`, `#14233d` | Main button, unread count |
 | `selected`, `hover` | `#dfe5ef`, `#eaedf2` | `#263043`, `#1f252f` | Rows of the list |
+| `online` | `#1e7f45` | `#5cc98a` | Only the dot on the picture of somebody who is online |
 | `focus` | `#3f69ad` | `#8fb0ea` | Focus outline, 2 px with a 2 px offset |
 | `danger` | `#a3211a` | `#f2a59e` | Errors and failed messages |
 | `warning`, `on-warning` | `#fbeccb`, `#5a3d00` | `#3a2c0c`, `#f6dca4` | Offline bar |
@@ -70,6 +71,8 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 - **Screen readers:** the message list has a name and `role="log"`, and announces only messages that arrive while the conversation is open, not history that is loaded. After sending, the focus stays in the composer.
 - **Actions that cannot be undone** (recall, leave a group, remove a member) ask first; the button names the action.
 - **Conversation list:** name, time and the last message in one line; pages of 50 with a button for more. Like the messages, only the rows in sight and a few around them are in the page (`CG-61`). A 1-1 without messages is hidden unless this user opened it in this browser (EM/PO, 2026-12-25; `FR-027`). Below the list: the own name, sign-out, "Đổi mật khẩu", language and theme, for which the sketches have no place.
+- **Online and last seen (`FR-062`; approved by the EM/PO on 2026-12-31 from the screenshots):** in the list a dot of 10 px in `online` on the picture of somebody who is online, with a ring in the colour of the row; a screen reader hears "Online" after the name. The dot has at least 3.97:1 against every background of a row. Nothing for everybody else, so the list stays quiet. The header of a 1-1 says it in words after the username: "Online", "Last seen 5 minutes ago", up to 6 days, then the date; the status is never cut off: a long username gives way, and when hardly anything of it would be left the status goes to the next line; "Offline" when nothing is known about the time. It counts on while the page is open. Without a connection, or for people whose status this user may not see, there is nothing, not even a space. Groups show nothing.
+- **Hiding the own status (`FR-063`; approved in the same way):** the page `/status`, beside the list like "Đổi mật khẩu" and linked next to it. One checkbox that is stored as soon as it is clicked, and a hint that it works in both directions. It shows only what the server has answered: after a failure the page says why and asks again, and while nobody knows the setting there is a sentence and a button to try again in place of the box.
 - **Unread counts:** a number in `accent` beside the preview, which is in `ink` instead of `mute` then; a screen reader hears "2 unread messages". A message counts as read once it was on screen while its conversation was open and the page visible, not in a tab in the background, nor below what has been on screen.
 - **People in groups:** names come from `GET /v1/conversations/{id}/members`, read when a group is opened and again when its `membership_version` changes. A name that is known stays after its owner has left; somebody unknown is "Thành viên cũ", "Former member" (interim value of `OQ-035`). The conversation list does not ask for the members of every group: while a group has not been opened, unknown senders in it are "Một thành viên", "A member".
 - **Unread:** a line "N new messages" stays where the user stopped reading until the conversation is left. It marks what was new when the user came to the conversation, or back to the page; what arrives before their eyes gets no line. The number stays as it was then. When what they had read is not among the loaded messages, the line is there once it is.
@@ -90,6 +93,8 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 | Own message arrived, read (`FR-060`) | Đã nhận · Ánh đã xem | Delivered · Seen by Ánh |
 | Read by every other member of a group | Mọi người đã xem | Seen by everyone |
 | Read by some, more than 50 people (`BR-015`) | 45 người đã xem | Seen by 45 people |
+| Online, last seen (`FR-062`) | Đang hoạt động · Hoạt động 5 phút trước | Online · Last seen 5 minutes ago |
+| Hiding the status (`FR-063`) | Không ai thấy bạn đang hoạt động hay hoạt động lần cuối lúc nào. Bạn cũng không thấy trạng thái của người khác. | Nobody sees whether you are online or when you were last here, and you do not see theirs either. |
 | Used or expired link (`FR-002`) | Đường dẫn này đã dùng hoặc hết hạn. Nhập lại email để nhận đường dẫn mới. | This link was used or has expired. Enter your email again to get a new one. |
 | After registration (`FR-001`) | Nếu email này dùng được để đăng ký, bạn sẽ nhận một đường dẫn xác minh trong ít phút. | If this email can be used to register, you will receive a verification link in a few minutes. |
 

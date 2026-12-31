@@ -6,6 +6,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
+    <ProjectReference Include="..\..\Identity\ChatCore.Identity.Contracts\ChatCore.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Messaging\ChatCore.Messaging.Contracts\ChatCore.Messaging.Contracts.csproj" />
     <ProjectReference Include="..\ChatCore.Presence.Contracts\ChatCore.Presence.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChatCore.IntegrationTests" />
   </ItemGroup>
 </Project>

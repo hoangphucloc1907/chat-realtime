@@ -62,8 +62,8 @@ related:
 | FR-050 | Automatic resend and offline queue | M | F04 | STORY-0305 | AT-FR050, E2E-UJ04 |
 | FR-060 | Sent / delivered / read | M | F02, F03, F07 | STORY-0501, STORY-0502, STORY-0602 | AT-FR060, E2E-UJ02 |
 | FR-061 | Who has read in a group | S | F07 | STORY-0503, STORY-0601 | AT-FR061 |
-| FR-062 | Online and last seen | M | F08 | STORY-0504, STORY-0603 | AT-FR062 |
-| FR-063 | Hide status | M | F08 | STORY-0504 | AT-FR063 |
+| FR-062 | Online and last seen | M | F08 | STORY-0504, STORY-0603 | AT-FR062, `web/e2e/presence.e2e.ts` |
+| FR-063 | Hide status | M | F08 | STORY-0504 | AT-FR063, `web/e2e/presence.e2e.ts` |
 | FR-064 | Typing indicator | S | F08 | STORY-0506 | AT-FR064 |
 | FR-070 | Several devices at once | M | F01, F06 | STORY-0402 | AT-FR070, E2E-UJ04 |
 | FR-071 | Synchronise read state | M | F06 | STORY-0501, STORY-0502, STORY-0507, STORY-0508 | AT-FR071, E2E-UJ04 |

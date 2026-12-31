@@ -47,6 +47,7 @@ public static class IdentityModule
                 services.AddAccounts();
                 services.AddMailer();
                 services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
+                services.AddSingleton<IHiddenPeople, PostgreSqlHiddenPeople>();
                 break;
             default:
                 break;

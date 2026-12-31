@@ -3,6 +3,7 @@ using ChatCore.Platform.Configuration;
 using ChatCore.Platform.Events;
 using ChatCore.Platform.Identity;
 using ChatCore.Platform.Realtime;
+using ChatCore.Presence.Contracts;
 using ChatCore.Realtime.Application;
 using ChatCore.Realtime.Application.Ports;
 using ChatCore.Realtime.Endpoints;
@@ -44,6 +45,11 @@ public static class RealtimeModule
             if (configuration.GetValue<bool>(ReceiptCommands.FlagKey))
             {
                 services.AddSingleton(new GatewayCapability(GatewayCapability.Receipts));
+            }
+
+            if (configuration.GetValue<bool>(PresenceFeature.FlagKey))
+            {
+                services.AddSingleton(new GatewayCapability(GatewayCapability.Presence));
             }
 
             services.AddSingleton<IConnectionRegistry, ValkeyConnectionRegistry>();

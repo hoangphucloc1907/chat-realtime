@@ -7,6 +7,9 @@ internal sealed record GatewayCapability(string Name)
 {
     /// <summary>Receipts of other people. Offered while the feature is on, which also decides about the reports.</summary>
     public const string Receipts = "receipts.v1";
+
+    /// <summary>Who is online. Offered while the feature is on.</summary>
+    public const string Presence = "presence.v1";
 }
 
 /// <summary>What the client says about itself in its first frame (HelloData in ws-frames.schema.json).</summary>

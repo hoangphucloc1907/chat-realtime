@@ -829,6 +829,9 @@
       "chatcore.presence": {
         "type": "Project",
         "dependencies": {
+          "ChatCore.Identity.Contracts": "[1.0.0, )",
+          "ChatCore.Messaging.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )",
           "ChatCore.Presence.Contracts": "[1.0.0, )"
         }
       },
@@ -840,6 +843,7 @@
         "dependencies": {
           "ChatCore.Identity.Contracts": "[1.0.0, )",
           "ChatCore.Platform": "[1.0.0, )",
+          "ChatCore.Presence.Contracts": "[1.0.0, )",
           "ChatCore.Realtime.Contracts": "[1.0.0, )"
         }
       },

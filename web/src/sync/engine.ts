@@ -13,6 +13,7 @@ import { isPageOld, type Place } from './core/conversations';
 import { isHeld, type Held } from './core/messages';
 import { applyReceipt, applySummary } from './core/receipts';
 import { isTemporary, isUncertain, pauseBefore } from './core/retry';
+import { createPresence, PRESENCE } from './presence';
 import { createReports } from './reports';
 import { createSocket, RECEIPTS, type ServerFrame } from './socket';
 import { deleteStores, isListed, LocalStore, type Page, type Pending } from './store';
@@ -1012,6 +1013,13 @@ export function createEngine(userId: string) {
   // Events (realtime-protocol §6, §7)
 
   const isSeen = () => document.visibilityState === 'visible';
+  const presence = createPresence({
+    canAsk: () => socket.offers(PRESENCE),
+    isSeen,
+    send: (people) => {
+      socket.send('presence_subscribe', { user_ids: people });
+    },
+  });
   const socket = createSocket({
     isActive,
     isSeen,
@@ -1019,6 +1027,7 @@ export function createEngine(userId: string) {
       epochOfSocket = typeof epoch === 'number' ? epoch : undefined;
       wake();
       reports.startAgain();
+      presence.begin();
       // Whatever came before the connection is not an event. What still waits is older than the answers of the sync, and
       // would undo them.
       void applied
@@ -1026,6 +1035,7 @@ export function createEngine(userId: string) {
         .catch(() => undefined)
         .then(refresh);
     },
+    onEnd: presence.end,
     onOutdated: () => {
       change({ isOutdated: true });
     },
@@ -1041,6 +1051,10 @@ export function createEngine(userId: string) {
    * page never caught up with many of them. A single message does not wait for others.
    */
   function receive(frame: ServerFrame) {
+    if (frame.type === 'presence') {
+      presence.tell(frame.data, frame.ts); // Not stored: it would be wrong after a reload.
+      return;
+    }
     if (backlog.length >= MOST_WAITING) {
       // As after `resync_required`: the full sync brings what they would have said. The whole list, because one of them may
       // have been the end of an access (BR-007).
@@ -1220,6 +1234,7 @@ export function createEngine(userId: string) {
     socket.hurry();
   };
   const onVisible = () => {
+    presence.look();
     if (isSeen()) {
       socket.hurry();
       for (const id of openThreads.keys()) {
@@ -1278,6 +1293,7 @@ export function createEngine(userId: string) {
         return problem === null && line !== 'failed' && !receiptsFailed.has(id);
       }),
     isLive: socket.isOpen,
+    presence,
     connect: socket.connect,
     /** Goes on with what earlier visits have left. Returns how to stop. */
     start() {

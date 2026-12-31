@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using ChatCore.Identity.Contracts;
 using ChatCore.Platform.Identity;
 using ChatCore.Platform.Realtime;
+using ChatCore.Presence.Contracts;
 using ChatCore.Realtime.Application.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -17,12 +18,17 @@ internal sealed partial class ConnectionHandler(
     SessionGuard sessions,
     IEnumerable<GatewayCapability> capabilities,
     IReceiptCommands receipts,
+    IPresenceConnections presence,
+    IPresenceViewers viewers,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
     ILogger<ConnectionHandler> logger)
 {
     private const int MaxClientFrameBytes = 4096;
+
+    // Of all frames, not only of pings: a browser slows down the timer of a tab in the background.
+    private static readonly TimeSpan _pauseBetweenSigns = TimeSpan.FromSeconds(10);
     private readonly FrozenSet<string> _capabilities = capabilities.Select(offered => offered.Name).ToFrozenSet();
 
     public async Task RunAsync(WebSocket socket, string ticket, CancellationToken cancellationToken)
@@ -63,6 +69,9 @@ internal sealed partial class ConnectionHandler(
             connection.Close(CloseCode.InternalError);
         }
 
+        // Before the last frames are sent, which can take a moment.
+        presence.Closed(connection.Identity.UserId, connection.Id);
+        viewers.Leave(connection.Id);
         await writing;
         connections.Untrack(connection);
         if (connections.Remove(connection))
@@ -124,6 +133,7 @@ internal sealed partial class ConnectionHandler(
         // One byte more than allowed, so that a frame of exactly the maximum size is not taken for a longer one.
         var buffer = new byte[MaxClientFrameBytes + 1];
         var isOpen = false;
+        var seenAt = time.GetTimestamp();
         var limiter = new FrameLimiter(time);
         connection.SetDeadline(TimeSpan.FromSeconds(options.HelloTimeoutSeconds), CloseCode.ProtocolViolation);
         while (await connection.ReadAsync(buffer) is { } text)
@@ -132,6 +142,11 @@ internal sealed partial class ConnectionHandler(
             if (isOpen)
             {
                 connection.SetDeadline(TimeSpan.FromSeconds(options.IdleTimeoutSeconds), CloseCode.GoingAway);
+                if (time.GetElapsedTime(seenAt) >= _pauseBetweenSigns)
+                {
+                    seenAt = time.GetTimestamp();
+                    presence.Seen(connection.Identity.UserId, connection.Id);
+                }
             }
 
             // Before the text is parsed, so that a flood costs as little as possible.
@@ -175,9 +190,16 @@ internal sealed partial class ConnectionHandler(
                 case { Receipts: { } reports }:
                     await ForwardAsync(connection, reports);
                     break;
-                case { Type: "presence_subscribe" } when !connection.Capabilities.Contains("presence.v1"):
+                case { Type: PresenceList.SubscribeType }
+                    when !connection.Capabilities.Contains(GatewayCapability.Presence):
                     // The client waits for an answer, unlike after typing, which is ignored (realtime-protocol §4).
                     SendError(connection, "capability_not_negotiated", frame.Id);
+                    break;
+                case { Type: PresenceList.SubscribeType, People: null }:
+                    SendError(connection, "invalid_frame", frame.Id);
+                    break;
+                case { People: { } people }:
+                    Watch(connection, people, frame.Id);
                     break;
                 default:
                     break; // Unknown frames are ignored (ADR-0016), and so are those of later stories.
@@ -200,6 +222,25 @@ internal sealed partial class ConnectionHandler(
             // Valkey is away. The pointers advance with the next report, and after the interruption the client syncs.
             LogReceiptsLost(logger, connection.Id);
         }
+    }
+
+    private void Watch(ClientConnection connection, IReadOnlyList<Guid> people, Guid frameId)
+    {
+        if (people.Count > IPresenceViewers.MaxPeople)
+        {
+            SendError(connection, "payload_too_large", frameId);
+        }
+
+        viewers.Watch(
+            connection.Identity.UserId,
+            connection.Id,
+            [.. people.Take(IPresenceViewers.MaxPeople)],
+            status => connection.TrySend(
+                Frames.Write(
+                    "presence",
+                    new { status.UserId, status.Status, LastSeenAt = status.LastSeenAt?.UtcDateTime },
+                    time),
+                isTransient: true));
     }
 
     private void Refuse(ClientConnection connection, FrameDecision decision)
@@ -254,6 +295,7 @@ internal sealed partial class ConnectionHandler(
                 epoch.Value),
             time,
             hello.Id));
+        presence.Seen(connection.Identity.UserId, connection.Id);
         metrics.CountConnect("ok");
         return true;
     }

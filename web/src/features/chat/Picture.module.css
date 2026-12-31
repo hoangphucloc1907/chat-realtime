@@ -28,3 +28,37 @@
   height: 1.25rem;
   font-size: 0.625rem;
 }
+
+.place {
+  position: relative;
+  flex: none;
+}
+
+/* The ring has the colour behind the picture, so that the dot stands apart from every picture. */
+.online {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  box-sizing: content-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--side);
+  border-radius: 50%;
+  background: var(--online);
+}
+
+a:hover .online {
+  border-color: var(--hover);
+}
+
+a[aria-current] .online {
+  border-color: var(--selected);
+}
+
+@media (forced-colors: active) {
+  .online {
+    border-color: Canvas;
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

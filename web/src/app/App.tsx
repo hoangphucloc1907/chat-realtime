@@ -4,6 +4,7 @@ import { ForgotPasswordPage } from '../features/account/ForgotPasswordPage';
 import { RegisterPage } from '../features/account/RegisterPage';
 import { ResetPasswordPage } from '../features/account/ResetPasswordPage';
 import { SignInPage } from '../features/account/SignInPage';
+import { StatusPage } from '../features/account/StatusPage';
 import { VerifyEmailPage } from '../features/account/VerifyEmailPage';
 import { ChatPage } from '../features/chat/ChatPage';
 import { ConversationPane, NewPane, StartPane } from '../features/chat/ConversationPane';
@@ -24,6 +25,7 @@ export function App() {
                 <Route path="/new" element={<NewPane />} />
                 <Route path="/c/:conversationId" element={<ConversationPane />} />
                 <Route path="/password" element={<ChangePasswordPage />} />
+                <Route path="/status" element={<StatusPage />} />
               </Route>
             </Route>
             <Route element={<SignedOut />}>

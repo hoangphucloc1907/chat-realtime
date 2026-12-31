@@ -88,7 +88,7 @@ All other frames are the core of `v1` and always present. Receivers MUST ignore 
 | `ack_delivered` | `items[] {conversation_id, seq}` | ≤ 50 items, ≤ 1/second per conversation | `XADD cmd:receipts` (ADR-0010). Data that are not as in the contract → `error invalid_frame`, and no item of the frame counts |
 | `mark_read` | `conversation_id`, `seq` | ≤ 1/second per conversation | `XADD cmd:receipts`; includes having received up to `seq` (`BR-014`) |
 | `typing` | `conversation_id`, `state: start \| stop` | ≤ 1 per 3 s per conversation; groups ≤ 100 people | Checks membership (cache), publishes `ch:typing:{conversation_id}` |
-| `presence_subscribe` | `user_ids[]` (≤ 100) | Replaces the previous list | Without `presence.v1`: `error capability_not_negotiated`. Filters by permission (BR-016), subscribes to `ch:presence:{user_id}`, sends the current state immediately |
+| `presence_subscribe` | `user_ids[]` (≤ 100) | The people on screen. Replaces the previous list; an empty one ends it. Of several lists within a second only the last one is answered | Without `presence.v1`: `error capability_not_negotiated`. Data that are not as in the contract → `error invalid_frame`. Subscribes to `ch:presence:{user_id}` and sends the current state of everybody on the list, as far as the viewer may see it (`BR-016`, F08), also of those who were on the previous one |
 
 The gateway does **not** check read permission for `ack_delivered`/`mark_read`; the worker checks it when applying (ADR-0010). A `seq` beyond `last_seq`, or for a former member beyond `left_at_seq`, is clamped to it. Reports about conversations without access are dropped without an answer.
 
@@ -108,7 +108,7 @@ The limit of one report per second and conversation is the duty of the client: t
 | `receipt` | `conversation_id`, `receipt {user_id, last_delivered_seq, last_read_seq}` | Another member reported larger pointers; 1-1 and groups ≤ 50 people. Not after sending: `message.new` moves both pointers of its sender to its `seq`. Not about former members, nor about somebody who has not accepted the conversation (`BR-019`) | `receipts.v1` |
 | `receipt.summary` | `conversation_id`, `items[] {seq, delivered_count, read_count}` | Groups > 50 people, batched for 2 s, only for messages of the person receiving the frame and among the newest 100 changed ones (`ASSUMPTION`). Counts the other current members | `receipts.v1` |
 | `typing` | `conversation_id`, `user_id`, `state` | Someone else is typing | `typing.v1` |
-| `presence` | `user_id`, `status`, `last_seen_at` | A subscribed person changed status (≤ once/10 s) | `presence.v1` |
+| `presence` | `user_id`, `status`, `last_seen_at` | After `presence_subscribe`; a subscribed person came online or went offline (≤ once/10 s); the right to see them has changed. `hidden` is the one answer for every reason not to see somebody. `last_seen_at` has a value only with `offline`; `null` there: nothing is known | `presence.v1` |
 | `resync_required` | `scope`, `conversation_id?`, `reason` | The gateway stream was trimmed, or the gateway has just reconnected to the broker | — |
 | `reconnect` | `after_ms`, `reason` | Draining during a deploy | — |
 | `notice` | `code`, `message`, `sunset_at?` | The client is about to lose support and needs to reload | — |
@@ -137,6 +137,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
    - "Delivered" and "read" mean every other current member who could read the message (`FR-060`, `BR-008`). Somebody added after it does not count, although their pointers begin at the `seq` before they came: the client sees that from the `system.member_added` messages after its own one. When fewer people are known than there should be, or nobody is left, the state is "sent".
    - `system.member_added`, `system.member_removed` and `system.member_left`: `membership_version` + 1, and `member_count` plus the length of `target_ids`, or minus 1. Only if the `seq` is larger than the `head.last_seq` of the stored conversation, which then becomes this `seq`; otherwise the stored numbers contain the change already (they came from a sync or from `membership.changed`). Members who stay get no other frame about it.
    - `system.role_changed` and `system.owner_transferred`: under the same condition `membership_version` + 1, and `me.role` if it is about me: `data.role` for the person in `target_ids`; after a transfer `owner` for the person in `target_ids` and `admin` for `actor_id`. This does not depend on `membership.changed`, which can be older than a message that arrived before it and is then ignored.
+   - `presence`: replace what is known about the person; the last frame counts. Not stored: it is only true while the connection is open. After `hello_ok` the client sends its list again, and until the answer it shows nothing.
    - A `membership_version` that differs from the one of the stored list of members means: read `GET …/members` again.
    - `membership.changed` (only for the person concerned) carries the state at the time of the frame, which may be newer than `change` or older than what the client has. Compare `me` of the frame with the local state:
      - larger `joined_at_seq`, or conversation unknown: a new read window. Store `conversation`, delete the messages of the old window (`BR-008`) and set `L = joined_at_seq`; the messages in between will never come.
@@ -157,7 +158,7 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
 | Server closes if no frame is received | 60 s | Code `1001` |
 | Client considers the connection dead without `pong` | 2 in a row (≈ 50 s) | Close and reconnect |
 | Load balancer/proxy idle timeout | ≥ 120 s | FM-05 |
-| Presence TTL | 60 s | ADR-0011 |
+| Presence TTL | 60 s after the last `ping`; 5 s after a close | ADR-0011, [F08](./message-flows.md) |
 
 ## 9. Reconnection
 
@@ -186,6 +187,8 @@ The client runs a full sync after every reconnection; during the sync, new realt
 - A tab in the background neither connects nor comes back before somebody looks at it. Otherwise it would take the connection from the tab that is being read (`4002`). STORY-0405 replaces this with one connection for all tabs.
 - After `4002` (another tab has the connection, until STORY-0405) and `4009` it does not come back and asks over REST every 15 s. After `4009` a bar says that there is a new version. The client names the version of `web/package.json` in `hello`; a release has to raise it, or `Gateway__MinClientVersion` locks out the wrong clients.
 - Reports ([reports.ts](../../web/src/sync/reports.ts), STORY-0502) go out at once, then at most once per second and conversation, and the last one always follows, also when the page is closed. What counts as read is what was on screen ([design.md](./ui/design.md) §3, STORY-0507). The local store has the read pointer first, so it survives a reload; whenever the inbox shows a smaller pointer than the store, it is reported again. `ack_delivered` names the last message without a gap; of a conversation that was never opened in this browser the last one the list knows, because the list shows it. Without a WebSocket `POST …/read` follows, one request at a time. When the gateway does not offer `receipts.v1`, nothing is reported.
+- Presence ([presence.ts](../../web/src/sync/presence.ts), STORY-0504): the client asks for the other person of each 1-1 whose row or header is on screen, 0.3 s after a change (`ASSUMPTION`), at most the 100 that came last, and for nobody while the page is in the background. What it knows is only in memory and gone with the connection. A connection that breaks without a sign is noticed only after two pings without an answer (≈ 50 to 75 s), unless the browser reports that the network is gone; until then an old status can stay. "Last seen" is `ts` of the frame minus `last_seen_at`, and then only the time that has passed counts, so a wrong clock of the computer does no harm.
+- Until STORY-0405 only the newest tab of a browser has a connection. When it is closed while an older one stays open, the person is offline for others, because the older one does not come back after `4002`.
 - The `reconnect` frame is ignored until STORY-0406, whose gateways are the first to send it. Without it a client comes back when its connection is closed.
 
 **When the WebSocket cannot be opened** (blocked by a proxy, Redis/Valkey down, FM-13): the client keeps sending over REST and polls `GET /v1/sync/inbox` every 15 s until it can reconnect. The web client does so while the page is visible, and also when the user comes back to it ([keepFresh.ts](../../web/src/data/keepFresh.ts)).
@@ -215,7 +218,7 @@ The queue is not all that waits for a slow client: before it the buffers of the 
 | Server → client frame size | ≤ 64 KiB (messages ≤ 16 KiB of content) | — |
 | Client → server frame rate | 20/second, burst 40 (`BR-025`) | The frame is dropped unread; `error rate_limited` with `retry_after_ms`, at most once per second and without `ref`; if sustained for 10 s → close `4029`. A pause of 2 s (`ASSUMPTION`) without a dropped frame begins anew |
 | Wait for `hello` | 10 s | Close `4400` |
-| Presence subscriptions | 100 people | Truncate the list, `error` |
+| Presence subscriptions | 100 people | The first 100 count; `error payload_too_large` with `ref`. The frame size leaves room for hardly more: from 103 people on the connection closes with `1009` |
 | Connections per gateway | `Gateway__MaxConnections` (20,000) | The health check reports not ready above 90%, so the proxy sends new connections to other gateways; the open ones stay |
 
 ## 13. Error codes and close codes

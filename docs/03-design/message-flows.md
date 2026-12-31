@@ -364,20 +364,49 @@ sequenceDiagram
     participant U as User U
 
     V->>GV: presence_subscribe {user_ids:[U, …]} (≤ 100)
-    GV->>R: SISMEMBER user:shares:{V} U; U not hidden, no blocking (BR-016)
     GV->>R: SUBSCRIBE ch:presence:{U}
-    GV->>R: GET presence:{U}
-    GV-->>V: presence {U, online}
+    GV->>R: One script: does V hide? U in user:shares:{V}? does U hide? presence:state:{U}
+    GV-->>V: presence {U, online}, or {U, hidden} for every reason not to see U
     Note over U: U closes the tab normally
     U->>GU: close 1000
-    GU->>R: DEL the device's route; any other devices? no
-    GU->>R: PUBLISH ch:presence:{U} offline (≤ once/10 s); store last_seen (PG through the worker)
-    R-->>GV: offline
+    GU->>R: DEL the device's route; the connection ends in 5 s
+    GU->>R: After 5 s, no other connection: offline, PUBLISH ch:presence:{U} (≤ once/10 s); last_seen (PG through the worker)
+    R-->>GV: Something about U is different
+    GV->>R: The same script
     GV-->>V: presence {U, offline, last_seen_at}
-    Note over U: Abrupt network loss: presence:{U} reaches its 60 s TTL → publish offline (≤ 75 s, FR-062)
-    Note over V: U hides their status (FR-063): no publish; V receives status "hidden"
+    Note over U: Abrupt network loss: presence:{U} ends after 60 s → any gateway publishes offline (≤ 75 s, FR-062)
+    Note over V: U hides their status (FR-063): the worker writes presence:hidden:{U}; V receives status "hidden"
     Note over V,U: Typing (FR-064): typing {c, start} → PUBLISH ch:typing:{c} → typing to members with the conversation open
 ```
+
+**Who notices that somebody is gone (STORY-0504):** nobody publishes when a key expires, and a gateway that was killed cannot. So every connection has a time at which it ends, and `presence:due` lists the people by the next time at which something about them changes. Every gateway looks at this list at least once per second and settles whoever is due, also people of other gateways, in one script: remove the connections that have ended, compare with what others were told, publish the difference. Because the script is atomic, several gateways that look at the same time announce a change once. As long as anybody is connected to see the change, there is a gateway to notice it.
+
+| Case | How it ends | Others see it after |
+|---|---|---|
+| Opening the app | Counts from `hello_ok` | At once |
+| Closing the tab, signing out, a gateway that stops | The connection counts for 5 s more (`ASSUMPTION`), so a page that reloads or moves to another gateway changes nothing | 5 to 6 s |
+| Network gone, browser or gateway killed | 60 s after the last sign of life | 60 to 61 s after it, normally the last ping |
+| Any of these within 10 s of the previous change | Waits until the 10 s are over; then the state at that moment counts, or nothing if the person is back | At most 10 s after the previous change |
+
+Measured on 2026-12-31 on the development machine, 5 runs each, from the action to the frame at a viewer: opening 0.01 s, closing 5.01 to 5.02 s, a silent connection 60.0 s after its last frame, a gateway that was killed 60.0 s after the last ping (35.7 to 56.7 s after the kill), hiding 0.07 to 0.09 s, showing again 0.03 to 0.05 s, removal from the only shared group 0.12 to 0.14 s.
+
+With several devices the last connection decides. Reports of the gateway go through a queue with a limit and never hold up a connection; one that is lost is made up for by the next ping. Every frame of the client is a sign of life, reported at most every 10 s. After an interruption of Valkey each gateway first reports all its connections again and settles nobody for 5 s, or for 60 s when the interruption was longer than 30 s, because the gateways find Valkey again up to a minute apart (`ASSUMPTION`). Otherwise everybody would go offline and come back.
+
+**Last seen** is the last sign of life: the last ping, or the moment of closing. The gateway notes it in Valkey when somebody goes offline, and every 5 minutes while they are online; the worker stores the notes every 2 s (`presence.last_seen`), without those about people who hide.
+
+**Who may see whom.** The gateway does not access PostgreSQL. It learns a status only from one script, which reads the rights and the state of one moment. The worker writes the rights from what Identity and Messaging say:
+
+- `user:shares:{V}`: the people who share a conversation with V now. Not former members, and nobody while one of the two has not accepted the conversation (`BR-019`), as for receipts.
+- `presence:hidden:{U}`: apart from it, because hiding has to take effect for everybody at once. An account that does not exist, is not verified or is deleted counts as hidden.
+- When one of the two is missing, after 10 minutes or because Valkey has lost it, the gateway tells the client **nothing** and asks the worker through `presence:asked`; the worker looks it up and says so. So a missing set neither lets anybody see something nor hides everybody. It asks only about people the viewer shares a conversation with, so a stranger cannot cause work.
+
+**What a viewer gets who may not see somebody:** always `hidden` with `last_seen_at: null`, whether they are strangers, the other hides, the viewer hides, or there is no such account. So the answer does not tell the reason. That a status disappears at a certain moment cannot be concealed.
+
+**When rights change** while somebody is subscribed, the consumer `presence-acl` deletes the sets of the people concerned, and the gateways look again for those of them who are viewers. No new connection is needed. It takes effect within 5 s, normally below 1 s (outbox, consumer, one look). A lookup that began before the change cannot store its answer afterwards (`presence:acl-version`). Changes of the rights do not count towards the 10 s between two changes: whoever hides must not wait for it.
+
+**Signals may get lost** (Pub/Sub). Therefore every gateway looks at everything again every 30 s, and 5 s after a failed attempt. When nothing can be found out about somebody for two looks in a row, because Valkey or the worker is away, the client gets `hidden`: an old "online" does not stay.
+
+**Showing the status again:** the change itself is a sign of life, so "last seen" is not earlier than it. When the person was here while they hid is told to nobody and not stored in PostgreSQL.
 
 ## F09. Upload a file
 

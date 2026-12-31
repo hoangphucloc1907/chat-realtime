@@ -26,8 +26,20 @@ export function Picture({ name, id, isGroup = false, size = 'normal' }: PictureP
   );
 }
 
-export function ConversationPicture({ of, name }: { of: Conversation; name: string }) {
-  return <Picture name={name} id={of.peer?.id ?? of.id} isGroup={of.kind === 'group'} />;
+interface ConversationPictureProps {
+  of: Conversation;
+  name: string;
+  /** Adds a dot. Whoever sets it also says it in words. */
+  isOnline?: boolean;
+}
+
+export function ConversationPicture({ of, name, isOnline = false }: ConversationPictureProps) {
+  return (
+    <span className={styles.place}>
+      <Picture name={name} id={of.peer?.id ?? of.id} isGroup={of.kind === 'group'} />
+      {isOnline && <span className={styles.online} />}
+    </span>
+  );
 }
 
 /** Vietnamese names end with the given name, titles begin with what matters: Trần Bảo Khoa BK, Đà Lạt cuối tuần ĐL. */
