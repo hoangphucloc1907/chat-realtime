@@ -4,7 +4,8 @@ using StackExchange.Redis;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>FR-062 and BR-016: who is online, told to those who may know it. The viewer and the person use two gateways.</summary>
-public sealed class AT_FR062_Presence(PresenceSystem presence) : IClassFixture<PresenceSystem>
+[Collection(PresenceTests.Name)]
+public sealed class AT_FR062_Presence(PresenceSystem presence)
 {
     /// <summary>FR-062, second criterion.</summary>
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
@@ -279,6 +280,7 @@ public sealed class AT_FR062_Presence(PresenceSystem presence) : IClassFixture<P
 }
 
 /// <summary>What the gateway does without the sets of the worker, which it cannot make itself.</summary>
+[Collection(PresenceInterruptions.Name)]
 public sealed class PresenceWithoutRightsTests(PostgreSqlFixture postgreSql) : IAsyncLifetime
 {
     private readonly ValkeyServer _valkey = new();

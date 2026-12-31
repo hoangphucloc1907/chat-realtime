@@ -13,7 +13,8 @@ internal static class Hiding
 }
 
 /// <summary>FR-063, BR-016, INV-45: whoever hides is seen by nobody and sees nobody.</summary>
-public sealed class AT_FR063_HideStatus(PresenceSystem presence) : IClassFixture<PresenceSystem>
+[Collection(PresenceTests.Name)]
+public sealed class AT_FR063_HideStatus(PresenceSystem presence)
 {
     private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
 
