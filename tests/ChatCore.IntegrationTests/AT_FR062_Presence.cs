@@ -328,6 +328,7 @@ public sealed class PresenceWithoutRightsTests(PostgreSqlFixture postgreSql) : I
         await using var later = await Viewer.OpenAsync(_system.Gateway1, alice.OnAnotherDevice(), bob.Id, stranger.Id);
         await later.WaitAsync(stranger.Id, "hidden", TimeSpan.FromSeconds(5));
         Assert.NotEqual("hidden", later.Shown.GetValueOrDefault(bob.Id)?.Status);
+        await Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken); // Signs of life are 10 s apart.
         await ofBob.SendAsync("ping", new { });
         await later.WaitAsync(bob.Id, "online", TimeSpan.FromSeconds(5));
     }
