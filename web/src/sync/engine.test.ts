@@ -396,6 +396,7 @@ describe('events (realtime-protocol §7)', () => {
         type: 'hello',
         data: { client: { name: 'web' }, capabilities: ['receipts.v1', 'presence.v1'] },
       },
+      { v: 1, type: 'activity', data: { state: 'visible' } },
     ]);
     expect(engine.isLive()).toBe(true);
   });

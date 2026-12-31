@@ -20,6 +20,7 @@ internal sealed partial class ConnectionHandler(
     IReceiptCommands receipts,
     IPresenceConnections presence,
     IPresenceViewers viewers,
+    IPageActivity activity,
     RealtimeMetrics metrics,
     GatewayOptions options,
     TimeProvider time,
@@ -133,6 +134,7 @@ internal sealed partial class ConnectionHandler(
         // One byte more than allowed, so that a frame of exactly the maximum size is not taken for a longer one.
         var buffer = new byte[MaxClientFrameBytes + 1];
         var isOpen = false;
+        var isVisible = false; // Until the client says so: one notification too many is better than one that never comes.
         var seenAt = time.GetTimestamp();
         var limiter = new FrameLimiter(time);
         connection.SetDeadline(TimeSpan.FromSeconds(options.HelloTimeoutSeconds), CloseCode.ProtocolViolation);
@@ -180,6 +182,24 @@ internal sealed partial class ConnectionHandler(
                 case { Type: "ping" }:
                     connection.TrySend(Frames.Write("pong", new { ServerTime = Now() }, time, frame.Id));
                     await IgnoreValkeyErrorsAsync(() => RefreshRouteAsync(connection), connection);
+                    // The client reports only changes, but the page is in front of somebody all the time. Not when the
+                    // device has another connection by now, which speaks for it.
+                    if (isVisible && connection.ClosedWith is null)
+                    {
+                        activity.Visible(connection.Identity.UserId, connection.Identity.DeviceId);
+                    }
+
+                    break;
+                case { Type: ActivityReport.Type, IsVisible: null }:
+                    SendError(connection, "invalid_frame", frame.Id);
+                    break;
+                case { IsVisible: { } isVisibleNow }:
+                    if (isVisible || isVisibleNow)
+                    {
+                        activity.Visible(connection.Identity.UserId, connection.Identity.DeviceId); // Also until now.
+                    }
+
+                    isVisible = isVisibleNow;
                     break;
                 case { Type: ReceiptReport.DeliveredType or ReceiptReport.ReadType }
                     when !_capabilities.Contains(GatewayCapability.Receipts):
