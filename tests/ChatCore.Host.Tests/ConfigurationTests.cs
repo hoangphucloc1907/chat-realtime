@@ -183,6 +183,15 @@ public sealed class ConfigurationTests
     }
 
     [Fact]
+    public void Worker_starts_with_every_feature_that_can_be_switched_off()
+    {
+        using var host = new TestHost(
+            "worker", overrides: [("Features:messaging.fanout_repair", "false"), ("Features:messaging.receipts", "false")]);
+
+        using var client = host.CreateClient();
+    }
+
+    [Fact]
     public async Task Process_ends_with_an_error_code_and_names_every_missing_setting()
     {
         var start = new ProcessStartInfo("dotnet", [typeof(Program).Assembly.Location])

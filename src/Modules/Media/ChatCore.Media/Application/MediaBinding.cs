@@ -10,7 +10,7 @@ namespace ChatCore.Media.Application;
 /// The consumer media-binding (events-catalog §3, RV-008): a file belongs to the message that was stored with it, and a
 /// profile picture to the person who has chosen it. The two modules share no transaction, so this happens a moment later.
 /// </summary>
-internal sealed class MediaBinding(IBindingStore store, IUserDirectory directory)
+internal sealed class MediaBinding(IBindingStore store, IAttachmentReferences references, IUserDirectory directory)
     : IEventConsumer<MessageCreatedV1>, IEventConsumer<UserProfileUpdatedV1>
 {
     public const string Name = "media-binding";
@@ -30,6 +30,14 @@ internal sealed class MediaBinding(IBindingStore store, IUserDirectory directory
             if (block.TryGetProperty("type", out var type) && type.ValueEquals("attachment")
                 && block.GetProperty("attachment_id").TryGetGuid(out var id))
             {
+                // Events come in any order. The first message has the file, as for whoever asks before this (FileRights).
+                if ((await references.FindAsync([id], cancellationToken)).TryGetValue(id, out var first)
+                    && first != new MessagePlace(message.ConversationId, message.Seq))
+                {
+                    await store.BindAsync(
+                        id, received.WorkspaceId ?? Guid.Empty, message.SenderId, (first.ConversationId, first.Seq), null, cancellationToken);
+                }
+
                 var known = block.TryGetProperty("info", out var info) ? info.GetProperty("status").GetString() : null;
                 await store.BindAsync(
                     id,

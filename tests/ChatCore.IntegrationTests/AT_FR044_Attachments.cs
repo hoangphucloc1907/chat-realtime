@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Amazon.S3;
 using ChatCore.Media.Application;
+using ChatCore.Messaging.Contracts;
+using ChatCore.Platform.Events;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -318,6 +320,85 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
                 answer.Dispose();
             }
         }
+    }
+
+    [Fact]
+    public async Task INV30_the_first_message_has_the_file_also_when_its_event_comes_last()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var conversation = await System.CreateConversationAsync(alice.Id, bob.Id);
+        var id = await files.ReadyAsync(alice, _pdf, "application/pdf");
+        JsonElement first = default, second = default;
+        await WithoutEventsAsync(async () =>
+        {
+            first = await SentAsync(alice, conversation, Body(id, "file"));
+            second = await SentAsync(alice, conversation, Body(id, "file"));
+        });
+
+        await BindAsync(alice, second, id, "ready");
+        await BindAsync(alice, first, id, "ready");
+
+        Assert.Equal("1", await files.ColumnAsync(id, "message_seq"));
+        await EventSystem.EventuallyAsync(() => HasStatusAsync(bob, conversation, 2, "deleted"), "the second message says that the file is not there");
+        Assert.True(await HasStatusAsync(bob, conversation, 1, "ready"));
+    }
+
+    [Fact]
+    public async Task RV008_a_result_from_before_the_file_belonged_to_the_message_is_not_lost()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var conversation = await System.CreateConversationAsync(alice.Id, bob.Id);
+        var id = await files.ReadyAsync(alice, _pdf, "application/pdf");
+        JsonElement sent = default;
+        // As if the processing had ended after the message was stored, and before anybody knew that they belong together.
+        await System.ExecuteAsync($"UPDATE media.attachments SET status = 'uploaded' WHERE id = '{id}'");
+        await WithoutEventsAsync(async () => sent = await SentAsync(alice, conversation, Body(id, "file")));
+        await System.ExecuteAsync($"UPDATE media.attachments SET status = 'ready' WHERE id = '{id}'");
+        Assert.True(await HasStatusAsync(bob, conversation, 1, "uploaded"));
+
+        await BindAsync(alice, sent, id, "uploaded");
+
+        await EventSystem.EventuallyAsync(() => HasStatusAsync(bob, conversation, 1, "ready"), "the message says that the file is ready");
+    }
+
+    private async Task<bool> HasStatusAsync(User user, Guid conversation, long seq, string status) =>
+        (await MessageAsync(user, conversation, seq)).GetProperty("attachments")[0].GetProperty("status").GetString() == status;
+
+    /// <summary>The events about messages that are stored meanwhile never come by themselves.</summary>
+    private async Task WithoutEventsAsync(Func<Task> work)
+    {
+        await System.ExecuteAsync(
+            $"CREATE RULE silent AS ON INSERT TO platform.outbox_events WHERE NEW.type = '{MessageCreatedV1.EventType}' DO INSTEAD NOTHING");
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            await System.ExecuteAsync("DROP RULE silent ON platform.outbox_events");
+        }
+    }
+
+    private async Task BindAsync(User sender, JsonElement message, Guid file, string status)
+    {
+        var (conversation, seq) = (message.GetProperty("conversation_id").GetGuid(), message.GetProperty("seq").GetInt64());
+        var content = JsonSerializer.SerializeToElement(new[] { new { type = "attachment", attachment_id = file, info = new { status } } });
+        var id = message.GetProperty("id").GetGuid();
+        await files.Worker.Services.GetRequiredService<MediaBinding>().HandleAsync(
+            new CloudEvent<MessageCreatedV1>
+            {
+                SpecVersion = "1.0",
+                Id = Cluster.NewId(),
+                Source = "test",
+                Type = MessageCreatedV1.EventType,
+                Subject = conversation,
+                Time = TimeProvider.System.GetUtcNow().UtcDateTime,
+                DataContentType = "application/json",
+                DataSchema = "test",
+                WorkspaceId = TestSystem.WorkspaceId,
+                Data = new(conversation, "direct", seq, id, sender.Id, "user", "file", content, "", [], null, 1, TimeProvider.System.GetUtcNow().UtcDateTime),
+            },
+            Token);
     }
 
     [Fact]

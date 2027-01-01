@@ -109,6 +109,7 @@ public static class MessagingModule
     private static void AddAttachmentUpdates(this IServiceCollection services)
     {
         services.TryAddSingleton<MessagingMetrics>();
+        services.TryAddSingleton<MessageStoreMetrics>();
         services.TryAddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
         services.TryAddSingleton<IRecipients, CachedRecipients>();
         services.TryAddSingleton<IInboxStore, PostgreSqlInboxStore>();
