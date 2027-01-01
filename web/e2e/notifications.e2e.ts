@@ -352,16 +352,20 @@ test('nothing moves when a box is ticked, while it is stored, and when it fails'
   const before = await places();
 
   let goOn: () => void = () => undefined;
-  await page.route('**/v1/push/subscriptions', async (route) => {
-    await new Promise<void>((resolve) => {
-      goOn = resolve;
+  const isHeld = new Promise<void>((held) => {
+    void page.route('**/v1/push/subscriptions', async (route) => {
+      await new Promise<void>((resolve) => {
+        goOn = resolve;
+        held();
+      });
+      await route.abort();
     });
-    await route.abort();
   });
   await box(page).click();
   await expect(panel(page).getByText('Turning on…')).toBeVisible();
   expect(await places()).toEqual(before);
   await expect(box(page)).toBeFocused();
+  await isHeld;
   goOn();
   await expect(panel(page).getByText('Not turned on. Check your connection')).toBeVisible();
   await expect(box(page)).not.toBeChecked();

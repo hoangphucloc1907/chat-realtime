@@ -210,14 +210,18 @@ test('the answer takes the focus from nobody who writes meanwhile, and a refusal
   await toDetails(page).click();
   await button(page, 'Mute').click();
   let goOn: () => void = () => undefined;
-  await page.route('**/v1/conversations/*/me', async (route) => {
-    await new Promise<void>((resolve) => {
-      goOn = resolve;
+  const isHeld = new Promise<void>((held) => {
+    void page.route('**/v1/conversations/*/me', async (route) => {
+      await new Promise<void>((resolve) => {
+        goOn = resolve;
+        held();
+      });
+      await route.continue();
     });
-    await route.continue();
   });
   await button(page, '8 hours').click();
   await page.getByRole('textbox').click();
+  await isHeld;
   goOn();
   await expect(button(page, 'Turn notifications on again')).toBeVisible();
   await page.waitForTimeout(300);
