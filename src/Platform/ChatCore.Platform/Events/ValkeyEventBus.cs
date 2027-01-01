@@ -8,7 +8,6 @@ namespace ChatCore.Platform.Events;
 internal sealed class ValkeyEventBus : IEventBus, IAsyncDisposable
 {
     public const string Field = "event";
-    public static readonly TimeSpan Retention = TimeSpan.FromDays(7); // ADR-0014 §8
     private readonly Lazy<IConnectionMultiplexer> _connection;
     private readonly OutboxOptions _options;
     private readonly OutboxMetrics _metrics;
@@ -35,10 +34,10 @@ internal sealed class ValkeyEventBus : IEventBus, IAsyncDisposable
         }
 
         var database = _connection.Value.GetDatabase();
-        var oldest = (_time.GetUtcNow() - Retention).ToUnixTimeMilliseconds();
         var connectionId = await GetConnectionIdAsync(database, cancellationToken);
+        // Without MINID: only the consumers know what was confirmed, so only they trim (ADR-0032 §3).
         var added = await Task.WhenAll(events.Select(item => database.ExecuteAsync(
-            "XADD", (RedisKey)item.Stream, "MINID", "~", oldest, "*", Field, (RedisValue)item.Body)))
+            "XADD", (RedisKey)item.Stream, "*", Field, (RedisValue)item.Body)))
             .WaitAsync(cancellationToken);
 
         try

@@ -1,7 +1,12 @@
 using System.Diagnostics;
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using ChatCore.IntegrationTests;
+using ChatCore.Platform.Events;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace ChatCore.Host.Tests;
@@ -210,6 +215,63 @@ public sealed class ConfigurationTests
         Assert.Equal(1, process.ExitCode);
         Assert.Contains("Redis__Configuration is required.", error, StringComparison.Ordinal);
         Assert.Contains("Database__ConnectionString is required.", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Only consumers trim the event streams (ADR-0032 §3), so a stream that none of them reads would grow for ever. Each
+    /// needs at least one consumer without a feature flag.
+    /// </summary>
+    [Fact]
+    public void Every_event_stream_has_a_consumer_also_with_every_feature_switched_off()
+    {
+        var settings = new ConfigurationBuilder()
+            .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json")).Build();
+        var flags = settings.GetSection("Features").GetChildren().Select(flag => (flag.Path, (string?)"false")).ToArray();
+        Assert.NotEmpty(flags);
+        using var host = new TestHost("worker", overrides: flags);
+        var published = typeof(Program).Assembly.GetReferencedAssemblies()
+            .Where(name => name.Name!.StartsWith("ChatCore.", StringComparison.Ordinal))
+            .SelectMany(name => Assembly.Load(name).GetReferencedAssemblies().Append(name))
+            .Where(name => name.Name!.StartsWith("ChatCore.", StringComparison.Ordinal)
+                && name.Name.EndsWith(".Contracts", StringComparison.Ordinal))
+            .DistinctBy(name => name.FullName)
+            .SelectMany(name => Assembly.Load(name).GetExportedTypes())
+            .Select(type => type.GetField("EventType", BindingFlags.Public | BindingFlags.Static)?.GetRawConstantValue())
+            .OfType<string>()
+            .Select(type => EventType.Parse(type).Stream)
+            .ToHashSet();
+
+        var consumed = host.Services.GetServices<IHostedService>().OfType<ValkeyConsumerGroup>()
+            .SelectMany(consumer => consumer.Streams).ToHashSet();
+
+        Assert.Superset(new HashSet<string> { "events:identity", "events:messaging", "events:media" }, published);
+        Assert.Empty(published.Except(consumed));
+    }
+
+    [Theory]
+    [InlineData("2027-01-01T00:00:00Z", "2027-01-02T00:00:01Z", "24 hours")]
+    [InlineData("2027-01-02T00:00:00Z", "2027-01-01T00:00:00Z", "earlier")]
+    public async Task Replay_that_is_refused_says_what_to_do_and_ends_with_an_error_code(
+        string from, string until, string expected)
+    {
+        using var settings = new TestHost("worker");
+        var start = new ProcessStartInfo(
+            "dotnet", [typeof(Program).Assembly.Location, "replay-outbox", from, until])
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+        };
+        settings.CopySettingsTo(start.Environment);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = await process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await output;
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, process.ExitCode);
+        Assert.Contains(expected, error, StringComparison.Ordinal);
+        Assert.Contains("Nothing was changed", error, StringComparison.Ordinal);
         Assert.DoesNotContain("   at ", error, StringComparison.Ordinal);
     }
 }

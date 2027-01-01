@@ -20,6 +20,7 @@ internal sealed partial class ValkeyConsumerGroup(
     ValkeyConnections connections,
     ProcessedEvents processed,
     ConsumerMetrics metrics,
+    EventStreamTrimmer trimmer,
     EventsOptions options,
     TimeProvider time,
     ILogger<ValkeyConsumerGroup> logger) : BackgroundService
@@ -35,6 +36,9 @@ internal sealed partial class ValkeyConsumerGroup(
     private readonly TimeSpan _retryBase = TimeSpan.FromMilliseconds(options.RetryBaseMilliseconds);
     private readonly TimeSpan _handlerTimeout = TimeSpan.FromSeconds(options.HandlerTimeoutSeconds);
     private DateTimeOffset _nextMeasurement;
+
+    /// <summary>The streams that this consumer reads and trims.</summary>
+    public IReadOnlyList<string> Streams => definition.Streams;
 
     private string DeadLetters => $"events:dlq:{definition.Name}";
 
@@ -88,6 +92,14 @@ internal sealed partial class ValkeyConsumerGroup(
     {
         foreach (var stream in definition.Streams)
         {
+            // Valkey refuses to create a group while its memory is full, also one that exists. A worker that starts then
+            // would never confirm what is waiting, and only confirmed events make room.
+            if (await database.KeyExistsAsync(stream)
+                && (await database.StreamGroupInfoAsync(stream)).Any(group => group.Name == definition.Name))
+            {
+                continue;
+            }
+
             try
             {
                 // From the beginning of the stream: after a loss the entries that are there have not been handled, or
@@ -97,7 +109,7 @@ internal sealed partial class ValkeyConsumerGroup(
             catch (RedisServerException exception) when (
                 exception.Message.StartsWith("BUSYGROUP", StringComparison.Ordinal))
             {
-                // It exists already.
+                // Another worker has just created it.
             }
         }
     }
@@ -285,21 +297,19 @@ internal sealed partial class ValkeyConsumerGroup(
         }
 
         _nextMeasurement = time.GetUtcNow() + _measureInterval;
-        // XADD trims only in whole blocks, and only when something is added. Message content must not stay longer than
-        // promised on a quiet stream (data-model §4).
-        await TrimAsync(DeadLetters, _deadLetterRetention);
+        // Here and not only when something is added: message content must not stay longer than promised on a quiet stream
+        // (data-model §4).
+        await database.ExecuteAsync(
+            "XTRIM", (RedisKey)DeadLetters, "MINID", (time.GetUtcNow() - _deadLetterRetention).ToUnixTimeMilliseconds());
         long lag = 0;
         foreach (var stream in definition.Streams)
         {
-            await TrimAsync(stream, ValkeyEventBus.Retention);
+            await trimmer.TrimAsync(database, stream);
             var group = (await database.StreamGroupInfoAsync(stream)).FirstOrDefault(info => info.Name == definition.Name);
             lag += (group.Lag ?? 0) + group.PendingMessageCount;
         }
 
         metrics.SetState(definition.Name, lag, await database.StreamLengthAsync(DeadLetters));
-
-        Task TrimAsync(string key, TimeSpan retention) => database.ExecuteAsync(
-            "XTRIM", (RedisKey)key, "MINID", (time.GetUtcNow() - retention).ToUnixTimeMilliseconds());
     }
 
     [LoggerMessage(LogLevel.Warning, "Consumer {Consumer} was interrupted; continuing")]
