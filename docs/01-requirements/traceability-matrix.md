@@ -103,7 +103,7 @@ related:
 | QS-017 | Screen reader | Accessibility | A11Y-QS017 | M3, M4 | STORY-0602 |
 | QS-018 | Event bus interruption | Chaos | CHAOS-QS018 | M2, M4 | STORY-1203, STORY-1207 |
 | QS-019 | Multi-device synchronisation | Small load | PERF-QS019 | M2, M4 | STORY-0501, STORY-1202 |
-| QS-020 | Notification storm | Load | PERF-QS020 | M3, M4 | STORY-0802, STORY-1202, STORY-1207 |
+| QS-020 | Notification storm | Load | PERF-QS020 | M3, M4 | STORY-0802, STORY-1207 |
 | QS-021 | Large-table migration | Load + migration | PERF-QS021 | M4 | STORY-1205 |
 | QS-022 | Cost | Check | OPS-QS022 | Monthly | STORY-1201 |
 

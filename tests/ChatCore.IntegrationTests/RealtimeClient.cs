@@ -11,6 +11,7 @@ public sealed class RealtimeClient : IAsyncDisposable
 {
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
     private readonly ClientWebSocket _socket = new();
+    private readonly Queue<JsonElement> _early = new();
     private HttpMessageInvoker? _connector;
 
     /// <summary>What the test hosts allow, unless a test says otherwise.</summary>
@@ -71,7 +72,16 @@ public sealed class RealtimeClient : IAsyncDisposable
         var client = await OpenAsync(gateway, ticket, origin, isSlow);
         await client.SendAsync("hello", new { client = new { name = "test", version = "1.0.0" }, capabilities });
         var reply = await client.ReceiveAsync();
+        // The gateway makes the device reachable first, so a message that is sent just then comes before hello_ok.
+        var early = new List<JsonElement>();
+        while (reply.GetProperty("type").GetString() is "message.new")
+        {
+            early.Add(reply);
+            reply = await client.ReceiveAsync();
+        }
+
         Assert.Equal("hello_ok", reply.GetProperty("type").GetString());
+        early.ForEach(client._early.Enqueue);
         return client;
     }
 
@@ -102,7 +112,8 @@ public sealed class RealtimeClient : IAsyncDisposable
 
     /// <summary>Null when the connection was closed.</summary>
     public async Task<JsonElement?> TryReceiveAsync(TimeSpan? timeout = null) =>
-        await ReceiveTextAsync(timeout ?? _timeout) is { } text ? JsonDocument.Parse(text).RootElement : null;
+        _early.TryDequeue(out var early) ? early
+        : await ReceiveTextAsync(timeout ?? _timeout) is { } text ? JsonDocument.Parse(text).RootElement : null;
 
     /// <summary>Sends a ping and returns the frames that arrive before its pong: proves that nothing else was sent.</summary>
     public async Task<IReadOnlyList<JsonElement>> DrainAsync()

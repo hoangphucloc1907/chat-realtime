@@ -1,0 +1,17 @@
+# Beside compose.yaml for load tests (performance-and-chaos-plan §1). tests/Load/load.mjs start uses it.
+x-metrics: &metrics
+  environment: &metrics-environment
+    # A measurement begins and ends between two of them.
+    OTEL_METRIC_EXPORT_INTERVAL: "5000"
+x-api: &api
+  environment:
+    <<: *metrics-environment
+    # Every run with slow devices in groups of their own makes 50 groups.
+    RateLimits__CreateGroupPerUser__Permits: "1000"
+
+services:
+  api: *api
+  api-2: *api
+  gateway-1: *metrics
+  gateway-2: *metrics
+  worker: *metrics
