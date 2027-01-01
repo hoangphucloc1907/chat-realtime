@@ -18,7 +18,7 @@ related:
 | **Who reads it** | EM/PO (cost); engineers (machine sizes, limits). |
 | **When to update** | After each load test round (replace `ASSUMPTION` with measurements); when providers or prices change. |
 
-> Every number in this document is an `ASSUMPTION` until measured at M2/M4. The prices in section 4 are **common reference levels**, not quotes; check them with the specific provider before use.
+> Numbers marked "measured" come from the [load test of 2027-01-01](../07-quality/reports/2027-01-01-m2-load.md): one notebook with an AMD Ryzen 7 PRO 7840HS, everything on it, also the generator. Every other number in this document is an `ASSUMPTION` until measured at M2/M4. The prices in section 4 are **common reference levels**, not quotes; check them with the specific provider before use.
 
 ## 1. Demand from the load model
 
@@ -28,26 +28,29 @@ The model is in [quality-attributes.md §1](../01-requirements/quality-attribute
 |---|---|---|
 | Concurrent WebSocket connections | 1,000 | `W-CCU` |
 | Peak messages/second (load test) | 100 | `W-LOAD` |
-| Delivered frames/second | ~400 | 100 × `W-FANOUT` |
-| PostgreSQL write transactions/second | ~150 | Messages + receipts (batched) + outbox |
-| Redis/Valkey commands/second | ~1,500 | Fan-out, registry, rate limits, heartbeat |
-| DB growth/year | ~25 GB | Messages + indexes |
+| Delivered frames/second | 461 (measured, only messages) | 100 × `W-FANOUT` would be 400; with the group of `QS-010` 4,190 |
+| PostgreSQL transactions/second | 2,280 (measured; the estimate was 150) | Most of them from the consumers, each of which commits for every event |
+| Redis/Valkey commands/second | 7,140 (measured; the estimate was 1,500) | Fan-out, registry, rate limits, heartbeat; 18,000 with the group of `QS-010` |
+| DB growth/year | ~31 GB, calculated: 120,000 messages a day, 700 bytes each (measured, 120 characters, with indexes) | Messages + indexes. In addition 1,715 bytes for each message of the last days: outbox and what consumers have handled |
+| Event stream in Valkey | ~1 GB, calculated: 7 days, 1,212 bytes for each message (measured) | **More than the limit in section 2.** Decision for the EM/PO: finding 4 of the report |
 | File growth/day | ~3 GB | `W-MEDIA` |
 
 ## 2. Demo profile: host size
 
-| Service | CPU (estimated during a load test) | Memory limit |
-|---|---|---|
-| `postgres` | 1 vCPU | 1.5 GB |
-| `valkey` | 0.3 vCPU | 512 MB |
-| `api` ×2 | 0.8 vCPU | 2 × 384 MB |
-| `gateway` ×2 | 0.5 vCPU | 2 × 384 MB (1,000 connections × 64 KiB ≈ 64 MB) |
-| `worker` | 0.3 vCPU | 384 MB |
-| `objectstore`, `traefik`, `mailpit` | 0.3 vCPU | 600 MB |
-| `lgtm` | 0.5 vCPU | 1.5 GB |
-| **Total** | **~4 vCPU** | **~6 GB** |
+Measured with 1,000 connections and 100 messages/second for 30 minutes. One core is one thread of that processor; those of a small server are slower.
 
-Minimum host: **4 vCPU, 8 GB RAM, 60 GB SSD** (`ASSUMPTION`). A modern personal computer or a free 4-core/24 GB ARM VM (if obtainable) both qualify. k6 with 1,000 connections runs on another machine in the same network, or on the same machine if CPU is to spare.
+| Service | CPU, mean (highest), in cores | Memory, highest | Memory limit (`ASSUMPTION`) |
+|---|---|---|---|
+| `postgres` | 0.76 (1.69) | 497 MiB | 1.5 GB |
+| `valkey` | 0.37 (1.41) | 387 MiB, growing with the event stream | 512 MB: **too little for 7 days**, see section 1 |
+| `api` ×2 | 1.20 (1.94) | 2 × 142 MiB | 2 × 384 MB |
+| `gateway` ×2 | 0.52 (2.00) | 440 MiB together; about 120 KiB for each idle connection | 2 × 384 MB |
+| `worker` | 1.18 (2.47) | 165 MiB | 384 MB |
+| `traefik` | 0.29 (0.55) | 279 MiB | 600 MB with `objectstore` and `mailpit`, which were not measured |
+| `lgtm` | 0.46 (3.57) | 3.9 GiB | 1.5 GB: it used more without a limit |
+| **Total** | **4.8** | **5.8 GiB** | **~6 GB** |
+
+Minimum host: **4 vCPU, 8 GB RAM, 60 GB SSD** (`ASSUMPTION`). The measurement needed 4.8 cores of a fast notebook at the full load of the test, which is twice the daily peak; so 4 vCPU are tight for the test itself. A modern personal computer or a free 4-core/24 GB ARM VM (if obtainable) both qualify. k6 with 1,000 connections runs on another machine in the same network, or on the same machine if CPU is to spare.
 
 **Scaling limit of the demo profile:** one host; the stretch target of 10,000 connections (`QS-002`) may need an hourly VPS for that test round (ADR-0023 option D).
 
@@ -94,7 +97,7 @@ Fixed costs dominate at this scale; the cost per 1,000 MAU falls sharply as MAU 
 
 ## Recommendations & future extensions
 
-- After the M2 load test: replace section 2 with measurements (CPU/memory per 1,000 connections, per 100 messages/second).
+- Measure section 2 again on the host of the demo (M4), also with files.
 
 ## Open questions
 

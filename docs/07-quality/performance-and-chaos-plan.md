@@ -25,6 +25,21 @@ related:
 - **Data:** a generator of users/conversations following the distribution in `quality-attributes.md §1`.
 - **Schedule:** M2 for the first time (early detection), M4 officially (G3 evidence), a shortened 5-minute version nightly.
 
+**Running the load tests** (STORY-1202). They need Docker and an environment that nobody else uses; give it a `COMPOSE_PROJECT_NAME` and ports of its own. They do not run on a PR, because they take minutes and measure the machine as well.
+
+| Command | What it measures |
+|---|---|
+| `node tests/Load/load.mjs start` | Builds and starts the environment: two `api`, two gateways, one worker, metrics every 5 s |
+| `node tests/Load/load.mjs run --seconds 1800` | `QS-001`, `QS-002` and `QS-019` together: 1,000 connections, 100 messages/second, 100 people with two devices |
+| `node tests/Load/load.mjs run --hot --seconds 300` | `QS-010`: the same and a group of 500 people with 20 messages/second |
+| `node tests/Load/load.mjs run --slow same --seconds 90`, and with `--all-read` for the comparison | `QS-011` under the load of `QS-001`: 50 further devices that hardly read |
+| `node tests/Load/load.mjs run --slow own --seconds 90`, and with `--all-read` | `QS-011` with different content for every slow device |
+
+- **The load** follows `quality-attributes.md` §1. People and conversations are made on the first run and used by the later ones. The devices behave like the web client: they say that the page is visible, ping every 25 s, have the people of their 1-1s on screen, tell once a second what has arrived, and show messages by the same function (`web/src/sync/core/messages.ts`).
+- **After each run** the tool reconciles what every device has shown with what the database has, and compares the times of the clients with the histograms of the servers.
+- **A run does not count** when the generator was too slow to be believed: it left messages out, did not reach the wanted rate, or 1% of its timers were more than 50 ms late. Then its own delay would be in every time. Exit code 1 says so. A goal that is missed is a result and no error.
+- **Reports:** [2027-01-01](./reports/2027-01-01-m2-load.md).
+
 ## 2. Scenarios by QS
 
 | QS | Type | How it is measured | Load / stimulus | Pass criteria | Run at |
@@ -63,6 +78,8 @@ related:
 The gateways closed connections as slow 88 to 100 times per run in one group, but only 15 to 22 times with groups of their own, so there not every slow client reached its limit. No client missed a message in the end. Frames for several clients of a gateway are in its memory once, so queues with the same content cost little; 50 queues with different content can take 50 MiB, and the buffers before them come on top, which is much for gateways that use 50 MiB each. The queues stay bounded, but the highest possible use was not measured.
 
 **Decision (EM/PO, 2026-12-30):** the limits stay at 1,000 frames and 1 MiB, and the 20% of `QS-011` stay as they are. `QS-011` counts as not met until STORY-1202 has measured it with 1,000 connections under both loads of the table in this section: `QS-001`, and different content for every slow client.
+
+**Measured on 2027-01-01 with 1,000 connections** ([report](./reports/2027-01-01-m2-load.md)): met under the load of `QS-001` (+0 to 1%, where no queue fills), **missed with different content** (+34 to +40%). `QS-011` stays not met; the report has the options.
 
 **DoD of this document:** every `QS` from `QS-001` to `QS-022` (including the variant `QS-008b`) has a row in the table above with a measure and a measurement method. `QS-008` (failover with a standby) applies only to the reference topology and is not run in Phase 1.
 
