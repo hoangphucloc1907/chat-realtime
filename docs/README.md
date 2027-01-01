@@ -60,6 +60,7 @@ related:
 | Events after a host crash | Valkey keeps `everysec`; the relay replays the last 10 s when it takes over. Built in STORY-0314 | EM/PO, 2026-12-25; ADR-0027 |
 | Event streams in Valkey | 24 hours once every consumer has confirmed an event, 7 days at most; Valkey gets a memory limit. To be built in STORY-0316 (1.5 days, M2), until then 7 days | EM/PO, 2027-01-01; ADR-0032 |
 | Slow clients | At most 2 MiB of gateway memory for each (`QS-011`, before 20% in all); the queue stays at 1 MiB. A limit for all queues of a gateway together is STORY-0410 (1 day, M4) | EM/PO, 2027-01-01 |
+| After the load tests | Three stories in M4: consumers take several events in one transaction (STORY-0317), memory of idle connections (STORY-0411, Should), the image processor in a container of its own before the demo is public (STORY-0705, needs an ADR). `QS-006` moves to STORY-1203 | EM/PO, 2027-01-01 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Replaced refresh token | Accepted for 10 seconds (`ASSUMPTION`); any other reuse ends the session | EM/PO, 2026-12-25; ADR-0030 |
 | Sign-in on a new device during an attack | The risk that somebody with many networks keeps the owner out there is accepted; no separate story | EM/PO, 2026-12-25; threat-model `TH-10` |
