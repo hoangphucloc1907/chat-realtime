@@ -29,16 +29,16 @@ related:
 | Estimation error factor | × 0.85 | × 1.0 | × 1.4 | Typical error of initial estimates (`ASSUMPTION`) |
 | Sprint | 2 weeks | | | Likely velocity: 3.5 ideal days/sprint |
 
-Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (96 stories).
+Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The total comes from [backlog.md](./backlog.md) (101 stories).
 
-**Sensitivity to hours per week** (same formula, total 163.5 days; excludes the context-switching cost of short, widely spaced work sessions):
+**Sensitivity to hours per week** (same formula, total 171.5 days; excludes the context-switching cost of short, widely spaced work sessions):
 
 | Hours/week | M0 (likely) | Phase 1 best | Phase 1 likely | Phase 1 worst | Likely if all Should stories are cut |
 |---|---|---|---|---|---|
-| 10 | 19.4 weeks | 139 weeks | 187 weeks | 305 weeks | 157 weeks |
-| 15 | 13.0 weeks | 93 weeks | 125 weeks | 203 weeks | 105 weeks |
-| **20 (in use)** | **9.7 weeks** | **69 weeks** | **93 weeks** | **153 weeks** | **79 weeks** |
-| 30 | 6.5 weeks | 46 weeks | 62 weeks | 102 weeks | 52 weeks |
+| 10 | 19.4 weeks | 146 weeks | 196 weeks | 320 weeks | 163 weeks |
+| 15 | 13.0 weeks | 97 weeks | 131 weeks | 213 weeks | 109 weeks |
+| **20 (in use)** | **9.7 weeks** | **73 weeks** | **98 weeks** | **160 weeks** | **81 weeks** |
+| 30 | 6.5 weeks | 49 weeks | 65 weeks | 107 weeks | 54 weeks |
 
 ## 2. Milestones
 
@@ -47,13 +47,13 @@ Formula: `weeks = total ideal days × error factor ÷ ideal days per week`. The 
 | **M0 Foundation** | Repo, CI/CD, environments, **walking skeleton** | 17 | 7.2 weeks | 9.7 weeks | 15.9 weeks |
 | **M1 Core messaging** | Accounts, 1-1, groups, history, ACK, `seq`, outbox, basic web client, reconciliation tool | 44.5 | 18.9 weeks | 25.4 weeks | 41.5 weeks |
 | **M2 Reliability & scale-out** | Complete gateway, fan-out, reconnect and sync, multi-device, receipts, presence, draining, backpressure, first load/chaos tests | 32.5 | 13.8 weeks | 18.6 weeks | 30.3 weeks |
-| **M3 Media, notifications, trust & safety** | Files, Web Push, blocking, reports, administration, data export/deletion, retention, Should features (23 days) | 47 | 20.0 weeks | 26.9 weeks | 43.9 weeks |
+| **M3 Media, notifications, trust & safety** | Files, Web Push, blocking, reports, administration, data export/deletion, retention, the web client for groups, Should features (26 days) | 55 | 23.4 weeks | 31.4 weeks | 51.3 weeks |
 | **M4 Production readiness** | Complete observability, official load/chaos, backup/DR, security review, accessibility, e2e, PRR (G3) → closed beta | 22.5 | 9.6 weeks | 12.9 weeks | 21.0 weeks |
-| **Phase 1 total** | | **163.5** | **~69 weeks (~16 months)** | **~93 weeks (~21 months)** | **~153 weeks (~35 months)** |
+| **Phase 1 total** | | **171.5** | **~73 weeks (~17 months)** | **~98 weeks (~23 months)** | **~160 weeks (~37 months)** |
 
 Could stories (STORY-1101 search, 3 days; STORY-1210 event bus replacement spike, 2 days) are outside the total.
 
-**If all Should stories are cut** (26 days: 23 in M3, 3 in M4) in the order given in the backlog: total 137.5 days → likely ~79 weeks.
+**If all Should stories are cut** (29 days: 26 in M3, 3 in M4) in the order given in the backlog: total 142.5 days → likely ~81 weeks.
 
 On 2026-12-19, STORY-0001 grew from 1.5 to 2 ideal days to include writing the code conventions (agreed by the EM/PO); M0 grew from 16 to 16.5 days (about 2 more calendar days); the expected completion month of M4 did not change. On the same day, STORY-0302 grew from 2.5 to 3 days to add outbox replay after the architecture review (`FM-23`, agreed by the EM/PO); M1 grew from 41 to 41.5 days, again without changing the expected month.
 
@@ -63,7 +63,7 @@ On 2026-12-29 the EM/PO added STORY-0507 and STORY-0508 (1.5 days each, `ASSUMPT
 
 On 2026-12-31 the EM/PO added STORY-0409 (1.5 days, `ASSUMPTION`; M2: 31) so that a page keeps up with many live messages. The total grew from 151.5 to 153 days, and the calculated end of M4 moved by 6 days, within the same month.
 
-On 2027-01-01 the EM/PO added STORY-0605 (3 days; M3: 47), the new look of the web client. The total grew from 153 to 156 days, and the calculated end of M4 moved by 12 days, from July to August 2028 in the likely case. On the same day STORY-0316 (1.5 days, `ASSUMPTION`; M2: 32.5) was added with ADR-0032. The total grew to 157.5 days, and the calculated end of M4 moved by 6 days, within the same month. STORY-0410 (1 day, `ASSUMPTION`; M4: 17.5) followed with the decision about `QS-011`: 158.5 days, 4 days later, still the same month. STORY-0317 (2 days), STORY-0411 (1 day) and STORY-0705 (2 days, all `ASSUMPTION`; M4: 22.5) close what the load tests and the review of the image processor left open: 163.5 days, and the calculated end of M4 moved by 20 days, to September 2028 in the likely case. That reaches the trigger of `RISK-019`.
+On 2027-01-01 the EM/PO added STORY-0605 (3 days; M3: 47), the new look of the web client. The total grew from 153 to 156 days, and the calculated end of M4 moved by 12 days, from July to August 2028 in the likely case. On the same day STORY-0316 (1.5 days, `ASSUMPTION`; M2: 32.5) was added with ADR-0032. The total grew to 157.5 days, and the calculated end of M4 moved by 6 days, within the same month. STORY-0410 (1 day, `ASSUMPTION`; M4: 17.5) followed with the decision about `QS-011`: 158.5 days, 4 days later, still the same month. STORY-0317 (2 days), STORY-0411 (1 day) and STORY-0705 (2 days, all `ASSUMPTION`; M4: 22.5) close what the load tests and the review of the image processor left open: 163.5 days, and the calculated end of M4 moved by 20 days, to September 2028 in the likely case. That reaches the trigger of `RISK-019`. Later that day the web client for groups was added, which no story had covered (STORY-0209, STORY-0210 and STORY-0211: 5 days), and with it the pictures and files of a conversation (`FR-032`; STORY-0706 and STORY-0707: 2.5 days); STORY-0206 grew from 1 to 1.5 days for its part in the client (all `ASSUMPTION`; M3: 55). The total grew to 171.5 days, and the calculated end of M4 moved by 32 days, to October 2028 in the likely case.
 
 ```mermaid
 gantt
@@ -74,13 +74,13 @@ gantt
     M0 Foundation           :m0, 2026-11-23, 68d
     M1 Core messaging       :m1, after m0, 178d
     M2 Reliability & scale  :m2, after m1, 130d
-    M3 Media, push, T&S     :m3, after m2, 188d
+    M3 Media, push, T&S     :m3, after m2, 220d
     M4 Production readiness :m4, after m3, 90d
     section Gates
     G3 PRR                  :milestone, after m4, 0d
 ```
 
-The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Under the assumptions above, M4 finishes around 2028-03 (best), 2028-09 (likely), 2029-10 (worst). .NET 10 goes out of support in November 2028 (ADR-0003); see `RISK-019`.
+The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Under the assumptions above, M4 finishes around 2028-04 (best), 2028-10 (likely), 2029-12 (worst). .NET 10 goes out of support in November 2028 (ADR-0003); see `RISK-019`.
 
 ## 3. Completion criteria per milestone
 
@@ -111,7 +111,7 @@ The start date 2026-11-23 is the Monday after G2 was approved (2026-11-22). Unde
 1. Because M1 and M3 are both large (~25–27 weeks), split each into two internal checkpoints with a demo (M1a: accounts + 1-1; M1b: groups + complete client) to get early feedback.
 2. Record a demo video at the end of every milestone, to use in the portfolio even before Phase 1 is done.
 3. Check for schedule deviation at the end of M0 (~week 10) in addition to the end of M1 (~week 34 at the part-time pace), because waiting until the end of M1 is too late to cut scope.
-4. Consider cutting Should stories at the start of M3 rather than waiting to be late: saves ~15 weeks (93 → 79).
+4. Consider cutting Should stories at the start of M3 rather than waiting to be late: saves ~17 weeks (98 → 81).
 5. Split STORY-0305 (4 days) before it starts: it exceeds the DoR's 3-day threshold and the velocity of 3.5 days/sprint.
 6. Branches ≤ 2 days (ci-cd §1) mean several small PRs per story: a 3-ideal-day story takes ~12 calendar days at this pace.
 

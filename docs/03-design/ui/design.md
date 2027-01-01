@@ -74,6 +74,9 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 - **Files on their way:** dashed, as text messages, with a bar, the percentage and "Cancel" for the one that is being uploaded. A refused one says why and offers "Choose another file", which is sent in its place with the same caption. Progress is not read out with every step.
 - **Viewer:** a dialog over everything on `viewer`, in both themes, with sender, time, caption, actual size, download and close. The small picture stands there until the large one has come. `Escape` closes it and the focus goes back to the picture. A GIF moves only here, with a button to stop it; with `prefers-reduced-motion` only once somebody starts it.
 - **Profile picture (`/picture`, in the settings menu):** the picture in three sizes, choose, remove. A new one is uploaded and processed before it is stored. It takes the place of the initials everywhere; these stay visible until it is there, and when it does not load.
+- **Details of a conversation (approved by the EM/PO on 2027-01-01 from a sketch; to be built in STORY-0209 to 0211, 0206 and 0707):** a click on the name in the header opens them. From 1,200 px they are a panel of 368 px beside the conversation, which stays usable; below that a page. Pictures, files and adding people open inside the same panel. Only what somebody may do is offered (`BR-006`).
+- **Starting a conversation (same approval):** one page for a 1-1 and a group. The choice of people decides which it is; the name of a group is optional. `Enter` chooses the only match, and with an empty field goes on.
+- **No step without a reason (same approval):** what can be taken back happens at once; only what cannot (remove, leave, transfer) asks first, with the safe answer focused. A message about success goes away by itself, one about a failure stays.
 - **Offline:** one bar under the header says that messages will be sent later. The composer stays usable.
 - **Old version:** when the server refuses the WebSocket of this version (`4009`), a bar in the same colours at the top of the page says so and has a button that loads the page again. Everything else goes on.
 - **Readers:** in a group, beside the state of the last own message (EM/PO, 2026-12-29): at most 5 pictures of 20 px with one letter, then "+N"; the names are readable by a screen reader and on hover or focus, and `Escape` hides them. Groups above 50 people show only a count, "Seen by 45 people" (`BR-015`), and it takes the place of the state: nearly never has everybody there received a message (`RV-005`). When everybody has read, only "Seen by everyone" is there. Nobody counts who joined after the message.
@@ -123,7 +126,7 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 
 ## 6. Pictures
 
-Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Only [new-group.png](./new-group.png) is still a sketch in the old look: it fixes layout and content of a screen that is not built yet, not its colours. "chat-core" is a working name (`OQ-031`).
+Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Three are still sketches of screens that are not built yet, approved on 2027-01-01: [new-group.png](./new-group.png), [group-details.png](./group-details.png) and [group-pictures.png](./group-pictures.png). "chat-core" is a working name (`OQ-031`).
 
 | Screen | Picture | Story |
 |---|---|---|
@@ -133,7 +136,8 @@ Screenshots of the web client after STORY-0605 (2027-01-01); names and messages 
 | Conversation list on a phone, first use | [phone-list.png](./phone-list.png), [first-use.png](./first-use.png) | STORY-0315 |
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | Pictures and files: conversation, dark with a group, chosen files, on their way and refused, viewer, profile picture, phone | [files.png](./files.png), [files-dark.png](./files-dark.png), [files-chosen.png](./files-chosen.png), [files-sending.png](./files-sending.png), [picture-viewer.png](./picture-viewer.png), [profile-picture.png](./profile-picture.png), phone: [phone-files.png](./phone-files.png) | STORY-0704 |
-| New group | [new-group.png](./new-group.png) | After STORY-0315 |
+| New conversation with several people (sketch) | [new-group.png](./new-group.png) | STORY-0209 |
+| Details of a group beside the conversation; its pictures and files (sketches) | [group-details.png](./group-details.png), [group-pictures.png](./group-pictures.png) | STORY-0210, STORY-0211, STORY-0206, STORY-0707 |
 
 **Content and layout of the passwords, approved by the EM/PO on 2026-12-26** for part 2 of STORY-0104. "Đổi mật khẩu" is in the settings menu; after a reset the user signs in with the new password:
 
