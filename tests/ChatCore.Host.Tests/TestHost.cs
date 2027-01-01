@@ -64,6 +64,10 @@ internal sealed class TestHost : WebApplicationFactory<Program>
             _settings["Public:AppUrl"] = "http://localhost";
             _settings["ObjectStorage:Endpoint"] = "http://127.0.0.1:1";
             _settings["ObjectStorage:Region"] = "garage";
+            _settings["Push:VapidSubject"] = "mailto:admin@example.com";
+            _settings["Push:AllowedHosts"] = "push.test";
+            WriteSecret("vapid_public_key", VapidKeys.Current.Public);
+            WriteSecret("vapid_private_key", VapidKeys.Current.Private);
             WriteSecret("objectstore_worker_access_key", "GK000000000000000000000000");
             WriteSecret("objectstore_worker_secret_key", new string('0', 64));
         }

@@ -12,18 +12,13 @@ public sealed class AT_FR080_PushSubscriptions(AT_FR080_PushSubscriptions.PushCl
     private const string Route = "/v1/push/subscriptions";
     private const string Table = "notification.push_subscriptions";
 
-    /// <summary>An api with the flag on.</summary>
     public sealed class PushCluster(PostgreSqlFixture postgreSql, ValkeyFixture valkey) : IAsyncLifetime
     {
         public Cluster Cluster { get; } = new(postgreSql, valkey);
 
-        public RoleHost Api { get; private set; } = null!;
+        public RoleHost Api => Cluster.Api;
 
-        public async ValueTask InitializeAsync()
-        {
-            await Cluster.InitializeAsync();
-            Api = Cluster.Start("api", ("Features:notifications.push", "true"));
-        }
+        public ValueTask InitializeAsync() => Cluster.InitializeAsync();
 
         public ValueTask DisposeAsync() => Cluster.DisposeAsync();
     }
@@ -222,10 +217,10 @@ public sealed class AT_FR080_PushSubscriptions(AT_FR080_PushSubscriptions.PushCl
         var user = User.Create();
         var id = await StoreAsync(user, new PushBrowser());
         using var browser = new PushBrowser();
-        // The api of the cluster has the default, which is off until pushes are really sent (STORY-0802).
-        using var key = await push.Cluster.GetAsync(user, "/v1/push/vapid-public-key");
-        using var stored = await push.Cluster.CallAsync(HttpMethod.Post, Route, user, browser.Subscription);
-        using var deleted = await push.Cluster.CallAsync(HttpMethod.Delete, $"{Route}/{id}", user);
+        var off = push.Cluster.Start("api", ("Features:notifications.push", "false"));
+        using var key = await push.Cluster.GetAsync(user, "/v1/push/vapid-public-key", off);
+        using var stored = await push.Cluster.CallAsync(HttpMethod.Post, Route, user, browser.Subscription, api: off);
+        using var deleted = await push.Cluster.CallAsync(HttpMethod.Delete, $"{Route}/{id}", user, api: off);
 
         Assert.Equal(HttpStatusCode.NotFound, key.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, stored.StatusCode);
@@ -235,8 +230,7 @@ public sealed class AT_FR080_PushSubscriptions(AT_FR080_PushSubscriptions.PushCl
     [Fact]
     public async Task Too_many_requests_are_refused_for_this_person_alone()
     {
-        var api = push.Cluster.Start(
-            "api", ("Features:notifications.push", "true"), ("RateLimits:PushSubscriptionPerUser:Permits", "2"));
+        var api = push.Cluster.Start("api", ("RateLimits:PushSubscriptionPerUser:Permits", "2"));
         var user = User.Create();
         using var browser = new PushBrowser();
         for (var request = 0; request < 2; request++)
@@ -279,7 +273,7 @@ public sealed class AT_FR080_EndedSessions(AccountSystem accounts)
     [Fact]
     public async Task Ending_a_session_here_or_elsewhere_deletes_its_subscription_and_no_other()
     {
-        var api = accounts.Start("api", ("Features:notifications.push", "true"));
+        var api = accounts.Api;
         var email = await accounts.RegisterVerifiedAsync();
         var here = await SignInAsync(email, api);
         var remote = await SignInAsync(email, api);
@@ -297,7 +291,7 @@ public sealed class AT_FR080_EndedSessions(AccountSystem accounts)
     [Fact]
     public async Task Device_that_has_signed_in_again_keeps_what_it_stored_since()
     {
-        var api = accounts.Start("api", ("Features:notifications.push", "true"));
+        var api = accounts.Api;
         var email = await accounts.RegisterVerifiedAsync();
         using var browser = new PushBrowser();
         var before = await TestSession.ReadAsync(await accounts.SignInAsync(email));

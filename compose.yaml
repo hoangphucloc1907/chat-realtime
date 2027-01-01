@@ -59,10 +59,17 @@ x-database-environment: &database-environment
   # Beyond that a request waits for a connection instead of being refused by PostgreSQL.
   Database__ConnectionString: Host=postgres;Database=chatcore;Username=app_rw;GSS Encryption Mode=Disable;Maximum Pool Size=25
 
+# The same for the role that stores the addresses of browsers and the one that sends to them.
+x-push-environment: &push-environment
+  Features__notifications.push: ${CHATCORE_PUSH:-true}
+  # The only hosts that the worker sends notifications to. The browser tests name one that does not exist, so that nothing
+  # leaves this machine.
+  Push__AllowedHosts: ${CHATCORE_PUSH_HOSTS:-fcm.googleapis.com, updates.push.services.mozilla.com, *.push.apple.com, *.notify.windows.com}
+
 x-api: &api
   <<: *app
   environment:
-    <<: [*app-environment, *database-environment]
+    <<: [*app-environment, *database-environment, *push-environment]
     APP_ROLE: api
     # Relaxed on a development machine, like the limits for sending.
     RateLimits__RegisterPerAddress__Permits: ${CHATCORE_REGISTER_LIMIT_ADDRESS:-10000}
@@ -73,8 +80,6 @@ x-api: &api
     Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
     # Where the clients open the WebSocket; handed out with every ticket.
     Public__RealtimeUrl: ${CHATCORE_REALTIME_URL:-ws://localhost:${CHATCORE_HTTP_PORT:-18080}/rt/v1}
-    # Off until pushes are really sent (STORY-0802): then nobody is offered notifications. The browser tests switch it on.
-    Features__notifications.push: ${CHATCORE_PUSH:-false}
     # Where browsers send files: another origin than the application (ADR-0012).
     Public__FilesUrl: ${CHATCORE_FILES_URL:-http://localhost:${CHATCORE_FILES_PORT:-9000}}
     ObjectStorage__Endpoint: http://objectstore:9000
@@ -167,8 +172,10 @@ services:
     <<: *app
     profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
     environment:
-      <<: [*app-environment, *database-environment]
+      <<: [*app-environment, *database-environment, *push-environment]
       APP_ROLE: worker
+      # Every push service sees it. In production a real address of the operator.
+      Push__VapidSubject: ${CHATCORE_PUSH_CONTACT:-mailto:admin@example.com}
       # Links in e-mails lead here.
       Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
       ObjectStorage__Endpoint: http://objectstore:9000
@@ -179,7 +186,13 @@ services:
       Email__SmtpSecurity: None
       Email__From: chat-core <no-reply@chat-core.local>
     # Its key of the storage reads uploads and writes processed copies (ADR-0021 §3).
-    secrets: [redis_password, db_app_password, objectstore_worker_access_key, objectstore_worker_secret_key]
+    secrets:
+      - redis_password
+      - db_app_password
+      - objectstore_worker_access_key
+      - objectstore_worker_secret_key
+      - vapid_public_key
+      - vapid_private_key
     depends_on:
       migrate: { condition: service_completed_successfully }
       valkey: { condition: service_healthy }
@@ -335,6 +348,7 @@ secrets:
   cursor_hmac_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/cursor_hmac_key" }
   jwt_signing_keys: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/jwt_signing_keys" }
   redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
+  vapid_private_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/vapid_private_key" }
   vapid_public_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/vapid_public_key" }
   objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
   objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }

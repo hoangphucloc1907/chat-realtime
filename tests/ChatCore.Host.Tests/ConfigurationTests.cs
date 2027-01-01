@@ -1,6 +1,8 @@
+using System.Buffers.Text;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using ChatCore.IntegrationTests;
 using ChatCore.Platform.Events;
@@ -60,6 +62,8 @@ public sealed class ConfigurationTests
     [InlineData("api", "cursor_hmac_key")]
     [InlineData("api", "jwt_signing_keys")]
     [InlineData("api", "vapid_public_key")]
+    [InlineData("worker", "vapid_private_key")]
+    [InlineData("worker", "vapid_public_key")]
     [InlineData("gateway", "redis_password")]
     [InlineData("worker", "objectstore_worker_secret_key")]
     public void Missing_secret_stops_startup_and_is_named(string role, string secret)
@@ -88,6 +92,47 @@ public sealed class ConfigurationTests
         var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
 
         Assert.Contains("Push__AllowedHosts", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Push:VapidSubject", "")]
+    [InlineData("Push:VapidSubject", "admin@example.com")]
+    [InlineData("Push:VapidSubject", "mailto:nobody")]
+    [InlineData("Push:VapidSubject", "http://example.com")]
+    [InlineData("Push:VapidSubject", "mailto:\"a\"@example.com")]
+    [InlineData("Push:CoalesceSeconds", "0")]
+    [InlineData("Push:AllowedHosts", "*")]
+    public void Worker_that_could_not_send_as_it_should_does_not_start(string key, string value)
+    {
+        using var host = new TestHost("worker", overrides: (key, value));
+
+        var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+        Assert.Contains(key.Replace(":", "__", StringComparison.Ordinal), error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_keys_that_do_not_belong_together_stop_the_worker_and_are_not_in_the_error()
+    {
+        using var other = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var secret = Base64Url.EncodeToString(other.ExportParameters(includePrivateParameters: true).D);
+        using var host = new TestHost("worker");
+        host.WriteSecret("vapid_private_key", secret);
+
+        var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+        Assert.Contains("key pair", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Worker_needs_neither_keys_nor_contact_while_nothing_is_sent()
+    {
+        using var host = new TestHost(
+            "worker", overrides: [("Features:notifications.push", "false"), ("Push:VapidSubject", null)]);
+        host.DeleteSecret("vapid_private_key");
+
+        using var client = host.CreateClient();
     }
 
     public static TheoryData<string, string> UnusableKeys => new()

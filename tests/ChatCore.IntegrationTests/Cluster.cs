@@ -46,6 +46,7 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         await WriteSecretAsync("objectstore_worker_access_key", ObjectStorageFixture.Worker.AccessKey);
         await WriteSecretAsync("objectstore_worker_secret_key", ObjectStorageFixture.Worker.SecretKey);
         await WriteSecretAsync("vapid_public_key", VapidKeys.Current.Public);
+        await WriteSecretAsync("vapid_private_key", VapidKeys.Current.Private);
         _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
         await MigrationRunner.RunAsync(
             postgreSql.ConnectionString(_database, "app_migrator"),
@@ -111,6 +112,9 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
             ("ObjectStorage:Region", "garage"),
             ("Gateway:AllowedOrigins", "http://localhost"),
             ("BreachedPasswords:BaseUrl", "http://127.0.0.1:1"),
+            ("Push:VapidSubject", PushServices.Contact),
+            // Never a real push service, whatever addresses a test stores.
+            .. role == "worker" ? [("Push:AllowedHosts", PushServices.Host)] : Array.Empty<(string, string)>(),
             .. settings,
         ],
         configure,

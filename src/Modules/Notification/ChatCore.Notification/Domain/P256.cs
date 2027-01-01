@@ -37,6 +37,32 @@ internal static class P256
     /// <summary>The secret with which a browser proves to itself that a message comes from us: 16 bytes.</summary>
     public static bool IsAuthSecret(string text) => Decode(text) is { Length: 16 };
 
+    /// <summary>Whether browsers that know the public key accept what the private one signs.</summary>
+    public static bool IsPair(string publicKey, string privateKey)
+    {
+        if (!IsPublicKey(publicKey) || Decode(privateKey) is not { Length: CoordinateLength } secret)
+        {
+            return false;
+        }
+
+        try
+        {
+            var point = Decode(publicKey)!;
+            using var signer = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = secret });
+            using var verifier = ECDsa.Create(new ECParameters
+            {
+                Curve = ECCurve.NamedCurves.nistP256,
+                Q = new ECPoint { X = point[1..(1 + CoordinateLength)], Y = point[(1 + CoordinateLength)..] },
+            });
+            var signature = signer.SignData(point, HashAlgorithmName.SHA256);
+            return verifier.VerifyData(point, signature, HashAlgorithmName.SHA256);
+        }
+        catch (Exception exception) when (exception is CryptographicException or ArgumentException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+
     private static byte[]? Decode(string text)
     {
         try

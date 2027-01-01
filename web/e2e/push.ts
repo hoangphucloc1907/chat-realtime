@@ -82,8 +82,9 @@ export async function withPush(page: Page, onAsk: 'allow' | 'block' | 'wait' = '
       const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
       write({
         subscription: {
-          // Of a known push service, but of nobody: nothing may be sent there.
-          endpoint: `https://fcm.googleapis.com/e2e-test/${crypto.randomUUID()}`,
+          // The environment of the tests allows only this host (CHATCORE_PUSH_HOSTS), and it cannot exist (RFC 6761). One
+          // that allows the real push services refuses it, so the tests fail there instead of sending something.
+          endpoint: `https://push.invalid/${crypto.randomUUID()}`,
           p256dh: text(raw),
           auth: text(crypto.getRandomValues(new Uint8Array(16))),
           key: text(new Uint8Array(options?.applicationServerKey as ArrayBuffer)),

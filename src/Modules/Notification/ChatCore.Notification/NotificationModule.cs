@@ -1,4 +1,5 @@
 using ChatCore.Identity.Contracts;
+using ChatCore.Messaging.Contracts;
 using ChatCore.Notification.Application;
 using ChatCore.Notification.Application.Ports;
 using ChatCore.Notification.Domain;
@@ -24,11 +25,8 @@ public static class NotificationModule
         {
             case AppRole.Api:
                 services.AddStore();
-                services.AddOptions<PushOptions>().BindConfiguration(PushOptions.Section).ValidateOnStart();
-                services.AddSingleton<IValidateOptions<PushOptions>, PushOptionsValidator>();
+                services.AddPushOptions();
                 services.AddSingleton<IValidateOptions<PushOptions>, VapidPublicKeyValidator>();
-                services.AddSingleton(provider =>
-                    PushHosts.Parse(provider.GetRequiredService<IOptions<PushOptions>>().Value.AllowedHosts)!);
                 services.AddSingleton(provider =>
                     VapidPublicKeyValidator.FindPublicKey(provider.GetRequiredService<ISecretSource>())!);
                 services.AddSingleton<NotificationMetrics>();
@@ -44,12 +42,69 @@ public static class NotificationModule
                     EndedSubscriptions.Name,
                     provider => provider.GetRequiredService<EndedSubscriptions>(),
                     events => events.On<SessionRevokedV1>(SessionRevokedV1.EventType));
+                // Read once at startup: an event that was skipped counts as processed.
+                if (configuration.GetValue<bool>("Features:" + PushFeature.Flag))
+                {
+                    services.AddSending();
+                }
+                else
+                {
+                    services.AddEventConsumer(
+                        NewMessages.Name,
+                        _ => new IgnoredMessages(),
+                        events => events.On<MessageCreatedV1>(MessageCreatedV1.EventType));
+                }
+
                 break;
             default:
                 break;
         }
 
         return services;
+    }
+
+    private static void AddPushOptions(this IServiceCollection services)
+    {
+        services.AddOptions<PushOptions>().BindConfiguration(PushOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PushOptions>, PushOptionsValidator>();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<PushOptions>>().Value);
+        services.AddSingleton(provider => PushHosts.Parse(provider.GetRequiredService<PushOptions>().AllowedHosts)!);
+    }
+
+    private static void AddSending(this IServiceCollection services)
+    {
+        services.AddPushOptions();
+        services.AddSingleton<IValidateOptions<PushOptions>, PushSenderValidator>();
+        services.AddSingleton(provider => new PushRules(
+            PushRules.ActiveFor, TimeSpan.FromSeconds(provider.GetRequiredService<PushOptions>().CoalesceSeconds)));
+        services.AddSingleton(provider => new VapidSignatures(
+            PushSenderValidator.FindKeys(provider.GetRequiredService<ISecretSource>())!,
+            provider.GetRequiredService<PushOptions>().VapidSubject,
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient<WithoutBody>();
+        services.AddHttpClient(WebPushProvider.HttpClientName, client => client.Timeout = WebPushProvider.Timeout)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                // Anywhere else than to a host of the list (TH-17).
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                EnableMultipleHttp2Connections = true,
+                // No span of the framework, which would contain the address, and no traceparent to somebody else's service.
+                ActivityHeadersPropagator = null,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            })
+            .AddHttpMessageHandler<WithoutBody>()
+            // They write the address, too: whoever knows it can recognise the browser by it.
+            .RemoveAllLoggers();
+        services.AddSingleton<IPushProvider, WebPushProvider>();
+        services.AddSingleton<NotificationMetrics>();
+        services.AddSingleton<IPendingPushes, PostgreSqlPendingPushes>();
+        services.AddSingleton<NewMessages>();
+        services.AddEventConsumer(
+            NewMessages.Name,
+            provider => provider.GetRequiredService<NewMessages>(),
+            events => events.On<MessageCreatedV1>(MessageCreatedV1.EventType));
+        services.AddHostedService<PushDispatcher>();
     }
 
     private static void AddStore(this IServiceCollection services) =>
