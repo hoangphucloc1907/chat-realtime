@@ -526,7 +526,7 @@ sequenceDiagram
 
 1. The end of a session deletes what it stored or confirmed last (`EVT-004`), for every reason, also from another device. By session and not by device: the same device may have signed in again before the event arrives.
 2. A browser in which nobody is signed in, or somebody else, ends its subscription itself, without the server, and closes the notifications that are still shown.
-3. STORY-0802 looks at the session once more before it sends.
+3. STORY-0802 looks at the session once more before it sends, and deletes the row of one that has expired: that leaves no event.
 
 **What the client checks.** Browser, server and page can disagree, so nothing is believed from memory. When the app starts, when somebody comes back to it and when the settings open, the client compares the permission, the subscription of the browser and the key of the server. With the permission it repairs everything without asking: a missing subscription, one for another key, one that the browser has replaced, a row that the server has lost. Without the permission it says what has happened: taken away by the browser (`default`, although it was on here) or blocked by the user (`denied`). "Who has turned it on here" and "No thanks" are in `localStorage`. A sign-out turns notifications off; a session that ended by itself does not, and the same person has them back after signing in.
 

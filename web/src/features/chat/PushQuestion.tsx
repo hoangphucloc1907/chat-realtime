@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
-import { push, usePush, usePushQuestion } from '../../data/push';
+import { push, usePush, usePushQuestion, type Question } from '../../data/push';
 import { PRODUCT_NAME } from '../../shared/brand';
 import { isPhone } from '../../shared/platform';
 import { Button, ButtonLink } from '../../shared/ui/Button';
@@ -25,10 +25,10 @@ function goOnWriting() {
 export function PushQuestion() {
   const t = useTranslations('push');
   const { status, busy, problem } = usePush();
-  const { about, said, hasFailed } = usePushQuestion();
+  const { about, said, hiding } = usePushQuestion();
   const { linkTo } = usePanel();
 
-  if (said !== null) return <Said key={said} hasFailed={hasFailed} said={said} />;
+  if (said !== null) return <Said key={said} hiding={hiding} said={said} />;
   const isLost = status === 'lost';
   if (!isLost && (about === null || (status !== 'off' && status !== 'install'))) return null;
 
@@ -81,7 +81,13 @@ export function PushQuestion() {
         )
       }
     >
-      <Button type="button" busy={busy !== null} onClick={push.turnOn}>
+      <Button
+        type="button"
+        busy={busy !== null}
+        onClick={() => {
+          push.turnOn('question');
+        }}
+      >
         {busy !== null ? t('turningOn') : isLost ? t('turnOnAgain') : t('turnOn')}
       </Button>
       {decline}
@@ -104,10 +110,10 @@ function Sheet({ title, text, children }: { title: string; text: ReactNode; chil
 
 function Said({
   said,
-  hasFailed,
+  hiding,
 }: {
   said: 'on' | 'hidden' | 'refused' | 'declined';
-  hasFailed: boolean;
+  hiding: Question['hiding'];
 }) {
   const t = useTranslations('push');
   const place = useRef<HTMLDivElement>(null);
@@ -125,12 +131,12 @@ function Said({
     return () => {
       clearTimeout(timer);
     };
-  }, [said, hasFailed]);
+  }, [said, hiding]);
 
   return (
     <div ref={place} className={styles.said}>
       <span role="status">
-        {hasFailed
+        {hiding === 'failed'
           ? t('hideFailed')
           : said === 'on'
             ? t('saidOn')
@@ -144,13 +150,14 @@ function Said({
         <button
           type="button"
           className={styles.link}
+          aria-disabled={hiding === 'running' || undefined}
           onClick={() => {
             void push.hideContent().then((isHidden) => {
               if (isHidden) goOnWriting();
             });
           }}
         >
-          {hasFailed ? t('retry') : t('hide')}
+          {hiding === 'failed' ? t('retry') : t('hide')}
         </button>
       )}
     </div>

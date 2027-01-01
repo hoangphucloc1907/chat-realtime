@@ -14,6 +14,7 @@ export function useQuoting() {
   const [choice, setChoice] = useState<boolean | null>(null);
   const [hasFailed, setFailed] = useState(false);
   const asked = useRef(0);
+  const isOlder = (question: number) => question !== asked.current;
 
   const read = useCallback(async () => {
     const mine = ++asked.current;
@@ -39,8 +40,17 @@ export function useQuoting() {
     setFailed(false);
     const { data } = await quoteMessages(isQuoted);
     if (mine !== asked.current) return;
-    if (data !== null) session.update(data);
-    setFailed(data === null);
+    if (data !== null) {
+      session.update(data);
+      setChoice(null);
+      return;
+    }
+    // It may be stored although no answer has arrived. Believing the wrong thing here would show messages to others.
+    const now = await readMe();
+    if (isOlder(mine)) return;
+    if (now.data !== null) session.update(now.data);
+    else setRead(false);
+    setFailed(now.data?.push_preview_enabled !== isQuoted);
     setChoice(null);
   }
 

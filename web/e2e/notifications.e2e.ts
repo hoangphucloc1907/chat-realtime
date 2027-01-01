@@ -208,6 +208,133 @@ test('a browser that somebody signs out of, or that loses its session, serves no
   await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
 });
 
+test('who turns them off is not asked at once, nor after the next message', async ({
+  page,
+  request,
+}) => {
+  await withPush(page);
+  const { anh, openAs } = await meet(request);
+  await openAs(page, anh);
+  await send(page, 'Chào');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.getByText('Turned on.')).toBeVisible();
+  await send(page, 'Chào lần nữa');
+  await openSettings(page);
+  await box(page).click();
+  await expect(box(page)).not.toBeChecked();
+  await page.waitForTimeout(300);
+  await expect(question(page)).toBeHidden();
+  await page.reload();
+  await send(page, 'Lần ba');
+  await page.waitForTimeout(500);
+  await expect(question(page)).toBeHidden();
+});
+
+test('turning them on again that fails says so and can be tried again', async ({
+  page,
+  request,
+}) => {
+  const browser = await withPush(page);
+  await signIn(page, await register(request));
+  await openSettings(page);
+  await box(page).click();
+  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await browser.set({ permission: 'default', subscription: null });
+  await page.goto('/');
+  await page.route('**/v1/push/subscriptions', (route) => route.abort());
+  await page.getByRole('button', { name: 'Turn on again' }).click();
+  await expect(page.getByText('Not turned on. Check your connection')).toBeVisible();
+  // Nothing half done is left behind.
+  expect((await browser.read()).subscription).toBeNull();
+  await page.unroute('**/v1/push/subscriptions');
+  await page.getByRole('button', { name: 'Turn on again' }).click();
+  await expect(page.getByText('Turned on.')).toBeVisible();
+});
+
+test('"No thanks" while they are being turned on leaves nothing behind', async ({
+  page,
+  request,
+}) => {
+  const browser = await withPush(page);
+  const { anh, openAs } = await meet(request);
+  await openAs(page, anh);
+  await send(page, 'Chào');
+  let goOn: () => void = () => undefined;
+  const deleted = page.waitForRequest((sent) => sent.method() === 'DELETE');
+  await page.route('**/v1/push/subscriptions', async (route) => {
+    await new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await page.getByRole('button', { name: 'No thanks' }).click();
+  await expect(page.getByText('You can turn them on in Settings.')).toBeVisible();
+  goOn();
+  await deleted;
+  await expect.poll(async () => (await browser.read()).subscription).toBeNull();
+});
+
+test('in the settings the focus stays where it is, also with a question that is open', async ({
+  page,
+  request,
+}) => {
+  await withPush(page);
+  await page.setViewportSize({ width: 1400, height: 800 });
+  const { anh, openAs } = await meet(request);
+  await openAs(page, anh);
+  await send(page, 'Chào');
+  await expect(question(page)).toBeVisible();
+  await openSettings(page);
+  await box(page).focus();
+  await page.keyboard.press('Space');
+  await expect(box(page)).toBeChecked();
+  await expect(question(page)).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(box(page)).toBeFocused();
+});
+
+test('a choice whose answer is lost shows what the server has stored', async ({
+  page,
+  request,
+}) => {
+  await withPush(page);
+  await signIn(page, await register(request));
+  await openSettings(page);
+  const quote = page.getByLabel('Show what messages say');
+  await expect(quote).toBeChecked();
+  await page.route('**/v1/me', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    await route.fetch(); // It arrives, and the answer does not.
+    return route.abort();
+  });
+  const lost = page.waitForEvent('requestfailed');
+  await quote.click();
+  await lost;
+  await page.waitForTimeout(500);
+  await expect(quote).not.toBeChecked();
+  await expect(panel(page).getByText(/^New message from/)).toBeVisible();
+  await expect(panel(page).getByText('Not saved.')).toBeHidden();
+});
+
+test('a panel that was opened by its address closes, also after it was opened again', async ({
+  context,
+  page: first,
+  request,
+}) => {
+  await signIn(first, await register(request));
+  const page = await context.newPage(); // Nothing is behind its first address.
+  await withPush(page);
+  await page.goto('/?panel=notifications');
+  await expect(panel(page)).toBeVisible();
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(panel(page)).toBeHidden();
+  await expect(page).toHaveURL('/');
+  await expect(settings(page)).toBeVisible();
+});
+
 test('nothing moves when a box is ticked, while it is stored, and when it fails', async ({
   page,
   request,
@@ -244,7 +371,9 @@ test('nothing moves when a box is ticked, while it is stored, and when it fails'
   await expect(quote).not.toBeChecked();
   await expect(panel(page).getByText(/^New message from/)).toBeVisible();
   expect(await places()).toEqual(before);
-  await page.route('**/v1/me', (route) => route.abort());
+  await page.route('**/v1/me', (route) =>
+    route.request().method() === 'PATCH' ? route.abort() : route.continue(),
+  );
   await quote.click();
   await expect(panel(page).getByText('Not saved.')).toBeVisible();
   await expect(quote).not.toBeChecked();

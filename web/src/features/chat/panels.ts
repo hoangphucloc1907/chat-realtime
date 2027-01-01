@@ -23,9 +23,12 @@ export function usePanel() {
   return {
     open,
     /** For a link that opens it. */
-    linkTo: (name: PanelName): { to: To; state: typeof OPENED; replace: boolean } => ({
+    linkTo: (
+      name: PanelName,
+    ): { to: To; state: Partial<typeof OPENED> | null; replace: boolean } => ({
       to: { pathname, search: `?${PARAMETER}=${name}` },
-      state: OPENED,
+      // In the place of another one the entry stays what it was.
+      state: open === null ? OPENED : state,
       replace: open !== null,
     }),
     close: () => {

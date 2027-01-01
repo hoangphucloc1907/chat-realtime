@@ -94,7 +94,7 @@ function ThisDevice({ state: { status, busy, problem } }: { state: PushState }) 
             : null
         }
         onChange={(isWanted) => {
-          if (isWanted) push.turnOn();
+          if (isWanted) push.turnOn('settings');
           else void push.turnOff();
         }}
       />

@@ -89,6 +89,11 @@
   background: var(--veil);
 }
 
-.link:active {
+.link:active,
+.link[aria-disabled] {
   background: var(--veil-pressed);
+}
+
+.link[aria-disabled] {
+  cursor: progress;
 }

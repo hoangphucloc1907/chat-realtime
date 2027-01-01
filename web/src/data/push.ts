@@ -49,15 +49,18 @@ export interface Question {
   about: Writing | null;
   /** What was answered, for a moment. */
   said: Answer | null;
-  /** Hiding what messages say did not work. */
-  hasFailed: boolean;
+  /** What messages say is being hidden; `failed`: that did not work. */
+  hiding: 'no' | 'running' | 'failed';
 }
+
+/** Where somebody turns them on: in the question above the own name, or in the settings. */
+export type Place = 'question' | 'settings';
 
 const LOCK = 'chat-core.push';
 /** ASSUMPTION: what the server has confirmed stays true for so long, unless somebody looks at the settings. */
 const TRUSTED = 60 * 60_000;
 const START: PushState = { status: 'unknown', busy: null, problem: null };
-const QUIET: Question = { about: null, said: null, hasFailed: false };
+const QUIET: Question = { about: null, said: null, hiding: 'no' };
 
 const bytesOf = (base64url: string) =>
   Uint8Array.from(atob(base64url.replaceAll('-', '+').replaceAll('_', '/')), (character) =>
@@ -74,11 +77,37 @@ function isSameKey(subscription: PushSubscription, key: string) {
 const canPush = () =>
   'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
-/** Undefined when the worker could not be registered, as in a private window of Firefox. */
-const registration = () =>
-  'serviceWorker' in navigator
-    ? navigator.serviceWorker.getRegistration().catch(() => undefined)
-    : Promise.resolve(undefined);
+/** ASSUMPTION. Everything here holds a lock of all tabs, so nothing may take for ever: neither the browser nor its push service. */
+const PATIENCE = 20_000;
+async function inTime<Value>(work: Promise<Value>, milliseconds = PATIENCE): Promise<Value> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('The browser does not answer'));
+    }, milliseconds);
+  });
+  return Promise.race([work, end]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/**
+ * The worker, also while it is still being registered, as on the first visit. Undefined when that does not work, as in a
+ * private window of Firefox.
+ */
+async function registration(): Promise<ServiceWorkerRegistration | undefined> {
+  if (!('serviceWorker' in navigator)) return undefined;
+  const { serviceWorker } = navigator;
+  const found = await serviceWorker.getRegistration().catch(() => undefined);
+  return found ?? (await inTime(serviceWorker.ready, 10_000).catch(() => undefined));
+}
+
+const subscriptionOf = (worker: ServiceWorkerRegistration | undefined) =>
+  worker === undefined ? Promise.resolve(null) : inTime(worker.pushManager.getSubscription());
+
+/** Whether the browser receives nothing any more. */
+const end = async (subscription: PushSubscription | null) =>
+  subscription === null || inTime(subscription.unsubscribe()).catch(() => false);
 
 const queryPermission = async () => {
   if (!('permissions' in navigator)) return null;
@@ -131,10 +160,10 @@ export function createPush() {
     if (Notification.permission === 'denied') return { status: 'blocked' };
     if (Notification.permission !== 'granted') return { status: isOwner ? 'lost' : 'off' };
 
-    const found = await worker.pushManager.getSubscription();
+    const found = await subscriptionOf(worker);
     if (!isOwner) {
       // Of somebody else who has used this browser: their messages must not appear here any more (EVT-004).
-      await found?.unsubscribe();
+      await end(found);
       return { status: 'off' };
     }
     return subscribe(worker, known.key, found);
@@ -148,14 +177,16 @@ export function createPush() {
   ): Promise<Pick<PushState, 'status'> & Partial<PushState>> {
     let subscription = found;
     if (subscription !== null && !isSameKey(subscription, key)) {
-      await subscription.unsubscribe();
+      await end(subscription);
       subscription = null;
     }
     try {
-      subscription ??= await worker.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: bytesOf(key),
-      });
+      subscription ??= await inTime(
+        worker.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: bytesOf(key),
+        }),
+      );
     } catch {
       // The push service of the browser cannot be reached, or there is none.
       return { status: 'off', problem: { code: 'push.subscribe' } };
@@ -187,7 +218,7 @@ export function createPush() {
    * Only from a click. Nothing may be waited for before the browser is asked: Safari allows the question only in the same
    * moment.
    */
-  function turnOn() {
+  function turnOn(place: Place) {
     if (state.busy !== null) return;
     const asked =
       Notification.permission === 'granted'
@@ -198,21 +229,20 @@ export function createPush() {
       busy: Notification.permission === 'granted' ? 'turningOn' : 'asking',
       problem: null,
     });
-    say({ said: null, hasFailed: false });
-    void finish(mine, asked);
+    say({ said: null, hiding: 'no' });
+    void finish(mine, asked, place === 'question');
   }
 
-  async function finish(mine: number, asked: Promise<NotificationPermission>) {
+  /** `isAnswer`: to the question above the own name, which says what came of it. The settings say it themselves. */
+  async function finish(mine: number, asked: Promise<NotificationPermission>, isAnswer: boolean) {
     const before = state.status;
-    /** Above the own name, where it was asked; the settings say it themselves. */
-    const isAnswered = question.about !== null || before === 'lost';
     const permission = await asked.catch((): NotificationPermission => 'default');
     const user = userId();
     // Declined, or signed out, while the question of the browser was open.
     if (mine !== attempt || user === null) return;
     if (permission === 'denied') {
       change({ status: 'blocked', busy: null });
-      say({ about: null, said: isAnswered ? 'refused' : null });
+      say({ about: null, said: isAnswer ? 'refused' : null });
       return;
     }
     if (permission !== 'granted') {
@@ -225,10 +255,13 @@ export function createPush() {
       const [worker, key] = [await registration(), await pushKey()];
       if (worker === undefined) return { status: 'unsupported' as const };
       if (key.problem !== null) return { status: before, problem: key.problem };
-      const found = await worker.pushManager.getSubscription();
+      const found = await subscriptionOf(worker);
       // Nobody gets a subscription that somebody else has left behind.
-      if (found !== null && owner() !== user) await found.unsubscribe();
-      return subscribe(worker, key.data, owner() === user ? found : null);
+      if (owner() !== user) await end(found);
+      const result = await subscribe(worker, key.data, owner() === user ? found : null);
+      // Declined meanwhile, or it did not work: nothing half done stays behind, neither here nor at the server.
+      if (mine !== attempt || result.status !== 'on') await drop();
+      return result;
     }).catch(() => ({ status: before, problem: { code: 'push.subscribe' } }));
     if (mine !== attempt) return;
     const isOn = next.status === 'on';
@@ -236,28 +269,36 @@ export function createPush() {
       savePreference('push-owner', user);
       removePreference('push-declined');
     }
-    const status = isOn || next.status === 'unsupported' ? next.status : 'off';
+    // Whoever had them is still without them, and can try again.
+    const without = before === 'lost' ? 'lost' : 'off';
+    const status = isOn || next.status === 'unsupported' ? next.status : without;
     change({ problem: null, ...next, status, busy: null });
-    if (isOn && isAnswered) say({ about: null, said: 'on' });
+    if (isOn) say({ about: null, said: isAnswer ? 'on' : null });
   }
 
-  /** Works without a network, too: what this browser does not accept any more is worth nothing to the server. */
+  /**
+   * Works without a network, too: what this browser does not accept any more is worth nothing to the server. It is an
+   * answer as well, so the question does not come again.
+   */
   async function turnOff() {
     if (state.busy !== null) return;
     const mine = ++attempt;
     change({ busy: 'turningOff', problem: null });
-    const isOff = await withLock(LOCK, forget);
+    const isOff = await withLock(LOCK, drop);
+    if (isOff) {
+      removePreference('push-owner');
+      savePreference('push-declined', 'yes');
+    }
     if (mine !== attempt) return;
+    say(QUIET);
     change(
       isOff ? { status: 'off', busy: null } : { busy: null, problem: { code: 'push.unsubscribe' } },
     );
   }
 
-  async function forget() {
-    const worker = await registration();
-    const found = await worker?.pushManager.getSubscription().catch(() => null);
-    const isGone = (await found?.unsubscribe().catch(() => false)) ?? true;
-    if (isGone) removePreference('push-owner');
+  /** Ends the subscription in the browser and at the server. Only with the lock. False when the browser did not do it. */
+  async function drop() {
+    const isGone = await end(await subscriptionOf(await registration()).catch(() => null));
     if (storedId !== null) void deleteSubscription(storedId);
     storedId = null;
     known = null;
@@ -276,19 +317,21 @@ export function createPush() {
 
   /** The user has written to somebody, so they wait for an answer. */
   function wrote(about: Writing) {
-    if (readPreference('push-declined') !== null) return;
+    if (readPreference('push-declined') !== null || state.status === 'on') return;
     if (question.said === null) say({ about });
   }
 
+  /** What it says stays until the answer is here, or a failure would go unnoticed. */
   async function hideContent() {
-    say({ hasFailed: false });
+    if (question.hiding === 'running') return false;
+    say({ hiding: 'running' });
     const { data } = await quoteMessages(false);
     if (data === null) {
-      say({ hasFailed: true });
+      say({ said: 'on', hiding: 'failed' });
       return false;
     }
     session.update(data);
-    say({ said: 'hidden' });
+    say({ said: 'hidden', hiding: 'no' });
     return true;
   }
 
@@ -347,8 +390,7 @@ export function createPush() {
     await withLock(LOCK, async () => {
       if (userId() !== null) return;
       const worker = canPush() ? await registration() : undefined;
-      const found = await worker?.pushManager.getSubscription();
-      await found?.unsubscribe();
+      await end(await subscriptionOf(worker));
       for (const shown of (await worker?.getNotifications()) ?? []) shown.close();
     }).catch(() => undefined);
   }
@@ -363,7 +405,7 @@ export function createPush() {
     hideContent,
     /** What was answered has been read. */
     hush: () => {
-      say(QUIET);
+      if (question.hiding !== 'running') say(QUIET);
     },
     state: () => state,
     question: () => question,
