@@ -273,7 +273,7 @@ public sealed class AT_FR043_Uploads(Cluster cluster, ObjectStorageFixture stora
     {
         var alice = User.Create();
         var created = await CreateAsync(alice, _png.Length, "image/png");
-        await UploadAsync(created.GetProperty("upload"), _png);
+        Assert.Equal(HttpStatusCode.NoContent, await UploadAsync(created.GetProperty("upload"), _png));
         var broken = Start(("ObjectStorage:Endpoint", "http://127.0.0.1:1"));
 
         using var response = await cluster.CallAsync(
