@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Messaging.Domain;
 
@@ -22,7 +23,7 @@ internal sealed record MessageView(
     JsonElement Metadata,
     string Status,
     object? ReplyTo,
-    IReadOnlyList<object> Attachments,
+    IReadOnlyList<JsonElement> Attachments,
     IReadOnlyList<object> Reactions,
     DateTime CreatedAt,
     DateTime? EditedAt,
@@ -71,7 +72,10 @@ internal sealed record MessageView(
         JsonElement metadata,
         DateTimeOffset createdAt,
         DateTimeOffset? editedAt = null,
-        DateTimeOffset? deletedAt = null) => new(
+        DateTimeOffset? deletedAt = null)
+    {
+        var (blocks, attachments) = AttachmentBlocks.Split(content);
+        return new MessageView(
             id,
             conversationId,
             seq,
@@ -80,16 +84,17 @@ internal sealed record MessageView(
             SenderType: "user",
             clientMsgId,
             type,
-            content,
+            blocks,
             fallback,
             metadata,
             Status: "completed",
             ReplyTo: null,
-            Attachments: [],
+            attachments,
             Reactions: [],
             // DateTime in UTC is written with the "Z" the contract asks for.
             createdAt.UtcDateTime,
             editedAt?.UtcDateTime,
             deletedAt?.UtcDateTime,
             DeletedByRole: null);
+    }
 }

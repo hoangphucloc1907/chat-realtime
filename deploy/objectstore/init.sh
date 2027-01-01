@@ -51,11 +51,11 @@ for bucket in uploads media; do
   id=$(printf '%s' "$info" | tr -d '\n' | sed -n 's/^{ *"id": *"\([0-9a-f]\{64\}\)".*/\1/p')
   [ -n "$id" ] || { echo "No id in the answer for bucket $bucket" >&2; exit 1; }
 
-  # ADR-0021 §3. The api signs the forms for uploads and checks what has arrived; the worker reads that and writes the
-  # processed copies.
+  # ADR-0021 §3. The api signs the forms for uploads and the links to files, and checks what has arrived; the worker reads
+  # that and writes the processed copies.
   case $bucket in
     uploads) allow api "$id" true true; allow worker "$id" true false ;;
-    media) allow api "$id" false false; allow worker "$id" false true ;;
+    media) allow api "$id" true false; allow worker "$id" false true ;;
   esac
   # Only the application's origin may use the bucket from a browser (ADR-0024).
   admin POST "/v2/UpdateBucket?id=$id" "{\"corsRules\": [{\"AllowedOrigin\": [\"$ALLOWED_ORIGIN\"],

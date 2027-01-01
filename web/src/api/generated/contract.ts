@@ -2493,6 +2493,7 @@ export interface paths {
     };
   };
   "/v1/attachments/{attachment_id}": {
+    /** Information about one file */
     "get": {
       "parameters": {
         "query"?: never;
@@ -2510,8 +2511,76 @@ export interface paths {
             "application/json": Schemas["AttachmentInfo"];
           };
         };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/attachments/links": {
+    /** Links to several files, each valid for 5 minutes on the file domain (FR-043, FR-044) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "items": ({
+              "attachment_id": Schemas["Uuid"];
+              "variant"?: "original" | "thumbnail";
+              /** The browser saves a picture instead of showing it */
+              "download"?: boolean;
+            })[];
+          };
+        };
+      };
+      "responses": {
+        /** One item for each readable file, in the order of the request */
+        200: {
+          "content": {
+            "application/json": {
+              "items": ({
+                "attachment": Schemas["AttachmentInfo"];
+                "variant": "original" | "thumbnail";
+                "url": string | null;
+                "expires_at": Schemas["Timestamp"] | null;
+              })[];
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Downloads are switched off (flag `media.downloads`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2538,8 +2607,32 @@ export interface paths {
         302: {
           "content"?: never;
         };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
         /** Does not exist or no access (not distinguished) */
         404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** `attachment.not_ready`: the file is still being processed, was refused, or has no such variant */
+        409: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -3073,6 +3166,7 @@ export interface Schemas {
       /** null if the replied-to message has been recalled or is outside the read window */
       "preview"?: string | null;
     } | null;
+    /** The files that the AttachmentBlocks of `content` name, as they are at `mod_seq`. `message.updated` with `change` `attachments` says when one is ready, was refused, or is gone (`deleted`; then only `id` and `status` are left) */
     "attachments"?: Schemas["AttachmentInfo"][];
     "reactions"?: Schemas["ReactionSummary"][];
     "created_at": Schemas["Timestamp"];
@@ -3085,6 +3179,7 @@ export interface Schemas {
     "client_msg_id": Schemas["Uuid"];
     /** Phase 1: users can create only these 3 types */
     "type": "text" | "media" | "file";
+    /** For `media` (a picture) and `file` (any other file) the server accepts one AttachmentBlock and at most one TextBlock, the caption, for now; more files are refused with the code `too_many_attachments`. Codes for the file: `not_found` (also for the file of somebody else, one for another purpose, and one that was not sent within 23 hours), `not_uploaded`, `rejected`, `already_used`; `wrong_type` when the type of the message does not fit */
     "content": (Schemas["TextBlock"] | Schemas["AttachmentBlock"])[];
     "reply_to_seq"?: Schemas["Seq"];
     "metadata"?: object;

@@ -215,7 +215,17 @@
       "type": "object", "required": ["attachment_id", "reason"],
       "properties": {
         "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" },
-        "reason": { "type": "string", "enum": ["mime_not_allowed", "mime_mismatch", "too_large", "decode_failed", "too_many_pixels", "infected"] }
+        "reason": { "type": "string", "enum": ["mime_not_allowed", "mime_mismatch", "too_large", "decode_failed", "too_many_pixels", "infected"] },
+        "conversation_id": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Uuid" }, { "type": "null" }] },
+        "message_seq": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Seq" }, { "type": "null" }] }
+      }
+    },
+    "AttachmentUnavailableV1": {
+      "type": "object", "required": ["attachment_id", "conversation_id", "message_seq"],
+      "properties": {
+        "attachment_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "conversation_id": { "$ref": "common.schema.json#/$defs/Uuid" },
+        "message_seq": { "$ref": "common.schema.json#/$defs/Seq" }
       }
     },
 

@@ -298,7 +298,7 @@ public sealed class AT_FR043_Uploads(Cluster cluster, ObjectStorageFixture stora
         Assert.False(await WriteAsync(worker, "uploads", key));
         Assert.False(await SucceedsAsync(() => worker.DeleteObjectAsync("uploads", key)));
         Assert.False(await CanReadAsync(worker, "media", key));
-        Assert.False(await CanReadAsync(api, "media", key));
+        Assert.True(await CanReadAsync(api, "media", key));
         Assert.False(await WriteAsync(api, "media", key));
         Assert.False(await SucceedsAsync(() => api.DeleteBucketAsync("uploads")));
         Assert.True(await CanReadAsync(api, "uploads", key));

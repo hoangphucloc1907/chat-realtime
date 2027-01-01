@@ -5,12 +5,15 @@ using Microsoft.Extensions.Logging;
 namespace ChatCore.Media.Application;
 
 /// <summary>
-/// Deletes uploads that were refused or that a processed copy has replaced: the original of a picture says where it was
-/// taken (FR-043). Runs in the api, because the worker, which decodes files that nobody trusts, may not change uploads
-/// (ADR-0021 §3).
+/// Deletes objects that nobody needs any more, above all the originals of pictures, which say where they were taken
+/// (FR-043). The api does it for uploads and the worker for processed copies: each role may change only its own bucket
+/// (ADR-0021 §3), and the worker decodes files that nobody trusts.
 /// </summary>
 internal sealed partial class LeftoverRemover(
-    ILeftoverStore store, IObjectStorage storage, TimeProvider time, ILogger<LeftoverRemover> logger) : BackgroundService
+    LeftoverKind kind,
+    Func<Leftover, CancellationToken, Task> delete,
+    ILeftoverStore store,
+    TimeProvider time, ILogger<LeftoverRemover> logger) : BackgroundService
 {
     private const int BatchSize = 50;
     private static readonly TimeSpan _interval = TimeSpan.FromSeconds(5);
@@ -22,7 +25,7 @@ internal sealed partial class LeftoverRemover(
             try
             {
                 while (await store.DeleteAsync(
-                    BatchSize, leftover => storage.DeleteAsync(leftover.ObjectKey, stoppingToken), stoppingToken) == BatchSize)
+                    kind, BatchSize, leftover => delete(leftover, stoppingToken), stoppingToken) == BatchSize)
                 {
                 }
             }
@@ -40,6 +43,6 @@ internal sealed partial class LeftoverRemover(
         }
     }
 
-    [LoggerMessage(LogLevel.Warning, "Uploads that are not needed any more could not be deleted; trying again")]
+    [LoggerMessage(LogLevel.Warning, "Objects that are not needed any more could not be deleted; trying again")]
     private static partial void LogFailed(ILogger logger, Exception exception);
 }

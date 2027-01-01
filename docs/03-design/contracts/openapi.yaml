@@ -1133,9 +1133,71 @@ paths:
     get:
       tags: [attachments]
       operationId: getAttachment
+      summary: Information about one file
+      description: &file-rights |
+        For whoever may read the message the file belongs to, also a former member inside their read window (INV-31); a
+        file that belongs to nothing yet, only for its uploader; a profile picture that is the current one, for everybody
+        who can find the person. Everybody else gets `404`, as for a file that does not exist or was deleted.
       responses:
         '200': { description: Attachment information, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/attachments/links:
+    post:
+      tags: [attachments]
+      operationId: createAttachmentLinks
+      summary: Links to several files, each valid for 5 minutes on the file domain (FR-043, FR-044)
+      description: |
+        For clients that show many pictures. A page cannot send its access token with an `<img>`, so it asks for the links
+        and uses these. Whoever has such a link can read the file until it expires, without a token. Changes nothing.
+
+        Files that the caller may not read are missing in the answer (the rights are those of `GET
+        /v1/attachments/{attachment_id}`). Without a `url` there is nothing to download: the file is still being processed
+        or was refused (`attachment.status`), or it has no thumbnail. The link to a picture shows it, unless `download` is
+        true; any other file is always saved and never shown.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [attachment_id]
+                    properties:
+                      attachment_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                      variant: { type: string, enum: [original, thumbnail], default: original }
+                      download: { type: boolean, default: false, description: The browser saves a picture instead of showing it }
+      responses:
+        '200':
+          description: One item for each readable file, in the order of the request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [attachment, variant, url, expires_at]
+                      properties:
+                        attachment: { $ref: './schemas/message.schema.json#/$defs/AttachmentInfo' }
+                        variant: { type: string, enum: [original, thumbnail] }
+                        url: { type: [string, 'null'], format: uri }
+                        expires_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'Downloads are switched off (flag `media.downloads`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/attachments/{attachment_id}/download:
     parameters: [{ $ref: '#/components/parameters/AttachmentId' }]
@@ -1143,6 +1205,7 @@ paths:
       tags: [attachments]
       operationId: downloadAttachment
       summary: Redirect to a presigned GET valid for 5 minutes on the file domain (FR-044)
+      description: *file-rights
       parameters:
         - { name: variant, in: query, schema: { type: string, enum: [original, thumbnail], default: original } }
       responses:
@@ -1150,7 +1213,11 @@ paths:
           description: Redirect
           headers:
             Location: { schema: { type: string, format: uri } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: '`attachment.not_ready`: the file is still being processed, was refused, or has no such variant', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- push
   /v1/push/vapid-public-key:

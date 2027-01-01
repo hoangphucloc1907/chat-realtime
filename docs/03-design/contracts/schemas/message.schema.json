@@ -124,7 +124,7 @@
             { "type": "null" }
           ]
         },
-        "attachments": { "type": "array", "items": { "$ref": "#/$defs/AttachmentInfo" } },
+        "attachments": { "type": "array", "items": { "$ref": "#/$defs/AttachmentInfo" }, "description": "The files that the AttachmentBlocks of `content` name, as they are at `mod_seq`. `message.updated` with `change` `attachments` says when one is ready, was refused, or is gone (`deleted`; then only `id` and `status` are left)" },
         "reactions": { "type": "array", "items": { "$ref": "#/$defs/ReactionSummary" } },
         "created_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
         "edited_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
@@ -140,6 +140,7 @@
         "client_msg_id": { "$ref": "common.schema.json#/$defs/Uuid" },
         "type": { "type": "string", "enum": ["text", "media", "file"], "description": "Phase 1: users can create only these 3 types" },
         "content": {
+          "description": "For `media` (a picture) and `file` (any other file) the server accepts one AttachmentBlock and at most one TextBlock, the caption, for now; more files are refused with the code `too_many_attachments`. Codes for the file: `not_found` (also for the file of somebody else, one for another purpose, and one that was not sent within 23 hours), `not_uploaded`, `rejected`, `already_used`; `wrong_type` when the type of the message does not fit",
           "type": "array",
           "minItems": 1,
           "maxItems": 11,

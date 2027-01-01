@@ -62,6 +62,9 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             mime = "text/plain",
             purpose = "message",
         }),
+        // Only files that the caller may read are in the answer, so naming others gives an empty one.
+        ["POST /v1/attachments/links"] =
+            (HttpStatusCode.OK, _ => new { items = new[] { new { attachment_id = Cluster.NewId() } } }),
         ["GET /v1/sync/inbox"] = (HttpStatusCode.OK, _ => null),
         ["GET /v1/users/lookup"] = (HttpStatusCode.OK, _ => null),
         ["POST /v1/conversations/direct"] = (HttpStatusCode.Created, scene => new { user_id = scene.Owner.Id }),
@@ -76,6 +79,9 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             nameof(AT_FR008_RemoteSignOut.A_session_of_somebody_else_answers_like_one_that_does_not_exist),
         ["POST /v1/me/sessions/revoke-others"] =
             nameof(AT_FR008_RemoteSignOut.All_others_end_and_neither_the_current_one_nor_other_people_do),
+        ["GET /v1/attachments/{attachment_id}"] = nameof(AT_FR044_Attachments.INV31_only_who_can_read_the_message_gets_its_file),
+        ["GET /v1/attachments/{attachment_id}/download"] =
+            nameof(AT_FR044_Attachments.INV31_only_who_can_read_the_message_gets_its_file),
         ["POST /v1/attachments/{attachment_id}/complete"] =
             nameof(AT_FR043_Uploads.Upload_of_somebody_else_looks_like_one_that_does_not_exist),
         [$"POST {Conversation}/read"] =
@@ -120,8 +126,6 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "POST /v1/conversations/{conversation_id}/messages/{message_id}/recall",
         "PUT /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
         "DELETE /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
-        "GET /v1/attachments/{attachment_id}",
-        "GET /v1/attachments/{attachment_id}/download",
         "GET /v1/push/vapid-public-key",
         "POST /v1/push/subscriptions",
         "DELETE /v1/push/subscriptions/{subscription_id}",

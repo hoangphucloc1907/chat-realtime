@@ -1,4 +1,5 @@
 using ChatCore.Media.Application.Ports;
+using ChatCore.Media.Contracts;
 using ChatCore.Media.Domain;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Idempotency;
@@ -14,7 +15,7 @@ internal sealed record CreateAttachmentCommand(
 
 internal sealed record UploadView(string Url, IReadOnlyDictionary<string, string> Fields, DateTime ExpiresAt);
 
-internal sealed record CreatedAttachment(AttachmentView Attachment, UploadView Upload);
+internal sealed record CreatedAttachment(AttachmentInfo Attachment, UploadView Upload);
 
 /// <summary>Step 1 of an upload (flow F09): the client gets a form and sends the file directly to the storage.</summary>
 internal sealed class CreateAttachmentHandler(
@@ -115,7 +116,7 @@ internal sealed class CreateAttachmentHandler(
             : ObjectKeys.AfterCheck(attachment.WorkspaceId, attachment.Id);
         var form = storage.CreateUploadForm(key, attachment.SizeBytes, expiresAt);
         return new CreatedAttachment(
-            AttachmentView.From(attachment), new UploadView(form.Url, form.Fields, expiresAt.UtcDateTime));
+            AttachmentInfos.Of(attachment), new UploadView(form.Url, form.Fields, expiresAt.UtcDateTime));
     }
 
     /// <summary>The allowed type that was declared.</summary>

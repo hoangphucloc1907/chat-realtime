@@ -20,15 +20,28 @@ internal interface IProcessingStore
     Task<bool> RejectAsync(Guid id, string reason, string scanStatus, CancellationToken cancellationToken);
 }
 
-/// <summary>An uploaded file that nobody needs any more.</summary>
-internal readonly record struct Leftover(Guid Id, string ObjectKey);
+/// <summary>A file whose objects nobody needs any more.</summary>
+internal readonly record struct Leftover(Guid Id, Guid WorkspaceId, string ObjectKey);
 
-/// <summary>For the role that may delete uploads.</summary>
+internal enum LeftoverKind
+{
+    /// <summary>The upload of a file that was refused or deleted, or that a processed copy has replaced.</summary>
+    Upload,
+
+    /// <summary>The processed copies of a file that was deleted.</summary>
+    Copies,
+}
+
+/// <summary>What is still in the storage although nobody needs it.</summary>
 internal interface ILeftoverStore
 {
     /// <summary>
-    /// Uploads that were refused or that a processed copy has replaced. <paramref name="delete"/> gets each of them; when
-    /// it throws, all of them come again. Several processes share the work. Returns how many there were.
+    /// <paramref name="delete"/> gets each of them; when it throws, all of them come again. Several processes share the
+    /// work. Returns how many there were.
     /// </summary>
-    Task<int> DeleteAsync(int count, Func<Leftover, Task> delete, CancellationToken cancellationToken);
+    Task<int> DeleteAsync(
+        LeftoverKind kind, int count, Func<Leftover, Task> delete, CancellationToken cancellationToken);
+
+    /// <summary>Those of these keys that no record has as its upload.</summary>
+    Task<IReadOnlyList<string>> FindUnknownAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 }

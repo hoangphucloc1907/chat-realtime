@@ -76,8 +76,17 @@
         "resolved": "11.0.0",
         "contentHash": "U+Bv2qCYt6eONi+arSP0QIp4uTO6os6uceBsqiAwruZ+Wo2HrRhO/0tj38M9URJtS+4DhAtT3ka2TGNFYsnhyQ=="
       },
+      "chatcore.identity.contracts": {
+        "type": "Project"
+      },
       "chatcore.media.contracts": {
         "type": "Project"
+      },
+      "chatcore.messaging.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "ChatCore.Platform": "[1.0.0, )"
+        }
       },
       "chatcore.platform": {
         "type": "Project",

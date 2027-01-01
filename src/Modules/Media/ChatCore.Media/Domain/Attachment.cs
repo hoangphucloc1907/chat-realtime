@@ -12,13 +12,31 @@ internal sealed record Attachment(
     string? DetectedMime,
     long SizeBytes,
     string ObjectKey,
-    string? RejectReason,
-    int? Width = null,
-    int? Height = null,
-    bool HasThumbnail = false,
-    string ScanStatus = Domain.ScanStatus.NotScanned,
-    long? ProcessedSizeBytes = null)
+    string? RejectReason)
 {
+    public int? Width { get; init; }
+
+    public int? Height { get; init; }
+
+    public string ScanStatus { get; init; } = Domain.ScanStatus.NotScanned;
+
+    public long? ProcessedSizeBytes { get; init; }
+
+    /// <summary>Where the processed copy of a picture is.</summary>
+    public string? ProcessedKey { get; init; }
+
+    public string? ThumbnailKey { get; init; }
+
+    public bool HasThumbnail => ThumbnailKey is not null;
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>It belongs to a message, or is the profile picture of somebody.</summary>
+    public bool IsBound { get; init; }
+
+    /// <summary>The message it belongs to.</summary>
+    public (Guid ConversationId, long Seq)? Place { get; init; }
+
     public string Mime => DetectedMime ?? DeclaredMime;
 }
 

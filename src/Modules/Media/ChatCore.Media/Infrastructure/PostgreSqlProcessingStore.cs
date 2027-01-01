@@ -71,7 +71,7 @@ internal sealed class PostgreSqlProcessingStore(NpgsqlDataSource dataSource, IOu
                 parameters.AddWithValue("scan", scanStatus);
                 parameters.AddWithValue("reason", reason);
             },
-            (_, _) => (_rejected, new AttachmentRejectedV1(id, reason)),
+            (conversation, seq) => (_rejected, new AttachmentRejectedV1(id, reason, conversation, seq)),
             cancellationToken);
 
     private async Task<bool> ChangeAsync(
