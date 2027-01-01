@@ -118,7 +118,9 @@
               "properties": {
                 "seq": { "$ref": "common.schema.json#/$defs/Seq" },
                 "id": { "$ref": "common.schema.json#/$defs/Uuid" },
-                "preview": { "type": ["string", "null"], "maxLength": 200, "description": "null if the replied-to message has been recalled or is outside the read window" }
+                "sender_id": { "$ref": "common.schema.json#/$defs/Uuid", "description": "Who wrote the replied-to message, also when it has been recalled; missing when it is outside the read window (FR-045, BR-008)" },
+                "type": { "$ref": "#/$defs/MessageType", "description": "Missing under the same condition as `sender_id`" },
+                "preview": { "type": ["string", "null"], "maxLength": 200, "description": "The beginning of the text or caption, or the name of a file; empty for a picture without a caption; null if the replied-to message has been recalled or is outside the read window" }
               }
             },
             { "type": "null" }

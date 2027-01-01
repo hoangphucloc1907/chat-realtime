@@ -104,6 +104,7 @@ Details in [personas-and-jtbd.md](./personas-and-jtbd.md).
 | | Images and files | Must | 05 |
 | | Finding the pictures and files of a conversation again (EM/PO, 2027-01-01) | Should | 05 |
 | | Reply, reaction | Should | 01 |
+| | Who has reacted (EM/PO, 2027-01-01) | Should | 01 |
 | | Edit and recall messages | Should | 01 |
 | Status | Sent / delivered / read | Must | 01 |
 | | Online, last seen; can be hidden | Must | 01 |

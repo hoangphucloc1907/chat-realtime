@@ -1006,11 +1006,50 @@ paths:
       tags: [messages]
       operationId: recallMessage
       summary: Recall a message (FR-048, BR-011); idempotent
+      description: The sender within 24 hours; in a group its owner and admins every message at any time. `deleted_by_role` is `sender` whenever somebody recalls their own message, also as an admin.
       responses:
         '200': { description: The message as a tombstone, content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/Message' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/conversations/{conversation_id}/messages/{message_id}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+      - $ref: '#/components/parameters/MessageId'
+    get:
+      tags: [messages]
+      operationId: listReactions
+      summary: Who has reacted with what (FR-065); current members only
+      description: |
+        For the details of one message, and only when somebody looks: messages themselves carry counts. Ordered by the time of the reaction, in groups of every size. Somebody who has placed several emoji is in the list once for each. People who have left stay in it; their names are treated as for messages (OQ-035).
+        A recalled message has no reactions: the list is empty. Outsiders and former members get `404`; so does everybody for a message outside their read window, and while the feature flag `messages.reactions` is off.
+      parameters:
+        - { name: emoji, in: query, description: Only this emoji, schema: { type: string, maxLength: 64 } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Reactions of the message
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [user_id, emoji]
+                      properties:
+                        user_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                        emoji: { type: string, maxLength: 16 }
+                  next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}:
     parameters:

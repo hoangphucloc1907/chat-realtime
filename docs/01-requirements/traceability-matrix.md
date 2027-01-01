@@ -66,6 +66,7 @@ related:
 | FR-062 | Online and last seen | M | F08 | STORY-0504, STORY-0603 | AT-FR062, `web/e2e/presence.e2e.ts` |
 | FR-063 | Hide status | M | F08 | STORY-0504 | AT-FR063, `web/e2e/presence.e2e.ts` |
 | FR-064 | Typing indicator | S | F08 | STORY-0506 | AT-FR064 |
+| FR-065 | Who has reacted | S | — | STORY-0318 | AT-FR065 |
 | FR-070 | Several devices at once | M | F01, F06 | STORY-0402 | AT-FR070, E2E-UJ04 |
 | FR-071 | Synchronise read state | M | F06 | STORY-0501, STORY-0502, STORY-0507, STORY-0508 | AT-FR071, E2E-UJ04 |
 | FR-072 | Catch-up after losing the connection | M | F05, F11, F12 | STORY-0404 | AT-FR072, E2E-UJ04 |
