@@ -146,6 +146,11 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 - Given A and B have never had an accepted conversation, When A sends the first message to B, Then the conversation goes to B's "message requests" according to `BR-019`.
 - When B accepts, Then the conversation enters the main list; When B declines, Then A is not told and the conversation is hidden from B.
 
+**FR-032. Pictures and files of a conversation** · S · JTBD-05, UJ-05 (EM/PO, 2027-01-01)
+- Given a group or 1-1 conversation, When opening its pictures or its files, Then those of all messages I may read (`BR-008`) are listed, newest first and by month, and can be limited to one sender.
+- Given a picture or file in this list, When choosing "Show in conversation", Then the conversation opens at its message.
+- Given its message was recalled, Then it is not in the list.
+
 ### 2.3. Messages
 
 **FR-040. Send a text message** · M · JTBD-01, UJ-02
@@ -355,14 +360,14 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 | JTBD-02 | FR-027, 042, 070–072, 100 |
 | JTBD-03 | FR-022–026 |
 | JTBD-04 | FR-028, 080–082 |
-| JTBD-05 | FR-043, 044 |
+| JTBD-05 | FR-032, 043, 044 |
 | JTBD-06 | FR-031, 090–092 |
 | JTBD-07 | FR-001–011, 063, 095 |
 | JTBD-08 | FR-093–095 |
 
 The full FR ↔ sequence diagram ↔ story ↔ test matrix is in `traceability-matrix.md` (step 9).
 
-Count: 53 FRs (38 Must, 14 Should, 1 Could).
+Count: 54 FRs (38 Must, 15 Should, 1 Could).
 
 ## Recommendations & future extensions
 

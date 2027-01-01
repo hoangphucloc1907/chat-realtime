@@ -102,6 +102,7 @@ Details in [personas-and-jtbd.md](./personas-and-jtbd.md).
 | | Mute, pin and archive conversations | Should | 04 |
 | Messages | Text, history, pagination while scrolling | Must | 01, 02 |
 | | Images and files | Must | 05 |
+| | Finding the pictures and files of a conversation again (EM/PO, 2027-01-01) | Should | 05 |
 | | Reply, reaction | Should | 01 |
 | | Edit and recall messages | Should | 01 |
 | Status | Sent / delivered / read | Must | 01 |

@@ -37,18 +37,19 @@ related:
 | FR-009 | Change password | M | F15 | STORY-0104 | AT-FR009 |
 | FR-010 | Export personal data | M | F17 | STORY-1001 | AT-FR010, E2E-UJ08 |
 | FR-011 | Delete account | M | F17 | STORY-1002 | AT-FR011, E2E-UJ08 |
-| FR-020 | Find users | M | F18 | STORY-0201, STORY-1206 | AT-FR020, E2E-UJ01 |
-| FR-021 | 1-1 conversation | M | F18 | STORY-0201, STORY-1208 | AT-FR021, E2E-UJ01 |
-| FR-022 | Create a group | M | F18 | STORY-0202 | AT-FR022, E2E-UJ03 |
-| FR-023 | Add members | M | F18 | STORY-0203, STORY-0901 (blocks) | AT-FR023, E2E-UJ03 |
-| FR-024 | Remove members and leave a group | M | F18 | STORY-0203, STORY-0204 (owner alone), STORY-0310 and STORY-0311 (edits and recalls for former members) | AT-FR024, E2E-UJ03 |
-| FR-025 | Change roles | M | F18 | STORY-0204 | AT-FR025, E2E-UJ03 |
+| FR-020 | Find users | M | F18 | STORY-0201, STORY-1206, STORY-0209 | AT-FR020, E2E-UJ01 |
+| FR-021 | 1-1 conversation | M | F18 | STORY-0201, STORY-1208, STORY-0209 | AT-FR021, E2E-UJ01 |
+| FR-022 | Create a group | M | F18 | STORY-0202, STORY-0209 | AT-FR022, E2E-UJ03 |
+| FR-023 | Add members | M | F18 | STORY-0203, STORY-0901 (blocks), STORY-0210 | AT-FR023, E2E-UJ03 |
+| FR-024 | Remove members and leave a group | M | F18 | STORY-0203, STORY-0204 (owner alone), STORY-0310 and STORY-0311 (edits and recalls for former members), STORY-0210, STORY-0211 | AT-FR024, E2E-UJ03 |
+| FR-025 | Change roles | M | F18 | STORY-0204, STORY-0211 | AT-FR025, E2E-UJ03 |
 | FR-026 | Edit group details | S | — | STORY-0005, STORY-0206 | AT-FR026 |
 | FR-027 | Conversation list | M | F05 | STORY-0205, STORY-0315 | AT-FR027, E2E-UJ02, E2E-UJ04 |
 | FR-028 | Mute a conversation | S | — | STORY-0207 | AT-FR028, E2E-UJ06 |
 | FR-029 | Pin a conversation | S | — | STORY-0207 | AT-FR029 |
 | FR-030 | Archive a conversation | S | — | STORY-0207 | AT-FR030 |
 | FR-031 | Message requests from strangers | S | — | STORY-0208 | AT-FR031 |
+| FR-032 | Pictures and files of a conversation | S | — | STORY-0706, STORY-0707 | AT-FR032, E2E-UJ05 |
 | FR-040 | Send a text message | M | F02, F13 | STORY-0002, STORY-0009, STORY-0301 | AT-FR040, E2E-UJ02 |
 | FR-041 | Receive messages in realtime | M | F02, F03 | STORY-0009, STORY-0305, STORY-0309, STORY-0402, STORY-0409 | AT-FR041, E2E-UJ02 |
 | FR-042 | History and pagination | M | F05 | STORY-0303, STORY-1210 | AT-FR042, E2E-UJ04 |
