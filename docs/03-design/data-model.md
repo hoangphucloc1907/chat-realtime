@@ -220,6 +220,7 @@ CREATE TABLE messaging.conversation_members (
   muted_until         timestamptz,                -- 'infinity' = muted until turned back on
   pinned_at           timestamptz,
   archived_at         timestamptz,
+  settings_version    bigint NOT NULL DEFAULT 0,  -- counts changes of the three above (F18, realtime-protocol §7)
   request_state       text NOT NULL DEFAULT 'none' CHECK (request_state IN ('none','pending','accepted','declined')),
   joined_at           timestamptz NOT NULL DEFAULT now(),
   left_at             timestamptz,
@@ -529,7 +530,7 @@ The consumer `analytics` fills the table from `message.created.v1`. It keeps the
 |---|---|---|
 | `workspaces`, `users`, `sessions`, `devices` | `identity.*` | `users.kind` for bots/agents |
 | `conversations (settings)` | `messaging.conversations` | Adds `last_seq`, `last_mod_seq`, `membership_version`, `direct_key` |
-| `conversation_members (member_type, role, joined_at_seq, last_delivered_seq, last_read_seq, muted_until)` | `messaging.conversation_members` | Adds `left_at_seq`, `request_state`, `pinned_at`, `archived_at` |
+| `conversation_members (member_type, role, joined_at_seq, last_delivered_seq, last_read_seq, muted_until)` | `messaging.conversation_members` | Adds `left_at_seq`, `request_state`, `pinned_at`, `archived_at`, `settings_version` |
 | `messages (id, conversation_id, seq, sender_id, client_msg_id, type, content, status, metadata, reply_to, edited_at, deleted_at, created_at)` | `messaging.messages` | `reply_to` is stored as `reply_to_seq`; adds `fallback`, `mod_seq`; primary key `(conversation_id, seq)`; `UNIQUE(conversation_id, sender_id, client_msg_id)` (ADR-0008). In `content` the block with a file is the first one and has next to `attachment_id` what is known about the file (`info`); answers and frames have that as `attachments[]` instead (F09) |
 | `attachments`, `reactions`, `blocks`, `reports`, `push_subscriptions`, `outbox_events`, `audit_logs` | as above | |
 

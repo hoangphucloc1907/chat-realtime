@@ -159,7 +159,10 @@ function useUntilText() {
       month: locale === 'vi' ? 'numeric' : 'long',
     });
     return t('untilTime', {
-      time: isSoon ? clock(until, locale) : day.format(new Date(until)),
+      // In the middle of a sentence: "đến thứ Bảy", while the format begins with a capital letter.
+      time: isSoon
+        ? clock(until, locale)
+        : day.format(new Date(until)).replace(/^Thứ|^Chủ/, (word) => word.toLowerCase()),
     });
   };
 }

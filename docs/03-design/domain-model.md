@@ -172,7 +172,7 @@ stateDiagram-v2
 | `EditMessage` / `RecallMessage` | Message (+ Head for `mod_seq`) | Changed message, new `mod_seq` | `message.edited` / `message.recalled` |
 | `React` / `Unreact` | Message (+ Head) | Changed reactions, new `mod_seq` | `reaction.changed` |
 | `AdvanceReceipts(user, delivered, read)` | Conversation.Member | Pointers increase | (not through the outbox; direct fan-out) |
-| `UpdateMyConversationSettings` | Conversation.Member | `muted_until`, `pinned_at`, `archived_at` | (no event; fan-out to the person's own devices) |
+| `UpdateMyConversationSettings` | Conversation.Member | `muted_until`, `pinned_at`, `archived_at` | (no event; fan-out to the person's own devices). `muted_until` since STORY-0212, the others with STORY-0207 |
 
 ## 5. Media
 
