@@ -79,7 +79,9 @@ The gateways closed connections as slow 88 to 100 times per run in one group, bu
 
 **Decision (EM/PO, 2026-12-30):** the limits stay at 1,000 frames and 1 MiB, and the 20% of `QS-011` stay as they are. `QS-011` counts as not met until STORY-1202 has measured it with 1,000 connections under both loads of the table in this section: `QS-001`, and different content for every slow client.
 
-**Measured on 2027-01-01 with 1,000 connections** ([report](./reports/2027-01-01-m2-load.md)): met under the load of `QS-001` (+1 to 4%, where no queue fills), **missed with different content** (+34 to +37% in four of six runs). `QS-011` stays not met; the report has the options.
+**Measured on 2027-01-01 with 1,000 connections** ([report](./reports/2027-01-01-m2-load.md)): met under the load of `QS-001` (+1 to 4%, where no queue fills), **missed with different content** (+34 to +37% in four of six runs). That was 1.1 to 1.2 MiB for each slow client in these four runs, and less in the others.
+
+**Decision (EM/PO, 2027-01-01):** the goal of `QS-011` is now at most 2 MiB for each slow client instead of 20%. 20% of about 160 MiB are 32 MiB, but 50 queues may take 50 MiB on purpose, so the old goal and the design could not both hold. **The goal changed, not the system.** By the new goal `QS-011` is met with the measurements above. A limit for each client is none for all of them together: that comes with STORY-0410.
 
 **DoD of this document:** every `QS` from `QS-001` to `QS-022` (including the variant `QS-008b`) has a row in the table above with a measure and a measurement method. `QS-008` (failover with a standby) applies only to the reference topology and is not run in Phase 1.
 
