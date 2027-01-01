@@ -69,7 +69,7 @@ Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same 
 |---|---|---|---|---|
 | `notification` | worker | `events:messaging` | By `(user_id, conversation_id, seq)` | Decides on push per `BR-020` |
 | `media-binding` | worker | `events:messaging` | Conditional update `bound_at IS NULL` | ADR-0012 (`RV-008`) |
-| `media-processing` | worker | `events:media` | By attachment state | Image processing, scanning |
+| `media-processing`, `media-processing-gif` | worker | `events:media` | By attachment state; the keys of the copies follow from the ID | `EVT-020`: scanning, image processing (F09); the second one only for GIFs, which take far longer. Flag `media.processing`, read at startup |
 | `search-indexer` | worker | `events:messaging` | Upsert by `(conversation_id, seq)` | Could; behind flag `search.messages` |
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6; reads the message again, so an event never brings back what was recalled. Flag `messaging.fanout_repair`, read at startup |
 | `realtime-control` | worker | `events:identity` | Writing the key and closing a connection are idempotent; everything goes by session ID | So far `EVT-004`: writes `auth:revoked` (also for the case that the api could not), then `XADD`s a `control` entry to every gateway in `rt:session:{session_id}` (F16). `EVT-005` follows with STORY-0905 |

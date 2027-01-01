@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ChatCore.Identity.Application.Ports;
+using ChatCore.Media.Contracts;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Results;
@@ -32,10 +33,11 @@ internal sealed class ReadProfileHandler(IProfileStore profiles)
 
 /// <summary>Changes the caller's own profile and settings (FR-006); all fields or none.</summary>
 internal sealed class UpdateProfileHandler(
-    IFeatureFlags flags, IRateLimiter limiter, IProfileStore profiles, IdentityMetrics metrics)
+    IFeatureFlags flags, IRateLimiter limiter, IProfileStore profiles, IAttachmentQuery attachments, IdentityMetrics metrics)
 {
     /// <summary>Also for the username. The profile can be read without it.</summary>
     public const string Flag = "accounts.profile";
+    private const string AvatarField = "/avatar_attachment_id";
 
     public async Task<Result<AccountView>> HandleAsync(UpdateProfileCommand command, CancellationToken cancellationToken)
     {
@@ -60,6 +62,13 @@ internal sealed class UpdateProfileHandler(
             return Failure.RateLimited(decision.RetryAfter);
         }
 
+        if (change.Value.Avatar?.AttachmentId is { } picture
+            && await CheckPictureAsync(picture, command.UserId, cancellationToken) is { } refused)
+        {
+            metrics.CountProfileUpdate("invalid");
+            return refused;
+        }
+
         if (await profiles.UpdateAsync(command.UserId, change.Value, cancellationToken) is not { } account)
         {
             return ReadProfileHandler.NoAccount;
@@ -68,6 +77,16 @@ internal sealed class UpdateProfileHandler(
         metrics.CountProfileUpdate("accepted");
         return AccountView.From(account);
     }
+
+    /// <summary>Somebody else's file gets the same answer as one that does not exist.</summary>
+    private async Task<Failure?> CheckPictureAsync(Guid picture, Guid owner, CancellationToken cancellationToken) =>
+        await attachments.FindAvatarAsync(picture, owner, cancellationToken) switch
+        {
+            AvatarState.Ready => null,
+            AvatarState.NotReady => Failure.Invalid(AvatarField, "not_ready", "The picture is still being processed."),
+            AvatarState.Rejected => Failure.Invalid(AvatarField, "rejected", "The picture could not be read or is too large."),
+            _ => Failure.Invalid(AvatarField, "not_found", "There is no such picture."),
+        };
 
     private static Result<ProfileChange> Read(UpdateProfileCommand command)
     {
@@ -84,10 +103,19 @@ internal sealed class UpdateProfileHandler(
             displayName = name.Value;
         }
 
-        // Files come with STORY-0701 and pictures with STORY-0702. Until then there is none that could be chosen.
-        if (command.AvatarAttachmentId.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+        AvatarChange? avatar = null;
+        switch (command.AvatarAttachmentId.ValueKind)
         {
-            return Failure.Invalid("/avatar_attachment_id", "unsupported", "Profile pictures are not available yet.");
+            case JsonValueKind.Undefined:
+                break;
+            case JsonValueKind.Null:
+                avatar = new AvatarChange(null);
+                break;
+            case JsonValueKind.String when command.AvatarAttachmentId.TryGetGuid(out var picture):
+                avatar = new AvatarChange(picture);
+                break;
+            default:
+                return Failure.Invalid(AvatarField, "invalid_format", "The value must be the ID of an attachment.");
         }
 
         string? locale = null;
@@ -110,7 +138,7 @@ internal sealed class UpdateProfileHandler(
 
         return new ProfileChange(
             displayName,
-            RemovesAvatar: IsSent(command.AvatarAttachmentId),
+            avatar,
             locale,
             IsSent(command.PresenceHidden) ? command.PresenceHidden.GetBoolean() : null,
             IsSent(command.PushPreviewEnabled) ? command.PushPreviewEnabled.GetBoolean() : null);

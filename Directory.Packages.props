@@ -17,6 +17,9 @@
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0" />
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.13.4" />
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
+    <PackageVersion Include="NetVips" Version="3.2.0" />
+    <PackageVersion Include="NetVips.Native.linux-x64" Version="8.18.8" />
+    <PackageVersion Include="NetVips.Native.win-x64" Version="8.18.8" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />

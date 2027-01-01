@@ -322,9 +322,9 @@ CREATE TABLE media.attachments (
   size_bytes             bigint NOT NULL CHECK (size_bytes BETWEEN 1 AND 26214400),   -- 25 MB
   sha256                 bytea,
   object_key             text NOT NULL UNIQUE,      -- incoming/{workspace}/{random}, after the check {workspace}/{random} (F09)
-  processed_object_key   text,
-  thumbnail_object_key   text,
-  width                  int,
+  processed_object_key   text,                      -- bucket media: {workspace}/{id}/image; NULL for a file that is no picture
+  thumbnail_object_key   text,                      -- bucket media: {workspace}/{id}/thumbnail (WebP, one still frame)
+  width                  int,                       -- of a picture as it is shown; set at the check, corrected by the processing
   height                 int,
   scan_status            text NOT NULL DEFAULT 'not_scanned' CHECK (scan_status IN ('not_scanned','clean','infected')),
   conversation_id        uuid,
@@ -335,12 +335,17 @@ CREATE TABLE media.attachments (
   ready_at               timestamptz,
   bound_at               timestamptz,
   deleted_at             timestamptz,
+  original_deleted_at    timestamptz,               -- the upload is gone: refused, or replaced by the processed copy (F09)
+  processed_size_bytes   bigint,                    -- of the processed copy; size_bytes is that of the upload
+  processing_timeouts    int NOT NULL DEFAULT 0, -- refused after three
   CHECK ((conversation_id IS NULL) = (message_seq IS NULL))
 );
 CREATE INDEX attachments_unbound_idx ON media.attachments (created_at)
   WHERE bound_at IS NULL AND status IN ('pending','uploaded','processing','ready');
 CREATE INDEX attachments_message_idx ON media.attachments (conversation_id, message_seq);
 CREATE INDEX attachments_uploader_idx ON media.attachments (uploader_id);
+CREATE INDEX attachments_leftover_idx ON media.attachments (id)
+  WHERE original_deleted_at IS NULL AND (status = 'rejected' OR processed_object_key IS NOT NULL);
 
 CREATE SCHEMA notification;
 CREATE TABLE notification.push_subscriptions (

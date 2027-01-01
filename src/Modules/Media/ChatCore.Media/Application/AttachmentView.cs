@@ -18,10 +18,10 @@ internal sealed record AttachmentView(
         attachment.Id,
         attachment.Status,
         attachment.Name,
-        attachment.DetectedMime ?? attachment.DeclaredMime,
-        attachment.SizeBytes,
-        Width: null, // Known after the processing (STORY-0702).
-        Height: null,
-        ScanStatus: "not_scanned",
-        HasThumbnail: false);
+        attachment.Mime,
+        attachment.ProcessedSizeBytes ?? attachment.SizeBytes, // What somebody would download.
+        attachment.Width,
+        attachment.Height,
+        attachment.ScanStatus,
+        attachment.HasThumbnail);
 }

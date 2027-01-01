@@ -25,6 +25,9 @@ internal static partial class LogFields
             ["Consumer"] = "consumer",
             ["Hook"] = "hook",
             ["Attempt"] = "attempt",
+            ["AttachmentId"] = "attachment_id",
+            ["ExitCode"] = "exit_code",
+            ["ProcessingResult"] = "processing_result", // "ready" or a reason of RejectReason.
             ["ErrorType"] = "error_type",
             ["StackTrace"] = "stack_trace",
         };

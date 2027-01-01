@@ -43,6 +43,8 @@ public class TestSystem(PostgreSqlFixture postgreSql, ValkeyServer valkey) : IAs
         await WriteSecretAsync("jwt_signing_keys", TestKey.SetOf(SigningKey));
         await WriteSecretAsync("objectstore_api_access_key", ObjectStorageFixture.Api.AccessKey);
         await WriteSecretAsync("objectstore_api_secret_key", ObjectStorageFixture.Api.SecretKey);
+        await WriteSecretAsync("objectstore_worker_access_key", ObjectStorageFixture.Worker.AccessKey);
+        await WriteSecretAsync("objectstore_worker_secret_key", ObjectStorageFixture.Worker.SecretKey);
         _database = await postgreSql.CreateDatabaseAsync(CancellationToken.None);
         await MigrationRunner.RunAsync(
             postgreSql.ConnectionString(_database, "app_migrator"),

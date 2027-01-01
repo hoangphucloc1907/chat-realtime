@@ -39,6 +39,7 @@ public sealed class ConfigurationTests
     [InlineData("api", "Public:FilesUrl", "Public__FilesUrl")]
     [InlineData("api", "ObjectStorage:Endpoint", "ObjectStorage__Endpoint")]
     [InlineData("api", "ObjectStorage:Region", "ObjectStorage__Region")]
+    [InlineData("worker", "ObjectStorage:Endpoint", "ObjectStorage__Endpoint")]
     [InlineData("gateway", "Gateway:AllowedOrigins", "Gateway__AllowedOrigins")]
     public void Missing_setting_stops_startup_and_is_named(string role, string key, string expected)
     {
@@ -54,6 +55,7 @@ public sealed class ConfigurationTests
     [InlineData("api", "cursor_hmac_key")]
     [InlineData("api", "jwt_signing_keys")]
     [InlineData("gateway", "redis_password")]
+    [InlineData("worker", "objectstore_worker_secret_key")]
     public void Missing_secret_stops_startup_and_is_named(string role, string secret)
     {
         using var host = new TestHost(role);

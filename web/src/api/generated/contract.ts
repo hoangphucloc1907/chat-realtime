@@ -671,7 +671,7 @@ export interface paths {
           "application/merge-patch+json": {
             /** Stored in NFC, with single spaces and none around it. Invisible characters and those that control the text direction are refused with the code `invalid_format`; joined emoji are allowed, and joiners where a script needs them. The length counts code points of the stored form */
             "display_name"?: string;
-            /** `null` removes the picture. Any other value is refused with the code `unsupported` until pictures can be uploaded (STORY-0702) */
+            /** `null` removes the picture. Otherwise an own attachment with the purpose `avatar` that is `ready`; refused with the code `not_ready` while it is processed, `rejected` when the processing has refused it, and `not_found` for everything else, also for the file of somebody else */
             "avatar_attachment_id"?: Schemas["Uuid"] | null;
             "locale"?: Schemas["Locale"];
             "presence_hidden"?: boolean;
@@ -3036,10 +3036,14 @@ export interface Schemas {
     "status": "pending" | "uploaded" | "processing" | "ready" | "rejected" | "deleted";
     "name"?: string;
     "mime"?: string;
+    /** Of the file that can be downloaded: for a picture that is ready the processed copy, otherwise the upload */
     "size_bytes"?: number;
+    /** Of a picture as it is shown, after its orientation was applied. Known since `uploaded`, so that a client can leave the right place before the picture is `ready`; null for other files, and for a picture whose file does not say it before it is processed */
     "width"?: number | null;
+    /** See width */
     "height"?: number | null;
     "scan_status"?: "not_scanned" | "clean" | "infected";
+    /** A small still picture (WebP) exists; also of a GIF */
     "has_thumbnail"?: boolean;
   };
   "ReactionSummary": {

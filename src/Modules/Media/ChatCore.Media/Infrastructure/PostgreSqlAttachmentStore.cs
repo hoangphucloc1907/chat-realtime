@@ -22,10 +22,7 @@ internal sealed class PostgreSqlAttachmentStore(
         VALUES (@id, @workspace, @uploader, @purpose, 'pending', @name, @mime, @size, @key)
         """;
 
-    private const string Find = """
-        SELECT id, workspace_id, uploader_id, purpose, status, original_name, declared_mime, detected_mime, size_bytes,
-               object_key, reject_reason
-          FROM media.attachments
+    private const string Find = AttachmentRow.Select + """
          WHERE id = @id AND uploader_id = @uploader AND (@workspace IS NULL OR workspace_id = @workspace)
         """;
 
@@ -34,7 +31,7 @@ internal sealed class PostgreSqlAttachmentStore(
         UPDATE media.attachments
            SET status = CASE WHEN @reason IS NULL THEN 'uploaded' ELSE 'rejected' END,
                uploaded_at = CASE WHEN @reason IS NULL THEN now() END,
-               reject_reason = @reason, detected_mime = @mime, object_key = @key
+               reject_reason = @reason, detected_mime = @mime, object_key = @key, width = @width, height = @height
          WHERE id = @id AND status = 'pending'
         """;
 
@@ -96,8 +93,9 @@ internal sealed class PostgreSqlAttachmentStore(
         FindAsync(id, uploaderId, (Guid?)workspaceId, cancellationToken);
 
     public async Task<bool> CompleteAsync(
-        Attachment attachment, string objectKey, string? detectedMime, string? rejectReason, CancellationToken cancellationToken)
+        Attachment attachment, CheckedFile file, CancellationToken cancellationToken)
     {
+        var (objectKey, detectedMime, rejectReason, size) = file;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using (var command = new NpgsqlCommand(Complete, connection, transaction))
@@ -106,6 +104,8 @@ internal sealed class PostgreSqlAttachmentStore(
             command.Parameters.AddWithValue("key", objectKey);
             AddNullable(command, "mime", NpgsqlDbType.Text, detectedMime);
             AddNullable(command, "reason", NpgsqlDbType.Text, rejectReason);
+            AddNullable(command, "width", NpgsqlDbType.Integer, size?.Width);
+            AddNullable(command, "height", NpgsqlDbType.Integer, size?.Height);
             if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
             {
                 return false;
@@ -139,22 +139,8 @@ internal sealed class PostgreSqlAttachmentStore(
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("uploader", uploaderId);
         AddNullable(command, "workspace", NpgsqlDbType.Uuid, workspaceId);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken) ? ToAttachment(reader) : null;
+        return await AttachmentRow.ReadAsync(command, cancellationToken);
     }
-
-    private static Attachment ToAttachment(NpgsqlDataReader row) => new(
-        row.GetGuid(0),
-        row.GetGuid(1),
-        row.GetGuid(2),
-        row.GetString(3),
-        row.GetString(4),
-        row.GetString(5),
-        row.GetString(6),
-        row.IsDBNull(7) ? null : row.GetString(7),
-        row.GetInt64(8),
-        row.GetString(9),
-        row.IsDBNull(10) ? null : row.GetString(10));
 
     private static void AddNullable(NpgsqlCommand command, string name, NpgsqlDbType type, object? value) =>
         command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value ?? DBNull.Value });

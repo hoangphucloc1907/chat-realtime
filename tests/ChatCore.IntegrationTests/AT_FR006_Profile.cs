@@ -104,7 +104,9 @@ public sealed class AT_FR006_Profile(AccountSystem accounts)
     [InlineData("""{"presence_hidden":null}""", "/presence_hidden", "required")]
     [InlineData("""{"presence_hidden":"true"}""", "/presence_hidden", "invalid_format")]
     [InlineData("""{"push_preview_enabled":1}""", "/push_preview_enabled", "invalid_format")]
-    [InlineData("""{"avatar_attachment_id":"0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e5f"}""", "/avatar_attachment_id", "unsupported")]
+    [InlineData("""{"avatar_attachment_id":"0193b0e4-7c1a-7d32-9f0e-2a5b1c3d4e5f"}""", "/avatar_attachment_id", "not_found")]
+    [InlineData("""{"avatar_attachment_id":"cat.jpg"}""", "/avatar_attachment_id", "invalid_format")]
+    [InlineData("""{"avatar_attachment_id":7}""", "/avatar_attachment_id", "invalid_format")]
     public async Task Invalid_field_is_named_and_nothing_changes(string body, string field, string code)
     {
         var user = await accounts.SignInNewAsync();

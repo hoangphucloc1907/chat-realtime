@@ -55,6 +55,14 @@ const allowed = {
     npm: { 'a/node_modules/caniuse-lite': { license: 'CC-BY-4.0', dev } },
   },
   'OFL font at run time': { npm: { '@fontsource/some-font': { license: 'OFL-1.1' } } },
+  'libvips, a native library (ADR-0012)': {
+    nuget: [
+      {
+        name: 'NetVips.Native.linux-x64',
+        metadata: '<license type="expression">LGPL-3.0-or-later</license>',
+      },
+    ],
+  },
   'NuGet MIT': { nuget: [{ name: 'A.B', metadata: mit }] },
   'CycleDetection 2.0.0 in tests': {
     nuget: [{ name: 'CycleDetection', version: '2.0.0', metadata: mit, project: 'tests/T' }],
@@ -103,6 +111,14 @@ const blocked = {
   'NuGet GPL': [
     { nuget: [{ name: 'A', metadata: '<license type="expression">GPL-2.0-only</license>' }] },
     'GPL-2.0-only',
+  ],
+  'LGPL on another package': [
+    {
+      nuget: [
+        { name: 'NetVips.Other', metadata: '<license type="expression">LGPL-3.0-or-later</license>' },
+      ],
+    },
+    'LGPL-3.0-or-later',
   ],
   'NuGet licence in a file': [
     { nuget: [{ name: 'A', metadata: '<license type="file">LICENSE</license>' }] },

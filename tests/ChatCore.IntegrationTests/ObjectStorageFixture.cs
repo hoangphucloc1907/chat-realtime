@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Amazon.Runtime;
 using Amazon.S3;
 using ChatCore.IntegrationTests;
@@ -22,10 +24,14 @@ public sealed class ObjectStorageFixture : IAsyncDisposable
         "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c";
 
     private const int Port = 9000;
+    private const int AdminPort = 3903;
     private const string AdminToken = "test-only";
 
     public static readonly (string AccessKey, string SecretKey) Api = ($"GK{new string('a', 24)}", new string('1', 64));
     public static readonly (string AccessKey, string SecretKey) Worker = ($"GK{new string('b', 24)}", new string('2', 64));
+
+    /// <summary>For the tests alone: reads both buckets, to see what is really there.</summary>
+    public static readonly (string AccessKey, string SecretKey) Reader = ($"GK{new string('c', 24)}", new string('4', 64));
 
     private readonly SemaphoreSlim _starting = new(1);
     private bool _isStarted;
@@ -113,10 +119,35 @@ public sealed class ObjectStorageFixture : IAsyncDisposable
             .WithEnvironment("GARAGE_ADMIN_TOKEN", AdminToken)
             .WithResourceMapping(await ReadAsync("garage.toml"), FilePath.Of("/etc/garage.toml"))
             .WithPortBinding(Port, assignRandomHostPort: true)
+            .WithPortBinding(AdminPort, assignRandomHostPort: true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("/garage", "status"))
             .Build();
         await _garage.StartAsync();
         await RunInitAsync();
+        await AddReaderAsync();
+    }
+
+    private async Task AddReaderAsync()
+    {
+        using var admin = new HttpClient { BaseAddress = new Uri($"http://{_garage!.Hostname}:{_garage.GetMappedPublicPort(AdminPort)}") };
+        admin.DefaultRequestHeaders.Authorization = new("Bearer", AdminToken);
+        await PostAsync("ImportKey", new { name = "reader", accessKeyId = Reader.AccessKey, secretAccessKey = Reader.SecretKey });
+        foreach (var bucket in (string[])["uploads", "media"])
+        {
+            var id = (await admin.GetFromJsonAsync<JsonElement>($"/v2/GetBucketInfo?globalAlias={bucket}")).GetProperty("id").GetString();
+            await PostAsync("AllowBucketKey", new
+            {
+                bucketId = id,
+                accessKeyId = Reader.AccessKey,
+                permissions = new { read = true, write = false, owner = false },
+            });
+        }
+
+        async Task PostAsync(string operation, object body)
+        {
+            using var response = await admin.PostAsJsonAsync($"/v2/{operation}", body);
+            response.EnsureSuccessStatusCode();
+        }
     }
 
     /// <summary>With the line ends of the containers, whatever Git has made of them.</summary>

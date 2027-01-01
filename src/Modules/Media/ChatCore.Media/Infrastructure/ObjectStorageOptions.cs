@@ -6,8 +6,6 @@ namespace ChatCore.Media.Infrastructure;
 internal sealed class ObjectStorageOptions
 {
     public const string Section = "ObjectStorage";
-    public const string AccessKeySecret = "objectstore_api_access_key";
-    public const string SecretKeySecret = "objectstore_api_secret_key";
 
     /// <summary>How the application reaches the storage.</summary>
     public string Endpoint { get; set; } = "";
@@ -20,6 +18,9 @@ internal sealed class ObjectStorageOptions
 internal sealed class ObjectStorageBuckets
 {
     public string Uploads { get; set; } = "uploads";
+
+    /// <summary>Processed copies.</summary>
+    public string Media { get; set; } = "media";
 }
 
 /// <summary>The settings under <c>Public</c> that concern files.</summary>
@@ -33,7 +34,7 @@ internal sealed class PublicFilesOptions
     public string AppUrl { get; set; } = "";
 }
 
-internal sealed class ObjectStorageOptionsValidator(ISecretSource secrets) : IValidateOptions<ObjectStorageOptions>
+internal sealed class ObjectStorageOptionsValidator(ISecretSource secrets, StorageKey key) : IValidateOptions<ObjectStorageOptions>
 {
     public ValidateOptionsResult Validate(string? name, ObjectStorageOptions options)
     {
@@ -48,7 +49,7 @@ internal sealed class ObjectStorageOptionsValidator(ISecretSource secrets) : IVa
             errors.Add("ObjectStorage__Region is required.");
         }
 
-        errors.AddRange(((string[])[ObjectStorageOptions.AccessKeySecret, ObjectStorageOptions.SecretKeySecret])
+        errors.AddRange(((string[])[key.AccessKey, key.SecretKey])
             .Where(secret => secrets.Find(secret) is null)
             .Select(secret => $"The secret {secret} is missing."));
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);

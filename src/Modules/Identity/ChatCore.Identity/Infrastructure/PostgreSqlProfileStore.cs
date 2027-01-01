@@ -34,7 +34,7 @@ internal sealed class PostgreSqlProfileStore(NpgsqlDataSource database, IOutboxW
         var updated = current with
         {
             DisplayName = change.DisplayName ?? current.DisplayName,
-            AvatarAttachmentId = change.RemovesAvatar ? null : current.AvatarAttachmentId,
+            AvatarAttachmentId = change.Avatar is { } avatar ? avatar.AttachmentId : current.AvatarAttachmentId,
             Locale = change.Locale ?? current.Locale,
             IsPresenceHidden = change.IsPresenceHidden ?? current.IsPresenceHidden,
             IsPushPreviewEnabled = change.IsPushPreviewEnabled ?? current.IsPushPreviewEnabled,
@@ -56,7 +56,7 @@ internal sealed class PostgreSqlProfileStore(NpgsqlDataSource database, IOutboxW
             command.Parameters.AddWithValue("user", userId);
             command.Parameters.AddWithValue("name", updated.DisplayName);
             command.Parameters.AddWithValue(
-                "avatar", NpgsqlDbType.Uuid, updated.AvatarAttachmentId is { } avatar ? avatar : DBNull.Value);
+                "avatar", NpgsqlDbType.Uuid, updated.AvatarAttachmentId is { } picture ? picture : DBNull.Value);
             command.Parameters.AddWithValue("locale", updated.Locale);
             command.Parameters.AddWithValue("hidden", updated.IsPresenceHidden);
             command.Parameters.AddWithValue("preview", updated.IsPushPreviewEnabled);

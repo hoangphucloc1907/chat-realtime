@@ -395,7 +395,7 @@ paths:
               type: object
               properties:
                 display_name: { type: string, minLength: 1, maxLength: 64, description: 'Stored in NFC, with single spaces and none around it. Invisible characters and those that control the text direction are refused with the code `invalid_format`; joined emoji are allowed, and joiners where a script needs them. The length counts code points of the stored form' }
-                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }], description: '`null` removes the picture. Any other value is refused with the code `unsupported` until pictures can be uploaded (STORY-0702)' }
+                avatar_attachment_id: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Uuid' }, { type: 'null' }], description: '`null` removes the picture. Otherwise an own attachment with the purpose `avatar` that is `ready`; refused with the code `not_ready` while it is processed, `rejected` when the processing has refused it, and `not_found` for everything else, also for the file of somebody else' }
                 locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
                 presence_hidden: { type: boolean }
                 push_preview_enabled: { type: boolean }
@@ -1115,7 +1115,9 @@ paths:
       operationId: completeAttachment
       summary: Report upload completion; the server checks size and magic bytes
       description: |
-        Only the uploader. Safe to repeat: the answer stays the same. `415`: the content is not of the declared type or of
+        Only the uploader. Safe to repeat: the result of this check stays the same, and `status` is the current one, which can
+        be `ready`, or `rejected` when the processing has refused the file since. Of a picture the answer already has `width` and
+        `height`, as far as the head of the file says them. `415`: the content is not of the declared type or of
         one that is allowed; the file is deleted. `422` `attachment.not_uploaded`: nothing has arrived yet; upload it and
         report again.
       responses:

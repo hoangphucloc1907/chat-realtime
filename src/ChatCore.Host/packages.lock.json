@@ -138,6 +138,7 @@
         "type": "Project",
         "dependencies": {
           "ChatCore.Identity.Contracts": "[1.0.0, )",
+          "ChatCore.Media.Contracts": "[1.0.0, )",
           "ChatCore.Platform": "[1.0.0, )",
           "MailKit": "[5.2.0, )",
           "Microsoft.IdentityModel.JsonWebTokens": "[8.26.0, )",
@@ -147,6 +148,14 @@
       },
       "chatcore.identity.contracts": {
         "type": "Project"
+      },
+      "chatcore.imageprocessor": {
+        "type": "Project",
+        "dependencies": {
+          "NetVips": "[3.2.0, )",
+          "NetVips.Native.linux-x64": "[8.18.8, )",
+          "NetVips.Native.win-x64": "[8.18.8, )"
+        }
       },
       "chatcore.media": {
         "type": "Project",
@@ -267,6 +276,24 @@
         "dependencies": {
           "Microsoft.IdentityModel.Tokens": "8.26.0"
         }
+      },
+      "NetVips": {
+        "type": "CentralTransitive",
+        "requested": "[3.2.0, )",
+        "resolved": "3.2.0",
+        "contentHash": "ixVatHjsFBBvtKXYwH8jz8nF6OQIhl2e/P0N8ByGaZrlPu9VvcVQxX9zBQ13L8fUpMzKv1WXUybqW8wXZdFsCg=="
+      },
+      "NetVips.Native.linux-x64": {
+        "type": "CentralTransitive",
+        "requested": "[8.18.8, )",
+        "resolved": "8.18.8",
+        "contentHash": "yC78kI+mGIocbxcPJXXbPoOTmZtpSpGxust7EX6MqBWa94q6TJccBrYG8FpEqw8nKL6FJ7xA9AcsnBL94smnsw=="
+      },
+      "NetVips.Native.win-x64": {
+        "type": "CentralTransitive",
+        "requested": "[8.18.8, )",
+        "resolved": "8.18.8",
+        "contentHash": "IVtZit2XSYwHQdhCdPWQBGMp/BxUC1qy8RFaDRr7ObLoiJdYqdW1Zl5wcghPl4smENI7bWdAJDZw6WA7ZQeBGQ=="
       },
       "Npgsql": {
         "type": "CentralTransitive",

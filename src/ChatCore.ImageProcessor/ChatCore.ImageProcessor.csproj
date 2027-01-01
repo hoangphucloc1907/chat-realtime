@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Decodes and encodes one picture and ends (ADR-0012, TH-27). A program of its own, started by the worker for each
+       picture: a file that crashes the decoder or takes too long ends only this process. The only place with NetVips. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <!-- libvips and what it bundles: LGPL and others, an unmodified library that is loaded at run time
+       (THIRD-PARTY-NOTICES.md). linux-x64 for the image, win-x64 for development. -->
+  <ItemGroup>
+    <PackageReference Include="NetVips" />
+    <PackageReference Include="NetVips.Native.linux-x64" />
+    <PackageReference Include="NetVips.Native.win-x64" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
