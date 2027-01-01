@@ -76,14 +76,17 @@ test('a group is muted in three clicks; it still arrives and counts, and only my
   await expect(row(page)).toContainText('Muted');
   await expect(row(phone)).toContainText('Muted', LIVE);
 
+  await page.goto('/new'); // Or it would be read there.
   await write(ofThu, 'Mình đặt phòng rồi nhé');
   await expect(row(phone)).toContainText('Mình đặt phòng rồi nhé', LIVE);
-  await expect(row(phone)).toContainText('unread messages');
+  await expect(row(phone)).toContainText('unread message');
   await expect(row(phone)).toContainText('Muted');
   await expect(row(ofThu)).not.toContainText('Muted');
   expect(await mutedUntil(request, thu)).toBeNull();
   expect(await mutedUntil(request, anh)).toBe('infinity');
 
+  await row(page).click();
+  await toDetails(page).click();
   await button(page, 'Turn notifications on again').click();
   await expect(button(page, 'Mute')).toBeVisible();
   await expect(row(phone)).not.toContainText('Muted', LIVE);
@@ -99,7 +102,8 @@ for (const wrong of [-5, 5]) {
     page,
     request,
   }) => {
-    const { anh, openAs } = await meet(request);
+    const { anh, say, openAs } = await meet(request);
+    await say('Chào');
     await page.clock.install({ time: Date.now() + wrong * HOUR });
     await page.setViewportSize(wide);
     await openAs(page, anh);
@@ -154,7 +158,8 @@ test('a change that fails says so and changes nothing, and one whose answer is l
   page,
   request,
 }) => {
-  const { anh, openAs } = await meet(request);
+  const { anh, say, openAs } = await meet(request);
+  await say('Chào');
   await page.setViewportSize(wide);
   await openAs(page, anh);
   await toDetails(page).click();
@@ -180,7 +185,8 @@ test('details that were asked for by their address: not of a conversation that i
   page,
   request,
 }) => {
-  const { id, anh, openAs } = await meet(request);
+  const { id, anh, say, openAs } = await meet(request);
+  await say('Chào');
   await page.setViewportSize({ width: 390, height: 780 });
   await openAs(page, anh);
   await page.goto(`/c/${id}?panel=mute`);

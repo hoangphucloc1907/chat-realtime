@@ -43,8 +43,6 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const hasPush = usePush().status !== 'none';
   const open = isOpenable(panel.open, pathname, hasPush) ? panel.open : null;
   const isCovered = !useFitsPanel() && open !== null;
-  // In the place of the conversation it is the main part of the page; that one is hidden meanwhile.
-  const PanelPlace = isCovered ? 'main' : 'div';
 
   useEffect(followVisibleHeight, []);
 
@@ -105,7 +103,9 @@ function Chat({ me }: { me: Schema<'Me'> }) {
             </Covered>
           </main>
           {open !== null && (
-            <PanelPlace className={styles.panel}>
+            // In the place of the conversation it is the main part of the page; that one is hidden meanwhile. Always the
+            // same element, so that it stays as it is when the window crosses this width.
+            <div className={styles.panel} role={isCovered ? 'main' : undefined}>
               <ErrorBoundary key={open}>
                 {open === 'notifications' ? (
                   <Panel title={tPush('title')} onClose={panel.close}>
@@ -115,7 +115,7 @@ function Chat({ me }: { me: Schema<'Me'> }) {
                   <Details isMuteOpen={open === 'mute'} onClose={panel.close} />
                 )}
               </ErrorBoundary>
-            </PanelPlace>
+            </div>
           )}
         </div>
       </div>
