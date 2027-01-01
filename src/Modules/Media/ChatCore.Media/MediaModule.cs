@@ -53,6 +53,8 @@ public static class MediaModule
                     LeftoverKind.Upload,
                     (Func<Leftover, CancellationToken, Task>)((leftover, token) => storage.DeleteAsync(leftover.ObjectKey, token)));
             });
+            services.AddSingleton<OrphanSweep>();
+            services.AddHostedService(provider => provider.GetRequiredService<OrphanSweep>());
         }
 
         if (role is AppRole.Worker)
@@ -66,6 +68,8 @@ public static class MediaModule
                 events => events
                     .On<MessageCreatedV1>(MessageCreatedV1.EventType)
                     .On<UserProfileUpdatedV1>(UserProfileUpdatedV1.EventType));
+            services.AddSingleton<UnattachedCleanup>();
+            services.AddHostedService(provider => provider.GetRequiredService<UnattachedCleanup>());
             services.AddSingleton<IHostedService>(provider =>
             {
                 var files = provider.GetRequiredService<IProcessedFiles>();

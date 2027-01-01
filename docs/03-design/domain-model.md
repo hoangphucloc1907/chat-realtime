@@ -197,7 +197,7 @@ stateDiagram-v2
 | ID | Invariant |
 |---|---|
 | `INV-30` | An attachment is attached to at most one message (`conversation_id`, `message_seq`) |
-| `INV-31` | Download right = right to read the message it is attached to (`INV-13`); an unattached attachment can be read only by its uploader |
+| `INV-31` | Download right = right to read the message it is attached to (`INV-13`); an unattached attachment can be read only by its uploader. **Addition for profile pictures (STORY-0703, proposed by the EM/PO on 2027-01-01):** whoever may see a person, because they share a conversation or find them by their exact username, may read that person's *current* picture. An earlier picture can no longer be read by others. One place decides it (`FileRights`), so that blocking (STORY-0901) changes only that |
 | `INV-32` | Only when `detected_mime` is on the allowlist (`BR-012`) can it move to `uploaded` |
 
 ## 6. Notification, Presence, Trust & Safety, Search, Analytics

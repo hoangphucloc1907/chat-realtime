@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using Amazon.S3;
+using ChatCore.Media.Application;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ChatCore.IntegrationTests;
 
@@ -413,6 +416,91 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
         Assert.Equal("attachment", file.Content.Headers.ContentDisposition?.DispositionType);
         Assert.Equal(name, file.Content.Headers.ContentDisposition?.FileNameStar);
         Assert.Equal(_pdf, await file.Content.ReadAsByteArrayAsync(Token));
+    }
+
+    /// <summary>RV-008: the event of the message is late, and the cleanup comes first.</summary>
+    [Fact]
+    public async Task Cleanup_deletes_what_belongs_to_nothing_and_nothing_else()
+    {
+        var (alice, bob) = (User.Create(), User.Create());
+        var conversation = await System.CreateConversationAsync(alice.Id, bob.Id);
+        var unused = await files.ReadyAsync(alice, Pictures.Of(40, 30, ".jpg"), "image/jpeg");
+        var young = await files.ReadyAsync(alice, _pdf, "application/pdf");
+        var avatar = await files.ReadyAsync(alice, Pictures.Of(40, 30, ".jpg"), "image/jpeg", "avatar");
+        var sent = await files.ReadyAsync(alice, _pdf, "application/pdf");
+        using var created = await System.CallAsync(
+            HttpMethod.Post, "/v1/attachments", alice, new { name = "x", size_bytes = 5, mime = "text/plain", purpose = "message" }, api: files.Uploads.Api);
+        var answer = await FLOW_F02_SendAcrossGateways.ReadAsync(created);
+        var pending = answer.GetProperty("attachment").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, await Uploads.SendAsync(answer.GetProperty("upload"), "never"u8.ToArray()));
+        // Their events never come.
+        await System.ExecuteAsync("CREATE RULE silent AS ON INSERT TO platform.outbox_events DO INSTEAD NOTHING");
+        try
+        {
+            await SentAsync(alice, conversation, Body(sent, "file"));
+            await System.ExecuteAsync($"UPDATE identity.users SET avatar_attachment_id = '{avatar}' WHERE id = '{alice.Id}'");
+        }
+        finally
+        {
+            await System.ExecuteAsync("DROP RULE silent ON platform.outbox_events");
+        }
+
+        var incoming = (await files.ColumnAsync(pending, "object_key"))!;
+        Assert.True(await files.ExistsAsync("uploads", incoming));
+        await System.ExecuteAsync(
+            $"UPDATE media.attachments SET created_at = now() - interval '25 hours' WHERE id IN ('{unused}', '{avatar}', '{sent}', '{pending}')");
+
+        var cleanup = files.Worker.Services.GetRequiredService<UnattachedCleanup>();
+        await cleanup.RunAsync(Token);
+        Assert.Equal(0, await cleanup.RunAsync(Token)); // Nothing is looked at twice.
+
+        foreach (var (id, status) in new[]
+            { (unused, "deleted"), (pending, "deleted"), (young, "ready"), (avatar, "ready"), (sent, "ready") })
+        {
+            Assert.Equal(status, await files.ColumnAsync(id, "status"));
+        }
+
+        Assert.Equal("1", await files.ColumnAsync(sent, "message_seq"));
+        await AssertReadableAsync(bob, sent, true);
+        Assert.Null(await files.ColumnAsync(unused, "original_name"));
+        await files.WaitForAsync(unused, "copies_deleted_at IS NOT NULL", "true");
+        await files.WaitForAsync(pending, "original_deleted_at IS NOT NULL", "true");
+        Assert.False(await files.ExistsAsync("media", ObjectKeys.Processed(TestSystem.WorkspaceId, unused)));
+        Assert.False(await files.ExistsAsync("media", ObjectKeys.Thumbnail(TestSystem.WorkspaceId, unused)));
+        Assert.False(await files.ExistsAsync("uploads", incoming));
+    }
+
+    [Fact]
+    public async Task Objects_that_no_record_names_go_after_two_days()
+    {
+        var alice = User.Create();
+        var kept = await files.ReadyAsync(alice, _pdf, "application/pdf");
+        var key = (await files.ColumnAsync(kept, "object_key"))!;
+        var orphans = new[] { $"incoming/{TestSystem.WorkspaceId}/{Cluster.NewId():N}", $"{TestSystem.WorkspaceId}/{Cluster.NewId():N}" };
+        using (var client = files.Storage.Connect(ObjectStorageFixture.Api))
+        {
+            foreach (var orphan in orphans)
+            {
+                await client.PutObjectAsync(new() { BucketName = "uploads", Key = orphan, ContentBody = "x" }, Token);
+            }
+        }
+
+        var clock = new MovedClock();
+        var api = System.Start(
+            "api", services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)), files.Settings);
+        var sweep = api.Services.GetRequiredService<OrphanSweep>();
+        await sweep.RunAsync(Token);
+        Assert.True(await files.ExistsAsync("uploads", orphans[0]));
+
+        clock.Move(TimeSpan.FromHours(49).TotalSeconds);
+        await sweep.RunAsync(Token);
+
+        foreach (var orphan in orphans)
+        {
+            Assert.False(await files.ExistsAsync("uploads", orphan));
+        }
+
+        Assert.True(await files.ExistsAsync("uploads", key));
     }
 
     [Fact]

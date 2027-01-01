@@ -52,6 +52,7 @@ related:
 | `EVT-020` | `chatcore.media.attachment.uploaded.v1` | Media | `complete` passed the checks | `AttachmentUploadedV1` | Media worker (scanning, image processing) |
 | `EVT-021` | `chatcore.media.attachment.ready.v1` | Media | Processing completed | `AttachmentReadyV1` | Messaging (fan-out `message.updated` with `change = attachments` if attached to a message) |
 | `EVT-022` | `chatcore.media.attachment.rejected.v1` | Media | Rejected during processing | `AttachmentRejectedV1` | Messaging (as above) |
+| `EVT-023` | `chatcore.media.attachment.unavailable.v1` | Media | A message names a file that belongs to an earlier message or was deleted (`INV-30`) | `AttachmentUnavailableV1` | Messaging (as above) |
 | `EVT-030` | `chatcore.trust.user.blocked.v1` | Trust & Safety | User blocked | `UserBlockedV1` | Presence (removes presence subscriptions between the two people) |
 | `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
 | `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
@@ -61,14 +62,17 @@ related:
 | `EVT-036` | `chatcore.identity.user.password_reset_requested.v1` | Identity | Somebody entered an email to reset a forgotten password (`FR-005`). Written for every request: `user_id` is `null`, and the subject a new ID, when no account has the email (TH-11) | `UserPasswordResetRequestedV1` | Identity (active account whose password has not changed since: sends the link) |
 | `EVT-037` | `chatcore.identity.user.password_changed.v1` | Identity | The password was reset or changed (`FR-005`, `FR-009`) | `UserPasswordChangedV1` | Identity (tells the owner) |
 
-Numbers `EVT-019`, `EVT-023`–`029` are left free for later events in the same groups.
+`attachment.ready` and `attachment.rejected` come again with the place of the message when the file was processed before it was attached (F09). `attachment_ids` of `EVT-015` is always empty so far: the send pipeline does not know the types, and the blocks of `content` name the files.
+
+`EVT-019` and the numbers after `EVT-023` up to 29 are left free for later events in the same groups.
 
 ## 3. Consumers and consumer groups
 
 | Consumer (group) | Role | Stream | Idempotency | Notes |
 |---|---|---|---|---|
 | `notification` | worker | `events:messaging` | By `(user_id, conversation_id, seq)` | Decides on push per `BR-020` |
-| `media-binding` | worker | `events:messaging` | Conditional update `bound_at IS NULL` | ADR-0012 (`RV-008`) |
+| `media-binding` | worker | `events:messaging`, `events:identity` | The row of the file is locked; a file with this place already is left alone | ADR-0012 (`RV-008`). `EVT-015`: attaches the files of a message. `EVT-003` with `avatar`: the current picture belongs to the person, earlier ones to nothing |
+| `message-attachments` | worker | `events:media` | Reads the current state; nothing changes when it is stored already | `EVT-021`, `EVT-022`, `EVT-023` with a place: changes the message and sends `message.updated` (F09) |
 | `media-processing`, `media-processing-gif` | worker | `events:media` | By attachment state; the keys of the copies follow from the ID | `EVT-020`: scanning, image processing (F09); the second one only for GIFs, which take far longer. Flag `media.processing`, read at startup |
 | `search-indexer` | worker | `events:messaging` | Upsert by `(conversation_id, seq)` | Could; behind flag `search.messages` |
 | `fanout-repair` | worker | `events:messaging` | Clients deduplicate by `seq` | ADR-0005 §6; reads the message again, so an event never brings back what was recalled. Flag `messaging.fanout_repair`, read at startup |
