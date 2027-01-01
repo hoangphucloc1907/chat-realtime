@@ -42,3 +42,6 @@ Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
     requestAnimationFrame(() => this.dispatchEvent(new Event('scroll')));
   },
 });
+
+// Without one the app keeps the height of the window; e2e/installable.e2e.ts has the keyboard that lies over it.
+Object.defineProperty(window, 'visualViewport', { value: null });
