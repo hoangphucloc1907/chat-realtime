@@ -70,6 +70,14 @@ test('a picture with a caption and a file arrive, open and can be saved (UJ-05)'
   const [saved] = await Promise.all([ofThu.waitForEvent('download'), file.click()]);
   expect(saved.suggestedFilename()).toMatch(/^Kế hoạch .cuối.\.pdf$/);
   expect(statSync(await saved.path()).size).toBe(500_009);
+  // A storage that fails does not take the page, with what is written there.
+  await write(ofThu).fill('Not sent yet');
+  await ofThu.route(toStorage('uploads'), (route) => route.fulfill({ status: 500, body: 'x' }));
+  const answered = ofThu.waitForResponse((answer) => answer.status() === 500);
+  await file.click();
+  await answered;
+  await ofThu.waitForTimeout(500);
+  await expect(write(ofThu)).toHaveValue('Not sent yet');
   // Nobody is warned of their own file.
   await expect(log(page).getByRole('button', { name: /Kế hoạch/ })).not.toContainText('viruses');
 });

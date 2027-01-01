@@ -411,6 +411,24 @@ describe('files in the queue (FR-050, FR-044)', () => {
     expect(server.contents()).toEqual([['Next']]);
   });
 
+  test('cancelled in the moment before its message is sent: it is not sent', async () => {
+    const server = createServer();
+    const sent = await signIn(server.routes);
+    const { engine } = openTab();
+    await engine.loadInbox();
+    const { store } = engine;
+    const change = store.changePending.bind(store);
+    vi.spyOn(store, 'changePending').mockImplementation(async (order, next) => {
+      const [waiting] = await store.pending_messages.toArray();
+      if (waiting?.file?.id !== undefined) await engine.discard(waiting.client_msg_id);
+      return change(order, next);
+    });
+    await engine.send('c1', '', [pdf()]);
+    await untilEmpty();
+    expect(countOf(sent, server.complete('f1'))).toBe(1);
+    expect(countOf(sent, SEND)).toBe(0);
+  });
+
   test('a file that waited so long that the server has deleted it is uploaded again', async () => {
     const server = createServer();
     const sent = await signIn({
@@ -429,6 +447,94 @@ describe('files in the queue (FR-050, FR-044)', () => {
     await untilEmpty();
     expect(countOf(sent, SEND)).toBe(2);
     expect(server.stored[0]?.content).toEqual([{ type: 'attachment', attachment_id: 'f2' }]);
+  });
+
+  const refusing =
+    (
+      server: ReturnType<typeof createServer>,
+      isRefused: (body: string) => boolean,
+    ): Routes[string] =>
+    (request, body) =>
+      isRefused(JSON.stringify(body))
+        ? problem(400, {
+            code: 'validation_error',
+            errors: [{ pointer: '/content/0/attachment_id', code: 'not_found', detail: '' }],
+          })
+        : (server.routes[SEND]?.(request, body) ?? Response.error());
+
+  test('a server that never finds the file gets it three times, and then the user decides', async () => {
+    const server = createServer();
+    await signIn({
+      ...server.routes,
+      [SEND]: refusing(server, (body) => body.includes('attachment')),
+    });
+    const { engine } = openTab();
+    await engine.loadInbox();
+    await engine.send('c1', '', [pdf()]);
+    await engine.send('c1', 'Next');
+    await until(() => {
+      expect(server.contents()).toEqual([['Next']]);
+    });
+    expect(server.files).toHaveLength(3);
+    const [refused] = await engine.store.pending_messages.toArray();
+    expect(refused).toMatchObject({ isRefused: true, problem: { code: 'upload.refused' } });
+  });
+
+  test('cancelled during the second upload: the file is not sent', async () => {
+    const server = createServer();
+    await signIn({ ...server.routes, [SEND]: refusing(server, (body) => body.includes('"f1"')) });
+    const { engine } = openTab();
+    await engine.loadInbox();
+    FakeUpload.answer = null;
+    const [key = ''] = await engine.send('c1', '', [pdf()]);
+    await until(() => {
+      expect(FakeUpload.all).toHaveLength(1);
+    });
+    FakeUpload.last.end(204);
+    await until(() => {
+      expect(FakeUpload.all).toHaveLength(2);
+    });
+    await engine.discard(key);
+    await untilEmpty();
+    expect(FakeUpload.last.isAborted).toBe(true);
+    expect(server.stored).toHaveLength(0);
+  });
+
+  test('a lost network before does not count when the storage refuses a form once', async () => {
+    const server = createServer();
+    await signIn(server.routes);
+    FakeUpload.answer = null;
+    const { engine } = openTab();
+    await engine.loadInbox();
+    await engine.send('c1', '', [pdf()]);
+    for (const [index, answer] of (['lost', 'lost', 'lost', 403, 204] as const).entries()) {
+      await until(() => {
+        expect(FakeUpload.all).toHaveLength(index + 1);
+      });
+      FakeUpload.last.end(answer);
+    }
+    await untilEmpty();
+    expect(server.contents()).toEqual([['plan.pdf']]);
+  });
+
+  test('what is found out about a picture later does not bring back an earlier state', async () => {
+    const server = createServer();
+    await signIn(server.routes);
+    FakeUpload.answer = null;
+    const { engine } = openTab();
+    await engine.loadInbox();
+    const unknown = { ...pdf('lake.jpg'), mime: 'image/jpeg' };
+    const [key = ''] = await engine.send('c1', '', [unknown]);
+    await until(() => {
+      expect(FakeUpload.all).toHaveLength(1);
+    });
+    await engine.addPreview(key, { width: 600, height: 400, image: blob('small') });
+    const [waiting] = await engine.store.pending_messages.toArray();
+    expect(waiting?.file).toMatchObject({ width: 600, height: 400 });
+    FakeUpload.last.end(204);
+    await untilEmpty();
+    await engine.addPreview(key, { width: 600, height: 400, image: blob('small') });
+    expect(await isEmpty(engine.store)).toBe(true);
   });
 
   test('all of it is stored or nothing, also when the disk is full', async () => {

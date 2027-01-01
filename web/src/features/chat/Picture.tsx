@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useEngine } from '../../data/engine';
 import { usePictureLink } from '../../data/files';
 import type { Conversation } from '../../data/inbox';
 import styles from './Picture.module.css';
@@ -38,15 +39,20 @@ export function Picture({
       {url !== null ? (
         <img src={url} alt="" />
       ) : (
-        pictureId != null && <Stored key={pictureId} id={pictureId} />
+        pictureId != null && <Stored key={pictureId} id={pictureId} personId={id} />
       )}
     </span>
   );
 }
 
 /** Over the initials as soon as its address is known. */
-function Stored({ id }: { id: string }) {
+function Stored({ id, personId }: { id: string; personId: string }) {
+  const { renewPerson } = useEngine();
   const { url, renew } = usePictureLink(id, 'thumbnail');
+  const isGone = url === null;
+  useEffect(() => {
+    if (isGone) renewPerson(personId, id);
+  }, [isGone, renewPerson, personId, id]);
   /** An address that did not load. Once more with another one: it may have expired on the way. */
   const [failed, setFailed] = useState<string | null>(null);
   if (url == null || url === failed) return null;

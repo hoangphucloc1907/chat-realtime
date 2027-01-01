@@ -1,9 +1,21 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import type { FileInfo } from '../api/files';
-import { direct, id, INBOX, list, message, open, page, pass, startAsChatUser } from '../test/chat';
+import {
+  direct,
+  group,
+  id,
+  INBOX,
+  list,
+  message,
+  NOW,
+  open,
+  page,
+  pass,
+  startAsChatUser,
+} from '../test/chat';
 import type { Message } from '../test/chat';
-import { ME, problem, type serve } from '../test/server';
+import { fieldProblem, ME, problem, type serve } from '../test/server';
 import { file, FakeUpload, startStorage } from '../test/storage';
 
 // Pictures and files on screen (STORY-0704, design.md §3). Their way through the queue: sync/files.test.ts; with the real
@@ -63,9 +75,8 @@ const linked = () => (_: Request, body: unknown) => {
 
 function start(messages: Message[], routes: Routes = {}) {
   startStorage();
-  const conversation = direct(1, 'Minh Thư', messages.at(-1));
   return open(`/c/${id(1)}`, {
-    [INBOX]: () => page([conversation]),
+    [INBOX]: () => page([direct(1, 'Minh Thư', messages.at(-1))]),
     [`GET /v1/conversations/${id(1)}/messages`]: () =>
       Response.json({ items: messages, has_more_before: false, has_more_after: false }),
     [LINKS]: linked(),
@@ -180,7 +191,107 @@ describe('messages with files', () => {
   });
 });
 
+describe('links and people', () => {
+  test('pictures on screen stay as they are when another one comes after their links have expired', async () => {
+    const messages = [withFile(picture)];
+    const { sent } = await start(messages, {});
+    const asked = () =>
+      sent
+        .filter(({ route }) => route === LINKS)
+        .map(({ body }) => (body as { items: { attachment_id: string }[] }).items)
+        .map((items) => items.map(({ attachment_id }) => attachment_id));
+    await waitFor(() => {
+      expect(asked()).toEqual([[FILE]]);
+    });
+    const first = (await log()).querySelector('img');
+    await pass(300_000);
+    messages.push(withFile({ ...picture, id: id(701) }, '', { seq: 2, id: id(901) }));
+    await pass(20_000);
+    await waitFor(async () => {
+      expect((await log()).querySelectorAll('img')).toHaveLength(2);
+    });
+    expect(asked()).toEqual([[FILE], [id(701)]]);
+    expect((await log()).querySelector('img')).toBe(first);
+  });
+
+  test('somebody in a group with another picture than before: the members are read again', async () => {
+    const [before, now] = [id(720), id(721)];
+    let current = before;
+    const last = withFile(document, '', { sender_id: id(510) });
+    const members = `GET /v1/conversations/${id(1)}/members`;
+    const links = linked();
+    const { sent } = await start([last], {
+      [INBOX]: () => page([group(1, 'Nhà', last)]),
+      [members]: () =>
+        Response.json({
+          items: [
+            {
+              user: {
+                id: id(510),
+                kind: 'user',
+                username: 'huy',
+                display_name: 'Quốc Huy',
+                avatar_attachment_id: current,
+              },
+              role: 'member',
+              joined_at: NOW.toISOString(),
+            },
+          ],
+        }),
+      [LINKS]: (request, body) => {
+        const { items } = body as { items: { attachment_id: string }[] };
+        // By now the person has another one, and the server shows nobody the earlier one.
+        if (items.some((item) => item.attachment_id === before)) current = now;
+        return links(request, {
+          items: items.filter((item) => item.attachment_id !== before),
+        });
+      },
+    });
+    await waitFor(async () => {
+      expect((await log()).querySelector('img')?.getAttribute('src')).toContain(now);
+    });
+    expect(sent.filter(({ route }) => route === members)).toHaveLength(2);
+  });
+});
+
 describe('choosing files', () => {
+  test('a text that is written at once does not overtake a large picture', async () => {
+    let look: (picture: null) => void = () => undefined;
+    vi.stubGlobal(
+      'createImageBitmap',
+      () =>
+        new Promise((resolve) => {
+          look = resolve;
+        }),
+    );
+    const { user } = await start([message('Hi')], { [CREATE]: () => problem(503, { code: 'x' }) });
+    await choose(file('IMG_1.jpg', 'image/jpeg'));
+    await user.click(send());
+    await user.type(screen.getByRole('textbox'), 'Look at this{Enter}');
+    await within(await log()).findByText('Look at this');
+    const rows = [...(await log()).querySelectorAll('[data-index]')];
+    expect(rows).toHaveLength(3);
+    expect(rows[1]?.querySelector('[aria-label="Picture that is being sent"]')).not.toBeNull();
+    look(null);
+  });
+
+  test.each([
+    ['from a file manager, which adds the name', ['Files', 'text/plain'], true],
+    ['from a page, which adds its source', ['Files', 'text/html'], true],
+    [
+      'of text from an office program, which adds a picture',
+      ['Files', 'text/plain', 'text/html'],
+      false,
+    ],
+  ])('pasting %s', async (_, types, isTaken) => {
+    await start([message('Hi')]);
+    await picker();
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [file('Plan.pdf', 'application/pdf')], types },
+    });
+    expect(chosen() !== null).toBe(isTaken);
+  });
+
   test('one file takes the text as its caption, and can be taken out again', async () => {
     const { user } = await start([message('Hi')]);
     await choose(file('Plan.pdf', 'application/pdf'));
@@ -291,6 +402,20 @@ describe('a file on its way', () => {
       expect((await log()).textContent).not.toContain('Plan.pdf');
     });
     expect(FakeUpload.last.isAborted).toBe(true);
+  });
+
+  test('a picture that was refused before its message was sent: another one helps, not the same again', async () => {
+    const { user } = await start([message('Hi')], {
+      [CREATE]: created,
+      [`POST /v1/attachments/${FILE}/complete`]: () =>
+        Response.json({ id: FILE, status: 'uploaded' }),
+      [SEND]: () => fieldProblem('/content/0/attachment_id', 'rejected'),
+    });
+    await choose(file('IMG_1.jpg', 'image/jpeg'));
+    await user.click(send());
+    await screen.findByText(/This picture cannot be read/);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose another file' })).not.toBeNull();
   });
 
   test('one whose content is something else says so, and another one takes its place', async () => {

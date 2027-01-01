@@ -142,10 +142,11 @@ export function Composer({
             }}
             onKeyDown={onKeyDown}
             onPaste={(event) => {
-              // Text from an office program brings a picture of itself along.
+              // Text from an office program brings a picture of itself along. Plain text alone may be the name of the file.
               const { clipboardData } = event;
-              if (clipboardData.files.length === 0 || clipboardData.types.includes('text/plain'))
-                return;
+              const has = (type: string) => clipboardData.types.includes(type);
+              const isFromOffice = has('text/plain') && (has('text/html') || has('text/rtf'));
+              if (clipboardData.files.length === 0 || isFromOffice) return;
               event.preventDefault();
               files.add([...clipboardData.files]);
             }}

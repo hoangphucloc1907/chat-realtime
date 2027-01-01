@@ -17,7 +17,7 @@ const gateway = api.replace(/^http/, 'ws');
 const files =
   process.env.CHATCORE_FILES_URL ?? `http://localhost:${process.env.CHATCORE_FILES_PORT ?? '9000'}`;
 const headers = {
-  'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${gateway} ${files}; img-src 'self' blob: ${files}; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
+  'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${gateway} ${files}; img-src 'self' blob: ${files}; frame-src ${files}; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
 };
 
 /** The Open Font License requires its text next to the font files. */

@@ -458,7 +458,10 @@ function Row({
         </div>
         {outgoing?.state === 'failed' || outgoing?.state === 'waiting' ? (
           <NotSent outgoing={outgoing} thread={thread} files={files} />
-        ) : outgoing?.state === 'sending' && outgoing.part !== null && outgoing.part < 1 ? (
+        ) : outgoing?.state === 'sending' &&
+          outgoing.part !== null &&
+          outgoing.part < 1 &&
+          outgoing.canDiscard ? (
           <p className={styles.state}>
             <Progress
               part={outgoing.part}
@@ -533,7 +536,7 @@ function TextWithLinks({ text }: { text: string }) {
 }
 
 const isAboutFile = (problem: Problem | null) =>
-  problem !== null && /^(attachment|file)\./.test(problem.code);
+  problem !== null && /^(attachment|file)\.|attachment_id\.rejected$/.test(problem.code);
 
 /** Refused by the server, or waiting for the next attempt, which comes by itself (FR-050). */
 function NotSent({

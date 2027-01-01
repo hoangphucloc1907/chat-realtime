@@ -1,6 +1,7 @@
 import { Dexie, RangeSet, type Collection, type Table } from 'dexie';
 import type { Schema } from '../api/generated/contract';
 import type { Problem } from '../api/problem';
+import type { Preview } from '../shared/preview';
 import { applyMessages, applyPage, type Held } from './core/messages';
 import {
   applyToConversation,
@@ -69,6 +70,8 @@ export interface Pending {
   written_at: string;
   /** Attempts without success since the user has last asked for one. */
   attempts: number;
+  /** How often the storage has refused the file, or the server did not have it any more. */
+  refusals?: number;
   /** Why the last attempt failed; null while one is running or waits for its turn. */
   problem: Problem | null;
   /** After an attempt nobody knew whether the server has stored it, so the others may have it already. */
@@ -587,6 +590,17 @@ export class LocalStore extends Dexie {
         [...files].map(([client_msg_id, file]) => ({ client_msg_id, ...file })),
       );
       await this.pending_messages.bulkAdd(messages);
+    });
+  }
+
+  /** What the browser has found out about a picture after it began to wait. Without an effect once the server has it. */
+  async addPreview(key: string, { width, height, image }: Preview) {
+    await this.transaction('rw', this.pending_messages, this.pending_files, async () => {
+      const message = await this.pending_messages.get({ client_msg_id: key });
+      const stored = await this.pending_files.get(key);
+      if (message?.file === undefined || stored === undefined) return;
+      await this.pending_messages.put({ ...message, file: { ...message.file, width, height } });
+      await this.pending_files.put({ ...stored, preview: image });
     });
   }
 

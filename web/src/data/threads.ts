@@ -52,9 +52,13 @@ function chosenIn(engine: Engine) {
   return known;
 }
 
+/**
+ * With the small copy if it is there by now. Nobody waits for it: what is written next must not overtake the file, and
+ * the page may be closed.
+ */
 async function draftOf({ file, mime, preview }: Chosen): Promise<Draft> {
   const { name, size } = file;
-  const found = await preview;
+  const found = await Promise.race([preview, Promise.resolve(null)]);
   return {
     name,
     mime,
@@ -286,9 +290,15 @@ export function useThread(conversation: Conversation) {
         try {
           const drafts = await Promise.all(chosen.map(draftOf));
           const keys = await engine.send(id, text, drafts);
-          drafts.forEach(({ preview }, index) => {
-            const key = keys[index];
-            if (key !== undefined && preview !== undefined) files.previews.add(key, preview);
+          chosen.forEach(({ preview }, index) => {
+            const key = keys[index] ?? '';
+            void preview
+              .then(async (found) => {
+                if (found === null) return;
+                files.previews.add(key, found.image);
+                if (drafts[index]?.preview === undefined) await engine.addPreview(key, found);
+              })
+              .catch(() => undefined); // Then the picture is there without it.
           });
           return true;
         } catch {

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { session } from '../api/session';
 import { createEngine, type Engine } from '../sync/engine';
 import { canTakeTurns } from '../shared/tabs';
@@ -68,7 +68,21 @@ export function useLiveEngine(userId: string) {
     orNothing(() => readConversations(engine)),
     [engine],
   );
-  return { engine, people, files, stored };
+  /**
+   * A profile picture is not there any more: the person has another one, or none. Nothing tells that to the others, so they
+   * are asked for, once for each picture.
+   */
+  const [missed] = useState(() => new Set<string>());
+  const renewPerson = useCallback(
+    (personId: string, pictureId: string) => {
+      if (missed.has(pictureId)) return;
+      missed.add(pictureId);
+      people.readAgain(personId);
+      void engine.loadInbox();
+    },
+    [engine, people, missed],
+  );
+  return { engine, people, files, stored, renewPerson };
 }
 
 export const EngineContext = createContext<ReturnType<typeof useLiveEngine> | null>(null);

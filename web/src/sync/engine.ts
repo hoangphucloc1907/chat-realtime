@@ -10,6 +10,7 @@ import {
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
 import { isPicture } from '../shared/files';
+import type { Preview } from '../shared/preview';
 import { canTakeTurns, hasChannels, openChannel } from '../shared/tabs';
 import { createAudience } from './audience';
 import { isPageOld, type Place } from './core/conversations';
@@ -996,6 +997,7 @@ export function createEngine(userId: string) {
     if (pending?.order === undefined) return;
     await store.pending_messages.update(pending.order, {
       attempts: 0,
+      refusals: 0,
       problem: null,
       isRefused: false,
     });
@@ -1071,7 +1073,8 @@ export function createEngine(userId: string) {
       return true;
     }
     if (isLost()) return false; // Whoever sends it now finds out for themselves.
-    if (file !== undefined && isFileGone(problem)) return uploadAgain(order, problem);
+    if (file !== undefined && isFileGone(problem))
+      return uploadAgain(order, problem, next.mayBeStored);
     if (isTemporary(problem)) {
       const attempts = next.attempts + 1;
       const mayBeStored = next.mayBeStored || isUncertain(problem);
@@ -1108,7 +1111,7 @@ export function createEngine(userId: string) {
       await store.changePending(order, (stored) => ({
         ...stored,
         attempts: 0,
-        file: { ...file, id },
+        ...(stored.file && { file: { ...stored.file, id } }),
       }));
       return true;
     }
@@ -1118,17 +1121,30 @@ export function createEngine(userId: string) {
   }
 
   /** The server had the file, but not any more: one that was not sent is deleted after a day. */
-  const uploadAgain = (order: number, problem: Problem) =>
-    waitWithFile(order, { ...problem, code: 'upload.refused', status: undefined });
+  const uploadAgain = (order: number, problem: Problem, mayBeStored: boolean) =>
+    waitWithFile(order, { ...problem, code: 'upload.refused', status: undefined }, mayBeStored);
 
   /** Nothing was sent. What the storage refuses again and again will not get better by itself. */
-  async function waitWithFile(order: number, problem: Problem): Promise<boolean> {
+  async function waitWithFile(
+    order: number,
+    problem: Problem,
+    mayBeStored = false,
+  ): Promise<boolean> {
     const waiting = { attempts: 0, isRefused: true };
     await store.changePending(order, (stored) => {
       waiting.attempts = stored.attempts + 1;
-      waiting.isRefused = problem.code === 'upload.refused' && waiting.attempts >= MOST_UPLOADS;
+      // A lost connection says nothing about the file, and an upload that works nothing about the next one.
+      const refusals = (stored.refusals ?? 0) + Number(problem.code === 'upload.refused');
+      waiting.isRefused = refusals >= MOST_UPLOADS;
       const { file } = stored;
-      return { ...stored, ...waiting, problem, ...(file && { file: withoutId(file) }) };
+      return {
+        ...stored,
+        ...waiting,
+        refusals,
+        mayBeStored,
+        problem,
+        ...(file && { file: withoutId(file) }),
+      };
     });
     if (!waiting.isRefused)
       await pause(
@@ -1656,6 +1672,8 @@ export function createEngine(userId: string) {
     stay,
     markRead,
     send,
+    /** The size and the small copy of a picture that were not known when it was sent. */
+    addPreview: (key: string, preview: Preview) => store.addPreview(key, preview),
     retry,
     discard,
     /** Whether everything arrives by itself, so that nobody has to ask every 15 s. */

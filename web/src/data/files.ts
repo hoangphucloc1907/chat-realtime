@@ -45,6 +45,8 @@ function createLinks(isActive: () => boolean) {
   const links = new Map<string, Link>();
   /** How many places show each of them now. */
   const shown = new Map<string, number>();
+  /** Those without a link. What was loaded with one stays as it is, also after the link has expired. */
+  const wanted = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
 
@@ -57,9 +59,10 @@ function createLinks(isActive: () => boolean) {
   }
 
   async function ask() {
-    const missing = [...shown.keys()].filter((key) => !isFresh(key));
-    if (missing.length === 0 || !isActive()) return;
-    const keys = missing.slice(0, MOST_LINKS);
+    // Somebody may have scrolled past them.
+    for (const key of wanted) if (!shown.has(key)) wanted.delete(key);
+    const keys = [...wanted].slice(0, MOST_LINKS);
+    if (keys.length === 0 || !isActive()) return;
     const { data, problem } = await readLinks(
       keys.map((key) => {
         const [attachment_id = '', variant] = key.split(' ');
@@ -79,10 +82,11 @@ function createLinks(isActive: () => boolean) {
       const found = data.find((item) => item.attachment.id === id && item.variant === variant);
       const until = found?.expires_at == null ? Date.now() + 60_000 : Date.parse(found.expires_at);
       // By the clock of this computer, which may be wrong: then a picture that fails asks again.
+      wanted.delete(key);
       links.set(key, { url: found?.url ?? null, until: until - MARGIN });
     }
     tell();
-    if (missing.length > keys.length) askIn(0);
+    if (wanted.size > 0) askIn(0);
   }
 
   const onOnline = () => {
@@ -98,9 +102,10 @@ function createLinks(isActive: () => boolean) {
     show(key: string) {
       if (shown.size === 0) addEventListener('online', onOnline);
       shown.set(key, (shown.get(key) ?? 0) + 1);
-      if (!isFresh(key)) {
-        // What is on screen elsewhere was loaded with it and stays.
-        if (links.has(key) && shown.get(key) === 1) links.delete(key);
+      // One that is on screen elsewhere was loaded with its link, which may have expired since.
+      if (!isFresh(key) && (shown.get(key) === 1 || !links.has(key))) {
+        links.delete(key);
+        wanted.add(key);
         askIn(TOGETHER);
       }
       return () => {
@@ -113,6 +118,7 @@ function createLinks(isActive: () => boolean) {
     /** The picture did not come. */
     renew(key: string) {
       links.delete(key);
+      wanted.add(key);
       tell();
       askIn(TOGETHER);
     },
@@ -191,7 +197,13 @@ export function usePreviewOf(key: string | null, isWaiting: boolean) {
   return useSyncExternalStore(previews.subscribe, () => previews.of(key));
 }
 
-/** Saves a file. The browser takes it from a link that says so, and the page stays. */
+/** ASSUMPTION: long enough for the storage to begin with its answer. */
+const ANSWER = 60_000;
+
+/**
+ * Saves a file. The link says so, but when the storage does not answer, or with an error, the browser would show that in
+ * place of this page; so it opens the link in a frame that nobody sees and that may do nothing else.
+ */
 export async function download(id: string): Promise<Problem | null> {
   const { data, problem } = await readLinks([
     { attachment_id: id, variant: 'original', download: true },
@@ -199,9 +211,14 @@ export async function download(id: string): Promise<Problem | null> {
   if (problem !== null) return problem;
   const url = data[0]?.url;
   if (url == null) return { code: 'file.gone' };
-  const link = document.createElement('a');
-  link.href = url;
-  link.rel = 'noreferrer';
-  link.click();
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.setAttribute('sandbox', 'allow-downloads');
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = url;
+  document.body.append(frame);
+  setTimeout(() => {
+    frame.remove();
+  }, ANSWER);
   return null;
 }
