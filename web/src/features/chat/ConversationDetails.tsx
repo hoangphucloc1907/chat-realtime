@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Conversation } from '../../data/inbox';
 import { useMuting } from '../../data/muting';
@@ -47,19 +47,10 @@ export function ConversationDetails({
         </Name>
         {about && <p className={styles.about}>{about}</p>}
       </div>
-      <Part>
-        <Muting
-          // Another way in, such as a notification, opens it again.
-          key={String(isMuteOpen)}
-          conversation={conversation}
-          isOpenAtFirst={isMuteOpen}
-        />
-      </Part>
+      <Muting conversation={conversation} isOpenAtFirst={isMuteOpen} />
     </>
   );
 }
-
-const Part = ({ children }: { children: ReactNode }) => <section>{children}</section>;
 
 function Muting({
   conversation,
@@ -74,6 +65,7 @@ function Muting({
   const { isMuted, until, pending, problem, change } = useMuting(conversation);
   const [isOpen, setOpen] = useState(isOpenAtFirst);
   const [said, setSaid] = useState('');
+  const part = useRef<HTMLElement>(null);
   const row = useRef<HTMLButtonElement>(null);
   const timesId = useId();
   const isChoosing = isOpen && !isMuted;
@@ -84,11 +76,13 @@ function Muting({
     if (!(await change(time))) return;
     setOpen(false);
     setSaid(time === null ? t('isOn') : t('isMuted'));
-    row.current?.focus();
+    // The time that was chosen is not there any more. Somebody who writes meanwhile keeps the focus.
+    if (document.activeElement === document.body || part.current?.contains(document.activeElement))
+      row.current?.focus();
   }
 
   return (
-    <>
+    <section ref={part}>
       <button
         ref={row}
         type="button"
@@ -142,7 +136,7 @@ function Muting({
           {problem.code === 'network' ? t('failed') : textOf(problem)}
         </p>
       )}
-    </>
+    </section>
   );
 }
 

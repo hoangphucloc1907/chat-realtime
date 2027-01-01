@@ -7,6 +7,7 @@ using ChatCore.Platform.Identity;
 using ChatCore.Platform.RateLimiting;
 using ChatCore.Platform.Results;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ChatCore.Messaging.Application;
 
@@ -23,7 +24,7 @@ internal sealed record UpdateSettingsCommand(
     JsonElement Archived);
 
 /// <summary>What somebody sets for themselves in a conversation (FR-028, flow F18). Only their own devices learn of it.</summary>
-internal sealed class UpdateSettingsHandler(
+internal sealed partial class UpdateSettingsHandler(
     IFeatureFlags flags,
     IRateLimiter limiter,
     IConversationSettingsStore settings,
@@ -31,6 +32,7 @@ internal sealed class UpdateSettingsHandler(
     IUserDirectory directory,
     RealtimeUpdates updates,
     IHostApplicationLifetime lifetime,
+    ILogger<UpdateSettingsHandler> logger,
     TimeProvider time)
 {
     public const string Flag = "conversations.mute";
@@ -39,7 +41,7 @@ internal sealed class UpdateSettingsHandler(
     private const string ForField = "/muted_for_seconds";
     private const int ShortestSeconds = 60;
     private const int LongestSeconds = 366 * 24 * 60 * 60;
-    private static readonly TimeSpan _delivery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _limit = TimeSpan.FromSeconds(5);
 
     public async Task<Result<ConversationSummaryView>> HandleAsync(
         UpdateSettingsCommand command, CancellationToken cancellationToken)
@@ -71,32 +73,51 @@ internal sealed class UpdateSettingsHandler(
             return Failure.RateLimited(decision.RetryAfter);
         }
 
+        // From the change on not the token of the request: a client that goes away must not keep it from the other devices
+        // (CG-31).
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
+        ending.CancelAfter(_limit);
         if (change.Value is { IsEmpty: false, Mute: { } mute }
-            && !await settings.MuteAsync(member.WorkspaceId, conversation, member.UserId, mute, cancellationToken))
+            && !await settings.MuteAsync(member.WorkspaceId, conversation, member.UserId, mute, ending.Token))
         {
             return Failure.NotFound;
         }
 
-        var entries = await inbox.FindAsync(conversation, [member.UserId], cancellationToken);
+        var entries = await inbox.FindAsync(conversation, [member.UserId], ending.Token);
         if (!entries.TryGetValue(member.UserId, out var entry) || entry.LeftAtSeq is not null)
         {
             return Failure.NotFound;
         }
 
         var people = entry.PeerId is { } peer
-            ? await directory.FindAsync(member.WorkspaceId, [peer], cancellationToken)
+            ? await directory.FindAsync(member.WorkspaceId, [peer], ending.Token)
             : null;
         if (!change.Value.IsEmpty)
         {
-            // After the commit, so the client that goes away does not stop it (CG-31).
-            using var ending = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
-            ending.CancelAfter(_delivery);
-            await updates.ConversationUpdatedAsync(
-                member.WorkspaceId, conversation, [member.UserId], receivedAt, ending.Token);
+            await TellDevicesAsync(member, conversation, receivedAt, ending.Token);
         }
 
         return ReadInboxHandler.ToView(member.UserId, entry, people);
     }
+
+    private async Task TellDevicesAsync(
+        Caller member, Guid conversation, DateTimeOffset receivedAt, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await updates.ConversationUpdatedAsync(
+                member.WorkspaceId, conversation, [member.UserId], receivedAt, cancellationToken);
+        }
+#pragma warning disable CA1031 // Best effort, like every frame: it is stored, and the next sync brings the same (CG-27).
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogNotTold(logger, conversation, exception);
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "The devices of a member could not be told about their settings of conversation {ConversationId}")]
+    private static partial void LogNotTold(ILogger logger, Guid conversationId, Exception exception);
 
     private sealed record Change(bool IsEmpty, MuteChange? Mute);
 

@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using ChatCore.Messaging.Application.Ports;
+using ChatCore.Messaging.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ChatCore.IntegrationTests;
 
@@ -156,6 +160,45 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
     }
 
     [Fact]
+    public async Task What_is_stored_is_a_success_also_when_my_devices_cannot_be_told()
+    {
+        var (me, other) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(other, me);
+        var api = cluster.Start("api", services =>
+            services.Replace(ServiceDescriptor.Singleton<IRealtimeFanout>(new Repairs.LostFanout())));
+
+        using var response = await cluster.CallAsync(
+            HttpMethod.Patch, $"/v1/conversations/{group}/me", me, new { muted_until = "infinity" }, api: api);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("infinity", Until(await FLOW_F02_SendAcrossGateways.ReadAsync(response)));
+        Assert.Equal("infinity", Until(await EntryAsync(me, group)));
+    }
+
+    /// <summary>CG-31: the page is closed right after the click.</summary>
+    [Fact]
+    public async Task My_other_devices_are_told_also_when_the_one_that_asked_is_gone()
+    {
+        var (me, other) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(other, me);
+        await using var myOther = await RealtimeClient.ConnectAsync(cluster.Gateway1, me.OnAnotherDevice());
+        using var gone = new CancellationTokenSource();
+        var api = cluster.Start("api", services => services.Replace(ServiceDescriptor.Singleton<IInboxStore>(provider =>
+            new InterruptedInbox(ActivatorUtilities.CreateInstance<PostgreSqlInboxStore>(provider), gone))));
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"/v1/conversations/{group}/me")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new { muted_until = "infinity" }),
+            Headers = { Authorization = new("Bearer", me.Token) },
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.Client.SendAsync(request, gone.Token));
+
+        var frame = await myOther.ReceiveAsync();
+        Assert.Equal("conversation.updated", frame.GetProperty("type").GetString());
+        Assert.Equal("infinity", Until(frame.GetProperty("data").GetProperty("conversation")));
+    }
+
+    [Fact]
     public async Task Switched_off_it_does_not_exist()
     {
         var api = cluster.Start("api", ("Features:conversations.mute", "false"));
@@ -196,4 +239,25 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
 
     private static string? Until(JsonElement conversation) =>
         conversation.GetProperty("me").GetProperty("muted_until").GetString();
+
+    /// <summary>The client goes away as soon as the change is stored.</summary>
+    private sealed class InterruptedInbox(IInboxStore inner, CancellationTokenSource client) : IInboxStore
+    {
+        public Task<IReadOnlyList<InboxEntry>> ReadAsync(
+            Guid workspaceId,
+            Guid userId,
+            InboxFilter filter,
+            InboxPosition? after,
+            int limit,
+            CancellationToken cancellationToken) =>
+            inner.ReadAsync(workspaceId, userId, filter, after, limit, cancellationToken);
+
+        public async Task<IReadOnlyDictionary<Guid, InboxEntry>> FindAsync(
+            Guid conversationId, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken)
+        {
+            await client.CancelAsync();
+            await Task.Delay(200, CancellationToken.None); // Until the server has noticed it.
+            return await inner.FindAsync(conversationId, userIds, cancellationToken);
+        }
+    }
 }

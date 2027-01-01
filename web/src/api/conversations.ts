@@ -25,8 +25,8 @@ export async function readInbox(cursor: string | null) {
 export type MuteTime = number | 'infinity' | null;
 
 /** Only for this user, on all their devices (FR-028). Returns the conversation as it is now. */
-export const muteConversation = (conversationId: string, time: MuteTime) =>
-  resultOf<Schema<'ConversationSummary'>>(
+export async function muteConversation(conversationId: string, time: MuteTime) {
+  const result = await resultOf<Schema<'ConversationSummary'>>(
     authorized.PATCH('/v1/conversations/{conversation_id}/me', {
       params: { path: { conversation_id: conversationId } },
       // The server counts the seconds: the clock of this device may be wrong.
@@ -34,6 +34,11 @@ export const muteConversation = (conversationId: string, time: MuteTime) =>
       signal: timeout(),
     }),
   );
+  // The flag is off, or this user has just left. The general text for 404 is the one of the registration.
+  return result.problem?.code === 'not_found'
+    ? { data: null, problem: { ...result.problem, code: 'muting.closed' } }
+    : result;
+}
 
 /** The person with exactly this username (FR-020). */
 export async function findPerson(username: string) {

@@ -199,3 +199,68 @@ test('details that were asked for by their address: not of a conversation that i
   await expect(row(page)).toBeVisible();
   await expect(details(page)).toBeHidden();
 });
+
+test('the answer takes the focus from nobody who writes meanwhile, and a refusal says what it is', async ({
+  page,
+  request,
+}) => {
+  const { anh, openAs } = await meet(request);
+  await page.setViewportSize(wide);
+  await openAs(page, anh);
+  await toDetails(page).click();
+  await button(page, 'Mute').click();
+  let goOn: () => void = () => undefined;
+  await page.route('**/v1/conversations/*/me', async (route) => {
+    await new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    await route.continue();
+  });
+  await button(page, '8 hours').click();
+  await page.getByRole('textbox').click();
+  goOn();
+  await expect(button(page, 'Turn notifications on again')).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('textbox')).toBeFocused();
+
+  // The flag is off.
+  await page.unroute('**/v1/conversations/*/me');
+  await page.route('**/v1/conversations/*/me', (route) =>
+    route.fulfill({ status: 404, json: { code: 'not_found', status: 404 } }),
+  );
+  await button(page, 'Turn notifications on again').click();
+  await expect(details(page).getByText('This cannot be changed at the moment.')).toBeVisible();
+});
+
+test('what happened in the details of one conversation is not shown in those of another', async ({
+  page,
+  request,
+}) => {
+  const [first, second] = [await meet(request), await register(request)];
+  const headers = await tokenOf(request, first.anh);
+  const found = await request.get(`/v1/users/lookup?username=${second.username}`, { headers });
+  const { id: personId } = (await found.json()) as { id: string };
+  const opened = await request.post('/v1/conversations/direct', {
+    headers,
+    data: { user_id: personId },
+  });
+  const { id } = (await opened.json()) as { id: string };
+  await page.setViewportSize(wide);
+  await first.openAs(page, first.anh);
+  await page.goto(`/c/${id}?panel=details`);
+  await expect(button(page, 'Mute')).toBeVisible();
+  // As with the menu of the history, without anything in between.
+  const go = (to: string) =>
+    page.evaluate((path) => {
+      history.pushState(null, '', path);
+      dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    }, to);
+  await page.route('**/v1/conversations/*/me', (route) => route.abort());
+  await button(page, 'Mute').click();
+  await button(page, '1 week').click();
+  await expect(details(page).getByText('Not saved.')).toBeVisible();
+  await go(`/c/${first.id}?panel=details`);
+  await expect(details(page).getByRole('heading', { level: 3 })).toHaveText(first.thu.name);
+  await expect(details(page).getByText('Not saved.')).toBeHidden();
+  await expect(button(page, '1 week')).toBeHidden();
+});

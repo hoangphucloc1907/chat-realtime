@@ -148,7 +148,12 @@ function Details({ isMuteOpen, onClose }: { isMuteOpen: boolean; onClose: () => 
       {conversation === undefined ? (
         <p role="status">{tChat('loading')}</p>
       ) : (
-        <ConversationDetails conversation={conversation} isMuteOpen={isMuteOpen} />
+        // What is open and what has failed belongs to one conversation, and to one way in.
+        <ConversationDetails
+          key={`${conversation.id} ${String(isMuteOpen)}`}
+          conversation={conversation}
+          isMuteOpen={isMuteOpen}
+        />
       )}
     </Panel>
   );
