@@ -89,7 +89,7 @@ related:
 | QS-003 | Durability during failures | Chaos | CHAOS-QS003 | M2, M4 | STORY-1203, STORY-1207 |
 | QS-004 | Gateway crash | Chaos | CHAOS-QS004 | M2, M4 | STORY-0404, STORY-1203, STORY-1207 |
 | QS-005 | Reconnect storm | Chaos | CHAOS-QS005 | M2, M4 | STORY-1203, STORY-1207 |
-| QS-006 | Add a gateway | Operation | OPS-QS006 | M2 | STORY-1202 |
+| QS-006 | Add a gateway | Operation | OPS-QS006 | M2 | STORY-1203 |
 | QS-007 | Redis/Valkey restart | Chaos | CHAOS-QS007 | M2, M4 | STORY-1203, STORY-1207 |
 | QS-008b | Restore from backup | DR drill | DR-QS008b | M4 | STORY-1204 |
 | QS-009 | Deploy with draining | Chaos | CHAOS-QS009 | M2, M4 | STORY-0406, STORY-1203, STORY-1207 |
