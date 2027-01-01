@@ -182,14 +182,19 @@ public sealed class AT_FR080_PushSubscriptions(AT_FR080_PushSubscriptions.PushCl
     [Fact]
     public async Task Of_many_browsers_the_one_confirmed_longest_ago_makes_room_also_when_several_come_at_once()
     {
-        var user = User.Create();
-        var oldest = await StoreAsync(user.OnAnotherDevice(), new PushBrowser());
-        await push.Cluster.ExecuteAsync($"UPDATE {Table} SET confirmed_at = now() - interval '1 hour' WHERE id = '{oldest}'");
+        // Several rounds, because without taking turns only some of them go wrong.
+        for (var round = 0; round < 15; round++)
+        {
+            var user = User.Create();
+            var oldest = await StoreAsync(user.OnAnotherDevice(), new PushBrowser());
+            await push.Cluster.ExecuteAsync(
+                $"UPDATE {Table} SET confirmed_at = now() - interval '1 hour' WHERE id = '{oldest}'");
 
-        await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => StoreAsync(user.OnAnotherDevice(), new PushBrowser())));
+            await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => StoreAsync(user.OnAnotherDevice(), new PushBrowser())));
 
-        Assert.Equal(10, await CountAsync($"user_id = '{user.Id}'"));
-        Assert.Equal(0, await CountAsync($"id = '{oldest}'"));
+            Assert.Equal(10, await CountAsync($"user_id = '{user.Id}'"));
+            Assert.Equal(0, await CountAsync($"id = '{oldest}'"));
+        }
     }
 
     [Fact]

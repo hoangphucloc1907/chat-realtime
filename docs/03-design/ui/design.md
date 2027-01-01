@@ -136,7 +136,7 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 
 ## 6. Pictures
 
-Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Six are still sketches of screens that are not built yet, approved on 2027-01-01: [new-group.png](./new-group.png), [group-details.png](./group-details.png), [group-pictures.png](./group-pictures.png), [notifications-question.png](./notifications-question.png), [notifications-settings.png](./notifications-settings.png) and [mute.png](./mute.png). "chat-core" is a working name (`OQ-031`).
+Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Some are still sketches of screens that are not built yet, approved on 2027-01-01; the table says which. "chat-core" is a working name (`OQ-031`).
 
 | Screen | Picture | Story |
 |---|---|---|
@@ -147,7 +147,8 @@ Screenshots of the web client after STORY-0605 (2027-01-01); names and messages 
 | Conversation list on a phone, first use | [phone-list.png](./phone-list.png), [first-use.png](./first-use.png) | STORY-0315 |
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | Pictures and files: conversation, dark with a group, chosen files, on their way and refused, viewer, profile picture, phone | [files.png](./files.png), [files-dark.png](./files-dark.png), [files-chosen.png](./files-chosen.png), [files-sending.png](./files-sending.png), [picture-viewer.png](./picture-viewer.png), [profile-picture.png](./profile-picture.png), phone: [phone-files.png](./phone-files.png) | STORY-0704 |
-| The question about notifications, their settings, muting a group (sketches) | [notifications-question.png](./notifications-question.png), [notifications-settings.png](./notifications-settings.png), [mute.png](./mute.png) | STORY-0801, STORY-0803, STORY-0212 |
+| The question about notifications, their settings | [notifications-question.png](./notifications-question.png), [notifications-settings.png](./notifications-settings.png) | STORY-0801 |
+| Muting a group (sketch) | [mute.png](./mute.png) | STORY-0212 |
 | Actions on messages: reacting, editing, the sheet on a phone (sketches) | [message-react.png](./message-react.png), [message-edit.png](./message-edit.png), phone: [phone-message-actions.png](./phone-message-actions.png) | STORY-0310, STORY-0311, STORY-0312, STORY-0313 |
 | New conversation with several people (sketch) | [new-group.png](./new-group.png) | STORY-0209 |
 | Details of a group beside the conversation; its pictures and files (sketches) | [group-details.png](./group-details.png), [group-pictures.png](./group-pictures.png) | STORY-0210, STORY-0211, STORY-0206, STORY-0707 |
