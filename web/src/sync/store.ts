@@ -1,6 +1,7 @@
-import { Dexie, RangeSet, type Table } from 'dexie';
+import { Dexie, RangeSet, type Collection, type Table } from 'dexie';
 import type { Schema } from '../api/generated/contract';
 import type { Problem } from '../api/problem';
+import type { Preview } from '../shared/preview';
 import { applyMessages, applyPage, type Held } from './core/messages';
 import {
   applyToConversation,
@@ -34,6 +35,27 @@ interface StoredThread extends Held {
   receipts?: Receipts;
 }
 
+/** What is known of a file before the server has it. */
+export interface PendingFile {
+  name: string;
+  mime: string;
+  size: number;
+  /** Of a picture that the browser can read, as it is shown. */
+  width?: number;
+  height?: number;
+  /** The server has the file, and only the message is missing. */
+  id?: string;
+}
+
+/** What somebody has chosen to send. `preview`: a small still copy of a picture, for this browser only. */
+export interface FileContent {
+  content: Blob;
+  preview?: Blob;
+}
+interface PendingContent extends FileContent {
+  client_msg_id: string;
+}
+
 /** A message on its way to the server (FR-050). It stays here until the server has it or the user deletes it. */
 export interface Pending {
   /** Grows, so it is the order in which the messages were written. */
@@ -41,10 +63,15 @@ export interface Pending {
   /** One for the whole life of the message, also when it is tried again (ADR-0008). */
   client_msg_id: string;
   conversation_id: string;
+  /** With a file its caption, which may be empty. */
   text: string;
+  /** One message has at most one file. Its content is in `pending_files`. */
+  file?: PendingFile;
   written_at: string;
   /** Attempts without success since the user has last asked for one. */
   attempts: number;
+  /** How often the storage has refused the file, or the server did not have it any more. */
+  refusals?: number;
   /** Why the last attempt failed; null while one is running or waits for its turn. */
   problem: Problem | null;
   /** After an attempt nobody knew whether the server has stored it, so the others may have it already. */
@@ -88,6 +115,8 @@ export class LocalStore extends Dexie {
   declare messages: Table<Message, [string, number]>;
   declare sync_state: Table<StoredThread, string>;
   declare pending_messages: Table<Pending, number>;
+  /** The files of waiting messages, apart from them: these change with every attempt, and a file can be large. */
+  declare pending_files: Table<PendingContent, string>;
   declare inbox: Table<StoredInbox, string>;
 
   constructor(private readonly userId: string) {
@@ -99,6 +128,7 @@ export class LocalStore extends Dexie {
       pending_messages: '++order, &client_msg_id, conversation_id',
       inbox: 'id',
     });
+    this.version(2).stores({ pending_files: 'client_msg_id' });
     // Another tab deletes the database because the user signs out. Dexie would open a new one with the next write.
     this.on('versionchange', () => {
       this.close({ disableAutoOpen: true });
@@ -215,13 +245,14 @@ export class LocalStore extends Dexie {
    * where somebody stopped reading, asked for after `newest`.
    */
   startOver(id: string, newest: Page, line: Page | null) {
-    const { conversations, sync_state, messages, pending_messages } = this;
+    const { conversations, sync_state, messages, pending_messages, pending_files } = this;
     return this.transaction(
       'rw',
       conversations,
       sync_state,
       messages,
       pending_messages,
+      pending_files,
       async () => {
         await this.dropMessages(id);
         await this.putNewest(id, newest);
@@ -241,13 +272,14 @@ export class LocalStore extends Dexie {
     received: Message[],
     { after, until, isClosed }: { after: number; until: number; isClosed: boolean },
   ): Promise<Missing> {
-    const { conversations, sync_state, messages, pending_messages } = this;
+    const { conversations, sync_state, messages, pending_messages, pending_files } = this;
     return this.transaction(
       'rw',
       conversations,
       sync_state,
       messages,
       pending_messages,
+      pending_files,
       async () => {
         const missing = await this.putMessages(id, received);
         const held = await this.sync_state.get(id);
@@ -266,13 +298,14 @@ export class LocalStore extends Dexie {
 
   /** One change from an event. `isNext`: no changes before it are missing. */
   putChange(id: string, message: Message): Promise<{ missing: Missing; isNext: boolean }> {
-    const { conversations, sync_state, messages, pending_messages } = this;
+    const { conversations, sync_state, messages, pending_messages, pending_files } = this;
     return this.transaction(
       'rw',
       conversations,
       sync_state,
       messages,
       pending_messages,
+      pending_files,
       async () => {
         const missing = await this.putMessages(id, [message]);
         const held = await this.sync_state.get(id);
@@ -294,10 +327,11 @@ export class LocalStore extends Dexie {
       this.sync_state,
       this.messages,
       this.pending_messages,
+      this.pending_files,
       async () => {
         await this.dropMessages(id);
         await this.conversations.delete(id);
-        await this.pending_messages.where('conversation_id').equals(id).delete();
+        await this.dropPending(this.pending_messages.where('conversation_id').equals(id));
       },
     );
   }
@@ -407,6 +441,7 @@ export class LocalStore extends Dexie {
       this.sync_state,
       this.messages,
       this.pending_messages,
+      this.pending_files,
       async () => {
         const conversation = await this.conversations.get(id);
         const known = conversation?.head.last_seq ?? 0;
@@ -458,13 +493,14 @@ export class LocalStore extends Dexie {
    * nobody has access to the conversation any more.
    */
   putNewest(id: string, page: Page): Promise<Missing> {
-    const { conversations, sync_state, messages, pending_messages } = this;
+    const { conversations, sync_state, messages, pending_messages, pending_files } = this;
     return this.transaction(
       'rw',
       conversations,
       sync_state,
       messages,
       pending_messages,
+      pending_files,
       async () => {
         const nothing = { after: null, isSummaryUnsure: false };
         if ((await this.sync_state.get(id)) !== undefined) return nothing;
@@ -509,6 +545,7 @@ export class LocalStore extends Dexie {
       this.sync_state,
       this.messages,
       this.pending_messages,
+      this.pending_files,
       async () => {
         const held = await this.sync_state.get(id);
         if (held === undefined || (held.lastModSeq ?? 0) !== lastModSeq) return false;
@@ -535,7 +572,55 @@ export class LocalStore extends Dexie {
   /** The server has these messages, so they are no longer on their way: never twice on screen and never missing. */
   private async settle(messages: Message[]) {
     const mine = messages.flatMap(({ client_msg_id: id }) => (id == null ? [] : [id]));
-    if (mine.length > 0) await this.pending_messages.where('client_msg_id').anyOf(mine).delete();
+    if (mine.length > 0)
+      await this.dropPending(this.pending_messages.where('client_msg_id').anyOf(mine));
+  }
+
+  /** Messages and their files. */
+  private async dropPending(which: Collection<Pending, number>) {
+    const ids = (await which.toArray()).map(({ client_msg_id: id }) => id);
+    await which.delete();
+    await this.pending_files.bulkDelete(ids);
+  }
+
+  /** All of them wait now, in this order, or none. Throws when the browser does not store them. */
+  async queue(messages: Pending[], files: ReadonlyMap<string, FileContent>) {
+    await this.transaction('rw', this.pending_messages, this.pending_files, async () => {
+      await this.pending_files.bulkAdd(
+        [...files].map(([client_msg_id, file]) => ({ client_msg_id, ...file })),
+      );
+      await this.pending_messages.bulkAdd(messages);
+    });
+  }
+
+  /** What the browser has found out about a picture after it began to wait. Without an effect once the server has it. */
+  async addPreview(key: string, { width, height, image }: Preview) {
+    await this.transaction('rw', this.pending_messages, this.pending_files, async () => {
+      const message = await this.pending_messages.get({ client_msg_id: key });
+      const stored = await this.pending_files.get(key);
+      if (message?.file === undefined || stored === undefined) return;
+      await this.pending_messages.put({ ...message, file: { ...message.file, width, height } });
+      await this.pending_files.put({ ...stored, preview: image });
+    });
+  }
+
+  /** Changes a message that waits. False when it is not there any more: the user has deleted it, or the server has it. */
+  changePending(order: number, change: (stored: Pending) => Pending): Promise<boolean> {
+    return this.transaction('rw', this.pending_messages, async () => {
+      const stored = await this.pending_messages.get(order);
+      if (stored === undefined) return false;
+      await this.pending_messages.put(change(stored));
+      return true;
+    });
+  }
+
+  /** Deletes one that waits, with its file, if `canGo`. */
+  discard(clientMsgId: string, canGo: (stored: Pending) => boolean): Promise<void> {
+    return this.transaction('rw', this.pending_messages, this.pending_files, () =>
+      this.dropPending(
+        this.pending_messages.where('client_msg_id').equals(clientMsgId).filter(canGo),
+      ),
+    );
   }
 
   /** What applyMessages() has to know about the stored messages. */

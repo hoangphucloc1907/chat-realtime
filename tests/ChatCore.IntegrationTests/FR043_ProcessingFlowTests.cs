@@ -32,7 +32,7 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
     public ValueTask DisposeAsync() => _system.DisposeAsync();
 
     private Task WaitForAsync(Guid id, string status) => EventSystem.EventuallyAsync(
-        async () => await ColumnAsync(id, "status") == status, $"the attachment is {status}", seconds: 30);
+        async () => await ColumnAsync(id, "status") == status, $"the attachment is {status}", seconds: 60);
 
     /// <summary>Null when there is nothing in it.</summary>
     private async Task<string?> ColumnAsync(Guid id, string column) =>

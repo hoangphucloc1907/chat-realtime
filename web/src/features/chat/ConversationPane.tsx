@@ -10,7 +10,9 @@ import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
 import { Arrivals } from './Arrivals';
+import { useChosenFiles } from './chosenFiles';
 import { Composer } from './Composer';
+import { DropTarget } from './DropTarget';
 import { FindPerson } from './FindPerson';
 import { MessageList } from './MessageList';
 import { useConversationName } from './names';
@@ -100,6 +102,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
     receipts,
   } = useThread(listed);
   const isOffline = useIsOffline();
+  const files = useChosenFiles(thread);
   const name = useConversationName()(conversation);
   const { kind, peer, member_count: count, me } = conversation;
   const presence = usePresenceText()(usePresence(peer?.id ?? null));
@@ -109,7 +112,11 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
   if (problem?.code === 'not_found') return <NotHere />;
 
   return (
-    <div className={styles.conversation}>
+    <DropTarget
+      className={styles.conversation}
+      name={name}
+      onFiles={me.left_at_seq == null ? files.add : null}
+    >
       <header className={styles.header}>
         <div className={styles.inner}>
           <BackToList />
@@ -173,6 +180,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
         <MessageList
           conversation={conversation}
           thread={thread}
+          files={files}
           messages={messages ?? []}
           outgoing={outgoing}
           hasOlder={hasOlder}
@@ -212,6 +220,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           {me.left_at_seq == null ? (
             <Composer
               thread={thread}
+              files={files}
               label={kind === 'group' ? tMessages('writeToGroup') : tMessages('write', { name })}
             />
           ) : (
@@ -219,7 +228,7 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
           )}
         </div>
       </div>
-    </div>
+    </DropTarget>
   );
 }
 

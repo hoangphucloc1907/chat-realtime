@@ -18,10 +18,12 @@ export function createPeople(isActive: () => boolean) {
   const running = new Set<string>();
   const wanted = new Map<string, number>();
   const listeners = new Set<() => void>();
+  /** Who was found in which group. */
+  const groups = new Map<string, Set<string>>();
 
   /** Reads the members of a group unless the list for this version is here. After a failure the next call tries again. */
-  async function readGroup(id: string, version: number) {
-    if ((state.versions.get(id) ?? -1) >= version) return;
+  async function readGroup(id: string, version: number, isAgain = false) {
+    if (!isAgain && (state.versions.get(id) ?? -1) >= version) return;
     wanted.set(id, Math.max(wanted.get(id) ?? 0, version));
     if (running.has(id)) return;
     running.add(id);
@@ -40,6 +42,7 @@ export function createPeople(isActive: () => boolean) {
       cursor = data.next_cursor ?? null;
     } while (cursor !== null);
     running.delete(id);
+    groups.set(id, new Set(found.map((person) => person.id)));
     state = {
       known: new Map([...state.known, ...found.map((person) => [person.id, person] as const)]),
       versions: new Map(state.versions).set(id, version),
@@ -50,8 +53,16 @@ export function createPeople(isActive: () => boolean) {
     if (newest > version) await readGroup(id, newest);
   }
 
+  /** Something about this person has changed that does not count as a change of the members. */
+  function readAgain(personId: string) {
+    const [id] = [...groups].find(([, members]) => members.has(personId)) ?? [];
+    if (id === undefined) return;
+    void readGroup(id, state.versions.get(id) ?? 0, true);
+  }
+
   return {
     readGroup,
+    readAgain,
     current: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

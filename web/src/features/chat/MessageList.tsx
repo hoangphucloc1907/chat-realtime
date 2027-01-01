@@ -1,22 +1,29 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Message } from '../../api/messages';
+import type { Problem } from '../../api/problem';
 import type { Conversation } from '../../data/inbox';
 import { useProblemText } from '../../data/problemText';
 import { readersOf, stateOf, type Readers, type ReceiptState } from '../../data/receipts';
 import type { Outgoing, Thread, useThread } from '../../data/threads';
+import { ALL_FILES, isPicture, kindOf } from '../../shared/files';
 import { Button } from '../../shared/ui/Button';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
+import { Progress } from '../../shared/ui/Progress';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { isMany } from '../../shared/countLabel';
 import { useIsVisible } from '../../shared/useIsVisible';
 import { useToday } from '../../shared/useToday';
+import { choose, type ChosenFiles } from './chosenFiles';
+import { frameOf } from './frame';
 import { linkify } from './linkify';
 import { MessageDetails } from './MessageDetails';
+import { isGone, MessageFile, OutgoingFile } from './MessageFile';
 import styles from './MessageList.module.css';
-import { fallbackOf, useMessageText } from './messageText';
-import { useConversationName, useMyId, useSenderName } from './names';
+import { fallbackOf, useMessageText, type MessageText } from './messageText';
+import { useConversationName, useMyId, usePictureOf, useSenderName } from './names';
 import { Picture } from './Picture';
+import { PictureViewer } from './PictureViewer';
 import { GroupReceipt } from './GroupReceipt';
 import { lastSeqAt, toRows, type MessageRow } from './rows';
 import { clock, dayLabel } from './timeLabel';
@@ -26,10 +33,19 @@ const AHEAD = 10;
 /** Room for the state of older messages above the first row; the styles use the same number. */
 const TOP = 56;
 
+/** ASSUMPTION: a line of text with its bubble, or a picture where there is enough room for it. */
+const TEXT = 64;
+function heightOf({ message, outgoing }: MessageRow) {
+  const file = outgoing?.file ?? outgoing?.attachment ?? message?.attachments?.[0];
+  const isShown = file !== undefined && isPicture(file.mime) && !message?.deleted_at;
+  return isShown ? frameOf(file.width, file.height).height + 4 : TEXT;
+}
+
 /** The messages of one conversation, without gaps and in the order of seq. */
 export function MessageList({
   conversation,
   thread,
+  files,
   messages,
   outgoing,
   hasOlder,
@@ -47,6 +63,7 @@ export function MessageList({
 }: {
   conversation: Conversation;
   thread: Thread;
+  files: ChosenFiles;
   messages: Message[];
   /** The last sync of this conversation; events may arrive all the same. */
   hasFailed: boolean;
@@ -131,6 +148,18 @@ export function MessageList({
   const detailed = hasDetails ? messages.find(({ id }) => id === detailsOf) : undefined;
   // Or they would open by themselves when the message is loaded again.
   if (detailsOf !== null && detailed === undefined) setDetailsOf(null);
+  const [viewedId, setViewedId] = useState<string | null>(null);
+  const textOf = useMessageText(conversation);
+  const senderName = useSenderName(conversation);
+  const viewed = messages.find(({ id }) => id === viewedId);
+  const viewedFile = viewed === undefined ? undefined : textOf(viewed).file;
+  // Recalled, or gone: nobody may look at it any more.
+  const isViewed = viewedFile !== undefined && !isGone(viewedFile.info);
+  if (viewedId !== null && !isViewed) setViewedId(null);
+  const goBack = () => {
+    // The browser goes back to the button, unless its row has changed meanwhile.
+    if (document.activeElement === document.body) scroller?.focus();
+  };
   return (
     <div className={styles.frame} data-scrolled={isScrolled || undefined}>
       <div
@@ -165,7 +194,7 @@ export function MessageList({
             rows={rows}
             keyOf={({ key }) => key}
             scroller={scroller}
-            estimate={64}
+            estimate={heightOf}
             paddingStart={TOP}
             fromEnd
             goToEnd={ends}
@@ -208,6 +237,8 @@ export function MessageList({
                   props={props}
                   conversation={conversation}
                   thread={thread}
+                  files={files}
+                  onView={setViewedId}
                   receipt={row.key === lastWritten?.key ? receipt : null}
                   onDetails={hasDetails ? setDetailsOf : null}
                   newCount={row.isFirstNew && unread ? unread.until - unread.after : null}
@@ -238,8 +269,20 @@ export function MessageList({
           receipts={receipts}
           onClose={() => {
             setDetailsOf(null);
-            // The browser goes back to the button, unless its row has changed meanwhile.
-            if (document.activeElement === document.body) scroller?.focus();
+            goBack();
+          }}
+        />
+      )}
+      {viewed !== undefined && isViewed && (
+        <PictureViewer
+          key={viewed.id}
+          info={viewedFile.info}
+          who={senderName(viewed.sender_id)}
+          at={viewed.created_at}
+          caption={viewedFile.caption}
+          onClose={() => {
+            setViewedId(null);
+            goBack();
           }}
         />
       )}
@@ -271,6 +314,9 @@ interface RowInfo {
   props: RowProps;
   conversation: Conversation;
   thread: Thread;
+  files: ChosenFiles;
+  /** Shows all of the picture of a message. */
+  onView: (id: string) => void;
   /** Under the last own message; null under all others. */
   receipt: Receipt | null;
   /** Opens the details of a message; null where there are none. */
@@ -279,20 +325,30 @@ interface RowInfo {
   newCount: number | null;
 }
 
-function Row({ row, props, conversation, thread, receipt, onDetails, newCount }: RowInfo) {
+function Row({
+  row,
+  props,
+  conversation,
+  thread,
+  files,
+  onView,
+  receipt,
+  onDetails,
+  newCount,
+}: RowInfo) {
   const t = useTranslations('messages');
+  const tFiles = useTranslations('files');
   const locale = useLocale();
   const today = useToday();
   const myId = useMyId();
   const senderName = useSenderName(conversation);
+  const pictureOf = usePictureOf(conversation);
   const conversationName = useConversationName();
   const textOf = useMessageText(conversation);
 
   const { message, outgoing, day, at, isFirst } = row;
-  const { kind, text, hasLinks } =
-    message === undefined
-      ? { kind: 'text' as const, text: outgoing.text, hasLinks: true }
-      : textOf(message);
+  const { kind, text, hasLinks, file }: MessageText =
+    message === undefined ? { kind: 'text', text: outgoing.text, hasLinks: true } : textOf(message);
   const dayLine = day !== null && (
     <p className={styles.day}>{dayLabel(day, today, locale, t('today'), t('yesterday'))}</p>
   );
@@ -317,6 +373,14 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
   const isMine = message === undefined || message.sender_id === myId;
   const hasPicture = conversation.kind === 'group' && !isMine;
   const name = message === undefined ? '' : senderName(message.sender_id);
+  const info = file?.info ?? outgoing?.attachment ?? null;
+  const caption = file?.caption ?? text;
+  const shownCaption =
+    caption === '' ? null : (
+      <p dir="auto">
+        <TextWithLinks text={caption} />
+      </p>
+    );
   return (
     <div {...props}>
       {dayLine}
@@ -329,7 +393,12 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
       >
         {isFirst && hasPicture && (
           <span className={styles.picture}>
-            <Picture name={name} id={message.sender_id} size="small" />
+            <Picture
+              name={name}
+              id={message.sender_id}
+              pictureId={pictureOf(message.sender_id)}
+              size="small"
+            />
           </span>
         )}
         {isFirst && (
@@ -343,13 +412,31 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
           </p>
         )}
         <div className={styles.line}>
-          <p
-            className={styles.bubble}
-            data-state={kind === 'recalled' ? 'recalled' : outgoing?.state}
-            dir="auto"
-          >
-            {hasLinks ? <TextWithLinks text={text} /> : text}
-          </p>
+          {info !== null ? (
+            <MessageFile
+              // A file that was refused or is gone meanwhile has nothing in common with the one before.
+              key={info.id}
+              info={info}
+              caption={shownCaption}
+              isMine={isMine}
+              who={name}
+              at={at}
+              previewKey={isMine ? row.key : null}
+              onOpen={() => {
+                if (message !== undefined) onView(message.id);
+              }}
+            />
+          ) : outgoing?.file ? (
+            <OutgoingFile outgoing={outgoing} file={outgoing.file} caption={shownCaption} />
+          ) : (
+            <p
+              className={styles.bubble}
+              data-state={kind === 'recalled' ? 'recalled' : outgoing?.state}
+              dir="auto"
+            >
+              {hasLinks ? <TextWithLinks text={text} /> : text}
+            </p>
+          )}
           {/* Under the last own message its state leads there. */}
           {onDetails !== null && message !== undefined && receipt === null && (
             <button
@@ -370,7 +457,32 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
           )}
         </div>
         {outgoing?.state === 'failed' || outgoing?.state === 'waiting' ? (
-          <NotSent outgoing={outgoing} thread={thread} />
+          <NotSent outgoing={outgoing} thread={thread} files={files} />
+        ) : outgoing?.state === 'sending' &&
+          outgoing.part !== null &&
+          outgoing.part < 1 &&
+          outgoing.canDiscard ? (
+          <p className={styles.state}>
+            <Progress
+              part={outgoing.part}
+              onCancel={() => {
+                thread.discard(outgoing.clientMsgId);
+              }}
+            />
+          </p>
+        ) : outgoing?.state === 'sending' && outgoing.file !== null && outgoing.canDiscard ? (
+          <p className={styles.state}>
+            {t('sending')}{' '}
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => {
+                thread.discard(outgoing.clientMsgId);
+              }}
+            >
+              {tFiles('cancel')}
+            </button>
+          </p>
         ) : outgoing?.state === 'sending' ? (
           <p className={styles.state}>{t('sending')}</p>
         ) : (
@@ -380,6 +492,7 @@ function Row({ row, props, conversation, thread, receipt, onDetails, newCount }:
             <GroupReceipt
               {...receipt}
               nameOf={senderName}
+              pictureOf={pictureOf}
               onDetails={() => {
                 onDetails(message.id);
               }}
@@ -422,13 +535,58 @@ function TextWithLinks({ text }: { text: string }) {
   );
 }
 
+const isAboutFile = (problem: Problem | null) =>
+  problem !== null && /^(attachment|file)\.|attachment_id\.rejected$/.test(problem.code);
+
 /** Refused by the server, or waiting for the next attempt, which comes by itself (FR-050). */
-function NotSent({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
+function NotSent({
+  outgoing,
+  thread,
+  files,
+}: {
+  outgoing: Outgoing;
+  thread: Thread;
+  files: ChosenFiles;
+}) {
   const t = useTranslations('messages');
+  const tFiles = useTranslations('files');
+  const picker = useRef<HTMLInputElement>(null);
   const textOf = useProblemText();
-  const { state, problem, clientMsgId, canDiscard } = outgoing;
+  const { state, problem, clientMsgId, canDiscard, file, text } = outgoing;
+  // Sending it again would end in the same way.
+  const needsAnother = state === 'failed' && file !== null && isAboutFile(problem);
   if (state === 'waiting' && (problem?.code === 'network' || problem?.code === 'unauthorized')) {
-    return <p className={styles.state}>{t('waiting')}</p>;
+    return (
+      <p className={styles.state}>
+        {t('waiting')}
+        {file !== null && canDiscard && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => {
+                thread.discard(clientMsgId);
+              }}
+            >
+              {tFiles('cancel')}
+            </button>
+          </>
+        )}
+      </p>
+    );
+  }
+
+  /** In the place of the one that was refused, with the same caption. */
+  function sendAnother(another: File) {
+    const chosen = choose(another);
+    if (chosen.obstacle !== null) {
+      files.add([another]); // Above the input it says why not.
+      return;
+    }
+    void thread.send(text, [chosen]).then((isStored) => {
+      if (isStored) thread.discard(clientMsgId);
+    });
   }
   return (
     <p className={state === 'failed' ? styles.failed : styles.state}>
@@ -438,20 +596,45 @@ function NotSent({ outgoing, thread }: { outgoing: Outgoing; thread: Thread }) {
         ) : (
           <>
             {t('failed')}{' '}
-            {problem?.code === 'not_found' ? t('noAccess') : problem && textOf(problem)}
+            {problem?.code === 'not_found'
+              ? t('noAccess')
+              : problem?.code === 'attachment.type_mismatch' && file !== null
+                ? tFiles('notAsNamed', { kind: kindOf(file.name, file.mime) })
+                : problem && textOf(problem)}
           </>
         )}
       </span>{' '}
       <span className={styles.actions}>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => {
-            thread.retry(clientMsgId);
-          }}
-        >
-          {t('again')}
-        </button>{' '}
+        {needsAnother ? (
+          <>
+            <button type="button" className={styles.link} onClick={() => picker.current?.click()}>
+              {tFiles('chooseAnother')}
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              tabIndex={-1}
+              hidden
+              accept={ALL_FILES}
+              aria-label={tFiles('chooseAnother')}
+              onChange={({ currentTarget }) => {
+                const [another] = currentTarget.files ?? [];
+                if (another !== undefined) sendAnother(another);
+                currentTarget.value = '';
+              }}
+            />
+          </>
+        ) : (
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              thread.retry(clientMsgId);
+            }}
+          >
+            {t('again')}
+          </button>
+        )}{' '}
         {/* Not while the others may have it already. */}
         {canDiscard && (
           <button

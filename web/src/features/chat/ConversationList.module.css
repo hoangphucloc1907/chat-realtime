@@ -96,6 +96,12 @@ a.row:focus-visible {
   line-height: 1.25rem;
 }
 
+/* A letter among the others, so that the line is cut as before. */
+.preview svg {
+  margin-right: var(--space-1);
+  vertical-align: -3px;
+}
+
 /* Something new stands out in more than the colour of the count. */
 .preview[data-unread] {
   grid-column: 2;

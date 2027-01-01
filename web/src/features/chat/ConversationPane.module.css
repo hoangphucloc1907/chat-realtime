@@ -3,6 +3,7 @@
  * the scrollbar of the messages is kept in each of them, or the edges would not be in one line.
  */
 .conversation {
+  position: relative;
   display: grid;
   /* The messages scroll between the name and the composer. */
   grid-template-rows: auto auto minmax(0, 1fr) auto;

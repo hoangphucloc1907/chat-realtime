@@ -105,7 +105,11 @@ function Found({ person }: { person: Schema<'UserPublic'> }) {
   return (
     <>
       <div className={styles.found}>
-        <Picture name={person.display_name} id={person.id} />
+        <Picture
+          name={person.display_name}
+          id={person.id}
+          pictureId={person.avatar_attachment_id}
+        />
         <div className={styles.person}>
           <bdi className={styles.name}>{person.display_name}</bdi>
           <span className={styles.username}>@{person.username}</span>

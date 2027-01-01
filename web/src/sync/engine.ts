@@ -9,6 +9,8 @@ import {
 } from '../api/messages';
 import type { Problem, Result } from '../api/problem';
 import { session } from '../api/session';
+import { isPicture } from '../shared/files';
+import type { Preview } from '../shared/preview';
 import { canTakeTurns, hasChannels, openChannel } from '../shared/tabs';
 import { createAudience } from './audience';
 import { isPageOld, type Place } from './core/conversations';
@@ -26,10 +28,13 @@ import {
   LocalStore,
   readStoreAgain,
   wakeStore,
+  type FileContent,
   type Page,
   type Pending,
+  type PendingFile,
 } from './store';
 import { createTurns, type TurnNews } from './turns';
+import { createUploads } from './uploads';
 import { createVisibility } from './visibility';
 
 type Message = Schema<'Message'>;
@@ -87,6 +92,8 @@ export interface EngineStatus {
    */
   unlisted: ReadonlyMap<string, number>;
   threads: ReadonlyMap<string, ThreadStatus>;
+  /** Files on their way, in this tab or another one: how much has arrived, from 0 to 1, by `client_msg_id`. */
+  uploads: ReadonlyMap<string, number>;
   /** The server no longer speaks with this version of the client; loading the page again brings the new one (4009). */
   isOutdated: boolean;
 }
@@ -133,6 +140,12 @@ const MOST_AT_ONCE = 100;
 /** ASSUMPTION: of more frames that wait to be stored a full sync costs less, and the memory has a limit. */
 const MOST_WAITING = 2_000;
 
+/** ASSUMPTION: a form can expire, or a file be deleted, while it waits. More often than that it is something else. */
+const MOST_UPLOADS = 3;
+
+/** A file that somebody wants to send. */
+export type Draft = Omit<PendingFile, 'id'> & FileContent;
+
 interface Arrived {
   frame: ServerFrame;
   /** Of the connection that has brought it. */
@@ -157,6 +170,8 @@ type News =
   | TurnNews
   /** The user does not want to wait any more. */
   | { type: 'wake' }
+  /** How much of a file has arrived, from 0 to 1; null when nothing of it is on its way any more. */
+  | { type: 'upload'; key: string; part: number | null }
   /** Somebody looks at another tab. */
   | { type: 'look' }
   /** Something waits to be sent. All tabs get in line, so whoever is left sends it when the others are gone. */
@@ -196,6 +211,7 @@ export function createEngine(userId: string) {
     next: null,
     searches: new Map(),
     threads: new Map(),
+    uploads: new Map(),
     isOutdated: false,
   };
   let isStopped = false;
@@ -946,20 +962,33 @@ export function createEngine(userId: string) {
 
   // The queue (FR-050)
 
-  /** Stores the message first, so that it survives whatever happens next. Throws when that is not possible. */
-  async function send(id: string, text: string) {
-    await store.pending_messages.add({
+  /**
+   * Stores the message first, so that it survives whatever happens next. Throws when that is not possible. Every file is a
+   * message of its own: the text is the caption of a single one, and comes after several (design.md §3). Returns their
+   * `client_msg_id`, those of the files first.
+   */
+  async function send(id: string, text: string, files: Draft[] = []) {
+    const contents = new Map<string, FileContent>();
+    const waiting = (more: Pick<Pending, 'text' | 'file'>): Pending => ({
       client_msg_id: crypto.randomUUID(),
       conversation_id: id,
-      text,
       written_at: new Date().toISOString(),
       attempts: 0,
       problem: null,
       mayBeStored: false,
       isRefused: false,
+      ...more,
     });
+    const messages = files.map(({ content, preview, ...file }) => {
+      const message = waiting({ text: files.length === 1 ? text : '', file });
+      contents.set(message.client_msg_id, { content, ...(preview && { preview }) });
+      return message;
+    });
+    if (files.length !== 1 && text !== '') messages.push(waiting({ text }));
+    await store.queue(messages, contents);
     tell({ type: 'queued', id });
     void deliver(id);
+    return messages.map(({ client_msg_id: key }) => key);
   }
 
   /** The same message again, at the user's request. If the server has it already, it answers with that one. */
@@ -968,6 +997,7 @@ export function createEngine(userId: string) {
     if (pending?.order === undefined) return;
     await store.pending_messages.update(pending.order, {
       attempts: 0,
+      refusals: 0,
       problem: null,
       isRefused: false,
     });
@@ -978,11 +1008,8 @@ export function createEngine(userId: string) {
 
   /** One that the server refuses, or does not have for sure: any other one may be with the others already. */
   async function discard(clientMsgId: string) {
-    await store.pending_messages
-      .where('client_msg_id')
-      .equals(clientMsgId)
-      .filter(canDiscard)
-      .delete();
+    await store.discard(clientMsgId, canDiscard);
+    void stopDeletedUploads();
     wakeAllTabs(); // The next one does not have to wait for it any more.
   }
 
@@ -1001,7 +1028,7 @@ export function createEngine(userId: string) {
       const isLost = () => lost.aborted;
       for (let failures = 0; isActive() && !isLost();) {
         try {
-          if (!(await sendNext(id, isLost))) return;
+          if (!(await sendNext(id, lost))) return;
           failures = 0;
         } catch {
           // The browser does not store what has happened. After signing out that is on purpose; otherwise the message is
@@ -1016,7 +1043,8 @@ export function createEngine(userId: string) {
   }
 
   /** False when nothing waits any more. */
-  async function sendNext(id: string, isLost: () => boolean): Promise<boolean> {
+  async function sendNext(id: string, lost: AbortSignal): Promise<boolean> {
+    const isLost = () => lost.aborted;
     const [next] = await store.pending_messages
       .where('conversation_id')
       .equals(id)
@@ -1025,13 +1053,16 @@ export function createEngine(userId: string) {
     if (next?.order === undefined) return false;
     // While it is on its way nobody may delete it. This tab may be gone before the answer comes, and then nobody knows
     // whether the server has the message.
-    await store.pending_messages.update(next.order, { problem: null, mayBeStored: true });
+    const { order, file } = next;
+    if (file !== undefined && file.id === undefined) return uploadFile(next, file, order, lost);
+    const isWaiting = await store.changePending(order, (stored) => ({
+      ...stored,
+      problem: null,
+      mayBeStored: true,
+    }));
+    if (!isWaiting) return true;
     if (!isActive() || isLost()) return false;
-    const { data, problem } = await sendMessage(id, {
-      client_msg_id: next.client_msg_id,
-      type: 'text',
-      content: [{ type: 'text', text: next.text }],
-    });
+    const { data, problem } = await sendMessage(id, draftOf(next));
     if (!isActive()) return false;
     if (problem === null) {
       // With its own ID in any case, or it would be sent for ever.
@@ -1042,6 +1073,8 @@ export function createEngine(userId: string) {
       return true;
     }
     if (isLost()) return false; // Whoever sends it now finds out for themselves.
+    if (file !== undefined && isFileGone(problem))
+      return uploadAgain(order, problem, next.mayBeStored);
     if (isTemporary(problem)) {
       const attempts = next.attempts + 1;
       const mayBeStored = next.mayBeStored || isUncertain(problem);
@@ -1052,6 +1085,90 @@ export function createEngine(userId: string) {
       await store.pending_messages.update(next.order, { problem, mayBeStored, isRefused: true });
     }
     return true;
+  }
+
+  /**
+   * First the file, then the message with its ID. Nobody else can have either of them before that, so the user may delete
+   * the message the whole time.
+   */
+  async function uploadFile(
+    { client_msg_id: key }: Pending,
+    file: PendingFile,
+    order: number,
+    lost: AbortSignal,
+  ): Promise<boolean> {
+    const isLost = () => !isActive() || lost.aborted;
+    const content = (await store.pending_files.get(key))?.content;
+    const isWaiting = await store.changePending(order, (stored) => ({ ...stored, problem: null }));
+    if (!isWaiting) return true;
+    if (isLost()) return false;
+    const { id, problem } =
+      content === undefined
+        ? { id: null, problem: { code: 'file.lost' } }
+        : await uploads.run(key, file, content, lost);
+    if (isLost()) return false;
+    if (problem === null) {
+      await store.changePending(order, (stored) => ({
+        ...stored,
+        attempts: 0,
+        ...(stored.file && { file: { ...stored.file, id } }),
+      }));
+      return true;
+    }
+    if (content !== undefined && isTemporary(problem)) return waitWithFile(order, problem);
+    await store.changePending(order, (stored) => ({ ...stored, problem, isRefused: true }));
+    return true;
+  }
+
+  /** The server had the file, but not any more: one that was not sent is deleted after a day. */
+  const uploadAgain = (order: number, problem: Problem, mayBeStored: boolean) =>
+    waitWithFile(order, { ...problem, code: 'upload.refused', status: undefined }, mayBeStored);
+
+  /** Nothing was sent. What the storage refuses again and again will not get better by itself. */
+  async function waitWithFile(
+    order: number,
+    problem: Problem,
+    mayBeStored = false,
+  ): Promise<boolean> {
+    const waiting = { attempts: 0, isRefused: true };
+    await store.changePending(order, (stored) => {
+      waiting.attempts = stored.attempts + 1;
+      // A lost connection says nothing about the file, and an upload that works nothing about the next one.
+      const refusals = (stored.refusals ?? 0) + Number(problem.code === 'upload.refused');
+      waiting.isRefused = refusals >= MOST_UPLOADS;
+      const { file } = stored;
+      return {
+        ...stored,
+        ...waiting,
+        refusals,
+        mayBeStored,
+        problem,
+        ...(file && { file: withoutId(file) }),
+      };
+    });
+    if (!waiting.isRefused)
+      await pause(
+        pauseBefore(waiting.attempts, problem, Math.random()),
+        problem.code === 'rate_limited',
+      );
+    return true;
+  }
+
+  const uploads = createUploads((key, part) => {
+    showUpload(key, part);
+    tell({ type: 'upload', key, part });
+  });
+  function showUpload(key: string, part: number | null) {
+    const next = new Map(status.uploads);
+    if (part === null) next.delete(key);
+    else next.set(key, part);
+    change({ uploads: next });
+  }
+  /** Another tab may have deleted the message whose file is on its way here. */
+  async function stopDeletedUploads() {
+    for (const key of uploads.running())
+      if ((await store.pending_messages.get({ client_msg_id: key })) === undefined)
+        uploads.cancel(key);
   }
 
   function pause(milliseconds: number, isAskedFor: boolean) {
@@ -1186,6 +1303,10 @@ export function createEngine(userId: string) {
         break;
       case 'wake':
         wake(true);
+        void stopDeletedUploads().catch(() => undefined);
+        break;
+      case 'upload':
+        showUpload(news.key, news.part);
         break;
       case 'look':
         if (endLead !== null) socket.look();
@@ -1551,6 +1672,8 @@ export function createEngine(userId: string) {
     stay,
     markRead,
     send,
+    /** The size and the small copy of a picture that were not known when it was sent. */
+    addPreview: (key: string, preview: Preview) => store.addPreview(key, preview),
     retry,
     discard,
     /** Whether everything arrives by itself, so that nobody has to ask every 15 s. */
@@ -1588,6 +1711,7 @@ export function createEngine(userId: string) {
       addEventListener('pagehide', onLeave);
       return () => {
         isStopped = true;
+        uploads.cancelAll();
         document.removeEventListener('freeze', onFreeze);
         document.removeEventListener('resume', onResume);
         removeEventListener('pageshow', onResume);
@@ -1617,7 +1741,29 @@ export function createEngine(userId: string) {
 }
 
 /** Whether the user may delete a message that has not arrived. */
-export const canDiscard = ({ problem, mayBeStored, isRefused }: Pending) =>
-  isRefused || (problem !== null && !mayBeStored);
+export const canDiscard = ({ problem, mayBeStored, isRefused, file }: Pending) =>
+  isRefused || ((problem !== null || file !== undefined) && !mayBeStored);
+
+/** As before the upload. */
+const withoutId = ({ name, mime, size, width, height }: PendingFile): PendingFile => ({
+  name,
+  mime,
+  size,
+  ...(width !== undefined && height !== undefined && { width, height }),
+});
+
+function draftOf({ client_msg_id, text, file }: Pending): Schema<'MessageDraft'> {
+  const caption = text === '' ? [] : [{ type: 'text' as const, text }];
+  if (file?.id === undefined) return { client_msg_id, type: 'text', content: caption };
+  return {
+    client_msg_id,
+    type: isPicture(file.mime) ? 'media' : 'file',
+    content: [{ type: 'attachment', attachment_id: file.id }, ...caption],
+  };
+}
+
+/** The codes of the server about the file of a message (message.schema.json), with which another upload helps. */
+const isFileGone = ({ code }: Problem) =>
+  /attachment_id\.(not_found|not_uploaded|already_used)$/.test(code);
 
 export type Engine = ReturnType<typeof createEngine>;

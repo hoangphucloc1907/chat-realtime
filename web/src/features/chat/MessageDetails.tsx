@@ -6,7 +6,7 @@ import { useMessageReceipts, type Receipts } from '../../data/receipts';
 import { Button } from '../../shared/ui/Button';
 import styles from './MessageDetails.module.css';
 import { useMessageText } from './messageText';
-import { useSenderName } from './names';
+import { usePictureOf, useSenderName } from './names';
 import { Picture } from './Picture';
 import { clock } from './timeLabel';
 
@@ -28,6 +28,7 @@ export function MessageDetails({
   const titleId = useId();
   const textOf = useMessageText(conversation);
   const senderName = useSenderName(conversation);
+  const pictureOf = usePictureOf(conversation);
   const { answer, failure, retry } = useMessageReceipts(message, receipts);
 
   useEffect(() => {
@@ -85,18 +86,23 @@ export function MessageDetails({
           {t('retry')}
         </Button>
       )}
-      {answer !== null && <Recipients answer={answer} nameOf={senderName} />}
+      {answer !== null && <Recipients answer={answer} nameOf={senderName} pictureOf={pictureOf} />}
     </dialog>
   );
+}
+
+interface NamesAndPictures {
+  nameOf: (id: string) => string;
+  pictureOf: (id: string) => string | null | undefined;
 }
 
 function Recipients({
   answer: { read_count: count, read_user_ids: read, delivered_user_ids: delivered },
   nameOf,
+  pictureOf,
 }: {
   answer: MessageReceipts;
-  nameOf: (id: string) => string;
-}) {
+} & NamesAndPictures) {
   const t = useTranslations('messages');
   const waiting = delivered?.filter((id) => read?.includes(id) !== true) ?? [];
   return (
@@ -106,13 +112,19 @@ function Recipients({
       ) : read === undefined ? (
         <p>{t('readByCount', { count })}</p>
       ) : (
-        <People title={t('detailsRead', { count })} ids={read} nameOf={nameOf} />
+        <People
+          title={t('detailsRead', { count })}
+          ids={read}
+          nameOf={nameOf}
+          pictureOf={pictureOf}
+        />
       )}
       {waiting.length > 0 && (
         <People
           title={t('detailsDelivered', { count: waiting.length })}
           ids={waiting}
           nameOf={nameOf}
+          pictureOf={pictureOf}
         />
       )}
     </>
@@ -123,11 +135,11 @@ function People({
   title,
   ids,
   nameOf,
+  pictureOf,
 }: {
   title: string;
   ids: string[];
-  nameOf: (id: string) => string;
-}) {
+} & NamesAndPictures) {
   const locale = useLocale();
   const people = ids
     .map((id) => ({ id, name: nameOf(id) }))
@@ -138,7 +150,7 @@ function People({
       <ul className={styles.people}>
         {people.map(({ id, name }) => (
           <li key={id}>
-            <Picture name={name} id={id} size="small" />
+            <Picture name={name} id={id} pictureId={pictureOf(id)} size="small" />
             <bdi className={styles.name}>{name}</bdi>
           </li>
         ))}

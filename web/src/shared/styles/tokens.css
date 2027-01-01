@@ -23,6 +23,8 @@
   --warning: light-dark(#fbeccb, #3a2c0c);
   --on-warning: light-dark(#5a3d00, #f6dca4);
   --account: light-dark(#0c3a43, #0b2d34);
+  --viewer: #0f1011;
+  --on-viewer: #eff0f1;
   --person-1: light-dark(#ebd2d1, #523c3b);
   --person-2: light-dark(#e8d5c7, #4f3f31);
   --person-3: light-dark(#dddac5, #46432f);

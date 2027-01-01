@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { useEngine } from '../../data/engine';
+import { usePictureLink } from '../../data/files';
 import type { Conversation } from '../../data/inbox';
 import styles from './Picture.module.css';
 
@@ -7,11 +10,22 @@ interface PictureProps {
   id: string;
   isGroup?: boolean;
   /** `small`: beside a message. `tiny`: somebody who has read it, with one letter. */
-  size?: 'normal' | 'small' | 'tiny';
+  size?: 'large' | 'normal' | 'small' | 'tiny';
+  /** The profile picture, if there is one. */
+  pictureId?: string | null | undefined;
+  /** One that is not stored yet, in its place. */
+  url?: string | null;
 }
 
-/** Initials in place of a picture. The name is always written beside it, so screen readers skip it. */
-export function Picture({ name, id, isGroup = false, size = 'normal' }: PictureProps) {
+/** The picture of somebody, and until it is there, or if there is none, their initials. The name is always written beside it, so screen readers skip it. */
+export function Picture({
+  name,
+  id,
+  isGroup = false,
+  size = 'normal',
+  pictureId,
+  url = null,
+}: PictureProps) {
   // The end of a UUIDv7 is random; its beginning is the time.
   const colour = (parseInt(id.slice(-2), 16) % 8) + 1;
   return (
@@ -22,7 +36,36 @@ export function Picture({ name, id, isGroup = false, size = 'normal' }: PictureP
       aria-hidden="true"
     >
       {size === 'tiny' ? Array.from(initials(name, isGroup)).at(-1) : initials(name, isGroup)}
+      {url !== null ? (
+        <img src={url} alt="" />
+      ) : (
+        pictureId != null && <Stored key={pictureId} id={pictureId} personId={id} />
+      )}
     </span>
+  );
+}
+
+/** Over the initials as soon as its address is known. */
+function Stored({ id, personId }: { id: string; personId: string }) {
+  const { renewPerson } = useEngine();
+  const { url, renew } = usePictureLink(id, 'thumbnail');
+  const isGone = url === null;
+  useEffect(() => {
+    if (isGone) renewPerson(personId, id);
+  }, [isGone, renewPerson, personId, id]);
+  /** An address that did not load. Once more with another one: it may have expired on the way. */
+  const [failed, setFailed] = useState<string | null>(null);
+  if (url == null || url === failed) return null;
+  return (
+    <img
+      src={url}
+      alt=""
+      decoding="async"
+      onError={() => {
+        if (failed === null) renew();
+        setFailed(url);
+      }}
+    />
   );
 }
 
@@ -36,7 +79,12 @@ interface ConversationPictureProps {
 export function ConversationPicture({ of, name, isOnline = false }: ConversationPictureProps) {
   return (
     <span className={styles.place}>
-      <Picture name={name} id={of.peer?.id ?? of.id} isGroup={of.kind === 'group'} />
+      <Picture
+        name={name}
+        id={of.peer?.id ?? of.id}
+        isGroup={of.kind === 'group'}
+        pictureId={of.peer?.avatar_attachment_id}
+      />
       {isOnline && <span className={styles.online} />}
     </span>
   );

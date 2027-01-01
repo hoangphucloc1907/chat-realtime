@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { session } from '../api/session';
 import { createEngine, type Engine } from '../sync/engine';
 import { canTakeTurns } from '../shared/tabs';
 import { deleteStores, isStoreAsleep } from '../sync/store';
 import { keepFresh } from './keepFresh';
 import { openedConversations } from './openedConversations';
+import { createFiles } from './files';
 import { createPeople } from './people';
 
 /** The conversations in the local store and how far down the list was read; undefined while nobody has looked. */
@@ -35,9 +36,13 @@ export const orNothing = <Data>(query: () => Promise<Data>) => {
 
 /** The sync engine of this user, running while the component is on screen, and what all screens read of it. */
 export function useLiveEngine(userId: string) {
-  const [{ engine, people }] = useState(() => {
+  const [{ engine, people, files }] = useState(() => {
     const created = createEngine(userId);
-    return { engine: created, people: createPeople(created.isActive) };
+    return {
+      engine: created,
+      people: createPeople(created.isActive),
+      files: createFiles(created.store, created.isActive),
+    };
   });
   useEffect(() => {
     const stop = engine.start();
@@ -56,13 +61,28 @@ export function useLiveEngine(userId: string) {
       document.removeEventListener('visibilitychange', connectOnceSeen);
       stopAsking();
       stop();
+      files.previews.clear();
     };
-  }, [engine]);
+  }, [engine, files]);
   const stored = useLiveQuery(
     orNothing(() => readConversations(engine)),
     [engine],
   );
-  return { engine, people, stored };
+  /**
+   * A profile picture is not there any more: the person has another one, or none. Nothing tells that to the others, so they
+   * are asked for, once for each picture.
+   */
+  const [missed] = useState(() => new Set<string>());
+  const renewPerson = useCallback(
+    (personId: string, pictureId: string) => {
+      if (missed.has(pictureId)) return;
+      missed.add(pictureId);
+      people.readAgain(personId);
+      void engine.loadInbox();
+    },
+    [engine, people, missed],
+  );
+  return { engine, people, files, stored, renewPerson };
 }
 
 export const EngineContext = createContext<ReturnType<typeof useLiveEngine> | null>(null);
