@@ -87,12 +87,25 @@ export function newerConversation(
   stored: Conversation | undefined,
   received: Conversation,
 ): Conversation {
-  const newer = newerState(stored, received);
-  const older = newer === received ? stored : received;
+  const state = newerState(stored, received);
+  const older = state === received ? stored : received;
+  const newer = withSettings(state, older);
   // The pointers of another membership say nothing about this one.
   if (older?.me.joined_at_seq !== newer.me.joined_at_seq) return newer;
   const { last_delivered_seq: delivered, last_read_seq: read } = older.me;
   return withPointers(newer, { delivered, read });
+}
+
+/**
+ * What the user has set for themselves, such as muting, changes without a message. So it is not the newer head that counts
+ * but the larger number of changes: a message that came meanwhile does not undo it, and neither does an older answer.
+ */
+function withSettings(state: Conversation, other: Conversation | undefined): Conversation {
+  const versionOf = ({ me }: Conversation) => me.settings_version ?? 0;
+  if (other === undefined || versionOf(other) <= versionOf(state)) return state;
+  const { settings_version, muted_until, pinned_at, archived_at } = other.me;
+  const settings = { settings_version, muted_until, pinned_at, archived_at };
+  return { ...state, me: { ...state.me, ...settings } };
 }
 
 function newerState(stored: Conversation | undefined, received: Conversation): Conversation {

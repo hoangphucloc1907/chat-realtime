@@ -1,0 +1,93 @@
+.who {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.name {
+  max-width: 100%;
+  margin: var(--space-2) 0 0;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-name);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  color: var(--mute);
+  font-size: var(--text-small);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: calc(100% + 2 * var(--space-3));
+  min-height: 48px;
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row svg {
+  flex: none;
+}
+
+.row[aria-disabled] {
+  cursor: progress;
+}
+
+.row:not([aria-disabled]):hover {
+  background: var(--veil);
+}
+
+/* What was chosen stays marked until it is stored. */
+.row:not([aria-disabled]):active,
+.row[data-busy] {
+  background: var(--veil-pressed);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.hint {
+  display: block;
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.turn {
+  display: grid;
+  flex: none;
+  transition: rotate var(--motion-move) var(--ease-move);
+}
+
+[aria-expanded='true'] > .turn {
+  rotate: 90deg;
+}
+
+/* Under the words of the row that has opened them. */
+.times .row {
+  padding-left: calc(20px + 2 * var(--space-3));
+}
+
+.failed {
+  margin-top: var(--space-1);
+  color: var(--danger);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-label);
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { NavLink } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
+import { useIsMuted } from '../../data/muting';
 import { usePresence } from '../../data/presence';
 import { Button, ButtonLink } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
@@ -101,6 +102,8 @@ function Row({ conversation, isShown, today, lastSelected, props, position, coun
   const preview = usePreview(conversation);
   const { id, last_activity_at: at, me, peer } = conversation;
   const isOnline = usePresence(isShown ? (peer?.id ?? null) : null)?.status === 'online';
+  const isMuted = useIsMuted(conversation);
+  const tMuting = useTranslations('muting');
   const unread = me.unread_count;
 
   return (
@@ -113,9 +116,15 @@ function Row({ conversation, isShown, today, lastSelected, props, position, coun
               {name}
             </span>{' '}
             {isOnline && <span className={styles.spoken}>{tPresence('online')}</span>}
-            <time className={styles.time} dateTime={at}>
-              {timeLabel(at, today, locale, t('yesterday'))}
-            </time>{' '}
+            <span className={styles.time}>
+              {isMuted && (
+                <>
+                  <Icon name="bellOff" isSmall />
+                  <span className={styles.spoken}>{tMuting('sign')}</span>{' '}
+                </>
+              )}
+              <time dateTime={at}>{timeLabel(at, today, locale, t('yesterday'))}</time>
+            </span>{' '}
             <span className={styles.preview} data-unread={unread > 0 || undefined} dir="auto">
               {preview.icon !== null && <Icon name={preview.icon} isSmall />}
               {preview.text}
@@ -123,7 +132,7 @@ function Row({ conversation, isShown, today, lastSelected, props, position, coun
             {unread > 0 && (
               <>
                 {' '}
-                <span className={styles.count} aria-hidden="true">
+                <span className={styles.count} data-quiet={isMuted || undefined} aria-hidden="true">
                   {countLabel(unread)}
                 </span>
                 <span className={styles.spoken}>

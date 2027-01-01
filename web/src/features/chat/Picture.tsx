@@ -10,7 +10,7 @@ interface PictureProps {
   id: string;
   isGroup?: boolean;
   /** `small`: beside a message. `tiny`: somebody who has read it, with one letter. */
-  size?: 'large' | 'normal' | 'small' | 'tiny';
+  size?: 'large' | 'medium' | 'normal' | 'small' | 'tiny';
   /** The profile picture, if there is one. */
   pictureId?: string | null | undefined;
   /** One that is not stored yet, in its place. */
@@ -74,15 +74,22 @@ interface ConversationPictureProps {
   name: string;
   /** Adds a dot. Whoever sets it also says it in words. */
   isOnline?: boolean;
+  size?: 'medium' | 'normal';
 }
 
-export function ConversationPicture({ of, name, isOnline = false }: ConversationPictureProps) {
+export function ConversationPicture({
+  of,
+  name,
+  isOnline = false,
+  size = 'normal',
+}: ConversationPictureProps) {
   return (
     <span className={styles.place}>
       <Picture
         name={name}
         id={of.peer?.id ?? of.id}
         isGroup={of.kind === 'group'}
+        size={size}
         pictureId={of.peer?.avatar_attachment_id}
       />
       {isOnline && <span className={styles.online} />}

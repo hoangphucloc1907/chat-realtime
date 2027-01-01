@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { Link, matchPath, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { EngineContext, useEngine, useLiveEngine } from '../../data/engine';
+import { useConversation } from '../../data/inbox';
 import { usePush } from '../../data/push';
 import { useSession } from '../../data/session';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
@@ -12,10 +13,11 @@ import { Covered } from '../../shared/useIsVisible';
 import { followVisibleHeight } from '../../shared/visibleHeight';
 import { Account } from './Account';
 import styles from './ChatPage.module.css';
+import { ConversationDetails } from './ConversationDetails';
 import { ConversationList } from './ConversationList';
 import { NotificationSettings } from './NotificationSettings';
 import { Panel } from './Panel';
-import { usePanel } from './panels';
+import { usePanel, type PanelName } from './panels';
 import { PushQuestion } from './PushQuestion';
 
 /** Everything a signed-in user sees: the list, and beside it (on a phone instead of it) what the address says. */
@@ -38,7 +40,8 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const panel = usePanel();
   const tPush = useTranslations('push');
   // Nothing about notifications where the server sends none.
-  const open = usePush().status === 'none' ? null : panel.open;
+  const hasPush = usePush().status !== 'none';
+  const open = isOpenable(panel.open, pathname, hasPush) ? panel.open : null;
   const isCovered = !useFitsPanel() && open !== null;
   // In the place of the conversation it is the main part of the page; that one is hidden meanwhile.
   const PanelPlace = isCovered ? 'main' : 'div';
@@ -104,15 +107,50 @@ function Chat({ me }: { me: Schema<'Me'> }) {
           {open !== null && (
             <PanelPlace className={styles.panel}>
               <ErrorBoundary key={open}>
-                <Panel title={tPush('title')} onClose={panel.close}>
-                  <NotificationSettings />
-                </Panel>
+                {open === 'notifications' ? (
+                  <Panel title={tPush('title')} onClose={panel.close}>
+                    <NotificationSettings />
+                  </Panel>
+                ) : (
+                  <Details isMuteOpen={open === 'mute'} onClose={panel.close} />
+                )}
               </ErrorBoundary>
             </PanelPlace>
           )}
         </div>
       </div>
     </EngineContext>
+  );
+}
+
+/** The settings only where the server sends notifications, and the details only of an open conversation. */
+function isOpenable(name: PanelName | null, pathname: string, hasPush: boolean) {
+  return name === 'notifications' ? hasPush : matchPath('/c/:id', pathname) !== null;
+}
+
+function Details({ isMuteOpen, onClose }: { isMuteOpen: boolean; onClose: () => void }) {
+  const t = useTranslations('muting');
+  const tChat = useTranslations('chat');
+  const { pathname } = useLocation();
+  const id = matchPath('/c/:id', pathname)?.params.id ?? '';
+  const { conversation, isSearching, hasFailed } = useConversation(id);
+  // The pane below says what is the matter with one that is not here, or that this user has left meanwhile.
+  const isNothing =
+    conversation === undefined ? !isSearching || hasFailed : conversation.me.left_at_seq != null;
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (isNothing) close();
+  }, [isNothing]);
+
+  if (isNothing) return null;
+  return (
+    <Panel title={t(conversation?.kind === 'group' ? 'detailsGroup' : 'details')} onClose={onClose}>
+      {conversation === undefined ? (
+        <p role="status">{tChat('loading')}</p>
+      ) : (
+        <ConversationDetails conversation={conversation} isMuteOpen={isMuteOpen} />
+      )}
+    </Panel>
   );
 }
 
