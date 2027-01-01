@@ -1,0 +1,12 @@
+# Beside compose.yaml for load tests (performance-and-chaos-plan §1): metrics every 5 s, so that a measurement can begin and
+# end between two of them. tests/Load/load.mjs start uses it.
+x-metrics: &metrics
+  environment:
+    OTEL_METRIC_EXPORT_INTERVAL: "5000"
+
+services:
+  api: *metrics
+  api-2: *metrics
+  gateway-1: *metrics
+  gateway-2: *metrics
+  worker: *metrics

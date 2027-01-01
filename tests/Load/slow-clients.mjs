@@ -4,12 +4,14 @@
 // COMPOSE_PROJECT_NAME.
 //
 //   node tests/Load/slow-clients.mjs [--slow 50] [--normal 50] [--rate 50] [--size 4000] [--seconds 60] [--pause 40]
-//                                    [--all-read] [--direct] [--own-rate 0]
+//                                    [--all-read] [--direct] [--own-rate 0] [--beside <folder>]
 //
 // --all-read: the comparison, in which the slow clients read like the others. --direct: past the proxy.
 // --own-rate: every slow client is in a group of its own, with this many messages of 12 KB per second, instead of the group
 // of the normal clients. A frame for several clients of a gateway is in its memory once; so only this shows what 50
 // queues can take.
+// --beside: the slow clients are further devices of people of a run of load.mjs, which puts the load on and measures the
+// normal clients. load.mjs starts it in this way.
 // k6 cannot do this: it always reads, and only the script would be slow. Here a slow client stops reading its socket, so
 // TCP makes the server wait. The clients run in a container in the network of the environment, without the port
 // forwarding of Docker, which has buffers of its own.
@@ -17,6 +19,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
@@ -41,6 +44,7 @@ async function runOnHost() {
       'all-read': { type: 'boolean', default: false },
       direct: { type: 'boolean', default: false },
       'own-rate': { type: 'string', default: '0' },
+      beside: { type: 'string' },
     },
   });
   const { api, call, createPerson } = await import('../../scripts/local-accounts.mjs');
@@ -52,17 +56,37 @@ async function runOnHost() {
     const owner = { user, device: randomUUID() };
     return { owner, id: (await call(owner, '/v1/conversations/groups', { title: 'Load', member_ids })).id };
   };
-  const people = await createPeople();
-  const group = await createGroup(people[0], people.slice(1));
+  const beside = values.beside && JSON.parse(readFileSync(path.join(values.beside, 'plan.json'), 'utf8'));
+  const people = beside ? [] : await createPeople();
+  const group = beside ? null : await createGroup(people[0], people.slice(1));
   const devices = (count) =>
     Array.from({ length: Number(count) }, (_, index) => ({
       user: people[index % 10],
       device: randomUUID(),
       conversation: group.id,
     }));
-  const slow = devices(values.slow);
   const ownGroups = [];
-  if (Number(values['own-rate']) > 0) {
+  const slow = beside ? await chooseSlow(beside) : devices(values.slow);
+  /** People who are not online in that run, or further devices of those who are. */
+  async function chooseSlow({ others, receivers }) {
+    const count = Number(values.slow);
+    const device = (user, conversation) => ({ user, device: randomUUID(), conversation });
+    if (Number(values['own-rate']) === 0) {
+      const writing = receivers.flat().filter(({ conversations }) => conversations.length > 0);
+      const step = writing.length / count;
+      return Array.from({ length: count }, (_, index) => writing[Math.floor(index * step)]).map(
+        ({ user, conversations }) => device(user, conversations.at(-1).id),
+      );
+    }
+    const chosen = [];
+    for (let index = 0; index < count; index++) {
+      const own = await createGroup(others[index], [others[count + index]]);
+      ownGroups.push(own);
+      chosen.push(device(others[count + index], own.id));
+    }
+    return chosen;
+  }
+  if (!beside && Number(values['own-rate']) > 0) {
     let others = [];
     for (const [index, client] of slow.entries()) {
       if (others.length === 0) others = await createPeople();
@@ -76,7 +100,8 @@ async function runOnHost() {
     ownGroups,
     ownRate: Number(values['own-rate']),
     slow,
-    normal: devices(values.normal),
+    normal: beside ? [] : devices(values.normal),
+    isBeside: Boolean(beside),
     rate: Number(values.rate),
     size: Number(values.size),
     seconds: Number(values.seconds),
@@ -150,7 +175,7 @@ async function runInContainer(plan) {
   console.log('SETTLE');
   both[1].worker.postMessage(sent.last);
   const [normal, slow] = await Promise.all(both.map(({ next }) => next()));
-  const messages = Object.values(sent.last).reduce((sum, last) => sum + last);
+  const messages = Object.values(sent.last).reduce((sum, last) => sum + last, 0);
   console.log(JSON.stringify({ messages, normal, slow }));
   process.exit(0);
 }
@@ -170,14 +195,15 @@ async function runClients(plan) {
     setTimeout(() => (hasWarmedUp = true), WARM_UP_SECONDS * 1_000);
     const texts = (length, letter) => () => `${Date.now()} ${letter.repeat(length)}`.slice(0, length);
     const all = [
-      send(plan.group, plan.rate, texts(plan.size, 'x')),
+      ...(plan.isBeside ? [] : [send(plan.group, plan.rate, texts(plan.size, 'x'))]),
       ...plan.ownGroups.map((group) => send(group, plan.ownRate, texts(4_000, 'ế'))),
     ];
     const last = Object.fromEntries(await Promise.all(all));
+    if (all.length === 0) await wait(plan.seconds * 1_000); // Others send.
     tell({ last });
     await wait(5_000);
     const sorted = delays.sort((a, b) => a - b);
-    const at = (share) => Math.round(sorted[Math.floor(sorted.length * share)] * 10) / 10;
+    const at = (share) => sorted.length === 0 ? null : Math.round(sorted[Math.floor(sorted.length * share)] * 10) / 10;
     tell({
       received: delays.length,
       incomplete: clients.filter(({ seen, conversation }) => seen.size !== last[conversation]).length,
@@ -199,7 +225,8 @@ async function runClients(plan) {
   await Promise.all(clients.map((client) => client.catchUp()));
   tell({
     ends,
-    incomplete: clients.filter(({ seen, conversation }) => seen.size !== last[conversation]).length,
+    // Of a conversation in which others write, all that is known is that there must be no gap.
+    incomplete: clients.filter(({ seen, conversation }) => seen.size !== (last[conversation] ?? Math.max(...seen))).length,
   });
 
   /** Stops reading, reads again after a while, and comes back when the server has given up. */
@@ -320,7 +347,7 @@ async function runClients(plan) {
     function onText(text, onHello) {
       const { type, data } = JSON.parse(text);
       if (type === 'hello_ok') onHello();
-      if (type !== 'message.new') return;
+      if (type !== 'message.new' || data.message.conversation_id !== client.conversation) return;
       client.seen.add(data.message.seq);
       if (role === 'normal' && hasWarmedUp) delays.push(Date.now() - Number(data.message.content[0].text.split(' ', 1)[0]));
     }
