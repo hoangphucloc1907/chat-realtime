@@ -7,7 +7,8 @@ internal static class AttachmentRow
 {
     public const string Select = """
         SELECT id, workspace_id, uploader_id, purpose, status, original_name, declared_mime, detected_mime, size_bytes,
-               object_key, reject_reason, width, height, thumbnail_object_key IS NOT NULL, scan_status
+               object_key, reject_reason, width, height, thumbnail_object_key IS NOT NULL, scan_status,
+               processed_size_bytes
           FROM media.attachments
 
         """;
@@ -33,5 +34,6 @@ internal static class AttachmentRow
         row.IsDBNull(11) ? null : row.GetInt32(11),
         row.IsDBNull(12) ? null : row.GetInt32(12),
         row.GetBoolean(13),
-        row.GetString(14));
+        row.GetString(14),
+        row.IsDBNull(15) ? null : row.GetInt64(15));
 }

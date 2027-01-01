@@ -104,7 +104,8 @@ internal sealed partial class CompleteAttachmentHandler(
     {
         { Status: AttachmentStatus.Deleted } => Failure.NotFound,
         { Status: AttachmentStatus.Rejected, RejectReason: RejectReason.Mismatch } => _mismatch,
-        { Status: AttachmentStatus.Rejected } => NotAllowed,
+        { Status: AttachmentStatus.Rejected } when RejectReason.IsOfCheck(attachment.RejectReason) => NotAllowed,
+        // Also one that the processing has refused since: the report itself was fine.
         _ => AttachmentView.From(attachment),
     };
 

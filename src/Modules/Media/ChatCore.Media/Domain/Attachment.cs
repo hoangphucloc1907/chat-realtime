@@ -16,7 +16,8 @@ internal sealed record Attachment(
     int? Width = null,
     int? Height = null,
     bool HasThumbnail = false,
-    string ScanStatus = Domain.ScanStatus.NotScanned)
+    string ScanStatus = Domain.ScanStatus.NotScanned,
+    long? ProcessedSizeBytes = null)
 {
     public string Mime => DetectedMime ?? DeclaredMime;
 }
@@ -45,6 +46,12 @@ internal static class RejectReason
     public const string Unreadable = "decode_failed";
     public const string TooManyPixels = "too_many_pixels";
     public const string Infected = "infected";
+
+    /// <summary>Not a reason for others: after some attempts it becomes <see cref="Unreadable"/>.</summary>
+    public const string TooSlow = "too_slow";
+
+    /// <summary>Found when the upload was reported, so that the answer to the report says it.</summary>
+    public static bool IsOfCheck(string? reason) => reason is NotAllowed or Mismatch;
 }
 
 internal static class ScanStatus

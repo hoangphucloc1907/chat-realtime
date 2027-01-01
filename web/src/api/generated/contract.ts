@@ -3036,6 +3036,7 @@ export interface Schemas {
     "status": "pending" | "uploaded" | "processing" | "ready" | "rejected" | "deleted";
     "name"?: string;
     "mime"?: string;
+    /** Of the file that can be downloaded: for a picture that is ready the processed copy, otherwise the upload */
     "size_bytes"?: number;
     /** Of a picture as it is shown, after its orientation was applied. Known since `uploaded`, so that a client can leave the right place before the picture is `ready`; null for other files, and for a picture whose file does not say it before it is processed */
     "width"?: number | null;

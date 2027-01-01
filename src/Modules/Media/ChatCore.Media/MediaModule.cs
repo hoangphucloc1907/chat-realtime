@@ -48,11 +48,13 @@ public static class MediaModule
             services.AddSingleton<IProcessingStore, PostgreSqlProcessingStore>();
             services.AddSingleton<IImageProcessor, ChildProcessImageProcessor>();
             services.AddSingleton<IMalwareScanner, NoopScanner>();
-            services.AddSingleton<MediaProcessing>();
-            services.AddEventConsumer(
-                MediaProcessing.Name,
-                provider => provider.GetRequiredService<MediaProcessing>(),
-                events => events.On<AttachmentUploadedV1>(AttachmentUploadedV1.EventType));
+            foreach (var (name, isForGifs) in ((string, bool)[])[(MediaProcessing.Name, false), (MediaProcessing.NameForGifs, true)])
+            {
+                services.AddEventConsumer(
+                    name,
+                    provider => ActivatorUtilities.CreateInstance<MediaProcessing>(provider, isForGifs),
+                    events => events.On<AttachmentUploadedV1>(AttachmentUploadedV1.EventType));
+            }
         }
 
         return services;

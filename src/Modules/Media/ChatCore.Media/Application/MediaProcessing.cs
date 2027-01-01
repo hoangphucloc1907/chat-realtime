@@ -11,7 +11,12 @@ namespace ChatCore.Media.Application;
 /// metadata. The keys of the copies follow from the attachment, so a repetition, also in another worker or after a crash,
 /// writes the same objects again and leaves none behind that nobody knows of.
 /// </summary>
+/// <remarks>
+/// GIFs have a consumer of their own. Writing one takes many times as long as any other picture, so somebody who sends many
+/// of them would hold up the pictures of everybody else.
+/// </remarks>
 internal sealed partial class MediaProcessing(
+    bool isForGifs,
     IProcessingStore store,
     IProcessedFiles files,
     IImageProcessor images,
@@ -21,13 +26,19 @@ internal sealed partial class MediaProcessing(
     ILogger<MediaProcessing> logger) : IEventConsumer<AttachmentUploadedV1>
 {
     public const string Name = "media-processing";
+    public const string NameForGifs = "media-processing-gif";
+    private const string Gif = "image/gif";
+
+    // A picture that was too slow once may have met a busy computer. Each attempt costs up to 24 s, so not often.
+    private const int MaxTimeouts = 3;
 
     public async Task HandleAsync(CloudEvent<AttachmentUploadedV1> received, CancellationToken cancellationToken)
     {
-        if (await store.FindAsync(received.Data.AttachmentId, cancellationToken)
-            is not { Status: AttachmentStatus.Uploaded } attachment)
+        if (received.Data.DetectedMime == Gif != isForGifs
+            || await store.FindAsync(received.Data.AttachmentId, cancellationToken)
+                is not { Status: AttachmentStatus.Uploaded } attachment)
         {
-            return; // Done already, or deleted.
+            return; // For the other consumer, done already, or deleted.
         }
 
         var started = time.GetTimestamp();
@@ -55,16 +66,33 @@ internal sealed partial class MediaProcessing(
         var (image, reason) = file is null
             ? new ImageResult(null, RejectReason.Unreadable)
             : await images.ProcessAsync(file, attachment.Mime, ThumbnailSize.For(attachment.Purpose), cancellationToken);
+        var (key, thumbnailKey) = (
+            ObjectKeys.Processed(attachment.WorkspaceId, attachment.Id),
+            ObjectKeys.Thumbnail(attachment.WorkspaceId, attachment.Id));
         if (image is null)
         {
-            return (await store.RejectAsync(attachment.Id, reason!, scan, cancellationToken), reason!);
+            if (reason == RejectReason.TooSlow)
+            {
+                if (await store.CountTimeoutAsync(attachment.Id, cancellationToken) < MaxTimeouts)
+                {
+                    throw new TimeoutException("The picture was not processed in time."); // The event comes again.
+                }
+
+                reason = RejectReason.Unreadable;
+            }
+
+            var isRejected = await store.RejectAsync(attachment.Id, reason!, scan, cancellationToken);
+            if (isRejected)
+            {
+                // An earlier attempt may have written them and then failed.
+                await files.DeleteAsync(key, cancellationToken);
+                await files.DeleteAsync(thumbnailKey, cancellationToken);
+            }
+
+            return (isRejected, reason!);
         }
 
-        var copy = new ProcessedCopy(
-            ObjectKeys.Processed(attachment.WorkspaceId, attachment.Id),
-            ObjectKeys.Thumbnail(attachment.WorkspaceId, attachment.Id),
-            image.Width,
-            image.Height);
+        var copy = new ProcessedCopy(key, thumbnailKey, image.Width, image.Height, image.File.Length);
         await files.WriteAsync(copy.Key, image.File, attachment.Mime, cancellationToken);
         await files.WriteAsync(copy.ThumbnailKey, image.Thumbnail, "image/webp", cancellationToken);
         if (await store.MarkReadyAsync(attachment.Id, copy, scan, cancellationToken))

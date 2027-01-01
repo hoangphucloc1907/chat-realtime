@@ -251,21 +251,44 @@ public sealed class FR043_ImageProcessingTests
         }
     }
 
-    /// <summary>The program of the migrations ends at once with an error, as a decoder does that crashes.</summary>
-    [Fact]
-    public async Task Decoder_that_crashes_or_does_not_end_is_an_answer_like_any_other()
+    /// <summary>A program that is missing, or ends before it has begun, says nothing about the file.</summary>
+    [Theory]
+    [InlineData("ChatCore.Migrator.dll")]
+    [InlineData("missing.dll")]
+    public async Task Decoder_that_does_not_start_refuses_nothing(string program)
     {
-        var crashing = new ChildProcessImageProcessor(
-            NullLogger<ChildProcessImageProcessor>.Instance, "ChatCore.Migrator.dll", TimeSpan.FromSeconds(20));
+        var broken = new ChildProcessImageProcessor(
+            NullLogger<ChildProcessImageProcessor>.Instance, program, TimeSpan.FromSeconds(20));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            broken.ProcessAsync(Pictures.Of(40, 30, ".jpg"), "image/jpeg", _message, Token));
+    }
+
+    [Fact]
+    public async Task Decoder_that_does_not_end_is_stopped()
+    {
         var slow = new ChildProcessImageProcessor(
             NullLogger<ChildProcessImageProcessor>.Instance, "ChatCore.ImageProcessor.dll", TimeSpan.FromMilliseconds(20));
-        var file = Pictures.Of(400, 300, ".jpg");
 
-        foreach (var processor in (ChildProcessImageProcessor[])[crashing, slow])
-        {
-            var result = await processor.ProcessAsync(file, "image/jpeg", _message, Token);
-            Assert.Equal((null, RejectReason.Unreadable), (result.Image, result.RejectReason));
-        }
+        var result = await slow.ProcessAsync(Pictures.Of(400, 300, ".jpg"), "image/jpeg", _message, Token);
+
+        Assert.Equal((null, RejectReason.TooSlow), (result.Image, result.RejectReason));
+    }
+
+    /// <summary>A screenshot with a list of colours would otherwise become several times as large.</summary>
+    [Fact]
+    public async Task Picture_with_a_list_of_colours_keeps_it_and_its_colours()
+    {
+        using var steps = Image.Xyz(1_200, 800)[0].Linear([0.2], [0.0]).Cast(Enums.BandFormat.Uchar);
+        using var drawing = steps.Bandjoin([steps.Invert(), steps]).Copy(interpretation: Enums.Interpretation.Srgb);
+        var file = drawing.PngsaveBuffer(palette: true, dither: 0);
+
+        var image = await ProcessAsync(file, "image/png");
+
+        Assert.InRange(image.File.Length, 1, file.Length * 2);
+        using var before = Open(file);
+        using var after = Open(image.File);
+        Assert.Equal(0, (before - after).Abs().Max());
     }
 
     [Fact]

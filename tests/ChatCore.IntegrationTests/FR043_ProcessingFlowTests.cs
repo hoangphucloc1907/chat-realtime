@@ -18,7 +18,7 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
     private TestSystem _system = null!;
     private Uploads _uploads = null!;
 
-    private (string, string)[] Storage =>
+    private (string Key, string Value)[] Storage =>
         [("ObjectStorage:Endpoint", storage.Endpoint), ("Public:FilesUrl", storage.Endpoint), ("Events:RetryBaseMilliseconds", "50")];
 
     public async ValueTask InitializeAsync()
@@ -134,7 +134,7 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
     {
         // Its consumer takes part in the race as well.
         var worker = _system.Start("worker", Storage);
-        var processing = worker.Services.GetRequiredService<MediaProcessing>();
+        var processing = Processing(worker);
         for (var round = 0; round < 3; round++)
         {
             var alice = User.Create();
@@ -167,7 +167,7 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
         try
         {
             id = (await _uploads.UploadAsync(alice, Pictures.Of(40, 30, ".jpg"), "image/jpeg")).GetProperty("id").GetGuid();
-            await worker.Services.GetRequiredService<MediaProcessing>().HandleAsync(
+            await Processing(worker).HandleAsync(
                 Event(id, alice.Id), TestContext.Current.CancellationToken);
         }
         finally
@@ -178,6 +178,68 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
         Assert.Equal("deleted", await ColumnAsync(id, "status"));
         Assert.False(await ExistsAsync("media", ObjectKeys.Processed(TestSystem.WorkspaceId, id)));
         Assert.False(await ExistsAsync("media", ObjectKeys.Thumbnail(TestSystem.WorkspaceId, id)));
+    }
+
+    /// <summary>A busy computer can be the reason, so the picture comes again; but not for ever.</summary>
+    [Fact]
+    public async Task Picture_that_takes_too_long_is_refused_after_three_attempts_and_earlier_copies_go()
+    {
+        var slow = new SlowProcessor();
+        var uploaded = await _uploads.UploadAsync(User.Create(), Pictures.Of(40, 30, ".jpg"), "image/jpeg");
+        var id = uploaded.GetProperty("id").GetGuid();
+        // What an attempt leaves that wrote the copy and then failed.
+        using (var client = storage.Connect(ObjectStorageFixture.Worker))
+        {
+            await client.PutObjectAsync(
+                new() { BucketName = "media", Key = ObjectKeys.Processed(TestSystem.WorkspaceId, id), ContentBody = "x" },
+                TestContext.Current.CancellationToken);
+        }
+
+        _system.Start("worker", services => services.Replace(ServiceDescriptor.Singleton<IImageProcessor>(slow)), Storage);
+
+        await WaitForAsync(id, "rejected");
+        Assert.Equal((3, "decode_failed"), (slow.Calls, await ColumnAsync(id, "reject_reason")));
+        await EventSystem.EventuallyAsync(
+            async () => !await ExistsAsync("media", ObjectKeys.Processed(TestSystem.WorkspaceId, id)), "the copy is gone", seconds: 5);
+    }
+
+    [Fact]
+    public async Task Gif_has_a_consumer_of_its_own_and_does_not_hold_up_other_pictures()
+    {
+        var held = new HeldProcessor();
+        _system.Start("worker", services => services.Replace(ServiceDescriptor.Singleton<IImageProcessor>(held)), Storage);
+        var alice = User.Create();
+        var gif = (await _uploads.UploadAsync(alice, Pictures.Animated(), "image/gif")).GetProperty("id").GetGuid();
+        var photo = (await _uploads.UploadAsync(alice, Pictures.Of(40, 30, ".jpg"), "image/jpeg")).GetProperty("id").GetGuid();
+
+        await WaitForAsync(photo, "ready");
+
+        Assert.Equal("uploaded", await ColumnAsync(gif, "status"));
+        held.Release();
+        await WaitForAsync(gif, "ready");
+    }
+
+    [Fact]
+    public async Task Report_after_the_processing_answers_with_the_state_now()
+    {
+        _system.Start("worker", Storage);
+        var alice = User.Create();
+        var refused = (await _uploads.UploadAsync(alice, Pictures.Bomb(), "image/png")).GetProperty("id").GetGuid();
+        var photo = (await _uploads.UploadAsync(alice, Pictures.Of(400, 300, ".png"), "image/png")).GetProperty("id").GetGuid();
+        await WaitForAsync(refused, "rejected");
+        await WaitForAsync(photo, "ready");
+
+        Assert.Equal("rejected", (await ReportAsync(refused)).GetProperty("status").GetString());
+        var ready = await ReportAsync(photo);
+        Assert.Equal(("ready", true), (ready.GetProperty("status").GetString(), ready.GetProperty("has_thumbnail").GetBoolean()));
+        Assert.Equal(await ColumnAsync(photo, "processed_size_bytes"), $"{ready.GetProperty("size_bytes").GetInt64()}");
+
+        async Task<JsonElement> ReportAsync(Guid id)
+        {
+            using var response = await _system.CallAsync(HttpMethod.Post, $"/v1/attachments/{id}/complete", alice, api: _uploads.Api);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return await FLOW_F02_SendAcrossGateways.ReadAsync(response);
+        }
     }
 
     /// <summary>FR-006: the same checks as for a picture in a message, and only the own file.</summary>
@@ -234,6 +296,40 @@ public sealed class FR043_ProcessingFlowTests(PostgreSqlFixture postgreSql, FR04
         DataSchema = "x",
         Data = new AttachmentUploadedV1(id, uploader, "message", "image/jpeg", 1),
     };
+
+    /// <summary>GIFs wait until the test lets them go.</summary>
+    private sealed class HeldProcessor : IImageProcessor
+    {
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _released.SetResult();
+
+        public async Task<ImageResult> ProcessAsync(
+            ReadOnlyMemory<byte> file, string mime, ThumbnailSize thumbnail, CancellationToken cancellationToken)
+        {
+            if (mime == "image/gif")
+            {
+                await _released.Task.WaitAsync(cancellationToken);
+            }
+
+            return new ImageResult(new ProcessedImage(1, 1, file, file), null);
+        }
+    }
+
+    private static MediaProcessing Processing(RoleHost worker) =>
+        ActivatorUtilities.CreateInstance<MediaProcessing>(worker.Services, false);
+
+    private sealed class SlowProcessor : IImageProcessor
+    {
+        public int Calls;
+
+        public Task<ImageResult> ProcessAsync(
+            ReadOnlyMemory<byte> file, string mime, ThumbnailSize thumbnail, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            return Task.FromResult(new ImageResult(null, RejectReason.TooSlow));
+        }
+    }
 
     private sealed class DeletingProcessor(Func<Task> delete) : IImageProcessor
     {

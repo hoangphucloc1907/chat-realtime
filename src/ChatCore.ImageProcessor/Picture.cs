@@ -103,7 +103,9 @@ internal sealed record Picture(int Width, int Height, byte[] File, byte[] Thumbn
     private static byte[] Save(Image image, string mime) => mime switch
     {
         "image/jpeg" => image.JpegsaveBuffer(q: 88, optimizeCoding: true, keep: Enums.ForeignKeep.None),
-        "image/png" => image.PngsaveBuffer(keep: Enums.ForeignKeep.None),
+        // One with a list of colours would become several times as large without it. Without dithering up to 256 colours stay
+        // exactly as they are.
+        "image/png" => image.PngsaveBuffer(palette: image.Contains("palette"), dither: 0, keep: Enums.ForeignKeep.None),
         "image/webp" => image.WebpsaveBuffer(q: 88, effort: 3, keep: Enums.ForeignKeep.None),
         // With the colours of the file: choosing new ones for every frame takes longer and gains nothing.
         _ => image.GifsaveBuffer(effort: 1, reuse: true, keep: Enums.ForeignKeep.None),

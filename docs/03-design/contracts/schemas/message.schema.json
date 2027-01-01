@@ -78,7 +78,7 @@
         "status": { "type": "string", "enum": ["pending", "uploaded", "processing", "ready", "rejected", "deleted"] },
         "name": { "type": "string" },
         "mime": { "type": "string" },
-        "size_bytes": { "type": "integer" },
+        "size_bytes": { "type": "integer", "description": "Of the file that can be downloaded: for a picture that is ready the processed copy, otherwise the upload" },
         "width": { "type": ["integer", "null"], "description": "Of a picture as it is shown, after its orientation was applied. Known since `uploaded`, so that a client can leave the right place before the picture is `ready`; null for other files, and for a picture whose file does not say it before it is processed" },
         "height": { "type": ["integer", "null"], "description": "See width" },
         "scan_status": { "type": "string", "enum": ["not_scanned", "clean", "infected"] },

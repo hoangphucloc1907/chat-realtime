@@ -19,7 +19,7 @@ internal sealed partial class ChildProcessImageProcessor(
     private const int NoDecoder = 3;
     private const int TooManyPixels = 10;
     private const int Unreadable = 11;
-    private const int HeaderBytes = 16;
+    private const int HeaderBytes = 1 + 16; // The first byte says that it has begun with the file.
 
     // A crash can also come from outside, for example when the memory was used up by something else.
     private const int Attempts = 2;
@@ -57,6 +57,8 @@ internal sealed partial class ChildProcessImageProcessor(
                     case Usage or NoDecoder:
                         // A mistake of ours. The event comes again, so no picture is lost because of it.
                         throw new InvalidOperationException($"The image processor cannot work: {errors}");
+                    case var _ when output is not [1, ..]:
+                        throw new InvalidOperationException($"The image processor does not start: exit code {exitCode}, {errors}");
                     default:
                         LogCrashed(logger, exitCode, attempt);
                         if (attempt == Attempts)
@@ -70,7 +72,7 @@ internal sealed partial class ChildProcessImageProcessor(
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 LogTooSlow(logger);
-                return new ImageResult(null, RejectReason.Unreadable);
+                return new ImageResult(null, RejectReason.TooSlow);
             }
         }
     }
@@ -149,7 +151,7 @@ internal sealed partial class ChildProcessImageProcessor(
         }
 
         var numbers = Enumerable.Range(0, 4)
-            .Select(index => BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(index * 4))).ToArray();
+            .Select(index => BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(1 + (index * 4)))).ToArray();
         var (file, thumbnail) = (numbers[2], numbers[3]);
         return file > 0 && thumbnail > 0 && HeaderBytes + (long)file + thumbnail == output.Length
             ? new ProcessedImage(

@@ -17,7 +17,8 @@ internal sealed class PostgreSqlProcessingStore(NpgsqlDataSource dataSource, IOu
     private const string MarkReady = """
         UPDATE media.attachments
            SET status = 'ready', ready_at = now(), scan_status = @scan, processed_object_key = @key,
-               thumbnail_object_key = @thumbnail, width = coalesce(@width, width), height = coalesce(@height, height)
+               thumbnail_object_key = @thumbnail, width = coalesce(@width, width), height = coalesce(@height, height),
+               processed_size_bytes = @size
          WHERE id = @id AND status = 'uploaded'
         RETURNING workspace_id, conversation_id, message_seq
         """;
@@ -48,9 +49,18 @@ internal sealed class PostgreSqlProcessingStore(NpgsqlDataSource dataSource, IOu
                 Add(parameters, "thumbnail", NpgsqlDbType.Text, copy?.ThumbnailKey);
                 Add(parameters, "width", NpgsqlDbType.Integer, copy?.Width);
                 Add(parameters, "height", NpgsqlDbType.Integer, copy?.Height);
+                Add(parameters, "size", NpgsqlDbType.Bigint, copy?.SizeBytes);
             },
             (conversation, seq) => (_ready, new AttachmentReadyV1(id, conversation, seq)),
             cancellationToken);
+
+    public async Task<int> CountTimeoutAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE media.attachments SET processing_timeouts = processing_timeouts + 1 WHERE id = @id RETURNING processing_timeouts");
+        command.Parameters.AddWithValue("id", id);
+        return await command.ExecuteScalarAsync(cancellationToken) is int count ? count : 0;
+    }
 
     public Task<bool> RejectAsync(Guid id, string reason, string scanStatus, CancellationToken cancellationToken) =>
         ChangeAsync(

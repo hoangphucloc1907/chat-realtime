@@ -15,8 +15,9 @@ internal readonly record struct ImageResult(ProcessedImage? Image, string? Rejec
 internal interface IImageProcessor
 {
     /// <summary>
-    /// Always ends within a limit of its own, and a file that crashes the decoder is an answer like any other. Throws only
-    /// when the decoder cannot be started, which says nothing about the file.
+    /// Always ends within a limit of its own; then the reason is <see cref="RejectReason.TooSlow"/>, which can also be the
+    /// fault of the computer. A file that crashes the decoder is an answer like any other. Throws only when the decoder
+    /// cannot be started, which says nothing about the file.
     /// </summary>
     Task<ImageResult> ProcessAsync(
         ReadOnlyMemory<byte> file, string mime, ThumbnailSize thumbnail, CancellationToken cancellationToken);

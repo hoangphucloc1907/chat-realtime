@@ -19,7 +19,7 @@ internal sealed record AttachmentView(
         attachment.Status,
         attachment.Name,
         attachment.Mime,
-        attachment.SizeBytes,
+        attachment.ProcessedSizeBytes ?? attachment.SizeBytes, // What somebody would download.
         attachment.Width,
         attachment.Height,
         attachment.ScanStatus,

@@ -336,6 +336,8 @@ CREATE TABLE media.attachments (
   bound_at               timestamptz,
   deleted_at             timestamptz,
   original_deleted_at    timestamptz,               -- the upload is gone: refused, or replaced by the processed copy (F09)
+  processed_size_bytes   bigint,                    -- of the processed copy; size_bytes is that of the upload
+  processing_timeouts    int NOT NULL DEFAULT 0, -- refused after three
   CHECK ((conversation_id IS NULL) = (message_seq IS NULL))
 );
 CREATE INDEX attachments_unbound_idx ON media.attachments (created_at)

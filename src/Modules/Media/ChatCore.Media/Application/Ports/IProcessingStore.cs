@@ -3,7 +3,7 @@ using ChatCore.Media.Domain;
 namespace ChatCore.Media.Application.Ports;
 
 /// <summary>Where the processed copies are, and how large the picture is.</summary>
-internal sealed record ProcessedCopy(string Key, string ThumbnailKey, int Width, int Height);
+internal sealed record ProcessedCopy(string Key, string ThumbnailKey, int Width, int Height, long SizeBytes);
 
 /// <summary>What happens to a file between its upload and its use. Each change happens once and writes its event.</summary>
 internal interface IProcessingStore
@@ -12,6 +12,9 @@ internal interface IProcessingStore
 
     /// <summary>From uploaded to ready. False when it is not uploaded any more. Files that are no pictures have no copy.</summary>
     Task<bool> MarkReadyAsync(Guid id, ProcessedCopy? copy, string scanStatus, CancellationToken cancellationToken);
+
+    /// <summary>The processing took too long. Returns how often that has happened.</summary>
+    Task<int> CountTimeoutAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>From uploaded to rejected. False when it is not uploaded any more.</summary>
     Task<bool> RejectAsync(Guid id, string reason, string scanStatus, CancellationToken cancellationToken);

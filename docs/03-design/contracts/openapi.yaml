@@ -1115,7 +1115,8 @@ paths:
       operationId: completeAttachment
       summary: Report upload completion; the server checks size and magic bytes
       description: |
-        Only the uploader. Safe to repeat: the answer stays the same. Of a picture the answer already has `width` and
+        Only the uploader. Safe to repeat: the result of this check stays the same, and `status` is the current one, which can
+        be `ready`, or `rejected` when the processing has refused the file since. Of a picture the answer already has `width` and
         `height`, as far as the head of the file says them. `415`: the content is not of the declared type or of
         one that is allowed; the file is deleted. `422` `attachment.not_uploaded`: nothing has arrived yet; upload it and
         report again.
