@@ -155,7 +155,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `messaging.receipts` | on (`appsettings.json`) | FR-060, FR-071; read at startup, so all roles have to restart. Off: `POST …/read`, `GET …/receipts` and `GET …/messages/{id}/receipts` answer `404`, the gateway ignores `ack_delivered` and `mark_read` and does not offer `receipts.v1`, and the worker leaves the reports on the stream. Pointers then move only by sending, so unread counts grow |
 | `users.lookup` | on (`appsettings.json`) | FR-020; off: `GET /v1/users/lookup` answers `404` for everybody. Switch off when usernames are being tried out (TH-11) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048, FR-065 (with `messages.reactions`) |
-| `conversations.message_requests` | off until M3 | FR-031 |
+| `conversations.message_requests` | off until STORY-0208 and STORY-0213 are both done | FR-031. Off: no new requests; those that exist stay until they are answered |
 | `presence.status` | on (`appsettings.json`) | FR-062, FR-063; read at startup, so gateways and workers have to restart. A connection ends for others 60 s after its last frame, so `Gateway__HeartbeatSeconds` must stay well below that. Off: nothing is noted about who is online or was last seen, the gateway does not offer `presence.v1`, and clients show no status. Events about rights wait on the stream |
 | `presence.typing` | on | FR-064 |
 | `realtime.tickets` | on (`appsettings.json`) | FR-070; off: `POST /v1/realtime/tickets` answers `404`, so no new WebSocket is opened and clients go on over REST; open connections stay. Closing the connections of ended sessions has no flag |

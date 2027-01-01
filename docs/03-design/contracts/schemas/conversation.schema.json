@@ -30,7 +30,8 @@
         "muted_until": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "const": "infinity" }, { "type": "null" }] },
         "pinned_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
         "archived_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
-        "request_state": { "$ref": "#/$defs/RequestState" }
+        "request_state": { "$ref": "#/$defs/RequestState" },
+        "awaiting_acceptance": { "type": "boolean", "description": "Only in a 1-1, true for the person who has written first until the other one accepts or writes; also true after the request was declined, which is not told (BR-019)" }
       }
     },
     "ConversationSummary": {
@@ -47,6 +48,7 @@
         "last_activity_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
         "member_count": { "type": "integer", "minimum": 0, "maximum": 500, "description": "The current members. Always there for a current member, absent for a former one (BR-008)" },
         "last_message": { "oneOf": [{ "$ref": "message.schema.json#/$defs/Message" }, { "type": "null" }] },
+        "shared_groups": { "type": "array", "maxItems": 3, "items": { "type": "string", "maxLength": 100 }, "description": "Only while me.request_state is pending: names of groups that both are in now (BR-019)" },
         "me": { "$ref": "#/$defs/MyMembership" }
       }
     },

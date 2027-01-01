@@ -142,9 +142,11 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 **FR-030. Archive a conversation** · S
 - Given a conversation, When archiving it, Then it leaves the main list on every device and returns according to `BR-030`.
 
-**FR-031. Message requests from strangers** · S · JTBD-06 · `OQ-002`
+**FR-031. Message requests from strangers** · S · JTBD-06 · `BR-019`
 - Given A and B have never had an accepted conversation, When A sends the first message to B, Then the conversation goes to B's "message requests" according to `BR-019`.
-- When B accepts, Then the conversation enters the main list; When B declines, Then A is not told and the conversation is hidden from B.
+- When B accepts, or writes to A, Then the conversation enters the main list; When B declines, Then A is not told and the conversation is hidden from B.
+- Given the request is not accepted, Then A sees that it waits for an answer and how many of the 3 messages are left; this looks the same when B has declined (EM/PO, 2027-01-01).
+- Given B opens a request, Then A does not learn of it, pictures load only after a click, and links cannot be opened until B accepts (EM/PO, 2027-01-01).
 
 **FR-032. Pictures and files of a conversation** · S · JTBD-05, UJ-05 (EM/PO, 2027-01-01)
 - Given a group or 1-1 conversation, When opening its pictures or its files, Then those of all messages I may read (`BR-008`) are listed, newest first and by month, and can be limited to one sender.
@@ -262,14 +264,17 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 **FR-090. Block a user** · M · JTBD-06, UJ-07 · `BR-018`
 - Given I block B, Then B cannot send me 1-1 messages (B sees a generic error and does not know they are blocked), cannot see my online status, and cannot add me to groups.
 - When unblocking, Then the restrictions no longer apply, and messages B sent while blocked are not delivered later.
+- Given B is in a group with me, Then I see only how many messages B wrote, and their text after a click; quotes of them and the conversation list do not show it either (EM/PO, 2027-01-01).
+- Given I have blocked people, When opening the list of them, Then I can unblock each one (EM/PO, 2027-01-01).
 
 **FR-091. Report** · M · JTBD-06, UJ-07 · `BR-023`
 - Given a message or user, When reporting with a reason (spam, harassment, illegal content, other), Then the report is recorded with a snapshot of the related content; I am offered the option to block that person.
+- Given the report cannot be sent, Then what I have chosen and written stays; Given I have used up `BR-023`, Then I see when I can report again and can still block (EM/PO, 2027-01-01).
 
 **FR-092. Prevent spam with rate limits** · M · JTBD-06
 - Given a user sends more than `BR-025` allows, Then the request is rejected with `429`, and the client shows "you are sending too fast" and resends after `Retry-After`.
 
-**FR-093. Administration: handle reports** · S · JTBD-08, UJ-07
+**FR-093. Administration: handle reports** · M · JTBD-08, UJ-07
 - Given I am a platform administrator authenticated with multiple factors (`BR-027`), When opening the report queue, Then I see reports by status (`open`, `actioned`, `dismissed`) with the captured content; every action is written to the audit log.
 
 **FR-094. Administration: suspend an account** · S · JTBD-08 · `BR-024`
@@ -313,12 +318,12 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-015` | **Read details:** groups of ≤ 50 members have a per-person list; larger groups have only a count. |
 | `BR-016` | **Presence:** only people who share at least one conversation see each other's online/last seen status. Hiding is mutual: whoever hides their status also cannot see others'. |
 | `BR-017` | **Typing:** the client sends the signal at most once every 3 seconds; the indicator expires after 6 seconds; disabled for groups > 100 members (`ASSUMPTION`). |
-| `BR-018` | **Blocking:** applies to 1-1 conversations, group invitations and presence. In a shared group both people remain members; the blocker's client collapses the blocked person's messages (they can be expanded). The blocked person is not told. |
-| `BR-019` | **Message requests** (Should, `OQ-002`): the first message between two people without an accepted conversation goes to the requests section; no push and no "read" receipt until accepted; the sender can send at most 3 messages before acceptance. |
-| `BR-020` | **Push:** sent when the recipient has no active device (a realtime connection with the page visible within the last 30 seconds, reported by the client through the `activity` frame, ADR-0004), the conversation is not muted, and the recipient has not read up to that message. A recipient who is active when the message arrives is checked **once more 30 seconds later**: if they have no active device then, and all other conditions still hold, the push is sent. So whoever had the page visible after the message arrived gets none, and whoever had just left gets it up to 30 seconds late (`OQ-039`, EM/PO 2027-01-01). Grouped per conversation: at most 1 notification every 10 seconds per conversation, with later notifications replacing earlier ones (`ASSUMPTION`). Content preview is on by default and can be turned off by the user. |
+| `BR-018` | **Blocking:** applies to 1-1 conversations, group invitations and presence. In a shared group both people remain members; the blocker's client collapses the blocked person's messages (they can be expanded). The blocked person is not told: a 1-1 message is refused with the same code and text for every reason that lies with the other person (they have blocked the sender, or their account is suspended, being deleted or deleted), and name and picture stay visible to them. The blocker does not write to them either until unblocking. No push is sent for their messages in a group; they still count as unread (`BR-013`), and they are not marked as read by themselves, because the group would see that (EM/PO, 2027-01-01). |
+| `BR-019` | **Message requests** (Should): the first message between two people without an accepted conversation goes to the requests section; no push and no "read" receipt until accepted; the sender can send at most 3 messages before acceptance, in all: waiting brings no new ones. Members of a shared group are strangers too, because others can add somebody to a group; the request names the shared groups. Whoever writes to the sender has accepted. Conversations that have messages already when this is switched on stay as they are (EM/PO, 2027-01-01). |
+| `BR-020` | **Push:** sent when the recipient has no active device (a realtime connection with the page visible within the last 30 seconds, reported by the client through the `activity` frame, ADR-0004), the conversation is not muted, the recipient has not blocked the sender (`BR-018`), and the recipient has not read up to that message. A recipient who is active when the message arrives is checked **once more 30 seconds later**: if they have no active device then, and all other conditions still hold, the push is sent. So whoever had the page visible after the message arrived gets none, and whoever had just left gets it up to 30 seconds late (`OQ-039`, EM/PO 2027-01-01). Grouped per conversation: at most 1 notification every 10 seconds per conversation, with later notifications replacing earlier ones (`ASSUMPTION`). Content preview is on by default and can be turned off by the user. |
 | `BR-021` | **Account deletion:** 30-day grace period (`ASSUMPTION`); signing in during this time allows cancellation. After it expires: the profile, sessions, devices, push subscriptions and uploaded files are deleted; messages sent in shared conversations are kept and anonymised as "Deleted user"; the user leaves all groups according to `BR-007`. Data in backups expires with the backup lifecycle (ADR-0022). |
 | `BR-022` | **Data export:** ready within ≤ 48 hours; download link valid for 7 days; at most 1 request every 24 hours (`ASSUMPTION`). |
-| `BR-023` | **Reports:** capture the content of the reported message and up to 20 immediately preceding messages in the same conversation (which the reporter could already read). The reported person does not know who reported them. At most 20 reports per person per day (`ASSUMPTION`). |
+| `BR-023` | **Reports:** capture the content of the reported message and up to 20 immediately preceding messages in the same conversation (which the reporter could already read). The reported person does not know who reported them. At most 20 reports per person within 24 hours (`ASSUMPTION`). A report of a person without a message captures no messages; in a 1-1 the client proposes the newest message of that person and shows it before sending (EM/PO, 2027-01-01). |
 | `BR-024` | **Account suspension:** all sessions are revoked, sign-in is impossible, and the account cannot be found; messages already sent are kept. Lifting the suspension restores sign-in. |
 | `BR-025` | **Default rate limits** (`ASSUMPTION`, adjustable through configuration): sending messages 20/10 seconds per user and 60/10 seconds per conversation; creating new 1-1 conversations 30/hour; creating groups 10/hour; finding users by username 30/minute; uploading 60 files/hour; sign-in 10/15 minutes per account and 50/15 minutes per IP (only failures; per account counted apart for every address and for every device known to the account, because a stranger must not be able to lock an account for long, EM/PO, 2026-12-25; F01); WebSocket frames 20/second per connection. |
 | `BR-026` | **Sessions:** one session per device; expire after 30 days of inactivity, at most 90 days from sign-in; at most 20 sessions per user, beyond which the oldest session is revoked (`ASSUMPTION`). |
@@ -375,7 +380,7 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 
 The full FR ↔ sequence diagram ↔ story ↔ test matrix is in `traceability-matrix.md` (step 9).
 
-Count: 55 FRs (38 Must, 16 Should, 1 Could).
+Count: 55 FRs (39 Must, 15 Should, 1 Could).
 
 ## Recommendations & future extensions
 
@@ -388,7 +393,7 @@ Count: 55 FRs (38 Must, 16 Should, 1 Could).
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
-| `OQ-002` | Message requests from strangers: Must or Should? | `FR-031`, `BR-019` | Should (interim value used at G0) | EM/PO; revisit before M3 |
+| `OQ-002` | Message requests from strangers: Must or Should? | `FR-031`, `BR-019` | **Closed on 2027-01-01:** Should; the first to cut if M3 is late | EM/PO |
 | `OQ-011` | MFA: mandatory only for administrators (`BR-027`), or available to all users in Phase 1? | Identity scope, achievable ASVS L2 level | **Closed at G1:** administrators only | EM/PO |
 | `OQ-029` | What does a former member see of changes after the removal: (a) edits and recalls of messages in the old read window, with their `mod_seq`; (b) the current title, picture and `member_count` of the group in the inbox? `BR-008` limits only which messages can be read | Privacy of the remaining members; `GET …/messages`, `GET /v1/sync/inbox` | **Closed at the review of STORY-0205 (2026-12-25):** (a) edits and recalls inside the read window stay visible; (b) name and picture stop at the removal, and the member count is not returned (`BR-008`). STORY-0203 built (b): `member_count` is no longer required in `ConversationSummary`, and the name and picture at the removal are stored. (a) is built together with edits (STORY-0310) and recalls (STORY-0311) | EM/PO |
 | `OQ-036` | `FR-007` asks for an approximate location by IP (country/city) in the session list. Where does it come from? (a) A database file such as DB-IP Lite or GeoLite2: a new dependency with a licence of its own, attribution or an account, and updates every month. (b) A service that is asked for each address: sends addresses of users to somebody else, and costs or limits. (c) A header of a proxy in front (such as Cloudflare): only where such a proxy exists. (d) No location: change `FR-007` to device, browser and last activity. **Closed by the EM/PO (2026-12-26):** (d) until there are real users; then this is decided again, with (a) as the first choice. Licences and prices were not checked | `FR-007`; privacy (`ip_last` is confidential); the field `approx_location` of the contract | The list has no location, and the field is absent (STORY-0103) | EM/PO |

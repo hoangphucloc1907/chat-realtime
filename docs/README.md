@@ -65,6 +65,7 @@ related:
 | Groups in the web client | The server could do everything for groups, but the client had no screen and no story for it: STORY-0209, 0210 and 0211 (Must), after the push notifications. STORY-0206 gets its part in the client. New and Should: pictures and files of a conversation (`FR-032`, STORY-0706 and 0707); links later, after edits and recalls. Look and steps approved from a sketch, [design.md](./03-design/ui/design.md) §3 | EM/PO, 2027-01-01 |
 | Muting a conversation | Built together with the push notifications and not after them: STORY-0212 (Must), split from STORY-0207, because `FR-082` cannot be used without it. STORY-0207 keeps pinning and archiving. Look and steps of the notifications approved from a sketch, [design.md](./03-design/ui/design.md) §3 | EM/PO, 2027-01-01 |
 | Actions on messages | Look and steps of replying, reacting, editing and recalling approved from a sketch, [design.md](./03-design/ui/design.md) §3. With it: who has reacted (`FR-065`, STORY-0318, Should); the owner and admins may recall their own messages after 24 hours too (`BR-011`); "Write again" after a recall, from the memory of the page only (`FR-048`); copying text (STORY-0310); `reply_to` names the writer (STORY-0312). The button "i" beside a message goes into the menu | EM/PO, 2027-01-01 |
+| Strangers and safety | Look and steps of blocking, reporting and message requests approved from a sketch, [design.md](./03-design/ui/design.md) §3. One refusal for every reason, so that a block is not told, and the picture stays visible (`BR-018`); members of a shared group are strangers, and declining is final and not told (`BR-019`); a report without a message captures none (`BR-023`). Handling reports is Must (`FR-093`, STORY-0904), because somebody has to read them. New for the web client: STORY-0906 and 0907 (Must), STORY-0213 (Should). `OQ-002` is closed | EM/PO, 2027-01-01 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Replaced refresh token | Accepted for 10 seconds (`ASSUMPTION`); any other reuse ends the session | EM/PO, 2026-12-25; ADR-0030 |
 | Sign-in on a new device during an attack | The risk that somebody with many networks keeps the owner out there is accepted; no separate story | EM/PO, 2026-12-25; threat-model `TH-10` |
@@ -206,7 +207,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | ID | Summary | Defined in | Decided at | Status |
 |---|---|---|---|---|
 | `OQ-001` | Folder names | (G0 version of the README) | G0 | Closed: numbered names |
-| `OQ-002` | Message requests from strangers: Must or Should? | [prd.md](./00-product/prd.md) | G0 | Interim value: Should; revisit before M3 |
+| `OQ-002` | Message requests from strangers: Must or Should? | [prd.md](./00-product/prd.md) | G0 | **Closed on 2027-01-01:** Should |
 | `OQ-003` | Does PostgreSQL have a synchronous replica? | [ADR-0006](./04-decisions/ADR-0006-message-storage.md) | G1 | Closed: single-node demo profile (ADR-0023) |
 | `OQ-004` | Run 24/7? | [ADR-0019](./04-decisions/ADR-0019-hosting-platform.md) | G1 | Closed: on only when needed |
 | `OQ-005` | Will the closed beta have real users? | [prd.md](./00-product/prd.md) | Before M4 | **Open** |

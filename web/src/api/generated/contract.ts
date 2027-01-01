@@ -1075,6 +1075,7 @@ export interface paths {
     };
   };
   "/v1/me/blocks": {
+    /** People I have blocked (FR-090) */
     "get": {
       "parameters": {
         "query"?: never;
@@ -1120,6 +1121,7 @@ export interface paths {
         };
       };
     };
+    /** Unblock a user (FR-090); idempotent */
     "delete": {
       "parameters": {
         "query"?: never;
@@ -3109,6 +3111,8 @@ export interface Schemas {
     "pinned_at"?: Schemas["Timestamp"] | null;
     "archived_at"?: Schemas["Timestamp"] | null;
     "request_state": Schemas["RequestState"];
+    /** Only in a 1-1, true for the person who has written first until the other one accepts or writes; also true after the request was declined, which is not told (BR-019) */
+    "awaiting_acceptance"?: boolean;
   };
   "ConversationSummary": {
     "id": Schemas["Uuid"];
@@ -3125,6 +3129,8 @@ export interface Schemas {
     /** The current members. Always there for a current member, absent for a former one (BR-008) */
     "member_count"?: number;
     "last_message"?: Schemas["Message"] | null;
+    /** Only while me.request_state is pending: names of groups that both are in now (BR-019) */
+    "shared_groups"?: string[];
     "me": Schemas["MyMembership"];
   };
   "Member": {

@@ -386,7 +386,7 @@ CREATE TABLE trust.reports (
   message_seq      bigint,
   reason           text NOT NULL CHECK (reason IN ('spam','harassment','illegal','other')),
   note             text CHECK (char_length(note) <= 1000),
-  snapshot         jsonb NOT NULL,              -- reported message + ≤ 20 preceding messages (BR-023)
+  snapshot         jsonb NOT NULL,              -- reported message + ≤ 20 preceding messages; no messages without message_seq (BR-023)
   status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
   action           text CHECK (action IN ('none','message_removed','user_locked')),
   handled_by       uuid,
@@ -394,6 +394,7 @@ CREATE TABLE trust.reports (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX reports_queue_idx ON trust.reports (status, created_at);
+CREATE INDEX reports_reporter_idx ON trust.reports (reporter_id, created_at);  -- limit of BR-023
 
 CREATE SCHEMA presence;
 CREATE TABLE presence.last_seen (

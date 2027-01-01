@@ -48,7 +48,7 @@ related:
 | FR-028 | Mute a conversation | S | — | STORY-0212 | AT-FR028, E2E-UJ06 |
 | FR-029 | Pin a conversation | S | — | STORY-0207 | AT-FR029 |
 | FR-030 | Archive a conversation | S | — | STORY-0207 | AT-FR030 |
-| FR-031 | Message requests from strangers | S | — | STORY-0208 | AT-FR031 |
+| FR-031 | Message requests from strangers | S | F18 | STORY-0208, STORY-0213 | AT-FR031 |
 | FR-032 | Pictures and files of a conversation | S | — | STORY-0706, STORY-0707 | AT-FR032, E2E-UJ05 |
 | FR-040 | Send a text message | M | F02, F13 | STORY-0002, STORY-0009, STORY-0301 | AT-FR040, E2E-UJ02 |
 | FR-041 | Receive messages in realtime | M | F02, F03 | STORY-0009, STORY-0305, STORY-0309, STORY-0402, STORY-0409 | AT-FR041, E2E-UJ02 |
@@ -73,10 +73,10 @@ related:
 | FR-080 | Enable Web Push | M | F10 | STORY-0801 | AT-FR080, E2E-UJ06 |
 | FR-081 | Push when offline, with grouping | M | F10 | STORY-0802, STORY-0803 | AT-FR081, E2E-UJ06 |
 | FR-082 | Respect notification settings | M | F10 | STORY-0212, STORY-0802, STORY-0803 | AT-FR082, E2E-UJ06 |
-| FR-090 | Block a user | M | F19 | STORY-0901 | AT-FR090, E2E-UJ07 |
-| FR-091 | Report | M | F19 | STORY-0902 | AT-FR091, E2E-UJ07 |
+| FR-090 | Block a user | M | F19 | STORY-0901, STORY-0906 | AT-FR090, E2E-UJ07 |
+| FR-091 | Report | M | F19 | STORY-0902, STORY-0907 | AT-FR091, E2E-UJ07 |
 | FR-092 | Prevent spam with rate limits | M | F19 | STORY-0107, STORY-0903 | AT-FR092 |
-| FR-093 | Administration: handle reports | S | — | STORY-0904 | AT-FR093, E2E-UJ07 |
+| FR-093 | Administration: handle reports | M | F19 | STORY-0904 | AT-FR093, E2E-UJ07 |
 | FR-094 | Administration: suspend an account | S | — | STORY-0905 | AT-FR094 |
 | FR-095 | Audit log | M | F19, F15 | STORY-0108, STORY-0104 | AT-FR095, AT-FR009 |
 | FR-100 | Search messages | C | — | STORY-1101 | AT-FR100 |

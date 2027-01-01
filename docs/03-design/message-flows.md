@@ -40,8 +40,8 @@ related:
 | F15 | Forgotten password, change password | FR-005, FR-009 |
 | F16 | Session list, sign-out, remote sign-out | FR-004, FR-007, FR-008 |
 | F17 | Data export, account deletion | FR-010, FR-011 |
-| F18 | Find people, open a 1-1, manage groups | FR-020–FR-025 |
-| F19 | Blocking, reports, rate limits, audit | FR-090–FR-092, FR-095 |
+| F18 | Find people, open a 1-1, manage groups, message requests | FR-020–FR-025, FR-031 |
+| F19 | Blocking, reports, rate limits, audit | FR-090–FR-093, FR-095 |
 
 ---
 
@@ -504,9 +504,9 @@ sequenceDiagram
     API-->>B: 201
     Note over WK: There is a message.created for B's conversation
     WK->>R: XREADGROUP events:messaging (group notification)
-    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled
+    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled; IBlockQuery (STORY-0901)
     WK->>R: IPresenceQuery: HVALS presence:active:{B} (a device visible ≤ 30 s ago?)
-    alt Muted, or already read up to seq
+    alt Muted, already read up to seq, or sender blocked by B
         WK->>WK: Skip (BR-020)
     else Active
         WK->>WK: Decide once more 30 s after the message, with everything read anew; active again → skip
@@ -910,8 +910,16 @@ An account that is suspended between this check and the commit is still brought 
 
 | Account | `peer` |
 |---|---|
-| Active, suspended, being deleted | Name, username and picture, `deleted: false`. A suspension or a deletion in its grace period can be undone and concerns only that person, so it is not told. Such a person cannot be found by username |
+| Active, suspended, being deleted | Name, username and picture, `deleted: false`. A suspension or a deletion in its grace period can be undone and concerns only that person, so it is not told. Such a person cannot be found by username, and with STORY-0901 a message to them is refused like one to somebody who has blocked the sender (F19) |
 | Deleted, or without a row | `display_name` "Deleted user", `username` and `avatar_attachment_id` null, `deleted: true`, whatever is still in the row (ADR-0022) |
+
+**Message requests** (`FR-031`, `BR-019`; to be built in STORY-0208, decided by the EM/PO on 2027-01-01):
+
+- The first message of a 1-1 (`seq` 1) sets `request_state` of its recipient to `pending`, in the send transaction. Conversations that have messages already are not touched, also when nobody has answered.
+- Until the recipient accepts or writes, only the sender has written. So the limit of 3 is `last_seq < 3`, checked under the lock of the conversation that the send transaction holds anyway: two messages at the same time cannot exceed it, and no query is added. The fourth is refused with `422` `conversation.request_limit`.
+- A message of the recipient sets `accepted`. The sender learns of the acceptance through `conversation.updated`, and of nothing when declined: `me.awaiting_acceptance` stays `true`. Messages that are sent after declining are stored and count towards the 3; the conversation stays hidden.
+- The requests of the inbox name up to 3 groups that both are in now (`shared_groups`). Only the recipient gets them.
+- The client sends `decline` when its message with "Undo" goes away, so there is no request for taking it back. If the page ends before, the request is simply there again.
 
 ## F19. Blocking, reports, rate limits, audit
 
@@ -927,19 +935,29 @@ sequenceDiagram
     X->>API: POST …/messages ×25 trong 10 s
     API-->>X: 429 Retry-After (BR-025, FR-092)
     V->>API: POST /v1/reports {target_user_id: X, message_id, reason: harassment}
+    Note over API: At most 20 reports in 24 hours, counted in trust.reports
     API->>PG: Snapshot the reported message + ≤ 20 preceding messages within V's window (BR-023); reports (open); audit; outbox report.created
     API-->>V: 201 → suggest blocking
     V->>API: PUT /v1/me/blocks/{X}
     API->>PG: blocks; outbox user.blocked; audit
     API-->>V: 204
     X->>API: POST …/messages to the 1-1 conversation with V
-    API->>API: before_persist: IBlockQuery → blocked
-    API-->>X: 422 generic message (does not reveal the block)
+    API->>API: before_persist (1-1 only): IBlockQuery and the state of V's account
+    API-->>X: 422 conversation.cannot_send (the same for every reason)
     AD->>API: GET /v1/admin/reports?status=open (amr contains otp)
     AD->>API: POST /v1/admin/reports/{id}/resolve {status: actioned, action: user_locked}
     API->>PG: users.locked; revoke X's sessions; audit admin.user.locked; outbox user.locked, report.resolved
     Note over X: All of X's connections close with 4003 (≤ 5 s)
 ```
+
+**Blocking** (`BR-018`; to be built in STORY-0901 and STORY-0906, decided by the EM/PO on 2027-01-01):
+
+- **One refusal for every reason.** A message in a 1-1 gets `422` `conversation.cannot_send` when one of the two has blocked the other, and when the account of the other person is suspended, being deleted or deleted. An error that came only from a block would name it. Both checks always run, so that the time of the answer does not differ either; they are one hook of `before_persist`, outside the transaction, and do not run for groups. Until STORY-0901 a message to a suspended account is stored.
+- What cannot be hidden: the status disappears (F08), and somebody may draw their conclusions from refused messages.
+- **In groups nothing changes on the server** except the push (F10). The client collapses messages by its list from `GET /v1/me/blocks`, because stored messages and history have no mark; it reads the list at the start, after every reconnection and when the page becomes visible again, so another device follows then. The read pointer follows the usual rule, and a collapsed row on the screen counts like a message, because the pointer is one number and passes over these messages anyway. The client never moves it only because blocked people have written: the group would see a false "seen".
+- Blocking a stranger also takes their request out of the list. Unblocking does not bring it back, and does not deliver what was refused.
+
+**Reports** (`BR-023`; STORY-0902 and STORY-0907): the limit is counted in `trust.reports` over the last 24 hours and not with the token bucket, so it survives a restart of Valkey, and `Retry-After` is the moment at which the oldest of the 20 no longer counts. Without `message_id` the snapshot is empty. Report and block are two requests: when only the report succeeds, the client says so and offers to block again. An `Idempotency-Key` makes sure that trying again after a lost answer reports once.
 
 ## Recommendations & future extensions
 
