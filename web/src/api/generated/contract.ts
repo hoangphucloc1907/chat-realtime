@@ -2250,6 +2250,64 @@ export interface paths {
       };
     };
   };
+  "/v1/conversations/{conversation_id}/messages/{message_id}/reactions": {
+    /** Who has reacted with what (FR-065); current members only */
+    "get": {
+      "parameters": {
+        "query"?: {
+          /** Only this emoji */
+          "emoji"?: string;
+          "cursor"?: Schemas["Cursor"];
+          "limit"?: number;
+        };
+        "header"?: never;
+        "path": {
+          "conversation_id": Schemas["Uuid"];
+          "message_id": Schemas["Uuid"];
+        };
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Reactions of the message */
+        200: {
+          "content": {
+            "application/json": {
+              "items": {
+                "user_id": Schemas["Uuid"];
+                "emoji": string;
+              }[];
+              "next_cursor"?: Schemas["Cursor"] | null;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
   "/v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}": {
     /** Add a reaction (FR-046); idempotent */
     "put": {
@@ -3163,7 +3221,11 @@ export interface Schemas {
     "reply_to"?: {
       "seq": Schemas["Seq"];
       "id"?: Schemas["Uuid"];
-      /** null if the replied-to message has been recalled or is outside the read window */
+      /** Who wrote the replied-to message, also when it has been recalled; missing when it is outside the read window (FR-045, BR-008) */
+      "sender_id"?: Schemas["Uuid"];
+      /** Missing under the same condition as `sender_id` */
+      "type"?: Schemas["MessageType"];
+      /** The beginning of the text or caption, or the name of a file; empty for a picture without a caption; null if the replied-to message has been recalled or is outside the read window */
       "preview"?: string | null;
     } | null;
     /** The files that the AttachmentBlocks of `content` name, as they are at `mod_seq`. `message.updated` with `change` `attachments` says when one is ready, was refused, or is gone (`deleted`; then only `id` and `status` are left) */

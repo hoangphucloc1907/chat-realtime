@@ -28,7 +28,7 @@ related:
 
 ### 1.1. Requirements summary
 
-A realtime 1-1 and group messaging platform (≤ 500 people), web first, running on multiple servers. Functional scope: 54 FRs in [srs.md](../01-requirements/srs.md). Phase 2 adds AI agents as conversation members without rewriting the core.
+A realtime 1-1 and group messaging platform (≤ 500 people), web first, running on multiple servers. Functional scope: 55 FRs in [srs.md](../01-requirements/srs.md). Phase 2 adds AI agents as conversation members without rewriting the core.
 
 ### 1.2. Top quality goals
 

@@ -124,6 +124,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "GET /v1/conversations/{conversation_id}/messages/{message_id}",
         "PATCH /v1/conversations/{conversation_id}/messages/{message_id}",
         "POST /v1/conversations/{conversation_id}/messages/{message_id}/recall",
+        "GET /v1/conversations/{conversation_id}/messages/{message_id}/reactions",
         "PUT /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
         "DELETE /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
         "GET /v1/push/vapid-public-key",

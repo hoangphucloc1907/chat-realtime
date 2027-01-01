@@ -180,7 +180,9 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 
 **FR-045. Reply to a message** · S · JTBD-01
 - Given message X in a conversation, When replying to X, Then the new message shows a short quote of X, and tapping it jumps to X.
+- The quote names the person who wrote X, also when X is not loaded on this device.
 - Given X has been recalled, Then the quote shows "message recalled".
+- Given X is outside my read window (`BR-008`), Then the quote says that X is from before I joined, shows neither name nor content, and leads nowhere.
 
 **FR-046. Reaction** · S · JTBD-01
 - Given message X, When adding or removing an emoji (`BR-028`), Then all online members see the change in realtime; repeating the operation is idempotent.
@@ -191,6 +193,7 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 
 **FR-048. Recall a message** · S · JTBD-01 · `BR-011`
 - Given my message is still within the time limit, When recalling it, Then all members see "message recalled" instead of the content, attachments are deleted, and the order and sequence numbers do not change.
+- Given I have recalled my own text message, When choosing "Write again" on the same page, Then its text is in the input, below what I was writing already. The text is kept only in the memory of the page: after a reload or a sign-out it is gone, and it is never offered for a message that an administrator removed (EM/PO, 2027-01-01).
 
 **FR-049. Display unsupported message types** · M · (Phase 2 extension requirement)
 - Given the client receives a message with a `type` it does not know, When displaying it, Then the `fallback` content is shown as plain text; no error and no blank.
@@ -220,6 +223,10 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 
 **FR-064. Typing indicator** · S · `BR-017`
 - Given someone else is typing in the open conversation, Then I see a "typing" indicator within ≤ 1 second, and it disappears after 6 seconds without a new signal.
+
+**FR-065. Who has reacted** · S · JTBD-01 (EM/PO, 2027-01-01)
+- Given a message I may read in a conversation I am a member of, When looking at one of its reactions or at its details, Then I see who has reacted with what, in groups of every size.
+- Given I am an outsider or a former member, or the message is outside my read window, Then the API answers `404`.
 
 ### 2.5. Multi-device
 
@@ -299,7 +306,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-008` | **Member read window:** a member can read messages where `joined_at_seq < seq ≤ left_at_seq` (an empty `left_at_seq` means still a member). New members do not see history from before they joined. When someone is added again, the new window replaces the old one. A former member sees messages inside the window in their current state, including later edits and recalls; the group name and picture stay as they were when the member left, and the member count is not returned (EM/PO, 2026-12-25, `OQ-029`). Exception: when the group is archived (`BR-007`), people who left it earlier lose access to their part of the history too (EM/PO, 2026-12-26). |
 | `BR-009` | **Message limits:** text ≤ 4,000 characters (Unicode code points); serialised `content` ≤ 16 KiB; ≤ 10 attachments per message (`ASSUMPTION`). |
 | `BR-010` | **Editing:** only by the sender, only text messages, within 15 minutes of sending; no version history is kept; an "edited" label is shown (`ASSUMPTION`). |
-| `BR-011` | **Recalling:** by the sender within 24 hours; a group's owner/admin can recall other people's messages in the group at any time (shown as "removed by an administrator"). Content and files are deleted; the message keeps its `seq` as a tombstone (`ASSUMPTION`). |
+| `BR-011` | **Recalling:** by the sender within 24 hours; a group's owner/admin can recall every message of a person in the group at any time: other people's (shown as "removed by an administrator") and their own (shown as recalled by the sender; EM/PO, 2027-01-01). Content and files are deleted; the message keeps its `seq` as a tombstone (`ASSUMPTION`). |
 | `BR-012` | **Files:** ≤ 25 MB (`ASSUMPTION`). Allowlist by actual content (magic bytes): images JPEG, PNG, WebP, GIF; documents PDF, DOCX, XLSX, PPTX, TXT, CSV; archives ZIP. Images have EXIF metadata removed and thumbnails created. Non-image files are always downloaded as attachments and never displayed directly in the browser. |
 | `BR-013` | **Unread count** = `conversation.last_seq − member.last_read_seq`, displayed as at most "99+". Sending a message advances the sender's `last_read_seq` to that message's `seq`. System messages count; recalled messages still count (a trade-off to keep the calculation O(1), see ADR-0010). |
 | `BR-014` | **Receipt pointers only increase:** `last_read_seq` and `last_delivered_seq` are only ever updated upwards; reading up to `seq` N implies having received up to N. |
@@ -327,6 +334,7 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | Send messages, react, reply | ✓ | ✓ | ✓ |
 | Edit/recall own messages | ✓ | ✓ | ✓ |
 | Recall other people's messages | ✓ | ✓ | |
+| Recall own messages after 24 hours (`BR-011`) | ✓ | ✓ | |
 | Add members | ✓ | ✓ | |
 | Remove a member | ✓ | ✓ | |
 | Remove an admin | ✓ | | |
@@ -356,7 +364,7 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 
 | JTBD | FR |
 |---|---|
-| JTBD-01 | FR-021, 040, 041, 045–050, 060–064 |
+| JTBD-01 | FR-021, 040, 041, 045–050, 060–065 |
 | JTBD-02 | FR-027, 042, 070–072, 100 |
 | JTBD-03 | FR-022–026 |
 | JTBD-04 | FR-028, 080–082 |
@@ -367,7 +375,7 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 
 The full FR ↔ sequence diagram ↔ story ↔ test matrix is in `traceability-matrix.md` (step 9).
 
-Count: 54 FRs (38 Must, 15 Should, 1 Could).
+Count: 55 FRs (38 Must, 16 Should, 1 Could).
 
 ## Recommendations & future extensions
 
