@@ -34,7 +34,7 @@ related:
 | `EVT-001` | `chatcore.identity.user.registered.v1` | Identity | An address was registered for the first time; the account has no password and no name yet | `UserRegisteredV1` | Identity (sends the verification email), Analytics |
 | `EVT-002` | `chatcore.identity.user.email_verified.v1` | Identity | Registration completed: email verified, password and names set | `UserEmailVerifiedV1` | Analytics (`KPI-02`, `03`) |
 | `EVT-003` | `chatcore.identity.user.profile_updated.v1` | Identity | Name, username, picture or status hiding changed; `changed` names the fields, never their values. Not for the language and the push preview, which concern nobody else, and not for the names set in a registration (`EVT-002`) | `UserProfileUpdatedV1` | Presence (status hiding); profile cache, which does not exist yet |
-| `EVT-004` | `chatcore.identity.session.revoked.v1` | Identity | Sign-out, remote sign-out, password change, token reuse detected, suspension, deletion | `SessionRevokedV1` | RealtimeControl (closes connections with `4003`), Notification (deletes the device's push subscription on sign-out) |
+| `EVT-004` | `chatcore.identity.session.revoked.v1` | Identity | Sign-out, remote sign-out, password change, token reuse detected, suspension, deletion | `SessionRevokedV1` | RealtimeControl (closes connections with `4003`), Notification (deletes the push subscription that the session stored or confirmed last) |
 | `EVT-005` | `chatcore.identity.user.locked.v1` | Identity (command from Trust & Safety) | Suspended by an administrator | `UserLockedV1` | RealtimeControl (closes all connections with `4003`); user lookup (`/v1/users/lookup`) reads `status` directly, so it needs no consumer |
 | `EVT-006` | `chatcore.identity.user.unlocked.v1` | Identity | Suspension lifted | `UserUnlockedV1` | — |
 | `EVT-007` | `chatcore.identity.user.deletion_requested.v1` | Identity | Account deletion requested | `UserDeletionRequestedV1` | Analytics |
@@ -70,6 +70,7 @@ related:
 
 | Consumer (group) | Role | Stream | Idempotency | Notes |
 |---|---|---|---|---|
+| `push-subscriptions` | worker | `events:identity` | Deleting twice changes nothing | Deletes the subscriptions of a session that has ended (`EVT-004`); also while `notifications.push` is off |
 | `notification` | worker | `events:messaging` | By `(user_id, conversation_id, seq)` | Decides on push per `BR-020` |
 | `media-binding` | worker | `events:messaging`, `events:identity` | The row of the file is locked; a file with this place already is left alone | ADR-0012 (`RV-008`). `EVT-015`: attaches the files of a message. `EVT-003` with `avatar`: the current picture belongs to the person, earlier ones to nothing |
 | `message-attachments` | worker | `events:media` | Reads the current state; nothing changes when it is stored already | `EVT-021`, `EVT-022`, `EVT-023` with a place: changes the message and sends `message.updated` (F09) |

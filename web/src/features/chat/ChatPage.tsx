@@ -3,14 +3,20 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { EngineContext, useEngine, useLiveEngine } from '../../data/engine';
+import { usePush } from '../../data/push';
 import { useSession } from '../../data/session';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
-import { useIsWide } from '../../shared/ui/useIsWide';
+import { useFitsPanel, useIsWide } from '../../shared/ui/useIsWide';
+import { Covered } from '../../shared/useIsVisible';
 import { followVisibleHeight } from '../../shared/visibleHeight';
 import { Account } from './Account';
 import styles from './ChatPage.module.css';
 import { ConversationList } from './ConversationList';
+import { NotificationSettings } from './NotificationSettings';
+import { Panel } from './Panel';
+import { usePanel } from './panels';
+import { PushQuestion } from './PushQuestion';
 
 /** Everything a signed-in user sees: the list, and beside it (on a phone instead of it) what the address says. */
 export function ChatPage() {
@@ -28,6 +34,14 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const [list, setList] = useState<HTMLElement | null>(null);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [goesOn, setGoesOn] = useState(false);
+
+  const panel = usePanel();
+  const tPush = useTranslations('push');
+  // Nothing about notifications where the server sends none.
+  const open = usePush().status === 'none' ? null : panel.open;
+  const isCovered = !useFitsPanel() && open !== null;
+  // In the place of the conversation it is the main part of the page; that one is hidden meanwhile.
+  const PanelPlace = isCovered ? 'main' : 'div';
 
   useEffect(followVisibleHeight, []);
 
@@ -48,11 +62,15 @@ function Chat({ me }: { me: Schema<'Me'> }) {
     <EngineContext value={engine}>
       <div className={styles.app}>
         <Outdated />
-        <div className={styles.page} data-shows={isList ? 'list' : 'pane'}>
+        <div
+          className={styles.page}
+          data-shows={isList && open === null ? 'list' : 'pane'}
+          data-panel={open !== null || undefined}
+        >
           <div className={styles.side}>
             <header className={styles.header}>
               {/* The heading of the screen only where nothing else is on it. */}
-              {isList && !isWide ? (
+              {isList && !isWide && open === null ? (
                 <ScreenTitle>{t('title')}</ScreenTitle>
               ) : (
                 <h2 className={styles.title}>{t('title')}</h2>
@@ -70,16 +88,28 @@ function Chat({ me }: { me: Schema<'Me'> }) {
               aria-label={t('title')}
             >
               <ErrorBoundary>
-                <ConversationList scroller={list} isShown={isWide || isList} />
+                <ConversationList scroller={list} isShown={isWide || (isList && open === null)} />
               </ErrorBoundary>
               <div ref={setEnd} />
             </nav>
+            <PushQuestion />
             <Account me={me} />
           </div>
           <main className={styles.pane}>
             {/* Another address gets another chance after a failure. */}
-            <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
+            <Covered value={isCovered}>
+              <ErrorBoundary key={pathname}>{(isWide || !isList) && <Outlet />}</ErrorBoundary>
+            </Covered>
           </main>
+          {open !== null && (
+            <PanelPlace className={styles.panel}>
+              <ErrorBoundary key={open}>
+                <Panel title={tPush('title')} onClose={panel.close}>
+                  <NotificationSettings />
+                </Panel>
+              </ErrorBoundary>
+            </PanelPlace>
+          )}
         </div>
       </div>
     </EngineContext>

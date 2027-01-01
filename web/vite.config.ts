@@ -3,6 +3,7 @@ import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { PRODUCT_NAME } from './src/shared/brand.ts';
 import { installable, productName, WORKER } from './vite/installable.ts';
 
 // The SPA and the API share one origin (api-guidelines §10): here through a proxy to the Compose environment.
@@ -41,7 +42,11 @@ const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.
 // CG-62: React Compiler memoises automatically; use the Babel version (stable) instead of the Rust version (experimental).
 export default defineConfig({
   // What the client calls itself in `hello` (ADR-0016). Raise it in package.json with every release.
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    // For the Service Worker, which can import nothing.
+    __PRODUCT_NAME__: JSON.stringify(PRODUCT_NAME),
+  },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),

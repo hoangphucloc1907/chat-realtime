@@ -1,5 +1,6 @@
 /* One of the two at a time, until both fit (design.md §3). */
 .page {
+  position: relative;
   flex: 1;
   min-height: 0;
 }
@@ -46,6 +47,22 @@
   display: none;
 }
 
+/* Below the panel, until it fits beside: unchanged, so that nothing scrolls and nothing that is being written is lost. */
+.page[data-panel] .pane {
+  visibility: hidden;
+}
+
+.panel {
+  position: absolute;
+  inset: 0;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+}
+
+.panel > * {
+  height: 100%;
+}
+
 /* Not `display: none`: the browser would forget how far the list was scrolled. */
 .page[data-shows='pane'] .side {
   position: absolute;
@@ -55,8 +72,10 @@
 
 .side {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Two rows of the list stay in reach above the question about notifications, also in a low window: then all scrolls. */
+  grid-template-rows: auto minmax(min(8.25rem, 50%), 1fr) auto auto;
   grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
   background: var(--side);
 }
 
@@ -93,13 +112,42 @@
     display: block;
   }
 
+  /* In the place of the conversation, or from 1,200 px beside it. */
+  .pane,
+  .panel {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .panel {
+    position: static;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   /* A sheet on the ground. The border is only seen in forced colours, where shadow and backgrounds are gone. */
-  .pane {
+  .pane,
+  .panel {
+    padding: 0 0 env(safe-area-inset-bottom);
     height: auto;
     margin: var(--space-2) var(--space-2) var(--space-2) 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sheet);
     box-shadow: var(--shade-sheet);
+  }
+}
+
+@media (width >= 1200px) {
+  .page[data-panel] {
+    grid-template-columns: 312px minmax(0, 1fr) 368px;
+  }
+
+  .page[data-panel] .pane {
+    visibility: visible;
+  }
+
+  .panel {
+    grid-column: 3;
   }
 }
 

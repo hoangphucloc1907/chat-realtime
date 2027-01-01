@@ -54,7 +54,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Who may see whose status: IDs of people who share a conversation, whether somebody hides | Valkey `user:shares`, `presence:hidden` | Confidential | `FR-063`, `BR-016` | 10 minutes | Expiry |
 | Online status, device routes | Redis/Valkey | Internal | Realtime | TTL 60–120 s | Expiry |
 | When the page was visible last on each device (IDs of user and device, time) | Valkey `presence:active` | Confidential | `BR-020`: no push to somebody who has the page in front of them. Only the worker reads it; it is never shown to anybody, and also noted for people who hide their status, because it is about their own notifications | 120 s after the page was visible last | Expiry |
-| Web Push subscriptions | `notification.push_subscriptions` | Confidential | `FR-080` | Until the device signs out/the account is deleted/the push service rejects it | Row deleted |
+| Web Push subscriptions: address of the browser at its push service, keys, IDs of user, device and session | `notification.push_subscriptions` | Confidential; the address recognises a browser, so it is in no log and not readable for `app_readonly` | `FR-080` | Until the session ends, the user turns notifications off, somebody else uses the browser, or the push service rejects it; at most 10 for each person | Row deleted (STORY-1002 for a deleted account) |
 | Blocks | `trust.blocks` | Confidential | `FR-090` | Until unblocked or either party deletes their account | Row deleted |
 | Reports and content snapshots | `trust.reports` | Confidential | Safety | 1 year after closing | Deleted; if the reporter deleted their account → `reporter_id = NULL` |
 | Audit log (IDs, actions, IPs) | `platform.audit_logs` | Confidential | Security, accountability | 1 year | Retention job |
@@ -68,6 +68,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Backups (entire DB) | WAL-G → off-host object storage | Confidential | Recovery | Base backups 35 days | Natural expiry; `erasure_log` replayed on restore |
 | Local data (messages, conversations, what the other members have received and read) | IndexedDB in the browser | Confidential | Fast opening, offline | Until sign-out | Deleted on sign-out |
 | ID of the device (a random number), chosen language and theme | `localStorage` in the browser | Internal | One session per device (`BR-026`), display | Until the user clears the data of the site; also after sign-out (F01) | By the user |
+| ID of the user who turned notifications on in this browser; that nobody wants to be asked again | `localStorage` in the browser | Internal | Repairing the subscription without asking, never using one of somebody else (`FR-080`) | The ID until the user turns them off or signs out; "No thanks" until notifications are turned on or the data of the site is cleared | By the client or the user |
 | IDs of 1-1 conversations that the user opened in this browser, at most 100 | `localStorage` in the browser | Internal | A conversation without messages is shown only where it was opened (`FR-027`) | Until the user signs out; they stay when the session ends by itself | Deleted on sign-out |
 
 ## 3. Processors and where data passes through

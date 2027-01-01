@@ -59,6 +59,7 @@ public sealed class ConfigurationTests
     [InlineData("api", "db_app_password")]
     [InlineData("api", "cursor_hmac_key")]
     [InlineData("api", "jwt_signing_keys")]
+    [InlineData("api", "vapid_public_key")]
     [InlineData("gateway", "redis_password")]
     [InlineData("worker", "objectstore_worker_secret_key")]
     public void Missing_secret_stops_startup_and_is_named(string role, string secret)
@@ -69,6 +70,24 @@ public sealed class ConfigurationTests
         var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
 
         Assert.Contains(secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("fcm.googleapis.com, https://evil.example")]
+    [InlineData("*")]
+    [InlineData("*.")]
+    [InlineData("com")]
+    [InlineData("*.com")]
+    [InlineData("127.0.0.1")]
+    [InlineData("fcm.googleapis.com:443")]
+    public void List_of_push_services_that_says_more_than_names_stops_startup(string hosts)
+    {
+        using var host = new TestHost("api", overrides: ("Push:AllowedHosts", hosts));
+
+        var error = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+        Assert.Contains("Push__AllowedHosts", error.Message, StringComparison.Ordinal);
     }
 
     public static TheoryData<string, string> UnusableKeys => new()

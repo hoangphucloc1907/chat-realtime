@@ -357,15 +357,19 @@ CREATE TABLE notification.push_subscriptions (
   id               uuid PRIMARY KEY,
   user_id          uuid NOT NULL,
   device_id        uuid NOT NULL,
+  session_id       uuid NOT NULL,            -- stored or confirmed it last; its end deletes the row (EVT-004)
   provider         text NOT NULL DEFAULT 'webpush' CHECK (provider IN ('webpush','fcm','apns')),
-  endpoint         text NOT NULL UNIQUE,     -- host on the allowlist (INV-40)
+  endpoint         text NOT NULL UNIQUE CHECK (char_length(endpoint) <= 2048),  -- host on the allowlist (INV-40)
   p256dh           text NOT NULL,
   auth             text NOT NULL,
   created_at       timestamptz NOT NULL DEFAULT now(),
+  confirmed_at     timestamptz NOT NULL DEFAULT now(),  -- whenever the app starts; of more than 10 the oldest goes
   last_success_at  timestamptz,
   failure_count    int NOT NULL DEFAULT 0
 );
 CREATE INDEX push_user_idx ON notification.push_subscriptions (user_id);
+CREATE INDEX push_session_idx ON notification.push_subscriptions (session_id);
+-- app_readonly does not see endpoint, p256dh and auth.
 
 CREATE SCHEMA trust;
 CREATE TABLE trust.blocks (

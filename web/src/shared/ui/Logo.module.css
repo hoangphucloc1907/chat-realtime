@@ -17,6 +17,18 @@
   fill: var(--on-accent);
 }
 
+/* The same colours as in the file that the system gets. */
+.app {
+  background: var(--account);
+  color-scheme: light;
+  fill: var(--on-accent);
+  forced-color-adjust: none;
+}
+
+.app circle {
+  fill: var(--account);
+}
+
 @media (forced-colors: active) {
   .mark {
     fill: CanvasText;

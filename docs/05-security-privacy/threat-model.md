@@ -112,7 +112,7 @@ flowchart LR
 | `TH-14` | Gateway | D | Opening thousands of connections, deliberately slow clients | At most 20 connections per user, one for each session (`BR-026`), and a limit per gateway; bounded send queue, close with `4008`; 10 s `hello` timeout | Low |
 | `TH-15` | Messaging | T | Forging `seq` or `sender_id`, faking system messages | `seq`, `sender_id` and system `type` values are set by the server; users can create only `text`, `media`, `file` (`AllowedCreators`) | Low |
 | `TH-16` | Messaging | R | A user denies having sent/recalled a message | Messages store `sender_id`, `created_at`; a recall records `deleted_by`; administrative actions are audited | Low |
-| `TH-17` | Notification | I, E | **SSRF** through an arbitrary Web Push endpoint (`RV-017`) | Allowlist of push service hosts, HTTPS only; redirects not followed | Low |
+| `TH-17` | Notification | I, E | **SSRF** through an arbitrary Web Push endpoint (`RV-017`) | Allowlist of push service hosts, compared as whole names; HTTPS only, no port, no user name; checked when it is stored and again before sending; redirects not followed | Low |
 | `TH-18` | Notification | I | Message content shown on the lock screen | Option to turn off previews (`FR-082`); RFC 8291-encrypted payload, so the push service cannot read it | Low |
 | `TH-19` | Object storage | I | Files exposed through guessable URLs or a public bucket | Private bucket; random object keys; 5-minute presigned GET after a permission check | Low |
 | `TH-20` | PostgreSQL, Redis/Valkey | I, T | Direct access to the data stores | Internal network only; separate credentials per role; the gateway has no DB rights; Redis/Valkey has a password and ACLs | Low |

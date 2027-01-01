@@ -423,7 +423,7 @@ Nobody is signed out: refresh tokens do not depend on these keys, and every acce
 
 ### VAPID keys
 
-Changing them invalidates every push subscription. Do this only after a leak: replace the key, deploy, delete `notification.push_subscriptions` (clients resubscribe when the app is opened).
+Changing them invalidates every push subscription. Do this only after a leak: delete both files `vapid_private_key` and `vapid_public_key`, make a new pair (locally `node scripts/dev-secrets.mjs`), deploy api and worker together, delete `notification.push_subscriptions`. Clients notice the other key when the app is opened and subscribe again without asking.
 
 ### When a leak is suspected
 

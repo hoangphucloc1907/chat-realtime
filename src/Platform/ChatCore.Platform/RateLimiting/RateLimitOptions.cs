@@ -94,6 +94,9 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: requests, each for up to 50 files. Scrolling quickly through pictures takes a few per second.</summary>
     public RateLimit FileLinksPerUser { get; set; } = new() { Permits = 300, Seconds = 60 };
 
+    /// <summary>Assumption: the web client confirms its subscription once whenever the app starts, in every tab.</summary>
+    public RateLimit PushSubscriptionPerUser { get; set; } = new() { Permits = 120, Seconds = 10 * 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -124,6 +127,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.WrongPasswordPerUser => WrongPasswordPerUser,
         RateLimitScope.UploadPerUser => UploadPerUser,
         RateLimitScope.FileLinksPerUser => FileLinksPerUser,
+        RateLimitScope.PushSubscriptionPerUser => PushSubscriptionPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 function subscribe(listener: () => void) {
   document.addEventListener('visibilitychange', listener);
@@ -7,6 +7,12 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Whether the page can be seen: not in a tab in the background, nor in a window that is minimised. */
-export const useIsVisible = () =>
-  useSyncExternalStore(subscribe, () => document.visibilityState === 'visible');
+/** Something else lies over this part of the page, which stays as it is below it. */
+export const Covered = createContext(false);
+
+/** Whether this part can be seen: not in a tab in the background, nor in a window that is minimised, nor below a panel. */
+export function useIsVisible() {
+  const isCovered = useContext(Covered);
+  const isShown = useSyncExternalStore(subscribe, () => document.visibilityState === 'visible');
+  return isShown && !isCovered;
+}

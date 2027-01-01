@@ -559,7 +559,10 @@
       "chatcore.notification": {
         "type": "Project",
         "dependencies": {
-          "ChatCore.Notification.Contracts": "[1.0.0, )"
+          "ChatCore.Identity.Contracts": "[1.0.0, )",
+          "ChatCore.Notification.Contracts": "[1.0.0, )",
+          "ChatCore.Platform": "[1.0.0, )",
+          "Npgsql": "[10.0.4, )"
         }
       },
       "chatcore.notification.contracts": {

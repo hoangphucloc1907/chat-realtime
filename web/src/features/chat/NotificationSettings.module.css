@@ -1,0 +1,139 @@
+.part {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  font-size: var(--text-label);
+}
+
+.link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.link:hover {
+  background: var(--veil);
+}
+
+.link:active {
+  background: var(--veil-pressed);
+}
+
+.small {
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.small p + p {
+  margin-top: var(--space-2);
+}
+
+.small strong {
+  color: var(--ink);
+  font-weight: var(--weight-medium);
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  counter-increment: step;
+}
+
+.steps li::before {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid transparent; /* Seen in forced colours. */
+  border-radius: 50%;
+  background: var(--bubble-in);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-label);
+  content: counter(step);
+}
+
+.steps li > div {
+  padding-top: 2px;
+}
+
+.steps .small {
+  display: block;
+}
+
+.sign {
+  margin: 0 2px;
+  white-space: nowrap;
+}
+
+.sign svg {
+  display: inline-block;
+  vertical-align: -4px;
+}
+
+.example {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: calc(1.5rem - var(--space-4));
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.system {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid transparent; /* Seen in forced colours. */
+  border-radius: var(--radius-sheet);
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shade-sheet);
+  color: var(--ink);
+  line-height: 1.25rem;
+}
+
+/* The space is there, and says nothing that may turn out to be wrong. */
+.system[data-unknown] > * {
+  visibility: hidden;
+}
+
+.app {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.words strong {
+  display: block;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  color: var(--mute);
+  font-size: var(--text-small);
+}

@@ -1,5 +1,6 @@
 .primary,
 .secondary,
+.plain,
 .quiet {
   min-height: 48px;
   padding: var(--space-2) var(--space-5);
@@ -23,6 +24,10 @@ a.primary {
 
 .secondary {
   border-color: var(--control);
+  background: transparent;
+}
+
+.plain {
   background: transparent;
 }
 
@@ -50,22 +55,27 @@ a.primary {
   background: color-mix(in srgb, var(--accent) 76%, var(--bg));
 }
 
-.secondary:hover {
+.secondary:hover,
+.plain:hover {
   background: var(--veil);
 }
 
 .secondary:active,
-.secondary[aria-disabled] {
+.plain:active,
+.secondary[aria-disabled],
+.plain[aria-disabled] {
   background: var(--veil-pressed);
 }
 
 .primary[aria-disabled],
-.secondary[aria-disabled] {
+.secondary[aria-disabled],
+.plain[aria-disabled] {
   cursor: progress;
 }
 
 .primary:disabled,
-.secondary:disabled {
+.secondary:disabled,
+.plain:disabled {
   border-color: transparent;
   background: var(--bubble-in);
   color: var(--mute);

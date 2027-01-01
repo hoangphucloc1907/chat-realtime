@@ -499,7 +499,7 @@ sequenceDiagram
 
     B->>API: GET /v1/push/vapid-public-key
     B->>B: pushManager.subscribe (after the user taps to enable)
-    B->>API: POST /v1/push/subscriptions {endpoint, keys}
+    B->>API: POST /v1/push/subscriptions {endpoint, keys}, again whenever the app starts
     API->>API: HTTPS endpoint, host on the allowlist (INV-40)
     API-->>B: 201
     Note over WK: There is a message.created for B's conversation
@@ -521,6 +521,14 @@ sequenceDiagram
     B->>B: showNotification (tag = c replaces the old notification); preview by setting
     B->>B: Tap → open /c/{conversation_id}?seq=…
 ```
+
+**Whose subscription it is** (STORY-0801). One browser has one endpoint, and it belongs to whoever stored it last: signing in as somebody else and turning notifications on moves it, with another ID, and the person before gets nothing there any more. Three things keep their messages away also without that:
+
+1. The end of a session deletes what it stored or confirmed last (`EVT-004`), for every reason, also from another device. By session and not by device: the same device may have signed in again before the event arrives.
+2. A browser in which nobody is signed in, or somebody else, ends its subscription itself, without the server, and closes the notifications that are still shown.
+3. STORY-0802 looks at the session once more before it sends.
+
+**What the client checks.** Browser, server and page can disagree, so nothing is believed from memory. When the app starts, when somebody comes back to it and when the settings open, the client compares the permission, the subscription of the browser and the key of the server. With the permission it repairs everything without asking: a missing subscription, one for another key, one that the browser has replaced, a row that the server has lost. Without the permission it says what has happened: taken away by the browser (`default`, although it was on here) or blocked by the user (`denied`). "Who has turned it on here" and "No thanks" are in `localStorage`. A sign-out turns notifications off; a session that ended by itself does not, and the same person has them back after signing in.
 
 **Who is active** (STORY-0505): `IPresenceQuery.FindActiveAsync` answers for many people at once, whichever gateway they are connected to. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5.
 
@@ -651,7 +659,7 @@ sequenceDiagram
 
 **Accounts from before STORY-0109:** a verified one keeps its password and has no username yet (`PUT /v1/me/username`). For an unverified one, the link replaces the stored password and display name.
 
-**Changing the profile (STORY-0105):** `PATCH /v1/me` locks the row of the user, changes the fields that were sent, all or none, and writes `user.profile_updated` (`EVT-003`) with the names of the changed fields in the same transaction; no event when nothing changed, or only the language or the push preview. A user has 60 changes per hour (`UpdateProfilePerUser`, `ASSUMPTION`). `presence_hidden` and `push_preview_enabled` are only stored until the stories for presence (`FR-063`) and push (`FR-082`) apply them. The picture comes with STORY-0702: `POST /v1/attachments {purpose: avatar}` as in F09, then `PATCH /v1/me {avatar_attachment_id}`; until then only `null` is accepted. The flag `accounts.profile` switches both changes off.
+**Changing the profile (STORY-0105):** `PATCH /v1/me` locks the row of the user, changes the fields that were sent, all or none, and writes `user.profile_updated` (`EVT-003`) with the names of the changed fields in the same transaction; no event when nothing changed, or only the language or the push preview. A user has 60 changes per hour (`UpdateProfilePerUser`, `ASSUMPTION`). `push_preview_enabled` is only stored until STORY-0803 applies it (`FR-082`). The picture comes with STORY-0702: `POST /v1/attachments {purpose: avatar}` as in F09, then `PATCH /v1/me {avatar_attachment_id}`; until then only `null` is accepted. The flag `accounts.profile` switches both changes off.
 
 **Changing the username (`BR-001`):**
 
