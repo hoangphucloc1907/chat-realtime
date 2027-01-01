@@ -7,6 +7,7 @@ import { useSession } from '../../data/session';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { useIsWide } from '../../shared/ui/useIsWide';
+import { followVisibleHeight } from '../../shared/visibleHeight';
 import { Account } from './Account';
 import styles from './ChatPage.module.css';
 import { ConversationList } from './ConversationList';
@@ -27,6 +28,8 @@ function Chat({ me }: { me: Schema<'Me'> }) {
   const [list, setList] = useState<HTMLElement | null>(null);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [goesOn, setGoesOn] = useState(false);
+
+  useEffect(followVisibleHeight, []);
 
   useEffect(() => {
     if (list === null || end === null) return;

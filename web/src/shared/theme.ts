@@ -27,6 +27,10 @@ export const useTheme = () => useSyncExternalStore(subscribe, currentTheme);
 
 export function chooseTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
+  // The bar that the system draws above an installed app, in the colour of the same theme (web/vite/installable.ts).
+  for (const bar of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    bar.media = bar.dataset.theme === theme ? 'all' : 'not all';
+  }
   savePreference('theme', theme);
   for (const listener of listeners) listener();
 }

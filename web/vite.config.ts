@@ -3,6 +3,7 @@ import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { installable, productName, WORKER } from './vite/installable.ts';
 
 // The SPA and the API share one origin (api-guidelines §10): here through a proxy to the Compose environment.
 const api = process.env.CHATCORE_API_URL ?? 'http://localhost:18080';
@@ -41,9 +42,24 @@ const { version } = JSON.parse(readFileSync(new URL('package.json', import.meta.
 export default defineConfig({
   // What the client calls itself in `hello` (ADR-0016). Raise it in package.json with every release.
   define: { __APP_VERSION__: JSON.stringify(version) },
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), fontLicence],
+  plugins: [
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+    fontLicence,
+    productName,
+    installable,
+  ],
   // Files built into the CSS as data: URLs would need an exception in the CSP.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    rolldownOptions: {
+      input: { index: 'index.html', [WORKER]: 'src/worker/service-worker.ts' },
+      output: {
+        // The worker keeps its address: under another one the browser would take it for another worker.
+        entryFileNames: ({ name }) => (name === WORKER ? '[name].js' : 'assets/[name]-[hash].js'),
+      },
+    },
+  },
   server: { proxy },
   preview: { proxy, headers },
   test: {
