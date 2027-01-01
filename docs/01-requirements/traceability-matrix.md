@@ -91,14 +91,14 @@ related:
 | QS-004 | Gateway crash | Chaos | CHAOS-QS004 | M2, M4 | STORY-0404, STORY-1203, STORY-1207 |
 | QS-005 | Reconnect storm | Chaos | CHAOS-QS005 | M2, M4 | STORY-1203, STORY-1207 |
 | QS-006 | Add a gateway | Operation | OPS-QS006 | M2 | STORY-1203 |
-| QS-007 | Redis/Valkey restart | Chaos | CHAOS-QS007 | M2, M4 | STORY-1203, STORY-1207 |
+| QS-007 | Redis/Valkey restart | Chaos | CHAOS-QS007 | M2, M4 | STORY-1203, STORY-1207, STORY-0412 |
 | QS-008b | Restore from backup | DR drill | DR-QS008b | M4 | STORY-1204 |
 | QS-009 | Deploy with draining | Chaos | CHAOS-QS009 | M2, M4 | STORY-0406, STORY-1203, STORY-1207 |
 | QS-010 | Hot conversation | Load | PERF-QS010 | M2, M4 | STORY-1202, STORY-1207 |
 | QS-011 | Slow client | Load, integration | PERF-QS011, IT-QS011 | M2, M4 | STORY-0407, STORY-1202, STORY-1207 |
 | QS-012 | IDOR | Security | SEC-QS012 | Every PR; M4 | STORY-1206, STORY-1208 |
 | QS-013 | Stolen token | Security | SEC-QS013 | Every PR | STORY-0102, STORY-1206, STORY-1208 |
-| QS-014 | Session revocation | Integration | IT-QS014 | Every PR (realtime integration) | STORY-0106 |
+| QS-014 | Session revocation | Integration | IT-QS014 | Every PR (realtime integration) | STORY-0106, STORY-0110 |
 | QS-015 | Add a message type | Code change | CHG-QS015 | M1, M4 | STORY-0309 |
 | QS-016 | Replace the event bus | Code change | CHG-QS016 | After M4 (optional spike, STORY-1210) | STORY-1210 |
 | QS-017 | Screen reader | Accessibility | A11Y-QS017 | M3, M4 | STORY-0602 |
