@@ -7,6 +7,8 @@
 .app {
   display: flex;
   flex-direction: column;
+  position: relative;
+  top: var(--visible-top, 0);
   height: var(--visible-height, 100dvh);
   /* Clear of the clock, the corners and the line at the bottom of a phone, where the app reaches to the edges. */
   padding-top: env(safe-area-inset-top);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { iconSvg, PNG_ICONS } from '../vite/icon';
-import { meet, register, signIn } from './account';
+import { meet, register, signIn, tokenOf } from './account';
 
 // STORY-0603: installable, never stuck in an old version, and whole on a small phone.
 
@@ -174,7 +174,16 @@ test('on a phone without edges nothing lies under the corners or the line at the
 }) => {
   test.skip(browserName !== 'chromium', 'Asks Chromium');
   await page.setViewportSize({ width: 390, height: 780 });
-  const { anh, openAs } = await meet(request);
+  const { anh, thu, openAs } = await meet(request);
+  const headers = await tokenOf(request, anh);
+  const { id: thuId } = (await (
+    await request.get(`/v1/users/lookup?username=${thu.username}`, { headers })
+  ).json()) as { id: string };
+  const made = await request.post('/v1/conversations/groups', {
+    headers,
+    data: { title: 'Đà Lạt', member_ids: [thuId] },
+  });
+  const { id: groupId } = (await made.json()) as { id: string };
   await openAs(page, anh);
   const client = await page.context().newCDPSession(page);
   const insets = { top: 40, bottom: 34, left: 12, right: 12 };
@@ -200,24 +209,49 @@ test('on a phone without edges nothing lies under the corners or the line at the
     const box = await page.getByRole('group', { name: 'Settings' }).boundingBox();
     expect(box?.y).toBeGreaterThanOrEqual(insets.top);
   }).toPass();
+
+  // So low that the dialog takes all there is.
+  await page.setViewportSize({ width: 390, height: 300 });
+  await page.goto(`/c/${groupId}`);
+  await page.getByRole('textbox').fill('Chào cả nhà');
+  await page.getByRole('textbox').press('Enter');
+  await page
+    .getByRole('log')
+    .getByRole('button', { name: /Sent|Delivered|Seen/ })
+    .first()
+    .click();
+  await expect(async () => {
+    const box = await page.getByRole('dialog').boundingBox();
+    expect(box?.y).toBeGreaterThanOrEqual(insets.top);
+    expect((box?.y ?? 0) + (box?.height ?? 300)).toBeLessThanOrEqual(300 - insets.bottom);
+  }).toPass({ timeout: 5_000 });
 });
 
 test('the composer stays above a keyboard that lies over the page', async ({ page, request }) => {
   // As iOS does it, which no browser here can: the page keeps its height and less of it can be seen.
   await page.addInitScript(() => {
-    const visible = Object.assign(new EventTarget(), { scale: 1, height: innerHeight });
+    const visible = Object.assign(new EventTarget(), {
+      scale: 1,
+      offsetTop: 0,
+      height: innerHeight,
+    });
     Object.defineProperty(window, 'visualViewport', { value: visible });
     Object.assign(window, {
-      keyboard: (height: number) => {
+      keyboard: (height: number, top: number) => {
+        const isOther = visible.height !== innerHeight - height;
         visible.height = innerHeight - height;
-        visible.dispatchEvent(new Event('resize'));
+        visible.offsetTop = top;
+        visible.dispatchEvent(new Event(isOther ? 'resize' : 'scroll'));
       },
     });
   });
-  const keyboard = (height: number) =>
-    page.evaluate((by) => {
-      (window as unknown as { keyboard: (by: number) => void }).keyboard(by);
-    }, height);
+  const keyboard = (height: number, top = 0) =>
+    page.evaluate(
+      ([by, from]) => {
+        (window as unknown as { keyboard: (by: number, from: number) => void }).keyboard(by, from);
+      },
+      [height, top] as const,
+    );
   await page.setViewportSize({ width: 390, height: 780 });
   const { anh, say, openAs } = await meet(request);
   for (let number = 1; number <= 15; number++) await say(`Tin ${String(number)}`);
@@ -235,8 +269,20 @@ test('the composer stays above a keyboard that lies over the page', async ({ pag
   await expect.poll(() => bottom(page.getByRole('button', { name: 'Send' }))).toBeLessThan(480);
   await expect.poll(() => bottom(last)).toBeLessThan(480);
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+  // Safari has moved the visible part down, without another size.
+  await keyboard(300, 120);
+  const name = page.getByRole('heading', { level: 1 });
+  await expect.poll(async () => (await name.boundingBox())?.y).toBeGreaterThan(120);
+  await expect.poll(() => bottom(page.getByRole('button', { name: 'Send' }))).toBeLessThan(600);
   await keyboard(0);
   await expect.poll(() => bottom(page.getByRole('button', { name: 'Send' }))).toBeGreaterThan(700);
+
+  // A field near the end of a page that scrolls.
+  await page.goto('/password');
+  const field = page.getByLabel('New password', { exact: true });
+  await field.focus();
+  await keyboard(480);
+  await expect.poll(() => bottom(field)).toBeLessThan(300);
 });
 
 test('signing in works from the smallest phone, without scrolling sideways', async ({
