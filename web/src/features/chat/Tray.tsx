@@ -32,12 +32,13 @@ export function Tray({ chosen, onRemove }: { chosen: Chosen[]; onRemove: (key: s
           ))}
         </ul>
       )}
-      {/* There from the beginning, or a screen reader would not read what comes into it. */}
-      <div className={styles.why} role="alert">
-        {found.map((obstacle) => (
-          <p key={obstacle}>{t(reasons[obstacle])}</p>
-        ))}
-      </div>
+      {found.length > 0 && (
+        <div className={styles.why} role="alert">
+          {found.map((obstacle) => (
+            <p key={obstacle}>{t(reasons[obstacle])}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

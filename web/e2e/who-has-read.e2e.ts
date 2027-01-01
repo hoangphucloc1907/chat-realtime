@@ -71,7 +71,7 @@ test('who has read so far, the details, and the last reader', async ({
   await expect(log(page).getByText(seen, { exact: true })).toBeHidden();
 
   // With the keyboard: from the composer back to the state, into the details, and back.
-  await page.getByRole('textbox').focus();
+  await page.getByRole('button', { name: 'Add a picture or file' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(receipt(/^Sent/)).toBeFocused();
   await page.keyboard.press('Enter');
