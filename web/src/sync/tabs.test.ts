@@ -537,6 +537,142 @@ describe('what the tabs tell each other', () => {
   });
 });
 
+describe('who has the page in front of them (STORY-0505, BR-020)', () => {
+  const statesOf = (socket: FakeSocket) =>
+    (socket.sent as { type: string; data: { state: string } }[])
+      .filter(({ type }) => type === 'activity')
+      .map(({ data }) => data.state);
+  function look(state: 'visible' | 'hidden') {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  const expectStates = (socket: FakeSocket, states: string[]) =>
+    until(() => {
+      expect(statesOf(socket)).toEqual(states);
+    });
+  /** Another tab, in the hands of the test. */
+  function otherTab() {
+    const channel = new FakeChannel(`chat-core.tabs.${ME}`);
+    const heard: { type: string; tab?: string; isVisible?: boolean }[] = [];
+    channel.addEventListener('message', (event) => {
+      heard.push((event as MessageEvent<(typeof heard)[number]>).data);
+    });
+    const say = (isVisible: boolean) => {
+      channel.postMessage({ type: 'visible', tab: 'other', isVisible });
+    };
+    return { channel, heard, say };
+  }
+
+  test('changes of the page, and the state again on a new connection', async () => {
+    const { history, socket } = await start(1);
+    await expectStates(socket, ['visible']);
+    look('hidden');
+    await expectStates(socket, ['visible', 'hidden']);
+    look('visible');
+    await expectStates(socket, ['visible', 'hidden', 'visible']);
+    socket.onclose?.({ code: 1006 });
+    await expectStates(await welcome(history, 2), ['visible']);
+  });
+
+  test('a frame that the gateway has dropped is sent again', async () => {
+    const { socket } = await start(1);
+    await expectStates(socket, ['visible']);
+    look('hidden');
+    await expectStates(socket, ['visible', 'hidden']);
+    socket.say('error', { code: 'rate_limited', retryable: true, retry_after_ms: 1_000 });
+    await expectStates(socket, ['visible', 'hidden', 'hidden']);
+  });
+
+  test('a page that was opened in the background says nothing until somebody looks at it', async () => {
+    look('hidden');
+    const { socket } = await start(1);
+    await quietly();
+    expect(statesOf(socket)).toEqual([]);
+    look('visible');
+    await expectStates(socket, ['visible']);
+  });
+
+  test('another tab is visible, then closes: the one in the background tells it', async () => {
+    look('hidden');
+    const { socket } = await start(1);
+    const other = otherTab();
+    other.say(true);
+    await expectStates(socket, ['visible']);
+    other.say(false);
+    await expectStates(socket, ['visible', 'hidden']);
+  });
+
+  test('a visible tab without the connection tells whoever has it, also when it has just got it', async () => {
+    const other = otherTab();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    void navigator.locks.request(`chat-core.connection.${ME}`, () => held);
+    const history = createHistory(3, 3);
+    serve(history.routes);
+    stops.push(session.start());
+    await session.refresh();
+    const { close } = openTab();
+    const said = () => other.heard.filter(({ type }) => type === 'visible');
+    const connection = { id: 'one', hasPresence: true, epoch: history.epoch };
+    other.channel.postMessage({ type: 'connection', connection });
+    await until(() => {
+      expect(said().at(-1)?.isVisible).toBe(true);
+    });
+    // Another tab has the connection now, before it has a new one.
+    let before = said().length;
+    other.channel.postMessage({ type: 'connection', connection: { ...connection, id: null } });
+    await until(() => {
+      expect(said().length).toBeGreaterThan(before);
+    });
+    before = said().length;
+    other.channel.postMessage({ type: 'who' });
+    await until(() => {
+      expect(said().length).toBeGreaterThan(before);
+    });
+    look('hidden');
+    await until(() => {
+      expect(said().at(-1)?.isVisible).toBe(false);
+    });
+    close();
+    release();
+  });
+
+  test('the tab with the connection closes: the next one says at once that it is visible', async () => {
+    const { history, tabs, socket } = await start(2);
+    await expectStates(socket, ['visible']);
+    get(tabs, 0).close();
+    await expectStates(await welcome(history, 2), ['visible']);
+  });
+
+  test('a visible tab that crashes counts for two rounds at most', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      shouldAdvanceTime: true,
+    });
+    look('hidden');
+    const { socket } = await start(1);
+    otherTab().say(true);
+    await expectStates(socket, ['visible']);
+    for (let second = 0; second < 63; second++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (second % 10 === 0) socket.say('pong');
+    }
+    expect(statesOf(socket)).toEqual(['visible', 'hidden']);
+  });
+
+  test.each([
+    ['Web Locks', withoutTurns],
+    ['BroadcastChannel', () => vi.stubGlobal('BroadcastChannel', undefined)],
+  ])('without %s each tab speaks for its own connection', async (_, take) => {
+    take();
+    const { socket } = await start(1);
+    await expectStates(socket, ['visible']);
+    look('hidden');
+    await expectStates(socket, ['visible', 'hidden']);
+  });
+});
+
 describe('a browser without the means to share', () => {
   test.each([
     ['Web Locks', withoutTurns],

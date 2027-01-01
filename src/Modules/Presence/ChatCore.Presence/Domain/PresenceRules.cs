@@ -24,6 +24,18 @@ internal static class PresenceRules
     /// </summary>
     public static readonly TimeSpan ShortInterruption = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// How long a page counts as in front of somebody after it was visible last (BR-020). While it is visible, the gateway
+    /// notes the time with every ping: 25 s after the answer to the one before, so 5 s are left for a slow network.
+    /// </summary>
+    private static readonly TimeSpan _activeFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long the time of a device is kept: longer than anybody asks for it, also with clocks that differ.</summary>
+    public static readonly TimeSpan ActivityLifetime = TimeSpan.FromSeconds(120);
+
     /// <summary>The longest time until a gateway looks for people whose state is due.</summary>
     public static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(1);
+
+    /// <summary>The one place that says who is active.</summary>
+    public static bool IsActive(DateTimeOffset lastVisible, DateTimeOffset now) => now - lastVisible <= _activeFor;
 }

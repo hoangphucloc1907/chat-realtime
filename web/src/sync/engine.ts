@@ -30,6 +30,7 @@ import {
   type Pending,
 } from './store';
 import { createTurns, type TurnNews } from './turns';
+import { createVisibility } from './visibility';
 
 type Message = Schema<'Message'>;
 type Conversation = Schema<'ConversationSummary'>;
@@ -163,8 +164,9 @@ type News =
   /** A new tab asks what there is. */
   | { type: 'hello' }
   | { type: 'connection'; connection: Connection }
-  /** The tab with the connection asks whom the others want to see. */
+  /** The tab with the connection asks who is there: whom they want to see, and whether they are visible. */
   | { type: 'who' }
+  | { type: 'visible'; tab: string; isVisible: boolean }
   | { type: 'watch'; tab: string; people: string[] }
   | { type: 'presence'; news: PresenceNews }
   /** The store has another epoch now, and what the tabs have in memory is from before (RB-07). */
@@ -1103,10 +1105,20 @@ export function createEngine(userId: string) {
       tell({ type: 'presence', news });
     },
   });
+  const visibility = createVisibility((state) => {
+    socket.send('activity', { state });
+  });
+  /** Whether somebody has this tab in front of them, for the tab with the connection. Not when it is just closing. */
+  function sayVisible(isVisible = isSeen() && !isStoreAsleep()) {
+    if (endLead !== null) visibility.set(tab, isVisible);
+    else tell({ type: 'visible', tab, isVisible });
+  }
   let ownConnection = NO_CONNECTION;
   function setConnection(next: Connection) {
     ownConnection = next;
     audience.forget();
+    if (next.id === null) visibility.end();
+    else visibility.begin();
     // Not after the turn was lost: another tab speaks for the connection by then.
     if (endLead !== null) tell({ type: 'connection', connection: next });
   }
@@ -1128,10 +1140,14 @@ export function createEngine(userId: string) {
           });
           shared = undefined;
           presence.end();
-          setConnection(NO_CONNECTION);
+          visibility.forget();
+          sayVisible();
+          setConnection(NO_CONNECTION); // The others answer whether they are visible.
           const round = setInterval(() => {
             audience.sweep();
             audience.set(tab, presence.asked());
+            visibility.sweep();
+            sayVisible();
             tell({ type: 'who' });
           }, ROUND);
           lost.addEventListener('abort', () => {
@@ -1185,6 +1201,10 @@ export function createEngine(userId: string) {
         break;
       case 'who':
         if (presence.asked().length > 0) tell({ type: 'watch', tab, people: presence.asked() });
+        if (isSeen()) sayVisible();
+        break;
+      case 'visible':
+        if (endLead !== null) visibility.set(news.tab, news.isVisible);
         break;
       case 'watch':
         if (endLead !== null) audience.set(news.tab, news.people);
@@ -1224,6 +1244,7 @@ export function createEngine(userId: string) {
   function follow(next: Connection) {
     const before = shared;
     shared = next;
+    if (isSeen()) sayVisible(); // Whoever has the connection now may not know this tab.
     if (before?.id === next.id) return;
     if (next.id === null) presence.end();
     else {
@@ -1280,6 +1301,10 @@ export function createEngine(userId: string) {
   function receive(frame: ServerFrame) {
     if (frame.type === 'presence') {
       audience.hear({ data: frame.data, ts: frame.ts }); // Not stored: it would be wrong after a reload.
+      return;
+    }
+    if (frame.type === 'error') {
+      if (frame.data.code === 'rate_limited') visibility.repeat();
       return;
     }
     if (backlog.length >= MOST_WAITING) {
@@ -1463,6 +1488,7 @@ export function createEngine(userId: string) {
   };
   const onVisible = () => {
     presence.look();
+    sayVisible();
     if (isSeen()) {
       if (endLead !== null) socket.look();
       else tell({ type: 'look' });
@@ -1482,6 +1508,7 @@ export function createEngine(userId: string) {
   /** The browser stops this page now, and maybe for ever. What it holds goes to the other tabs at once. */
   const onFreeze = () => {
     tell({ type: 'watch', tab, people: [] });
+    sayVisible(false);
     turns.pause();
     letStoreSleep();
   };
@@ -1572,6 +1599,7 @@ export function createEngine(userId: string) {
         gaps.clear();
         backlog.length = 0;
         tell({ type: 'watch', tab, people: [] });
+        sayVisible(false);
         turns.close();
         isInLine = false;
         shared = undefined;

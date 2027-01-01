@@ -52,6 +52,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Last seen | `presence.last_seen`; Valkey `presence:state`, `presence:unsaved` | Internal | `FR-062` | Until account deletion; in Valkey 7 days after the last visit. Not stored in PostgreSQL while the person hides their status | Row deleted; expiry |
 | Who may see whose status: IDs of people who share a conversation, whether somebody hides | Valkey `user:shares`, `presence:hidden` | Confidential | `FR-063`, `BR-016` | 10 minutes | Expiry |
 | Online status, device routes | Redis/Valkey | Internal | Realtime | TTL 60–120 s | Expiry |
+| When the page was visible last on each device (IDs of user and device, time) | Valkey `presence:active` | Confidential | `BR-020`: no push to somebody who has the page in front of them. Only the worker reads it; it is never shown to anybody, and also noted for people who hide their status, because it is about their own notifications | 120 s after the page was visible last | Expiry |
 | Web Push subscriptions | `notification.push_subscriptions` | Confidential | `FR-080` | Until the device signs out/the account is deleted/the push service rejects it | Row deleted |
 | Blocks | `trust.blocks` | Confidential | `FR-090` | Until unblocked or either party deletes their account | Row deleted |
 | Reports and content snapshots | `trust.reports` | Confidential | Safety | 1 year after closing | Deleted; if the reporter deleted their account → `reporter_id = NULL` |

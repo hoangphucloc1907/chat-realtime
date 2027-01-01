@@ -469,7 +469,7 @@ sequenceDiagram
     Note over WK: There is a message.created for B's conversation
     WK->>R: XREADGROUP events:messaging (group notification)
     WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled
-    WK->>R: HGETALL presence:active:{B} (device visible ≤ 30 s ago?)
+    WK->>R: IPresenceQuery: HVALS presence:active:{B} (a device visible ≤ 30 s ago?)
     alt Active, muted, or already read up to seq
         WK->>WK: Skip (BR-020)
     else Push needed
@@ -483,6 +483,8 @@ sequenceDiagram
     B->>B: showNotification (tag = c replaces the old notification); preview by setting
     B->>B: Tap → open /c/{conversation_id}?seq=…
 ```
+
+**Who is active** (STORY-0505): `IPresenceQuery.FindActiveAsync` answers for many people at once, whichever gateway they are connected to. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5. What happens with messages in the 30 s after the page was left is open (`OQ-039`).
 
 ## F11. Gateway crash
 
@@ -908,4 +910,5 @@ sequenceDiagram
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
+| `OQ-039` | `BR-020` sends no push while somebody was active within the last 30 s. A message that arrives in the 30 s after they have hidden or closed the page therefore gets no push, and nothing sends it later: they learn of it only with the next message or the next visit. (a) Leave it so. (b) The consumer keeps such a message and decides once more when the 30 s are over: no message is missed, and nobody is notified about what they have read; costs a delayed decision per person and conversation. (c) `hidden` ends the activity at once, and the 30 s count only for connections that end without it: smaller gap, but a push for everybody who looks at another tab for a moment, and `BR-020` changes | A missed notification about exactly the message that comes just after somebody leaves (`FR-081`) | (a), because no push is sent before STORY-0802. Proposal: (b) | EM/PO, before STORY-0802 |
 | `OQ-035` | How does a client get the name of a sender who is not a current member any more, and how does a former member get any names? `GET …/members` lists current members for current members only. (a) History and `changes` get an additional field `users` with the public data of everybody who is named on the page (senders, `actor_id`, `target_ids`): one question to `IUserDirectory` per page, and only people whose messages the reader may read anyway. (b) `GET …/members` gets a parameter for former members: does not help former members, and shows who was in the group before the reader came. (c) An endpoint for names by ID: every ID could be asked, so it needs a check of shared conversations. Proposed: (a), an additive change of the contract | Without it a new device shows no names for people who have left, and none at all in a group the reader has left | The client uses a name it already knows, otherwise "Former member" | EM/PO |

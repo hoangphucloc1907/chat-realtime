@@ -19,6 +19,23 @@ public static class PresenceModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        // Whatever the flag says: it is about the notifications of each person, not about what others see.
+        switch (configuration.GetAppRole())
+        {
+            case AppRole.Gateway:
+                services.AddSingleton<IActivityStore, ValkeyActivityStore>();
+                services.AddSingleton<PageActivity>();
+                services.AddSingleton<IPageActivity>(provider => provider.GetRequiredService<PageActivity>());
+                services.AddHostedService(provider => provider.GetRequiredService<PageActivity>());
+                break;
+            case AppRole.Worker:
+                services.AddSingleton<IActivityStore, ValkeyActivityStore>();
+                services.AddSingleton<IPresenceQuery, PresenceQuery>();
+                break;
+            default:
+                break;
+        }
+
         // Read at startup: the gateway tells every client in hello_ok whether there is presence.
         var isOn = configuration.GetValue<bool>(PresenceFeature.FlagKey);
         switch (configuration.GetAppRole())
