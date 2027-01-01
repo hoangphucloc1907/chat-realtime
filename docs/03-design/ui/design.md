@@ -75,6 +75,8 @@ Defined once as CSS custom properties in [tokens.css](../../../web/src/shared/st
 - **Viewer:** a dialog over everything on `viewer`, in both themes, with sender, time, caption, actual size, download and close. The small picture stands there until the large one has come. `Escape` closes it and the focus goes back to the picture. A GIF moves only here, with a button to stop it; with `prefers-reduced-motion` only once somebody starts it.
 - **Profile picture (`/picture`, in the settings menu):** the picture in three sizes, choose, remove. A new one is uploaded and processed before it is stored. It takes the place of the initials everywhere; these stay visible until it is there, and when it does not load.
 - **Details of a conversation (approved by the EM/PO on 2027-01-01 from a sketch; to be built in STORY-0209 to 0211, 0206 and 0707):** a click on the name in the header opens them. From 1,200 px they are a panel of 368 px beside the conversation, which stays usable; below that a page. Pictures, files and adding people open inside the same panel. Only what somebody may do is offered (`BR-006`).
+- **Notifications (approved by the EM/PO on 2027-01-01 from a sketch; to be built in STORY-0801 to 0803):** after the first own message a small sheet above the own name asks "Tell you when Minh Thư answers?"; never a dialog, and "No thanks" is final for this browser. What was answered is said in the same place and goes away by itself. The settings have two parts, "On this device" and "On all your devices" (whether messages are quoted), from 1,200 px in the panel. Nothing moves when a box is ticked or fails; on 320 px an error may take a second line.
+- **Muting (same approval; STORY-0212):** a row in the details of a conversation opens the four times in place. A muted conversation has a crossed-out bell beside its time, and its unread count is `mute` on `bubble-in` instead of `accent`.
 - **Starting a conversation (same approval):** one page for a 1-1 and a group. The choice of people decides which it is; the name of a group is optional. `Enter` chooses the only match, and with an empty field goes on.
 - **No step without a reason (same approval):** what can be taken back happens at once; only what cannot (remove, leave, transfer) asks first, with the safe answer focused. A message about success goes away by itself, one about a failure stays.
 - **Offline:** one bar under the header says that messages will be sent later. The composer stays usable.
@@ -126,7 +128,7 @@ Short, friendly, no blame, no exclamation marks. Buttons say what happens ("Tạ
 
 ## 6. Pictures
 
-Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Three are still sketches of screens that are not built yet, approved on 2027-01-01: [new-group.png](./new-group.png), [group-details.png](./group-details.png) and [group-pictures.png](./group-pictures.png). "chat-core" is a working name (`OQ-031`).
+Screenshots of the web client after STORY-0605 (2027-01-01); names and messages are invented. They took the place of the sketches of the direction "A2" under the same names. Six are still sketches of screens that are not built yet, approved on 2027-01-01: [new-group.png](./new-group.png), [group-details.png](./group-details.png), [group-pictures.png](./group-pictures.png), [notifications-question.png](./notifications-question.png), [notifications-settings.png](./notifications-settings.png) and [mute.png](./mute.png). "chat-core" is a working name (`OQ-031`).
 
 | Screen | Picture | Story |
 |---|---|---|
@@ -136,6 +138,7 @@ Screenshots of the web client after STORY-0605 (2027-01-01); names and messages 
 | Conversation list on a phone, first use | [phone-list.png](./phone-list.png), [first-use.png](./first-use.png) | STORY-0315 |
 | Offline, waiting and failed messages | [phone-offline.png](./phone-offline.png) | STORY-0305 |
 | Pictures and files: conversation, dark with a group, chosen files, on their way and refused, viewer, profile picture, phone | [files.png](./files.png), [files-dark.png](./files-dark.png), [files-chosen.png](./files-chosen.png), [files-sending.png](./files-sending.png), [picture-viewer.png](./picture-viewer.png), [profile-picture.png](./profile-picture.png), phone: [phone-files.png](./phone-files.png) | STORY-0704 |
+| The question about notifications, their settings, muting a group (sketches) | [notifications-question.png](./notifications-question.png), [notifications-settings.png](./notifications-settings.png), [mute.png](./mute.png) | STORY-0801, STORY-0803, STORY-0212 |
 | New conversation with several people (sketch) | [new-group.png](./new-group.png) | STORY-0209 |
 | Details of a group beside the conversation; its pictures and files (sketches) | [group-details.png](./group-details.png), [group-pictures.png](./group-pictures.png) | STORY-0210, STORY-0211, STORY-0206, STORY-0707 |
 
