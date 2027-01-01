@@ -15,3 +15,8 @@ services:
   gateway-1: *metrics
   gateway-2: *metrics
   worker: *metrics
+  valkey:
+    # The paths are relative to compose.yaml.
+    volumes:
+      - ./tests/Load/valkey.load.conf:/etc/valkey/valkey.conf:ro
+      - ./deploy/valkey/valkey.conf:/etc/valkey/usual.conf:ro
