@@ -4,6 +4,7 @@ using Amazon.S3.Model;
 using ChatCore.Media.Application.Ports;
 using ChatCore.Platform.Configuration;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace ChatCore.Media.Infrastructure;
 
@@ -16,11 +17,13 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
     private readonly AmazonS3Client _client;
     private readonly AmazonS3Client _publicClient;
     private readonly string _bucket;
+    private readonly string _mediaBucket;
 
     public S3ObjectStorage(
         IOptions<ObjectStorageOptions> options, IOptions<PublicFilesOptions> publicOptions, ISecretSource secrets)
     {
         _bucket = options.Value.Buckets.Uploads;
+        _mediaBucket = options.Value.Buckets.Media;
         _client = S3Connection.Create(options.Value, StorageKey.Api, secrets, options.Value.Endpoint);
         // Signs only; it never connects.
         _publicClient = S3Connection.Create(options.Value, StorageKey.Api, secrets, publicOptions.Value.FilesUrl);
@@ -82,6 +85,44 @@ internal sealed class S3ObjectStorage : IObjectStorage, IDisposable
             await response.ResponseStream.CopyToAsync(content, cancellationToken);
             return content.ToArray();
         });
+
+    public string CreateDownloadLink(StoredFile file, DateTimeOffset expiresAt)
+    {
+        var request = new GetPreSignedUrlRequest
+        {
+            BucketName = file.IsProcessed ? _mediaBucket : _bucket,
+            Key = file.Key,
+            Expires = expiresAt.UtcDateTime,
+            Verb = HttpVerb.GET,
+            Protocol = _publicClient.Config.ServiceURL.StartsWith("https:", StringComparison.Ordinal) ? Protocol.HTTPS : Protocol.HTTP,
+        };
+        request.ResponseHeaderOverrides.ContentType = file.Mime;
+        // The object never changes under its key, and the same link may be used again on the same page.
+        request.ResponseHeaderOverrides.CacheControl = "private, max-age=300, immutable";
+        request.ResponseHeaderOverrides.ContentDisposition = file.SaveAs is { } name ? ToAttachment(name) : "inline";
+        return _publicClient.GetPreSignedURL(request);
+    }
+
+    /// <summary>Quotes, other scripts and emoji in the name are written as RFC 6266 and RFC 8187 want it.</summary>
+    private static string ToAttachment(string name)
+    {
+        var disposition = new ContentDispositionHeaderValue("attachment");
+        disposition.SetHttpFileName(name);
+        return disposition.ToString();
+    }
+
+    public Task<(IReadOnlyList<StoredObject> Objects, string? Next)> ListAsync(
+        string? next, CancellationToken cancellationToken) => S3Connection.TryAsync(async () =>
+    {
+        var page = await _client.ListObjectsV2Async(
+            new ListObjectsV2Request { BucketName = _bucket, ContinuationToken = next }, cancellationToken);
+        IReadOnlyList<StoredObject> objects =
+        [
+            .. (page.S3Objects ?? []).Select(each =>
+                new StoredObject(each.Key, new DateTimeOffset(each.LastModified!.Value.ToUniversalTime()))),
+        ];
+        return (objects, page.IsTruncated is true ? page.NextContinuationToken : null);
+    });
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken) =>
         S3Connection.TryAsync(() => _client.DeleteObjectAsync(_bucket, key, cancellationToken));

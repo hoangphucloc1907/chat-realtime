@@ -19,6 +19,7 @@ namespace ChatCore.IntegrationTests;
 public sealed partial class StateConvergenceTests(RepairSystem servers) : IClassFixture<RepairSystem>
 {
     private const string InLargeGroup = "receipt.summary";
+    private const string FileIsReady = "message.updated-attachments";
 
     private static readonly JsonSerializerOptions _readable =
         new() { WriteIndented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -42,6 +43,9 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
         ["read_marker-delivered"] =
             (cluster, it) => ReportedAsync(cluster, it.Bob.OnAnotherDevice(), it.Group, new { delivered_seq = 3 }),
         ["receipt"] = (cluster, it) => ReportedAsync(cluster, it.Carol, it.Group, new { read_seq = 2, delivered_seq = 3 }),
+        ["media"] = (cluster, it) => SentFileAsync(cluster, it.Alice, it.Group, "image/jpeg", "ready"),
+        ["file"] = (cluster, it) => SentFileAsync(cluster, it.Alice, it.Group, "application/pdf", "ready"),
+        [FileIsReady] = (cluster, it) => ReadyAsync(cluster, it.Group, it.File!.Value),
         [InLargeGroup] = (cluster, it) => ReportedAsync(cluster, it.Carol, it.LargeGroup!.Value, new { read_seq = 2 }),
     };
 
@@ -64,7 +68,7 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
     [MemberData(nameof(Actions))]
     public async Task The_recorded_case_is_what_the_api_does(string name)
     {
-        var scene = await CreateSceneAsync(hasLargeGroup: name == InLargeGroup);
+        var scene = await CreateSceneAsync(hasLargeGroup: name == InLargeGroup, hasFile: name == FileIsReady);
         var before = await StateAsync(scene.Bob);
         await using var socket = await RealtimeClient.ConnectAsync(System.Gateway1, scene.Bob, Receipts.Capability);
 
@@ -105,7 +109,7 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
         Assert.Equal(stored.ReplaceLineEndings("\n"), recorded);
     }
 
-    private async Task<Scene> CreateSceneAsync(bool hasLargeGroup)
+    private async Task<Scene> CreateSceneAsync(bool hasLargeGroup, bool hasFile)
     {
         var (alice, bob, carol, dave) = (User.Create(), User.Create(), User.Create(), User.Create());
         _people = [alice, bob, carol, dave];
@@ -116,6 +120,8 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
         var group = await System.CreateGroupAsync(alice, bob, carol);
         await SentAsync(System, bob, group);
         await SentAsync(System, alice, group);
+        // The last message of the group, so that the list shows it as well.
+        Guid? file = hasFile ? await SentFileAsync(System, alice, group, "image/jpeg", "uploaded") : null;
         Guid? largeGroup = null;
         if (hasLargeGroup)
         {
@@ -132,8 +138,46 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
             await Task.Delay(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
         }
 
-        return new Scene(alice, bob, carol, dave, group, oldGroup, largeGroup);
+        return new Scene(alice, bob, carol, dave, group, oldGroup, largeGroup, file);
     }
+
+    /// <summary>A file as the upload and the processing leave it; here nothing has to be in the storage.</summary>
+    private static async Task<Guid> SentFileAsync(
+        TestSystem cluster, User sender, Guid conversation, string mime, string status)
+    {
+        var id = Cluster.NewId();
+        await cluster.ExecuteAsync($"""
+            INSERT INTO media.attachments
+              (id, workspace_id, uploader_id, purpose, status, original_name, declared_mime, detected_mime, size_bytes, object_key,
+               width, height)
+            VALUES ('{id}', '{TestSystem.WorkspaceId}', '{sender.Id}', 'message', '{status}', 'x.y', '{mime}', '{mime}', 1000, '{id}',
+                    {(mime == "image/jpeg" ? "60, 40" : "NULL, NULL")})
+            """);
+        using var response = await cluster.SendBodyAsync(sender, conversation, new
+        {
+            client_msg_id = Cluster.NewId(),
+            type = mime == "image/jpeg" ? "media" : "file",
+            content = new object[] { new { type = "attachment", attachment_id = id }, new { type = "text", text = "x" } },
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await EventSystem.EventuallyAsync(
+            async () => await cluster.CountAsync($"media.attachments WHERE id = '{id}' AND bound_at IS NOT NULL") == 1,
+            "the file belongs to the message");
+        return id;
+    }
+
+    /// <summary>As the worker leaves it after the processing.</summary>
+    private static Task ReadyAsync(TestSystem cluster, Guid conversation, Guid file) => cluster.ExecuteAsync($$"""
+        UPDATE media.attachments
+           SET status = 'ready', processed_object_key = '{{file}}/image', thumbnail_object_key = '{{file}}/thumbnail',
+               processed_size_bytes = 900
+         WHERE id = '{{file}}';
+        INSERT INTO platform.outbox_events (id, workspace_id, aggregate_type, aggregate_id, type, stream, payload)
+        SELECT uuidv7(), workspace_id, 'attachment', id, 'chatcore.media.attachment.ready.v1', 'events:media',
+               jsonb_build_object('attachment_id', id, 'conversation_id', conversation_id, 'message_seq', message_seq)
+          FROM media.attachments WHERE id = '{{file}}' AND conversation_id = '{{conversation}}';
+        NOTIFY outbox
+        """);
 
     private static async Task SentAsync(TestSystem cluster, User sender, Guid conversation)
     {
@@ -224,5 +268,5 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
     [GeneratedRegex(@"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")]
     private static partial Regex Moment();
 
-    private sealed record Scene(User Alice, User Bob, User Carol, User Dave, Guid Group, Guid OldGroup, Guid? LargeGroup);
+    private sealed record Scene(User Alice, User Bob, User Carol, User Dave, Guid Group, Guid OldGroup, Guid? LargeGroup, Guid? File);
 }

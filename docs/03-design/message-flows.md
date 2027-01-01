@@ -443,12 +443,12 @@ sequenceDiagram
     API->>S3: DELETE the original from uploads (every 5 s)
     WK->>WK: media-binding (message.created): bound_at, conversation_id, seq
     WK->>WK: attachment.ready → fan-out message.updated {change: attachments}
-    Note over C: Recipient: GET /v1/attachments/{id}/download → check the read window → 302 presigned GET 5 minutes (file domain)
+    Note over C: Recipient: POST /v1/attachments/links → check the read window → links for 5 minutes (file domain)
 ```
 
 **Why a copy** (STORY-0701): the form works until it expires, also after the check, so the uploader could replace a checked file. The copy is of exactly one version (`x-amz-copy-source-if-match`), only the copy is checked, and only its key is stored. What the form writes later belongs to nothing.
 
-**What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text (also UTF-16) is a file without control characters in its first 8 KB; what follows is not read, and a text is only ever a download. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, only take space; STORY-0703 deletes them.
+**What the check knows:** images and PDF by their first bytes; Office documents by the names in the archive, without macros; a text (also UTF-16) is a file without control characters in its first 8 KB; what follows is not read, and a text is only ever a download. A ZIP is accepted without looking into the files it contains. `complete` is safe to repeat: one of several reports at the same time wins, writes the event, and all get the same answer. A lost answer of the storage is `503`, and the client reports again. Files that never became an attachment, and copies left by a crash, are deleted later (see "Cleaning up" below).
 
 **The size of a picture is known early** (STORY-0702). `complete` reads it from the head of the file and stores it, so a client can leave the right place before the picture is ready, and nothing jumps. It follows the parts of the file until the one with the size (at most 32 reads of 8 KB) and applies the orientation of the camera. The processing measures again and has the last word.
 
@@ -461,6 +461,28 @@ sequenceDiagram
 5. The copies go to the bucket `media` under keys that follow from the ID of the attachment. So the same event twice, two workers, or a crash before the database was written lead to the same two objects. Whoever is first in the database writes the event.
 
 **The original is not reachable.** No answer and no link ever names it: only copies of pictures are handed out. The api deletes it from `uploads` within a few seconds after the picture is ready or refused. The worker does not do it, because it handles files that nobody trusts and therefore may only read `uploads` ([ADR-0021](../04-decisions/ADR-0021-secrets-management.md) §3).
+
+**A file in a message** (STORY-0703):
+
+1. The types `media` (a picture) and `file` (anything else) are handlers in the type registry, and the check of the file is a `before_persist` hook; the send pipeline did not change (`NFR-041`). One file per message for now, with at most one text as its caption.
+2. The hook refuses a file of somebody else, one that was not reported, was refused, was sent before, or was uploaded for a profile. Then it writes what is known about the file (name, type, size, width and height, status) into the stored block. So history, frames and events have it without a question to Media. On the wire it is `attachments[]`.
+3. `media-binding` attaches the file when `message.created` arrives (`RV-008`). When two messages name the same file, the first one gets it (`INV-30`), and for the other one Media writes `attachment.unavailable`. When the file was processed in the moment between sending and attaching, `media-binding` writes the result again, now with the place of the message.
+4. `message-attachments` in Messaging takes `ready`, `rejected` and `unavailable`, reads the current state from Media, changes the stored message with the next `mod_seq` of the conversation, and sends `message.updated` with `change` `attachments` to everybody whose read window has the message. Nothing leads back from refused or gone. An event that comes twice changes nothing.
+
+**How a browser gets a file.** The download needs the access token, which an `<img>` cannot send, and the answer is a redirect to another origin. So a page asks for links: `POST /v1/attachments/links` checks the rights for up to 50 files at once and returns a link for each, valid for 5 minutes. The page puts the link into `<img src>`; the browser needs no CORS for that and keeps the picture as long as the link is used. Rejected: loading every picture with `fetch` and the token (50 requests to the api and 50 to the storage for a list, CORS, and every picture in the memory of the page), and a cookie for the files (they are on another origin on purpose, `TH-06`). `GET …/download` stays for clients that can follow a redirect with their token.
+
+Everything that is no picture is only ever saved: type `application/octet-stream`, `Content-Disposition: attachment`, with the name as RFC 8187 writes it. `X-Content-Type-Options: nosniff` cannot be part of a link; the proxy in front of the file domain has to add it (STORY-0010). Locally the storage answers itself, without it.
+
+**Who may read a file** is `INV-31`, in one place (`FileRights`): the read window of the message, also for former members, not when it was recalled or the group is archived; for a profile picture, that it is the current one. Everybody else gets the same `404` as for a file that does not exist. A recipient can be faster than `media-binding`; then the message itself is looked up by the ID of the file (`messages_attachment_idx`).
+
+**Cleaning up:**
+
+| What | When | Who |
+|---|---|---|
+| A file that belongs to nothing, also an upload that was never reported | 24 h after it was asked for; it can be sent for 23 h | worker, every hour (`UnattachedCleanup`). Before that it asks the messages and the profiles and attaches what they name: an event that is late costs nobody a file |
+| The upload of a file that was refused, deleted or replaced by a copy | within seconds | api (`LeftoverRemover`) |
+| The copies of a deleted file | within seconds | worker (`LeftoverRemover`) |
+| An object in `uploads` that no record names: written again with an old form, or left by a crash | 48 h after it was written, looked for once a day | api (`OrphanSweep`), instead of a lifecycle rule of the storage, which cannot know what has a record |
 
 ## F10. Push when offline
 

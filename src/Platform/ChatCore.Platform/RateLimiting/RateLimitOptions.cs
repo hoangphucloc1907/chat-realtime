@@ -91,6 +91,9 @@ internal sealed class RateLimitOptions
 
     public RateLimit UploadPerUser { get; set; } = new() { Permits = 60, Seconds = 60 * 60 };
 
+    /// <summary>Assumption: requests, each for up to 50 files. Scrolling quickly through pictures takes a few per second.</summary>
+    public RateLimit FileLinksPerUser { get; set; } = new() { Permits = 300, Seconds = 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -120,6 +123,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.ChangePasswordPerUser => ChangePasswordPerUser,
         RateLimitScope.WrongPasswordPerUser => WrongPasswordPerUser,
         RateLimitScope.UploadPerUser => UploadPerUser,
+        RateLimitScope.FileLinksPerUser => FileLinksPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }

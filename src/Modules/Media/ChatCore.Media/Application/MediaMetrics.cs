@@ -10,6 +10,9 @@ internal sealed class MediaMetrics(IMeterFactory meters)
     private readonly Histogram<double> _processing =
         meters.Create("ChatCore.Media").CreateHistogram<double>("chat_media_processing_seconds", unit: "s");
 
+    private readonly Counter<long> _deleted =
+        meters.Create("ChatCore.Media").CreateCounter<long>("chat_media_unattached_deleted_total");
+
     private readonly Counter<long> _unknownFields =
         meters.Create("ChatCore.Media").CreateCounter<long>("chat_api_unknown_fields_total");
 
@@ -20,6 +23,8 @@ internal sealed class MediaMetrics(IMeterFactory meters)
     /// <param name="duration">Of the last attempt.</param>
     public void CountProcessed(string result, TimeSpan duration) =>
         _processing.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("result", result));
+
+    public void CountDeleted(int count) => _deleted.Add(count);
 
     public void CountUnknownFields(string route, int count)
     {

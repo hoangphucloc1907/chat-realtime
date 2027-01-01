@@ -13,8 +13,17 @@ public sealed record AttachmentReadyV1(Guid AttachmentId, Guid? ConversationId, 
     public const string EventType = "chatcore.media.attachment.ready.v1";
 }
 
-/// <summary>EVT-022: the processing has refused the file, and it is deleted.</summary>
-public sealed record AttachmentRejectedV1(Guid AttachmentId, string Reason)
+/// <summary>EVT-022: the processing has refused the file, and it is deleted. With the place of its message, if it has one.</summary>
+public sealed record AttachmentRejectedV1(Guid AttachmentId, string Reason, Guid? ConversationId = null, long? MessageSeq = null)
 {
     public const string EventType = "chatcore.media.attachment.rejected.v1";
+}
+
+/// <summary>
+/// EVT-023: the message at this place names a file that it does not have: the file was deleted, or belongs to an earlier
+/// message (INV-30).
+/// </summary>
+public sealed record AttachmentUnavailableV1(Guid AttachmentId, Guid ConversationId, long MessageSeq)
+{
+    public const string EventType = "chatcore.media.attachment.unavailable.v1";
 }

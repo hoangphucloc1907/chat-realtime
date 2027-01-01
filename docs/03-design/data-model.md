@@ -260,6 +260,8 @@ CREATE TABLE messaging.messages (
 );
 CREATE INDEX messages_mod_idx ON messaging.messages (conversation_id, mod_seq) WHERE mod_seq > 0;
 CREATE INDEX messages_id_idx  ON messaging.messages (id);          -- lookup by id (reports, replies)
+CREATE INDEX messages_attachment_idx ON messaging.messages ((content #>> '{0,attachment_id}'), id)
+  WHERE type IN ('media', 'file');                                 -- which message names a file (F09)
 
 CREATE TABLE messaging.reactions (
   conversation_id  uuid   NOT NULL,
@@ -336,6 +338,7 @@ CREATE TABLE media.attachments (
   bound_at               timestamptz,
   deleted_at             timestamptz,
   original_deleted_at    timestamptz,               -- the upload is gone: refused, or replaced by the processed copy (F09)
+  copies_deleted_at      timestamptz,               -- the processed copies of a deleted file are gone (F09)
   processed_size_bytes   bigint,                    -- of the processed copy; size_bytes is that of the upload
   processing_timeouts    int NOT NULL DEFAULT 0, -- refused after three
   CHECK ((conversation_id IS NULL) = (message_seq IS NULL))
@@ -344,8 +347,10 @@ CREATE INDEX attachments_unbound_idx ON media.attachments (created_at)
   WHERE bound_at IS NULL AND status IN ('pending','uploaded','processing','ready');
 CREATE INDEX attachments_message_idx ON media.attachments (conversation_id, message_seq);
 CREATE INDEX attachments_uploader_idx ON media.attachments (uploader_id);
-CREATE INDEX attachments_leftover_idx ON media.attachments (id)
-  WHERE original_deleted_at IS NULL AND (status = 'rejected' OR processed_object_key IS NOT NULL);
+CREATE INDEX attachments_unused_upload_idx ON media.attachments (id)
+  WHERE original_deleted_at IS NULL AND (status IN ('rejected', 'deleted') OR processed_object_key IS NOT NULL);
+CREATE INDEX attachments_unused_copies_idx ON media.attachments (id)
+  WHERE copies_deleted_at IS NULL AND status = 'deleted';
 
 CREATE SCHEMA notification;
 CREATE TABLE notification.push_subscriptions (
@@ -521,7 +526,7 @@ The consumer `analytics` fills the table from `message.created.v1`. It keeps the
 | `workspaces`, `users`, `sessions`, `devices` | `identity.*` | `users.kind` for bots/agents |
 | `conversations (settings)` | `messaging.conversations` | Adds `last_seq`, `last_mod_seq`, `membership_version`, `direct_key` |
 | `conversation_members (member_type, role, joined_at_seq, last_delivered_seq, last_read_seq, muted_until)` | `messaging.conversation_members` | Adds `left_at_seq`, `request_state`, `pinned_at`, `archived_at` |
-| `messages (id, conversation_id, seq, sender_id, client_msg_id, type, content, status, metadata, reply_to, edited_at, deleted_at, created_at)` | `messaging.messages` | `reply_to` is stored as `reply_to_seq`; adds `fallback`, `mod_seq`; primary key `(conversation_id, seq)`; `UNIQUE(conversation_id, sender_id, client_msg_id)` (ADR-0008) |
+| `messages (id, conversation_id, seq, sender_id, client_msg_id, type, content, status, metadata, reply_to, edited_at, deleted_at, created_at)` | `messaging.messages` | `reply_to` is stored as `reply_to_seq`; adds `fallback`, `mod_seq`; primary key `(conversation_id, seq)`; `UNIQUE(conversation_id, sender_id, client_msg_id)` (ADR-0008). In `content` the block with a file is the first one and has next to `attachment_id` what is known about the file (`info`); answers and frames have that as `attachments[]` instead (F09) |
 | `attachments`, `reactions`, `blocks`, `reports`, `push_subscriptions`, `outbox_events`, `audit_logs` | as above | |
 
 ## 4. Redis/Valkey

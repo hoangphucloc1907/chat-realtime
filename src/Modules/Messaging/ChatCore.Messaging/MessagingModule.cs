@@ -1,3 +1,4 @@
+using ChatCore.Media.Contracts;
 using ChatCore.Messaging.Application;
 using ChatCore.Messaging.Application.Pipeline;
 using ChatCore.Messaging.Application.Ports;
@@ -60,9 +61,20 @@ public static class MessagingModule
             services.AddSingleton<IMembershipStore, PostgreSqlMembershipStore>();
         }
 
+        if (configuration.GetAppRole() is AppRole.Api or AppRole.Worker)
+        {
+            services.AddSingleton<PostgreSqlMessageAttachmentStore>();
+            services.AddSingleton<IMessageAttachmentStore>(
+                provider => provider.GetRequiredService<PostgreSqlMessageAttachmentStore>());
+            services.AddSingleton<IMessageAccess>(provider => provider.GetRequiredService<PostgreSqlMessageAttachmentStore>());
+            services.AddSingleton<IAttachmentReferences>(
+                provider => provider.GetRequiredService<PostgreSqlMessageAttachmentStore>());
+        }
+
         if (configuration.GetAppRole() is AppRole.Worker)
         {
             services.AddSingleton<IMembershipQuery, PostgreSqlMembershipQuery>();
+            services.AddAttachmentUpdates();
         }
 
         if (configuration.GetAppRole() is AppRole.Worker && configuration.GetValue<bool>(RepairFlag))
@@ -80,18 +92,36 @@ public static class MessagingModule
 
     private static void AddFanoutRepair(this IServiceCollection services)
     {
-        services.AddSingleton<MessagingMetrics>();
+        services.TryAddSingleton<MessagingMetrics>();
         services.TryAddSingleton<MessageStoreMetrics>();
         services.AddSingleton<IMessageStore, PostgreSqlMessageStore>();
         services.TryAddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
-        services.AddSingleton<IRecipients, CachedRecipients>();
-        services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
+        services.TryAddSingleton<IRecipients, CachedRecipients>();
+        services.TryAddSingleton<IInboxStore, PostgreSqlInboxStore>();
         services.AddSingleton<MembershipChangedHook>();
         services.AddSingleton<FanoutRepair>();
         services.AddEventConsumer(
             FanoutRepair.Name,
             provider => provider.GetRequiredService<FanoutRepair>(),
             events => events.On<MessageCreatedV1>(MessageCreatedV1.EventType));
+    }
+
+    private static void AddAttachmentUpdates(this IServiceCollection services)
+    {
+        services.TryAddSingleton<MessagingMetrics>();
+        services.TryAddSingleton<MessageStoreMetrics>();
+        services.TryAddSingleton<IRealtimeFanout, ValkeyRealtimeFanout>();
+        services.TryAddSingleton<IRecipients, CachedRecipients>();
+        services.TryAddSingleton<IInboxStore, PostgreSqlInboxStore>();
+        services.AddSingleton<RealtimeUpdates>();
+        services.AddSingleton<AttachmentUpdates>();
+        services.AddEventConsumer(
+            AttachmentUpdates.Name,
+            provider => provider.GetRequiredService<AttachmentUpdates>(),
+            events => events
+                .On<AttachmentReadyV1>(AttachmentReadyV1.EventType)
+                .On<AttachmentRejectedV1>(AttachmentRejectedV1.EventType)
+                .On<AttachmentUnavailableV1>(AttachmentUnavailableV1.EventType));
     }
 
     private static void AddReceipts(this IServiceCollection services)
@@ -134,6 +164,12 @@ public static class MessagingModule
             services.AddSingleton<IMessageTypeHandler>(handler);
         }
 
+        foreach (var handler in AttachmentMessageHandler.All)
+        {
+            services.AddSingleton<IMessageTypeHandler>(handler);
+        }
+
+        services.AddSingleton<IBeforePersistHook, AttachmentHook>();
         services.AddSingleton<BeforePersistPipeline>();
         services.AddSingleton<IBeforePersistHook, ContentHook>();
         services.AddSingleton<IBeforePersistHook, FallbackHook>();

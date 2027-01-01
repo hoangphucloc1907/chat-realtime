@@ -1,4 +1,5 @@
 using ChatCore.Media.Application.Ports;
+using ChatCore.Media.Contracts;
 using ChatCore.Media.Domain;
 using ChatCore.Platform.Features;
 using ChatCore.Platform.Identity;
@@ -36,7 +37,7 @@ internal sealed partial class CompleteAttachmentHandler(
     public static Failure NotAllowed { get; } =
         new(FailureKind.UnsupportedType, "attachment.type_not_allowed", "Files of this type are not allowed.");
 
-    public async Task<Result<AttachmentView>> HandleAsync(
+    public async Task<Result<AttachmentInfo>> HandleAsync(
         CompleteAttachmentCommand command, CancellationToken cancellationToken)
     {
         if (!await flags.IsEnabledAsync(CreateAttachmentHandler.Flag, cancellationToken)
@@ -100,13 +101,13 @@ internal sealed partial class CompleteAttachmentHandler(
         store.FindAsync(command.AttachmentId, command.Uploader.UserId, command.Uploader.WorkspaceId, cancellationToken);
 
     /// <summary>The same for every report about a file that was checked before.</summary>
-    private static Result<AttachmentView> ToAnswer(Attachment attachment) => attachment switch
+    private static Result<AttachmentInfo> ToAnswer(Attachment attachment) => attachment switch
     {
         { Status: AttachmentStatus.Deleted } => Failure.NotFound,
         { Status: AttachmentStatus.Rejected, RejectReason: RejectReason.Mismatch } => _mismatch,
         { Status: AttachmentStatus.Rejected } when RejectReason.IsOfCheck(attachment.RejectReason) => NotAllowed,
         // Also one that the processing has refused since: the report itself was fine.
-        _ => AttachmentView.From(attachment),
+        _ => AttachmentInfos.Of(attachment),
     };
 
     private async Task<string?> DetectAsync(string key, long size, CancellationToken cancellationToken)
