@@ -51,6 +51,8 @@ public static class MessagingModule
             services.AddSingleton<ReadMessageReceiptsHandler>();
             services.AddSingleton<IReceiptStore, PostgreSqlReceiptStore>();
             services.AddSingleton<IInboxStore, PostgreSqlInboxStore>();
+            services.AddSingleton<IConversationSettingsStore, PostgreSqlConversationSettingsStore>();
+            services.AddSingleton<UpdateSettingsHandler>();
             services.AddSingleton<OpenDirectHandler>();
             services.AddSingleton<CreateGroupHandler>();
             services.AddSingleton<IConversationStore, PostgreSqlConversationStore>();

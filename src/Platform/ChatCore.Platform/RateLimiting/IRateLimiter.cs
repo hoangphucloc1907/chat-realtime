@@ -37,6 +37,7 @@ public enum RateLimitScope
     UploadPerUser,
     FileLinksPerUser,
     PushSubscriptionPerUser,
+    ConversationSettingsPerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

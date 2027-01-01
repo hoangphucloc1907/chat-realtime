@@ -30,7 +30,8 @@
         "muted_until": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "const": "infinity" }, { "type": "null" }] },
         "pinned_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
         "archived_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
-        "request_state": { "$ref": "#/$defs/RequestState" }
+        "request_state": { "$ref": "#/$defs/RequestState" },
+        "settings_version": { "type": "integer", "minimum": 0, "description": "Counts the changes of muted_until, pinned_at and archived_at. Of two states of a conversation the settings of the one with the larger number count, whichever has the newer messages. Absent: 0, never changed" }
       }
     },
     "ConversationSummary": {

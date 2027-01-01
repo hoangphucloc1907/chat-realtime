@@ -97,6 +97,9 @@ internal sealed class RateLimitOptions
     /// <summary>Assumption: the web client confirms its subscription once whenever the app starts, in every tab.</summary>
     public RateLimit PushSubscriptionPerUser { get; set; } = new() { Permits = 120, Seconds = 10 * 60 };
 
+    /// <summary>Assumption: far more than anybody mutes by hand. Every change is told to all devices of the person.</summary>
+    public RateLimit ConversationSettingsPerUser { get; set; } = new() { Permits = 60, Seconds = 60 };
+
     public RateLimit For(RateLimitScope scope) => scope switch
     {
         RateLimitScope.SendPerUser => SendPerUser,
@@ -128,6 +131,7 @@ internal sealed class RateLimitOptions
         RateLimitScope.UploadPerUser => UploadPerUser,
         RateLimitScope.FileLinksPerUser => FileLinksPerUser,
         RateLimitScope.PushSubscriptionPerUser => PushSubscriptionPerUser,
+        RateLimitScope.ConversationSettingsPerUser => ConversationSettingsPerUser,
         _ => throw new ArgumentOutOfRangeException(nameof(scope)),
     };
 }
