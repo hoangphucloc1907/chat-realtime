@@ -1,7 +1,7 @@
 ---
 title: "ADR-0032: Keep event streams for 24 hours, but nothing that a consumer has not confirmed"
-status: review
-adr_status: proposed
+status: approved
+adr_status: accepted
 related:
   - ./ADR-0014-transactional-outbox.md
   - ./ADR-0023-demo-on-demand-deployment.md
@@ -14,7 +14,7 @@ related:
 
 ## Purpose & audience
 
-Decides how long domain events stay in the streams `events:{context}` in Valkey. Audience: EM/PO, backend engineers, operators. Once accepted, it replaces the part of ADR-0014 §8 about event streams; the 7 days of the outbox stay. Revisit as described at the end.
+Decides how long domain events stay in the streams `events:{context}` in Valkey. Audience: EM/PO, backend engineers, operators. It replaces the part of ADR-0014 §8 about event streams; the 7 days of the outbox stay. Built in STORY-0316; until then the code keeps 7 days by age. Revisit as described at the end.
 
 ## Context
 
@@ -60,7 +60,7 @@ Three things were found in the code and with Valkey 9.1.5 on 2027-01-01 while th
 
 ## Decision
 
-**Proposed: C.** It needs as little memory as B in normal operation and loses no more than today. B is simpler, but whatever is unread when the host is switched off for more than a day can be lost, and nobody would see it.
+Choose **C** (approved by the EM/PO on 2027-01-01). It needs as little memory as B in normal operation and loses no more than today. B is simpler, but whatever is unread when the host is switched off for more than a day can be lost, and nobody would see it.
 
 1. An entry of `events:{context}` is deleted when it is older than **24 hours** (`ASSUMPTION`: long enough to notice a mistake of a consumer the next day) **and** every consumer group of the stream has confirmed it.
 2. After **7 days** it is deleted in any case, as today. So a group that nobody uses any more cannot keep entries for ever, and content does not stay longer than promised (data-model §4).
@@ -78,11 +78,11 @@ Three things were found in the code and with Valkey 9.1.5 on 2027-01-01 while th
 
 - Positive: about 145 MB instead of 1 GB for event streams at the launch level (calculated). Copies of message content leave Valkey earlier. Losses become visible.
 - Negative: a **new** consumer finds the last 24 hours instead of 7 days by itself; for more it needs `replay-outbox`, part by part. Every other consumer skips the copies (`processed_events`).
-- Follow-up after acceptance, in a story of its own before the first deployment:
+- Follow-up in STORY-0316, before the first deployment:
   - `maxmemory` for Valkey, so that the plan is true and a full Valkey cannot harm PostgreSQL on the same host;
   - the change in `ValkeyEventBus` and `ValkeyConsumerGroup`, the metric, and the limit of `replay-outbox`;
   - tests: a worker that starts after three days reads everything; a slow group holds entries back and another one does not lose them; after 7 days they go and are counted; a group without a consumer does not keep them for ever;
-  - ADR-0014 gets a note that this ADR supplements it; data-model §4, events-catalog, extensibility §4, environments-and-config, data-inventory, RB-06, `FM-23` and capacity-and-cost say 24 hours.
+  - data-model §4, events-catalog, extensibility §4, environments-and-config, data-inventory, RB-06, `FM-23` and capacity-and-cost say 24 hours.
 - Follow-up in STORY-1201: an alert when Valkey uses more than 70% of its memory (`ASSUMPTION`).
 
 ## Conditions for revisiting

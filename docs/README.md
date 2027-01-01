@@ -58,6 +58,7 @@ related:
 | Reverse proxy | Traefik without the Docker socket, routes from files; before the demo is public (STORY-0010, needs a new ADR because ADR-0020 switches by label); blue-green is built and tested in STORY-0406 | EM/PO, 2026-12-25 |
 | Inbox cache | Dropped; the rate limit and the jitter stay. Removed in STORY-0408 | EM/PO, 2026-12-25; ADR-0026 |
 | Events after a host crash | Valkey keeps `everysec`; the relay replays the last 10 s when it takes over. Built in STORY-0314 | EM/PO, 2026-12-25; ADR-0027 |
+| Event streams in Valkey | 24 hours once every consumer has confirmed an event, 7 days at most; Valkey gets a memory limit. To be built in STORY-0316 (1.5 days, M2), until then 7 days | EM/PO, 2027-01-01; ADR-0032 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Replaced refresh token | Accepted for 10 seconds (`ASSUMPTION`); any other reuse ends the session | EM/PO, 2026-12-25; ADR-0030 |
 | Sign-in on a new device during an attack | The risk that somebody with many networks keeps the owner out there is accepted; no separate story | EM/PO, 2026-12-25; threat-model `TH-10` |
@@ -97,9 +98,8 @@ The `status` field at the top of each file is the source of truth. This table li
 | File | Status | What is missing |
 |---|---|---|
 | [Load test report, 2027-01-01](./07-quality/reports/2027-01-01-m2-load.md) | `review` | Approval of the EM/PO and the decisions of its §6 |
-| [ADR-0032](./04-decisions/ADR-0032-event-stream-retention.md) | `review` (`proposed`) | Decision of the EM/PO: how long event streams stay in Valkey |
 
-### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0029 on 2026-12-25; 0031 on 2026-12-31)
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0029 on 2026-12-25; 0031 on 2026-12-31; 0032 on 2027-01-01)
 
 | ADR | Topic | ADR | Topic |
 |---|---|---|---|
@@ -118,7 +118,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | [0024](./04-decisions/ADR-0024-self-hosted-data-services.md) | Garage, PostgreSQL 18, Valkey 9.1 | [0026](./04-decisions/ADR-0026-no-inbox-cache.md) | No inbox cache |
 | [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | [0028](./04-decisions/ADR-0028-no-client-msg-id-for-system-messages.md) | No `client_msg_id` for system messages |
 | [0029](./04-decisions/ADR-0029-accepted-breaking-changes.md) | Breaking contract changes accepted one by one; ends with STORY-0010 | [0030](./04-decisions/ADR-0030-refresh-token-grace.md) | Grace for a replaced refresh token; supplements ADR-0013 item 3 |
-| [0031](./04-decisions/ADR-0031-tabs-share-one-connection.md) | One connection, an engine in every tab; supplements ADR-0018 | [0032](./04-decisions/ADR-0032-event-stream-retention.md) | How long event streams stay in Valkey (**proposed**); would supplement ADR-0014 §8 |
+| [0031](./04-decisions/ADR-0031-tabs-share-one-connection.md) | One connection, an engine in every tab; supplements ADR-0018 | [0032](./04-decisions/ADR-0032-event-stream-retention.md) | Event streams for 24 hours once confirmed; supplements ADR-0014 item 8 |
 
 ## 6. Conventions
 

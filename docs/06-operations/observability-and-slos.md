@@ -131,7 +131,7 @@ Alerts are **symptom-based** (SLO burn rate), plus some cause-based alerts for f
 | `PostgresUnavailable` | DB health check failing for 1 minute | SEV1 | [RB-07](./runbooks.md#rb-07-postgresql-unavailable-and-restore-from-backup) |
 | `ReceiptsLag` | `chat_receipts_apply_lag_seconds` > 10 s for 5 minutes (`RV-016`) | SEV4 | [RB-08](./runbooks.md#rb-08-receipts-and-read-sync-lag) |
 | `PushFailures` | Push error rate excluding 404/410 > 20% for 15 minutes | SEV4 | [RB-09](./runbooks.md#rb-09-web-push-failures-or-notification-storms) |
-| `HostResources` | Disk > 80%, memory > 90% | SEV3 | [RB-10](./runbooks.md#rb-10-host-resources-disk-memory) |
+| `HostResources` | Disk > 80%, memory > 90%, or Valkey above 70% of its `maxmemory` (`ASSUMPTION`, ADR-0032; the limit comes with STORY-0316) | SEV3 | [RB-10](./runbooks.md#rb-10-host-resources-disk-memory) |
 | `RefreshTokenReuse` or `AuthzDeniedSpike` | Refresh token reuse; > 20 authorization denials/5 minutes from one user | SEV2 | [RB-12](./runbooks.md#rb-12-security-incident) |
 | `MigrationLockWait` | Lock wait > 1 s on the `messages` table during a migration | SEV3 | [RB-14](./runbooks.md#rb-14-migration-waiting-for-a-lock-or-locking-a-table) |
 | `BackupStale` | Latest base backup > 26 hours old or WAL archiving failing | SEV3 | [RB-07](./runbooks.md#rb-07-postgresql-unavailable-and-restore-from-backup) |
