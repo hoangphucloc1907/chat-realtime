@@ -265,7 +265,7 @@ flowchart TB
     control --> local
 ```
 
-**Backpressure:** each connection has a send queue bounded at 1,000 frames or 1 MiB (`ASSUMPTION`). When it is full, the connection is closed as a slow consumer (`4008`, or without a close frame when the client does not read again within 5 s); the client reconnects and catches up by `seq`. A slow client can never grow memory without limit (QS-011).
+**Backpressure:** each connection has a send queue bounded at 1,000 frames or 1 MiB (`ASSUMPTION`). When it is full, the connection is closed as a slow consumer (`4008`, or without a close frame when the client does not read again within 5 s); the client reconnects and catches up by `seq`. One slow client can never grow memory without limit (QS-011); a limit for all queues of a gateway together comes with STORY-0410.
 
 ---
 

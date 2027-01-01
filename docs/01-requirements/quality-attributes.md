@@ -154,9 +154,9 @@ Template: **Source** · **Stimulus** · **Artifact** · **Environment** · **Res
 - Measure: send-to-receive p95 in the hot group < 500 ms (`ASSUMPTION`); p95 of other conversations still < 300 ms; no timeouts when allocating `seq`
 
 **QS-011. Slow client** · NFR-006, NFR-015
-- Source: 50 clients reading the socket very slowly · Stimulus: `QS-001` load · Artifact: gateway · Environment: staging
+- Source: 50 clients reading the socket very slowly · Stimulus: `QS-001` load, also with different content for every slow client · Artifact: gateway · Environment: staging
 - Response: the send queue of a slow client is bounded; a client exceeding the limit is disconnected with a dedicated close code, then reconnects by itself and catches up
-- Measure: gateway memory grows by no more than 20% compared with no slow clients; the p95 of normal clients does not change
+- Measure: the gateways together use at most **2 MiB** more memory for each slow client than when the same clients read; the p95 of normal clients does not change. (Changed by the EM/PO on 2027-01-01, **after** it was measured: until then it was 20% of the gateway memory, which is less than the queues may take on purpose. 2 MiB are the limit of the queue, 1 MiB, and as much again for the buffers before it and as a margin, `ASSUMPTION`)
 
 ### Reliability
 
