@@ -28,6 +28,13 @@ internal sealed partial class ValkeyConsumerGroup(
     private const int MaxAttempts = 10;
     private const int BatchSize = 50;
     private const int MaxBlockMilliseconds = 1_000;
+
+    // A script, so that the content of the entry it looks for stays in Valkey.
+    private const string HighestLag = """
+        local unread = redis.call('XRANGE', KEYS[1], ARGV[1], '+', 'COUNT', 1)
+        return #unread > 0 and redis.call('XLEN', KEYS[1]) or 0
+        """;
+
     private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan _deadLetterRetention = TimeSpan.FromDays(30);
     private static readonly TimeSpan _errorDelay = TimeSpan.FromMilliseconds(500);
@@ -290,11 +297,19 @@ internal sealed partial class ValkeyConsumerGroup(
         {
             await trimmer.TrimAsync(database, stream);
             var group = (await database.StreamGroupInfoAsync(stream)).FirstOrDefault(info => info.Name == definition.Name);
-            lag += (group.Lag ?? 0) + group.PendingMessageCount;
+            lag += (group.Lag ?? await FindHighestLagAsync(database, stream, group.LastDeliveredId)) + group.PendingMessageCount;
         }
 
         metrics.SetState(definition.Name, lag, await database.StreamLengthAsync(DeadLetters));
     }
+
+    /// <summary>
+    /// Valkey does not know the lag while an entry after the last delivered one was deleted, as the relay does with a batch
+    /// that did not fit. Then this is the length of the stream, which is too high but never hides that events wait; or 0
+    /// when nothing is left to read, which Valkey does not see if the newest entries were deleted.
+    /// </summary>
+    private static async Task<long> FindHighestLagAsync(IDatabase database, string stream, string? lastDelivered) =>
+        (long)await database.ScriptEvaluateAsync(HighestLag, [stream], [$"({lastDelivered ?? "0-0"}"]);
 
     [LoggerMessage(LogLevel.Warning, "Consumer {Consumer} was interrupted; continuing")]
     private static partial void LogInterrupted(ILogger logger, string consumer, Exception exception);

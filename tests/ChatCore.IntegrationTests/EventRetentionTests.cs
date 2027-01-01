@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
@@ -163,6 +164,61 @@ public sealed class EventRetentionTests(PostgreSqlFixture postgreSql) : IAsyncLi
         await database.ExecuteAsync("CONFIG", "SET", "maxmemory", "0");
         await bus.PublishAsync(batch, TestContext.Current.CancellationToken);
         Assert.Equal(501, await database.StreamLengthAsync(Stream));
+    }
+
+    /// <summary>
+    /// The relay deletes a batch that did not fit. Valkey then does not know the lag of a group that has not read past the
+    /// gap, and when the newest entries are gone not even after the group has read everything.
+    /// </summary>
+    [Theory]
+    [InlineData(100)]
+    [InlineData(119)]
+    public async Task Lag_is_never_0_while_events_wait_behind_a_deleted_one_and_0_once_all_are_confirmed(int deleted)
+    {
+        await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
+        await using var connection = await _valkey.ConnectAsync();
+        var database = connection.GetDatabase();
+        var ids = await AddEventsAsync(database, 120, TimeSpan.Zero);
+        await database.StreamDeleteAsync(
+            EventSystem.Stream, [(await database.StreamRangeAsync(EventSystem.Stream))[deleted].Id]);
+        var consumer = $"search-{Cluster.NewId()}";
+        system.Recorder.DelayOf = _ => TimeSpan.FromMilliseconds(40);
+        var lags = new ConcurrentQueue<long>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, self) =>
+        {
+            if (instrument.Name == "chat_consumer_lag")
+            {
+                self.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            foreach (var tag in tags)
+            {
+                if (Equals(tag.Value, consumer))
+                {
+                    lags.Enqueue(value);
+                }
+            }
+        });
+        listener.Start();
+
+        system.StartWorker([consumer]);
+
+        // Measured for the first time after the first page of 50.
+        await ReportsAsync(lag => lag is not null, "the lag is measured");
+        Assert.InRange(lags.Last(), 69, 120);
+        await system.ConsumedByAsync(consumer, [.. ids.Where((_, index) => index != deleted)]);
+        await ReportsAsync(lag => lag == 0, "the lag is 0 again");
+
+        Task ReportsAsync(Func<long?, bool> isExpected, string expectation) => EventSystem.EventuallyAsync(
+            () =>
+            {
+                listener.RecordObservableInstruments();
+                return Task.FromResult(isExpected(lags.IsEmpty ? null : lags.Last()));
+            },
+            expectation);
     }
 
     [Theory]
