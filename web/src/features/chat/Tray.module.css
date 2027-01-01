@@ -1,0 +1,127 @@
+/* The input stays in sight, however many there are and however large the text is. */
+.all {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 7px 7px var(--space-2);
+  list-style: none;
+}
+
+.picture {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-control);
+  background: var(--bubble-in);
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: min(100%, 18rem);
+  min-height: 64px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--bubble-in);
+}
+
+.about {
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  display: block;
+  color: var(--mute);
+  font-size: var(--text-small);
+}
+
+.file[data-refused] {
+  border-color: var(--danger);
+  background: transparent;
+}
+
+.file[data-refused] .detail,
+.why {
+  color: var(--danger);
+}
+
+.why {
+  font-size: var(--text-label);
+}
+
+.why p {
+  padding: 0 7px var(--space-2);
+}
+
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--veil);
+}
+
+.remove:active {
+  background: var(--veil-pressed);
+}
+
+.picture .remove {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 28px;
+  height: 28px;
+  border-color: var(--line);
+  background: var(--bg);
+}
+
+.picture .remove:hover {
+  background: var(--hover);
+}
+
+.picture .remove:active {
+  background: var(--selected);
+}
+
+@media (forced-colors: active) {
+  .file,
+  .picture img {
+    border: 1px solid CanvasText;
+  }
+}

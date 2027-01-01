@@ -15,7 +15,7 @@ export type SessionState =
 
 /** One name for all tabs: of the lock and of the channel. */
 const NAME = 'chat-core.session';
-type News = 'signed-in' | 'signed-out';
+type News = 'signed-in' | 'signed-out' | 'changed';
 
 /**
  * ASSUMPTION. A refresh token that was replaced is accepted for 10 s more (ADR-0030). If the answer with the new one is
@@ -173,6 +173,13 @@ export function createSession() {
     return fetch(withToken(again, newToken));
   }
 
+  /** What the server has stored about the user. The other tabs ask for it. */
+  function update(user: Schema<'Me'>) {
+    if (userId() !== user.id) return;
+    change({ status: 'signedIn', user });
+    tell('changed');
+  }
+
   const currentToken = () => accessToken;
   const userId = () => (state.status === 'signedIn' ? state.user.id : null);
 
@@ -208,6 +215,7 @@ export function createSession() {
     signIn,
     signOut,
     send,
+    update,
     current: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener);

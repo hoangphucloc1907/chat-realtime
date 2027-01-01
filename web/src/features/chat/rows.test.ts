@@ -18,6 +18,9 @@ const failed: Outgoing = {
   text: 'x',
   writtenAt: '2026-12-29T00:00:00Z',
   state: 'failed',
+  file: null,
+  attachment: null,
+  part: null,
   problem: null,
   canDiscard: true,
 };

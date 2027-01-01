@@ -2,7 +2,11 @@ import { useLocale, useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import type { Message } from '../../api/messages';
 import type { Conversation } from '../../data/inbox';
+import type { FileInfo } from '../../api/files';
+import { isPicture } from '../../shared/files';
 import type { Messages } from '../../shared/i18n/messages';
+import { isGone } from './MessageFile';
+import type { IconName } from '../../shared/ui/Icon';
 import { useMyId, useSenderName } from './names';
 
 type SystemText = keyof Messages['system'];
@@ -42,7 +46,9 @@ export interface MessageText {
   kind: 'text' | 'event' | 'recalled';
   /** What somebody wrote, so addresses in it become links. Not the fallback, which is plain text (FR-049). */
   hasLinks?: boolean;
+  /** With a file what it is, and its caption. */
   text: string;
+  file?: { info: FileInfo; label: string; caption: string };
 }
 
 /**
@@ -51,6 +57,7 @@ export interface MessageText {
  */
 export function useMessageText(conversation: Conversation) {
   const t = useTranslations('chat');
+  const tFiles = useTranslations('files');
   const tSystem = useTranslations('system');
   const locale = useLocale();
   const senderName = useSenderName(conversation);
@@ -87,11 +94,21 @@ export function useMessageText(conversation: Conversation) {
       const { text } = block as { text?: unknown };
       if (typeof text === 'string') return { kind: 'text', text, hasLinks: true };
     }
+    const info = message.attachments?.[0];
+    if (block?.type === 'attachment' && typeof info?.status === 'string') {
+      const second = message.content?.find(({ type }) => type === 'text') as
+        { text?: unknown } | undefined;
+      const caption = typeof second?.text === 'string' ? second.text : '';
+      const name = isPicture(info.mime) ? tFiles('picture') : info.name;
+      const label = isGone(info) ? tFiles('gone') : (name ?? fallback);
+      const text = caption === '' ? label : t('preview', { who: label, text: caption });
+      return { kind: 'text', text, file: { info, label, caption } };
+    }
     return { kind: message.type.startsWith('system.') ? 'event' : 'text', text: fallback };
   };
 }
 
-/** The last message in one line for the list. */
+/** The last message in one line for the list; of a file its name, and `icon` says what it is. */
 export function usePreview(conversation: Conversation) {
   const t = useTranslations('chat');
   const senderName = useSenderName(conversation);
@@ -99,8 +116,14 @@ export function usePreview(conversation: Conversation) {
   const myId = useMyId();
   const { kind: conversationKind, last_message: message } = conversation;
 
-  if (!message) return '';
-  const { kind, text } = textOf(message);
+  if (!message) return { text: '', icon: null };
+  const { kind, text: whole, file } = textOf(message);
+  const text = file?.label ?? whole;
+  const icon: IconName | null =
+    file === undefined || isGone(file.info) ? null : isPicture(file.info.mime) ? 'picture' : 'file';
   const isClear = kind !== 'text' || (conversationKind === 'direct' && message.sender_id !== myId);
-  return isClear ? text : t('preview', { who: senderName(message.sender_id), text });
+  return {
+    text: isClear ? text : t('preview', { who: senderName(message.sender_id), text }),
+    icon,
+  };
 }

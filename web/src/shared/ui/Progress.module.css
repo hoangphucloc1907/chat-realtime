@@ -1,0 +1,40 @@
+.bar {
+  display: inline-block;
+  width: 96px;
+  height: 4px;
+  margin-right: var(--space-1);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--veil-pressed);
+  vertical-align: middle;
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: 0 0;
+}
+
+.cancel {
+  min-height: 24px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .bar {
+    height: 8px;
+    border: 1px solid CanvasText;
+  }
+
+  .bar span {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

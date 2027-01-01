@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'use-intl';
 import { useInbox, type Conversation } from '../../data/inbox';
 import { usePresence } from '../../data/presence';
 import { Button, ButtonLink } from '../../shared/ui/Button';
+import { Icon } from '../../shared/ui/Icon';
 import { VirtualRows, type RowProps } from '../../shared/ui/VirtualRows';
 import { countLabel, isMany } from '../../shared/countLabel';
 import { useToday } from '../../shared/useToday';
@@ -116,7 +117,8 @@ function Row({ conversation, isShown, today, lastSelected, props, position, coun
               {timeLabel(at, today, locale, t('yesterday'))}
             </time>{' '}
             <span className={styles.preview} data-unread={unread > 0 || undefined} dir="auto">
-              {preview}
+              {preview.icon !== null && <Icon name={preview.icon} isSmall />}
+              {preview.text}
             </span>
             {unread > 0 && (
               <>

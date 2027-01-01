@@ -32,6 +32,17 @@ export function useSenderName({ id, peer, me, head }: Conversation) {
   };
 }
 
+/** The ID of the profile picture of a member; none for somebody whose account was deleted, and for whoever is not known. */
+export function usePictureOf({ peer }: Conversation) {
+  const { known } = usePeople(useEngine().people);
+  const current = useSession();
+  return (userId: string) => {
+    const me = current.status === 'signedIn' ? current.user : null;
+    const person = [me, peer, known.get(userId)].find((each) => each?.id === userId);
+    return person?.avatar_attachment_id;
+  };
+}
+
 export function useMyId() {
   const current = useSession();
   return current.status === 'signedIn' ? current.user.id : '';

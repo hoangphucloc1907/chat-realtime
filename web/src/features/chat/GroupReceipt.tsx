@@ -15,11 +15,13 @@ export function GroupReceipt({
   state,
   readers: { count, ids },
   nameOf,
+  pictureOf,
   onDetails,
 }: {
   state: ReceiptState;
   readers: Readers;
   nameOf: (id: string) => string;
+  pictureOf: (id: string) => string | null | undefined;
   onDetails: () => void;
 }) {
   const t = useTranslations('messages');
@@ -77,7 +79,7 @@ export function GroupReceipt({
       {people.length > 0 && (
         <span className={styles.pictures}>
           {people.slice(0, MOST_PICTURES).map(({ id, name }) => (
-            <Picture key={id} name={name} id={id} size="tiny" />
+            <Picture key={id} name={name} id={id} pictureId={pictureOf(id)} size="tiny" />
           ))}
           {count > MOST_PICTURES && <span>+{count - MOST_PICTURES}</span>}
         </span>

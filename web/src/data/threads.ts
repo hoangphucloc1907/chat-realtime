@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import type { Message } from '../api/messages';
+import type { FileInfo } from '../api/files';
 import type { Problem } from '../api/problem';
-import { canDiscard, type Engine } from '../sync/engine';
-import type { Pending } from '../sync/store';
+import type { Obstacle } from '../shared/files';
+import type { Preview } from '../shared/preview';
+import { canDiscard, type Draft, type Engine } from '../sync/engine';
+import type { Pending, PendingFile } from '../sync/store';
 import { orNothing, useEngine } from './engine';
 import type { Conversation } from './inbox';
 import { useGroupNames } from './people';
@@ -11,7 +14,13 @@ import { useGroupNames } from './people';
 /** A message of this user that is not at its place among the others yet. */
 export interface Outgoing {
   clientMsgId: string;
+  /** With a file its caption, which may be empty. */
   text: string;
+  file: PendingFile | null;
+  /** The server has the file already. */
+  attachment: FileInfo | null;
+  /** How much of the file has arrived, from 0 to 1; null while nothing of it is on its way. */
+  part: number | null;
   writtenAt: string;
   /**
    * `waiting`: an attempt has failed, and the next one comes by itself. `stored`: the server has it, but messages before
@@ -21,6 +30,38 @@ export interface Outgoing {
   problem: Problem | null;
   /** The server does not have it for sure. */
   canDiscard: boolean;
+}
+
+/** A file above the input, before it is sent. */
+export interface Chosen {
+  key: string;
+  file: File;
+  /** As the server calls it; empty when the file cannot be sent. */
+  mime: string;
+  /** Why it cannot be sent. */
+  obstacle: Obstacle | null;
+  /** Of a picture that the browser can read. */
+  preview: Promise<Preview | null>;
+}
+
+/** What is chosen but not sent yet, by engine and conversation, until the page is closed. */
+const chosenFiles = new WeakMap<Engine, Map<string, Chosen[]>>();
+function chosenIn(engine: Engine) {
+  const known = chosenFiles.get(engine) ?? new Map<string, Chosen[]>();
+  chosenFiles.set(engine, known);
+  return known;
+}
+
+async function draftOf({ file, mime, preview }: Chosen): Promise<Draft> {
+  const { name, size } = file;
+  const found = await preview;
+  return {
+    name,
+    mime,
+    size,
+    content: file,
+    ...(found && { width: found.width, height: found.height, preview: found.image }),
+  };
 }
 
 /** So many messages are read from the store at first, and so many more each time. */
@@ -77,7 +118,7 @@ async function readThread({ store, userId }: Engine, id: string, from: number | 
 
 /** The messages of the conversation on screen, current while it is there, and what can be done with them. */
 export function useThread(conversation: Conversation) {
-  const { engine, people, status } = useEngine();
+  const { engine, people, files, status } = useEngine();
   const { id, head } = conversation;
   // Does not move with new messages, or those that somebody is reading would leave the page.
   const [from, setFrom] = useState<number | null>(null);
@@ -195,7 +236,10 @@ export function useThread(conversation: Conversation) {
     /** Without gaps, ascending by seq. Null until the first answer. */
     messages,
     outgoing: isReady
-      ? [...(stored?.waiting ?? []).map(fromStored), ...onTheirWay(stored?.pending ?? [])]
+      ? [
+          ...(stored?.waiting ?? []).map(fromStored),
+          ...onTheirWay(stored?.pending ?? [], status.uploads),
+        ]
       : [],
     hasOlder: messages !== null && (!isAllShown || (range?.hasOlder ?? false)),
     older,
@@ -237,10 +281,15 @@ export function useThread(conversation: Conversation) {
         void engine.markRead(id, seq).catch(() => undefined);
       },
       /** False when the browser does not store it: then it must not disappear from the composer. */
-      send: async (text: string) => {
+      send: async (text: string, chosen: Chosen[] = []) => {
         goToNewest();
         try {
-          await engine.send(id, text);
+          const drafts = await Promise.all(chosen.map(draftOf));
+          const keys = await engine.send(id, text, drafts);
+          drafts.forEach(({ preview }, index) => {
+            const key = keys[index];
+            if (key !== undefined && preview !== undefined) files.previews.add(key, preview);
+          });
           return true;
         } catch {
           return false;
@@ -257,6 +306,10 @@ export function useThread(conversation: Conversation) {
       keepDraft: (text: string) => {
         engine.drafts.set(id, text);
       },
+      chosen: () => chosenIn(engine).get(id) ?? [],
+      keepChosen: (all: Chosen[]) => {
+        chosenIn(engine).set(id, all);
+      },
     },
   };
 }
@@ -264,20 +317,23 @@ export function useThread(conversation: Conversation) {
 export type Thread = ReturnType<typeof useThread>['thread'];
 
 /** One that has not been tried yet waits for the same as the one before it (FR-050). */
-function onTheirWay(all: Pending[]): Outgoing[] {
+function onTheirWay(all: Pending[], uploads: ReadonlyMap<string, number>): Outgoing[] {
   const first = all.find(({ isRefused }) => !isRefused);
   return all.map((pending) =>
     pending.problem === null && first?.problem
-      ? { ...onItsWay(pending), state: 'waiting', problem: first.problem }
-      : onItsWay(pending),
+      ? { ...onItsWay(pending, uploads), state: 'waiting', problem: first.problem }
+      : onItsWay(pending, uploads),
   );
 }
 
-function onItsWay(pending: Pending): Outgoing {
+function onItsWay(pending: Pending, uploads: ReadonlyMap<string, number>): Outgoing {
   const { problem, isRefused } = pending;
   return {
     clientMsgId: pending.client_msg_id,
     text: pending.text,
+    file: pending.file ?? null,
+    attachment: null,
+    part: uploads.get(pending.client_msg_id) ?? null,
     writtenAt: pending.written_at,
     state: isRefused ? 'failed' : problem === null ? 'sending' : 'waiting',
     problem,
@@ -286,10 +342,16 @@ function onItsWay(pending: Pending): Outgoing {
 }
 
 function fromStored(message: Message): Outgoing {
-  const [block] = (message.content ?? []) as { text?: unknown }[];
+  const text = ((message.content ?? []) as { text?: unknown }[]).find(
+    (block) => 'text' in block,
+  )?.text;
+  const attachment = message.attachments?.[0] ?? null;
   return {
     clientMsgId: message.client_msg_id ?? message.id,
-    text: typeof block?.text === 'string' ? block.text : (message.fallback ?? ''),
+    text: typeof text === 'string' ? text : attachment === null ? (message.fallback ?? '') : '',
+    file: null,
+    attachment,
+    part: null,
     writtenAt: message.created_at,
     state: 'stored',
     problem: null,

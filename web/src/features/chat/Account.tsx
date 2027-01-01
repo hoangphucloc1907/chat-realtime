@@ -57,7 +57,7 @@ export function Account({ me }: { me: Schema<'Me'> }) {
     <footer className={styles.account}>
       {signingOut === 'failed' && <Notice tone="danger">{t('signOutFailed')}</Notice>}
       <div ref={place} className={styles.me}>
-        <Picture name={me.display_name} id={me.id} />
+        <Picture name={me.display_name} id={me.id} pictureId={me.avatar_attachment_id} />
         <div className={styles.who}>
           <bdi className={styles.name}>{me.display_name}</bdi>
           <span className={styles.state} role="status">
@@ -115,6 +115,9 @@ function Pages({ onLeave }: { onLeave: () => void }) {
   const t = useTranslations('chat');
   return (
     <>
+      <Link to="/picture" className={styles.item} onClick={onLeave}>
+        {t('picture')}
+      </Link>
       <Link to="/status" className={styles.item} onClick={onLeave}>
         {t('status')}
       </Link>

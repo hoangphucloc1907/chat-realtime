@@ -1,0 +1,253 @@
+.picture,
+.file,
+.gone {
+  position: relative;
+  max-width: 88%;
+  overflow: hidden;
+  border-radius: var(--radius-sheet);
+  background: var(--bubble-in);
+  overflow-wrap: anywhere;
+}
+
+.picture[data-mine],
+.file[data-mine] {
+  background: var(--bubble-out);
+  color: var(--on-bubble-out);
+}
+
+/* Its size comes from the message and not from the picture, so nothing moves when the picture is there. */
+.picture {
+  width: var(--width);
+}
+
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sheet);
+  background: var(--bubble-in);
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.frame:has(+ .caption) {
+  border-radius: 0;
+}
+
+button.frame {
+  cursor: pointer;
+}
+
+.frame[aria-disabled] {
+  cursor: default;
+}
+
+.frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.picture[data-small] .frame img {
+  object-fit: scale-down;
+}
+
+/* A bright picture would have no edge on a bright sheet. */
+.frame::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--veil);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+button.frame:not([aria-disabled]):hover::after {
+  background: var(--veil);
+}
+
+/* What is outside of the bubble is cut off. */
+.frame:focus-visible,
+.save:focus-visible {
+  outline-offset: -4px;
+}
+
+.frame:focus-visible {
+  outline-color: var(--on-viewer);
+  box-shadow: inset 0 0 0 4px var(--viewer);
+}
+
+.file[data-mine]:not([data-state]) .save:focus-visible {
+  outline-color: currentcolor;
+}
+
+.tag {
+  position: absolute;
+  bottom: var(--space-2);
+  left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--viewer);
+  color: var(--on-viewer);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-small);
+  line-height: 1.5rem;
+}
+
+.caption {
+  padding: 7px 15px;
+  white-space: pre-wrap;
+}
+
+.caption a {
+  color: inherit;
+  text-decoration: underline;
+  unicode-bidi: isolate;
+}
+
+.picture[data-mine]:not([data-state]) a:focus-visible,
+.file[data-mine]:not([data-state]) a:focus-visible {
+  outline-color: currentcolor;
+}
+
+.picture[data-mine]:not([data-state]) .caption ::selection,
+.file[data-mine]:not([data-state]) ::selection {
+  background: var(--on-bubble-out);
+  color: var(--bubble-out);
+}
+
+.save {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  min-height: var(--target);
+  padding: 9px 15px;
+  border: 0;
+  border-radius: var(--radius-sheet);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+button.save:not([aria-disabled]) {
+  cursor: pointer;
+}
+
+button.save:not([aria-disabled]):hover {
+  background: color-mix(in srgb, var(--bubble-in) 92%, var(--ink));
+}
+
+button.save:not([aria-disabled]):active {
+  background: color-mix(in srgb, var(--bubble-in) 86%, var(--ink));
+}
+
+/* Towards the background, as the main button, so that the text keeps its contrast. */
+.file[data-mine] button.save:not([aria-disabled]):hover {
+  background: color-mix(in srgb, var(--bubble-out) 88%, var(--bg));
+}
+
+.file[data-mine] button.save:not([aria-disabled]):active {
+  background: color-mix(in srgb, var(--bubble-out) 76%, var(--bg));
+}
+
+.about {
+  min-width: 0;
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.detail {
+  display: block;
+  color: var(--mute);
+  font-size: var(--text-small);
+}
+
+.file[data-mine]:not([data-state]) .detail {
+  color: inherit;
+}
+
+.problem {
+  padding: 0 15px 7px;
+  font-size: var(--text-small);
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Not at the server: an outline and no ground, as of every other message (design.md §1). */
+.picture[data-state],
+.file[data-state],
+.gone {
+  border: 1px dashed var(--control);
+  background: transparent;
+  color: inherit;
+}
+
+.picture[data-state='failed'],
+.file[data-state='failed'] {
+  border-color: var(--danger);
+  border-style: solid;
+}
+
+/* The line stands apart from the picture. */
+.picture[data-state] {
+  padding: 3px;
+}
+
+.picture[data-state] .frame {
+  border-radius: 14px;
+}
+
+.gone {
+  padding: 7px 15px;
+  color: var(--mute);
+}
+
+@container conversation (width >= 640px) {
+  .picture,
+  .file,
+  .gone {
+    max-width: min(80%, 560px);
+  }
+
+  .file {
+    min-width: min(280px, 80%);
+  }
+}
+
+@media (forced-colors: active) {
+  .picture,
+  .file,
+  .gone,
+  .tag {
+    border: 1px solid CanvasText;
+  }
+
+  .picture[data-state],
+  .file[data-state],
+  .gone {
+    border-style: dashed;
+  }
+}

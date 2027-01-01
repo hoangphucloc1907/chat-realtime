@@ -20,7 +20,7 @@ interface VirtualRowsProps<Row> {
   /** The element that scrolls; nothing is drawn before it is there. */
   scroller: HTMLElement | null;
   /** How high a row probably is, in pixels, until it has been measured. */
-  estimate: number;
+  estimate: number | ((row: Row) => number);
   /** Room above the first row, in pixels. */
   paddingStart?: number;
   /**
@@ -124,6 +124,9 @@ function Rows<Row>({
       afterFrame.current = window.setTimeout(() => tell.current?.());
     });
   }, []);
+  const heightOf = (row: Row | undefined) =>
+    typeof estimate === 'number' ? estimate : row === undefined ? 0 : estimate(row);
+  const heightOfAll = (all: readonly Row[]) => all.reduce((sum, row) => sum + heightOf(row), 0);
   // eslint-disable-next-line react-hooks/incompatible-library -- CG-61: this component exists to keep the call apart.
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -132,14 +135,16 @@ function Rows<Row>({
       const row = rows[index];
       return row === undefined ? index : keyOf(row);
     },
-    estimateSize: () => estimate,
+    estimateSize: (index) => heightOf(rows[index]),
     overscan: 8,
     paddingStart,
     anchorTo: fromEnd ? 'end' : 'start',
     scrollPaddingStart: paddingStart,
     ...(fromEnd && {
       initialOffset: () =>
-        begin?.row == null ? rows.length * estimate + paddingStart : begin.row * estimate,
+        begin?.row == null
+          ? heightOfAll(rows) + paddingStart
+          : heightOfAll(rows.slice(0, begin.row)),
     }),
     onChange: (_, isScrolling) => {
       // Before anything is drawn because of it, or rows that arrive now would take the reader back to the end.

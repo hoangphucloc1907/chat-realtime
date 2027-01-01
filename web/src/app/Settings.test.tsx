@@ -36,9 +36,16 @@ describe('the settings menu (design.md §3)', () => {
     const items = within(screen.getByRole('group', { name: 'Settings' }));
     expect(
       [...(menu()?.querySelectorAll('a, button') ?? [])].map((item) => item.textContent),
-    ).toEqual(['Online status', 'Change password', 'Language English', 'Theme Light', 'Sign out']);
+    ).toEqual([
+      'Profile picture',
+      'Online status',
+      'Change password',
+      'Language English',
+      'Theme Light',
+      'Sign out',
+    ]);
     await user.tab();
-    expect(document.activeElement).toBe(items.getByRole('link', { name: 'Online status' }));
+    expect(document.activeElement).toBe(items.getByRole('link', { name: 'Profile picture' }));
   });
 
   test('Escape and its button close it, and the focus goes back', async () => {

@@ -12,8 +12,12 @@ const proxy = { '/v1': api };
 // it, because Vite adds inline styles there. The WebSocket does not go through the proxy: the ticket names the address of
 // the gateway (ADR-0013), so that one address is allowed and nothing else.
 const gateway = api.replace(/^http/, 'ws');
+// Files come from and go to an origin of their own (ADR-0012), again exactly one. `blob:` is for the pictures that somebody
+// has chosen and that are only in this browser.
+const files =
+  process.env.CHATCORE_FILES_URL ?? `http://localhost:${process.env.CHATCORE_FILES_PORT ?? '9000'}`;
 const headers = {
-  'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${gateway}; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
+  'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${gateway} ${files}; img-src 'self' blob: ${files}; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`,
 };
 
 /** The Open Font License requires its text next to the font files. */

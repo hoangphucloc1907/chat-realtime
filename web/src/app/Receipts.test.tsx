@@ -286,7 +286,7 @@ describe('who has read it so far, in a group (FR-061, BR-015)', () => {
     await user.unhover(button);
     expect(names()).toBeNull();
 
-    await user.click(screen.getByRole('textbox'));
+    await user.click(screen.getByRole('button', { name: 'Add a picture or file' }));
     await user.tab({ shift: true });
     expect(document.activeElement).toBe(button);
     expect(names()).not.toBeNull();

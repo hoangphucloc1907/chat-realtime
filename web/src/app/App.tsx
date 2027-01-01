@@ -8,6 +8,7 @@ import { StatusPage } from '../features/account/StatusPage';
 import { VerifyEmailPage } from '../features/account/VerifyEmailPage';
 import { ChatPage } from '../features/chat/ChatPage';
 import { ConversationPane, NewPane, StartPane } from '../features/chat/ConversationPane';
+import { ProfilePicturePage } from '../features/chat/ProfilePicturePage';
 import { LocaleProvider } from '../shared/i18n/LocaleProvider';
 import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { SignedIn, SignedOut } from './SessionRoutes';
@@ -25,6 +26,7 @@ export function App() {
                 <Route path="/new" element={<NewPane />} />
                 <Route path="/c/:conversationId" element={<ConversationPane />} />
                 <Route path="/password" element={<ChangePasswordPage />} />
+                <Route path="/picture" element={<ProfilePicturePage />} />
                 <Route path="/status" element={<StatusPage />} />
               </Route>
             </Route>

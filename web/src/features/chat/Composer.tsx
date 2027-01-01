@@ -1,8 +1,14 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'use-intl';
-import type { Thread } from '../../data/threads';
+import type { Chosen, Thread } from '../../data/threads';
+import { ALL_FILES } from '../../shared/files';
 import { Button } from '../../shared/ui/Button';
+import { Icon } from '../../shared/ui/Icon';
+import type { ChosenFiles } from './chosenFiles';
 import styles from './Composer.module.css';
+import { Tray } from './Tray';
+
+const isFine = ({ obstacle }: Chosen) => obstacle === null;
 
 /** BR-009, in Unicode code points, as the server counts. */
 const LIMIT = 4000;
@@ -10,13 +16,26 @@ const LIMIT = 4000;
 /** Without a physical keyboard Enter starts a new line, and the button sends (design.md §3). */
 const isTouchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
-export function Composer({ thread, label }: { thread: Thread; label: string }) {
+export function Composer({
+  thread,
+  files,
+  label,
+}: {
+  thread: Thread;
+  files: ChosenFiles;
+  label: string;
+}) {
   const t = useTranslations('messages');
+  const tFiles = useTranslations('files');
+  const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(thread.draft);
   const [isNotStored, setNotStored] = useState(false);
   const length = Array.from(text.trim()).length;
   const isTooLong = length > LIMIT;
+  const { chosen } = files;
+  const count = chosen.filter(isFine).length;
+  const isEmpty = length === 0 && count === 0;
 
   // As high as its lines; the styles set the limits.
   useLayoutEffect(() => {
@@ -33,10 +52,12 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
 
   function send() {
     input.current?.focus();
-    if (length === 0 || isTooLong) return;
-    void thread.send(text.trim()).then((isStored) => {
+    if (isEmpty || isTooLong) return;
+    const taken = files.take();
+    void thread.send(text.trim(), taken.filter(isFine)).then((isStored) => {
       setNotStored(!isStored);
       if (isStored) return;
+      files.putBack(taken);
       // Before what was written meanwhile, and also when another conversation is open by now.
       const since = thread.draft();
       write(since === '' ? text : `${text}\n${since}`);
@@ -73,24 +94,66 @@ export function Composer({ thread, label }: { thread: Thread; label: string }) {
         </p>
       )}
       <div className={styles.box}>
-        <textarea
-          ref={input}
-          className={styles.input}
-          rows={1}
-          value={text}
-          placeholder={label}
-          aria-label={label}
-          aria-invalid={isTooLong || undefined}
-          aria-describedby={isTooLong ? 'composer-error' : undefined}
-          dir="auto"
-          onChange={(event) => {
-            write(event.target.value);
+        <Tray
+          chosen={chosen}
+          onRemove={(key) => {
+            files.remove(key);
+            input.current?.focus();
           }}
-          onKeyDown={onKeyDown}
         />
-        <Button type="submit" variant={length === 0 ? 'quiet' : 'primary'}>
-          {t('send')}
-        </Button>
+        <div className={styles.line}>
+          <button
+            type="button"
+            className={styles.add}
+            aria-label={tFiles('add')}
+            title={tFiles('add')}
+            onClick={() => picker.current?.click()}
+          >
+            <Icon name="clip" />
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            tabIndex={-1}
+            hidden
+            multiple
+            accept={ALL_FILES}
+            aria-label={tFiles('add')}
+            onChange={({ currentTarget }) => {
+              files.add([...(currentTarget.files ?? [])]);
+              currentTarget.value = ''; // The same file again is a change, too.
+              input.current?.focus();
+            }}
+          />
+          <textarea
+            ref={input}
+            className={styles.input}
+            rows={1}
+            value={text}
+            placeholder={
+              count === 0 ? label : count === 1 ? tFiles('caption') : tFiles('textAfter', { count })
+            }
+            aria-label={count === 0 ? label : tFiles('text')}
+            aria-invalid={isTooLong || undefined}
+            aria-describedby={isTooLong ? 'composer-error' : undefined}
+            dir="auto"
+            onChange={(event) => {
+              write(event.target.value);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={(event) => {
+              // Text from an office program brings a picture of itself along.
+              const { clipboardData } = event;
+              if (clipboardData.files.length === 0 || clipboardData.types.includes('text/plain'))
+                return;
+              event.preventDefault();
+              files.add([...clipboardData.files]);
+            }}
+          />
+          <Button type="submit" variant={isEmpty ? 'quiet' : 'primary'}>
+            {t('send')}
+          </Button>
+        </div>
       </div>
     </form>
   );

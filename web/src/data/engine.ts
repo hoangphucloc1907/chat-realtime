@@ -6,6 +6,7 @@ import { canTakeTurns } from '../shared/tabs';
 import { deleteStores, isStoreAsleep } from '../sync/store';
 import { keepFresh } from './keepFresh';
 import { openedConversations } from './openedConversations';
+import { createFiles } from './files';
 import { createPeople } from './people';
 
 /** The conversations in the local store and how far down the list was read; undefined while nobody has looked. */
@@ -35,9 +36,13 @@ export const orNothing = <Data>(query: () => Promise<Data>) => {
 
 /** The sync engine of this user, running while the component is on screen, and what all screens read of it. */
 export function useLiveEngine(userId: string) {
-  const [{ engine, people }] = useState(() => {
+  const [{ engine, people, files }] = useState(() => {
     const created = createEngine(userId);
-    return { engine: created, people: createPeople(created.isActive) };
+    return {
+      engine: created,
+      people: createPeople(created.isActive),
+      files: createFiles(created.store, created.isActive),
+    };
   });
   useEffect(() => {
     const stop = engine.start();
@@ -56,13 +61,14 @@ export function useLiveEngine(userId: string) {
       document.removeEventListener('visibilitychange', connectOnceSeen);
       stopAsking();
       stop();
+      files.previews.clear();
     };
-  }, [engine]);
+  }, [engine, files]);
   const stored = useLiveQuery(
     orNothing(() => readConversations(engine)),
     [engine],
   );
-  return { engine, people, stored };
+  return { engine, people, files, stored };
 }
 
 export const EngineContext = createContext<ReturnType<typeof useLiveEngine> | null>(null);

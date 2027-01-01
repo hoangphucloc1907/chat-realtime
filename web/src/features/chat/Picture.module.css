@@ -6,6 +6,7 @@
   width: 44px;
   height: 44px;
   overflow: hidden;
+  position: relative;
   border: 1px solid transparent;
   border-radius: 50%;
   color: var(--on-person);
@@ -16,6 +17,22 @@
 
 .group {
   border-radius: var(--radius-control);
+}
+
+/* Over the initials, which are seen until it is there. */
+.person img,
+.group img {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  object-fit: cover;
+}
+
+.person[data-size='large'] {
+  width: 112px;
+  height: 112px;
+  font-size: var(--text-title);
 }
 
 .person[data-size='small'] {
