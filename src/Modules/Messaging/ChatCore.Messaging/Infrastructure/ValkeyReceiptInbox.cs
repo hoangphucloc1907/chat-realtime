@@ -41,7 +41,8 @@ internal sealed class ValkeyReceiptInbox(ValkeyConnections connections, TimeProv
         {
             if (!_isReady)
             {
-                await CreateGroupAsync(database).WaitAsync(cancellationToken);
+                // From the beginning of the stream: what is there has not been applied, or does no harm.
+                await database.EnsureConsumerGroupAsync(ReceiptCommands.Stream, Group).WaitAsync(cancellationToken);
                 _isReady = true;
             }
 
@@ -103,20 +104,6 @@ internal sealed class ValkeyReceiptInbox(ValkeyConnections connections, TimeProv
         if (_connection.IsValueCreated)
         {
             await _connection.Value.DisposeAsync();
-        }
-    }
-
-    private static async Task CreateGroupAsync(IDatabase database)
-    {
-        try
-        {
-            // From the beginning of the stream: what is there has not been applied, or does no harm.
-            await database.StreamCreateConsumerGroupAsync(ReceiptCommands.Stream, Group, "0-0", createStream: true);
-        }
-        catch (RedisServerException exception) when (
-            exception.Message.StartsWith("BUSYGROUP", StringComparison.Ordinal))
-        {
-            // It exists already.
         }
     }
 

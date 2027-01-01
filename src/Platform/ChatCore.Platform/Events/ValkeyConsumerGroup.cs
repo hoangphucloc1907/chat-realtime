@@ -92,25 +92,9 @@ internal sealed partial class ValkeyConsumerGroup(
     {
         foreach (var stream in definition.Streams)
         {
-            // Valkey refuses to create a group while its memory is full, also one that exists. A worker that starts then
-            // would never confirm what is waiting, and only confirmed events make room.
-            if (await database.KeyExistsAsync(stream)
-                && (await database.StreamGroupInfoAsync(stream)).Any(group => group.Name == definition.Name))
-            {
-                continue;
-            }
-
-            try
-            {
-                // From the beginning of the stream: after a loss the entries that are there have not been handled, or
-                // are recognised as processed.
-                await database.StreamCreateConsumerGroupAsync(stream, definition.Name, "0-0", createStream: true);
-            }
-            catch (RedisServerException exception) when (
-                exception.Message.StartsWith("BUSYGROUP", StringComparison.Ordinal))
-            {
-                // Another worker has just created it.
-            }
+            // From the beginning of the stream: after a loss the entries that are there have not been handled, or are
+            // recognised as processed.
+            await database.EnsureConsumerGroupAsync(stream, definition.Name);
         }
     }
 

@@ -1,8 +1,10 @@
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Text.Json;
 using ChatCore.Platform.Events;
 using ChatCore.Platform.Json;
 using ChatCore.Platform.Outbox;
+using ChatCore.Platform.Realtime;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -98,6 +100,69 @@ public sealed class EventRetentionTests(PostgreSqlFixture postgreSql) : IAsyncLi
         system.StartWorker(["search"]);
 
         await system.ConsumedByAsync("search", ids);
+    }
+
+    [Fact]
+    public async Task Receipts_that_wait_are_applied_by_a_worker_that_starts_while_Valkey_is_full()
+    {
+        await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
+        await using var connection = await _valkey.ConnectAsync();
+        var database = connection.GetDatabase();
+        await database.StreamCreateConsumerGroupAsync(ReceiptCommands.Stream, "receipts", "0-0");
+        await database.StreamAddAsync(ReceiptCommands.Stream, "user_id", $"{Cluster.NewId()}");
+        await database.ExecuteAsync("CONFIG", "SET", "maxmemory", "1");
+
+        system.StartWorker([]);
+
+        await EventSystem.EventuallyAsync(
+            async () => await database.StreamLengthAsync(ReceiptCommands.Stream) == 0, "the receipt is done", seconds: 20);
+    }
+
+    [Fact]
+    public async Task Relay_deletes_nothing_from_the_stream()
+    {
+        await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
+        await using var connection = await _valkey.ConnectAsync();
+        var database = connection.GetDatabase();
+        var bus = system.StartWorker([]).Services.GetRequiredService<IEventBus>();
+        const string Stream = "events:nobody-reads-this"; // Only the relay touches it. Several blocks of entries.
+        var old = (TimeProvider.System.GetUtcNow() - TimeSpan.FromDays(8)).ToUnixTimeMilliseconds();
+        await Task.WhenAll(Enumerable.Range(1, 500).Select(
+            index => database.StreamAddAsync(Stream, "event", "unread", $"{old}-{index}")));
+
+        await bus.PublishAsync([new SerializedEvent(Stream, new byte[10])], TestContext.Current.CancellationToken);
+
+        Assert.Equal(501, await database.StreamLengthAsync(Stream));
+    }
+
+    /// <summary>
+    /// The relay tries the whole batch again. If a part of it stayed each time, the copies would take all the room that
+    /// trimming makes, and the batch would never fit.
+    /// </summary>
+    [Fact]
+    public async Task Batch_that_does_not_fit_into_Valkey_leaves_no_copies_behind()
+    {
+        await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
+        await using var connection = await _valkey.ConnectAsync();
+        var database = connection.GetDatabase();
+        var bus = system.StartWorker([]).Services.GetRequiredService<IEventBus>();
+        const string Stream = "events:nobody-reads-this";
+        var batch = Enumerable.Range(0, 500).Select(_ => new SerializedEvent(Stream, new byte[10_000])).ToArray();
+        await bus.PublishAsync(batch[..1], TestContext.Current.CancellationToken);
+        var memory = (await connection.GetServers().Single().InfoAsync("memory")).Single()
+            .Single(item => item.Key == "used_memory").Value;
+        var limit = long.Parse(memory, CultureInfo.InvariantCulture) + 2_000_000; // Less than half of the batch.
+        await database.ExecuteAsync("CONFIG", "SET", "maxmemory", limit);
+
+        await Assert.ThrowsAsync<RedisServerException>(
+            () => bus.PublishAsync(batch, TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, await database.StreamLengthAsync(Stream));
+        Assert.True((await database.StreamInfoAsync(Stream)).LastGeneratedId != (await database.StreamRangeAsync(Stream)).Single().Id,
+            "A part of the batch was added, or the test proves nothing");
+        await database.ExecuteAsync("CONFIG", "SET", "maxmemory", "0");
+        await bus.PublishAsync(batch, TestContext.Current.CancellationToken);
+        Assert.Equal(501, await database.StreamLengthAsync(Stream));
     }
 
     [Theory]

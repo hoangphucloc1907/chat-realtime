@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using ChatCore.Platform.Data;
 using ChatCore.Platform.Outbox;
 using StackExchange.Redis;
@@ -35,10 +36,17 @@ internal sealed class ValkeyEventBus : IEventBus, IAsyncDisposable
 
         var database = _connection.Value.GetDatabase();
         var connectionId = await GetConnectionIdAsync(database, cancellationToken);
-        // Without MINID: only the consumers know what was confirmed, so only they trim (ADR-0032 §3).
-        var added = await Task.WhenAll(events.Select(item => database.ExecuteAsync(
-            "XADD", (RedisKey)item.Stream, "*", Field, (RedisValue)item.Body)))
-            .WaitAsync(cancellationToken);
+        RedisServerException? refused = null;
+        var added = await Task.WhenAll(events.Select(AddAsync)).WaitAsync(cancellationToken);
+        if (refused is not null)
+        {
+            // Valkey is full and has taken only some of them. The caller publishes all of them again, so without this the
+            // copies would take all the room that trimming makes, and the batch would never fit.
+            await Task.WhenAll(events.Zip(added).Where(item => !item.Second.IsNull).GroupBy(item => item.First.Stream)
+                    .Select(stream => database.StreamDeleteAsync(stream.Key, [.. stream.Select(item => item.Second)])))
+                .WaitAsync(cancellationToken);
+            ExceptionDispatchInfo.Throw(refused);
+        }
 
         try
         {
@@ -47,6 +55,21 @@ internal sealed class ValkeyEventBus : IEventBus, IAsyncDisposable
         catch (Exception exception) when (exception is RedisException or TimeoutException)
         {
             throw new EventNotConfirmedException("The confirmation failed", exception);
+        }
+
+        async Task<RedisValue> AddAsync(SerializedEvent item)
+        {
+            try
+            {
+                // Without MINID: only the consumers know what was confirmed, so only they trim (ADR-0032 §3).
+                return (RedisValue)await database.ExecuteAsync(
+                    "XADD", (RedisKey)item.Stream, "*", Field, (RedisValue)item.Body);
+            }
+            catch (RedisServerException exception)
+            {
+                refused = exception;
+                return RedisValue.Null;
+            }
         }
     }
 
