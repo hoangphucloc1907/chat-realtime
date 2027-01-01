@@ -80,6 +80,7 @@ async function run(args) {
     if (!Number.isInteger(value) || value < 1) throw new Error(`--${name} must be a whole number from 1 on`);
     return value;
   });
+  if (values.slow !== undefined && !['same', 'own'].includes(values.slow)) throw new Error('--slow is same or own');
   const out = path.resolve(values.out ?? mkdtempSync(path.join(tmpdir(), 'load-')));
   mkdirSync(out, { recursive: true });
   chmodSync(out, 0o777); // k6 runs as another user in its container.
@@ -128,7 +129,7 @@ async function run(args) {
   const from = (ramp + 5 + WARM_UP) * 1_000;
   const begin = Date.now();
   const inTime = (when, work) =>
-    new Promise((resolve) => setTimeout(() => resolve(work()), Math.max(0, begin + when - Date.now())));
+    new Promise((resolve) => setTimeout(resolve, Math.max(0, begin + when - Date.now()))).then(work);
   const [before, after, samples, slowClients] = await Promise.all([
     inTime(from, readServers),
     inTime(from + seconds * 1_000, readServers),
@@ -165,6 +166,7 @@ async function run(args) {
     ...(isClean(result) ? [] : ['the reconciliation has found something']),
     ...(report.generator.droppedIterations > 0 ? ['the generator has left out messages'] : []),
     ...(report.messages.sentPerSecond < wanted * 0.99 ? ['it was not sent at the wanted rate'] : []),
+    ...(slowClients?.slow.incomplete > 0 ? ['slow devices have lost messages'] : []),
     ...(report.generator.timerDelayMs.p99 > 50 ? ['the timers of the generator were late'] : []),
   ];
   report.faults = faults;
@@ -180,7 +182,13 @@ async function makePlan(connections, isHot) {
   const online = Math.round(connections / DEVICES_PER_PERSON);
   const wanted = Math.round(online / ONLINE_SHARE);
   const findPeople = () => sql("SELECT id FROM identity.users WHERE username LIKE 'load\\_%' ORDER BY username");
-  const missing = wanted - findPeople().length;
+  const existing = findPeople().length;
+  const missing = wanted - existing;
+  const largest = isHot ? HOT_GROUP.people : Math.max(...LARGE_GROUPS);
+  if (wanted < largest) throw new Error(`Too few people for a group of ${largest}: take more connections`);
+  // The conversations were made for those who were there then, and others would have none.
+  if (existing > 0 && missing > 0)
+    throw new Error(`This environment has the people for fewer connections: start it again without its volumes`);
   // Straight into the table: with the api each of them costs a mail, a slow hash and a question to a service on the
   // internet, and nobody signs in with a password here.
   if (missing > 0)
@@ -271,9 +279,11 @@ async function makeConversations(people, online, isHot) {
     while (chosen.size < count) chosen.add(pick(people));
     return [...chosen].slice(1);
   };
-  const [{ count: groups }, { count: hot }] = ["title IN ('load-small', 'load-large')", "title = 'load-hot'"].map(
-    (condition) => ({ count: Number(sql(`SELECT count(*) FROM messaging.conversations WHERE ${condition}`)[0]) }),
-  );
+  const [groups, hot, directs] = [
+    "title IN ('load-small', 'load-large')",
+    "title = 'load-hot'",
+    "kind = 'direct'",
+  ].map((condition) => Number(sql(`SELECT count(*) FROM messaging.conversations WHERE ${condition}`)[0]));
   const work = [];
   const group = (title, size, owner) => () =>
     call({ user: owner, device: randomUUID() }, '/v1/conversations/groups', { title, member_ids: some(size, owner) });
@@ -286,6 +296,8 @@ async function makeConversations(people, online, isHot) {
       for (const peer of some(3, user))
         work.push(() => call({ user, device: randomUUID() }, '/v1/conversations/direct', { user_id: peer }));
   }
+  else if (groups < SMALL_GROUPS + LARGE_GROUPS.length || directs < online.length * 2)
+    throw new Error('An earlier run has not made all conversations: start the environment again without its volumes');
   if (isHot && hot === 0) work.push(group('load-hot', HOT_GROUP.people, online[Math.floor(online.length / 2)]));
   const next = async () => {
     for (let task = work.pop(); task !== undefined; task = work.pop()) await task();
@@ -294,7 +306,6 @@ async function makeConversations(people, online, isHot) {
 }
 
 function runSlowClients(out, { slow, 'all-read': isAllRead }, seconds) {
-  if (!['same', 'own'].includes(slow)) throw new Error('--slow is same or own');
   const tool = spawn(
     process.execPath,
     [
@@ -333,7 +344,9 @@ function readServers() {
     delivery: buckets('chat_delivery_latency_seconds'),
     send: buckets('http_server_request_duration_seconds', 'http_route=~".*conversations/.*/messages",http_request_method="POST"'),
     lock: buckets('chat_seq_lock_wait_seconds'),
-    slow: Number(query('sum(chat_ws_slow_consumer_total)')[0]?.value[1] ?? 0),
+    slow: Object.fromEntries(
+      query('sum by (instance) (chat_ws_slow_consumer_total)').map(({ metric, value }) => [metric.instance, Number(value[1])]),
+    ),
     connections: Number(query('sum(chat_ws_connections)')[0]?.value[1] ?? NaN),
     lagMax: Object.fromEntries(
       query('max by (group) (chat_consumer_lag)').map(({ metric, value }) => [metric.group, Number(value[1])]),
@@ -384,7 +397,7 @@ function compareServers(before, after, seconds) {
     deliveryMs: percentiles(before.delivery, after.delivery),
     sendMs: percentiles(before.send, after.send),
     lockWaitMs: percentiles(before.lock, after.lock),
-    slowConsumers: after.slow - before.slow,
+    slowConsumers: Object.entries(after.slow).reduce((sum, [name, count]) => sum + count - (before.slow[name] ?? 0), 0),
     consumerLagAtTheEnd: after.lagMax,
     valkey: {
       commandsPerSecond: perSecond(calls.reduce((sum, { calls: count }) => sum + count, 0) * seconds),
@@ -464,13 +477,14 @@ function summarize({ metrics }, seconds) {
 function check(plan, events) {
   const ids = [...new Set(plan.receivers.flat().flatMap(({ conversations }) => conversations.map(({ id }) => id)))];
   const history = new Map(ids.map((id) => [id, []]));
-  const list = ids.map((id) => `'${id}'`).join(',');
+  // What was there before this run was compared then.
   const starts = new Map(plan.receivers.flat().flatMap(({ conversations }) => conversations.map(({ id, after }) => [id, after])));
-  for (const line of sql(`SELECT conversation_id, seq, id, content #>> '{0,text}' FROM messaging.messages
-       WHERE conversation_id IN (${list}) AND created_at > now() - interval '2 hours' ORDER BY conversation_id, seq`)) {
+  const from = ids.map((id) => `('${id}'::uuid, ${starts.get(id)})`).join(',');
+  for (const line of sql(`SELECT m.conversation_id, m.seq, m.id, m.content #>> '{0,text}'
+       FROM messaging.messages m JOIN (VALUES ${from}) AS run (id, after) ON run.id = m.conversation_id AND m.seq > run.after
+      ORDER BY m.conversation_id, m.seq`)) {
     const [conversation, seq, id, ...text] = line.split(' ');
-    // What was there before this run was compared then.
-    if (Number(seq) > starts.get(conversation)) history.get(conversation).push({ seq: Number(seq), id, text: text.join(' ') });
+    history.get(conversation).push({ seq: Number(seq), id, text: text.join(' ') });
   }
   const result = reconcile(events, history);
   // Somebody to whom nobody has written has nothing to show.

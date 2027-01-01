@@ -19,7 +19,9 @@ const RAMP = Number(__ENV.RAMP);
 const SETTLE = 15;
 const SEND_FROM = RAMP + 5;
 const COUNT_FROM = SEND_FROM + WARM_UP;
-const LAST_LOOK = COUNT_FROM + SECONDS + SETTLE;
+/** Longer than a request may take, so that the devices look for the last time after the last message was stored. */
+const LAST_REQUEST = 12;
+const LAST_LOOK = COUNT_FROM + SECONDS + SETTLE + LAST_REQUEST;
 const isQuiet = __ENV.ACTIVITY === 'off';
 const PING = 25_000;
 /** The web client tells at most once a second what has arrived (realtime-protocol §5). */
@@ -280,9 +282,10 @@ function createDevice(me) {
     const items = [...unreported].slice(0, 50).map(([conversation_id, seq]) => ({ conversation_id, seq }));
     for (const { conversation_id, seq } of items) {
       unreported.delete(conversation_id);
-      // Of two devices one reads; the other one has to learn it.
-      if (marks === null || !me.reads) continue;
-      if (!marks.has(conversation_id)) marks.set(conversation_id, { seq, at: Date.now(), by: receiver });
+      // One device of each person reads. Of a second one, if there is any, it is measured when it learns that.
+      if (!me.reads) continue;
+      if (marks !== null && !marks.has(conversation_id))
+        marks.set(conversation_id, { seq, at: Date.now(), by: receiver });
       say('mark_read', { conversation_id, seq });
     }
     if (!me.reads) say('ack_delivered', { items });
