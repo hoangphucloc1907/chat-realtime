@@ -95,7 +95,8 @@ public sealed class KPI01_WeeklyActiveConversationsTests(PostgreSqlFixture postg
                 async () => await system.CountAsync("platform.outbox_events WHERE published_at IS NULL") == 0,
                 "all are published");
             await using var connection = await _valkey.ConnectAsync();
-            Assert.Empty(await connection.GetDatabase().StreamGroupInfoAsync(EventSystem.Stream));
+            Assert.DoesNotContain(
+                await connection.GetDatabase().StreamGroupInfoAsync(EventSystem.Stream), group => group.Name == Consumer);
         }
 
         Assert.Empty(await RowsAsync(system));

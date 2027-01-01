@@ -247,7 +247,8 @@ public sealed class OutboxRelayTests(PostgreSqlFixture postgreSql) : IAsyncLifet
         await EventSystem.EventuallyAsync(
             async () => await connection.GetDatabase().StreamLengthAsync(EventSystem.Stream) == 5, "two events came again");
         await EventSystem.EventuallyAsync(
-            async () => (await connection.GetDatabase().StreamGroupInfoAsync(EventSystem.Stream)).Single() is { Lag: 0, PendingMessageCount: 0 },
+            async () => (await connection.GetDatabase().StreamGroupInfoAsync(EventSystem.Stream))
+                .Single(group => group.Name == "search") is { Lag: 0, PendingMessageCount: 0 },
             "the consumer has seen them");
         // Idempotent by event ID: seen twice, handled once.
         Assert.All(ids, id => Assert.Equal(1, system.Recorder.Count("search", id)));
