@@ -99,6 +99,9 @@ CREATE TABLE identity.credentials (              -- no row until the registratio
   password_changed_at  timestamptz NOT NULL,
   totp_secret_enc      bytea,                  -- encrypted with the application key
   totp_enabled_at      timestamptz,
+  totp_last_step       bigint,                 -- time step of the last accepted code: each works once (STORY-0904)
+  totp_setup_hash      bytea,                  -- SHA-256 of the token that grant-admin has printed; NULL once used
+  totp_setup_expires_at timestamptz,           -- +1 hour
   failed_login_count   int NOT NULL DEFAULT 0,  -- not used (F01)
   last_failed_login_at timestamptz
 );
@@ -123,6 +126,8 @@ CREATE TABLE identity.sessions (
   previous_refresh_token_hash  bytea CHECK (octet_length(previous_refresh_token_hash) = 32),   -- accepted for 10 s after refresh_issued_at
   refresh_token_sealed         bytea,                                                          -- the current token, encrypted with a key derived from the previous one
   amr                          text[] NOT NULL DEFAULT '{pwd}',
+  otp_at                       timestamptz,            -- the last code entered in this session (BR-027, STORY-0904)
+  admin_seen_at                timestamptz,            -- the last use of the administration (BR-027, STORY-0904)
   ip_last                      inet,
   user_agent                   text,
   created_at                   timestamptz NOT NULL DEFAULT now(),
@@ -250,6 +255,7 @@ CREATE TABLE messaging.messages (
   edited_at        timestamptz,
   deleted_at       timestamptz,
   deleted_by       uuid,
+  deleted_by_role  text CHECK (deleted_by_role IN ('sender','admin','platform')),  -- platform: after a report (BR-011, STORY-0311)
   created_at       timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (conversation_id, seq),
   UNIQUE (conversation_id, id),
@@ -390,10 +396,13 @@ CREATE TABLE trust.reports (
   status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
   action           text CHECK (action IN ('none','message_removed','user_locked')),
   handled_by       uuid,
+  decision_id      uuid,                        -- the same for reports that were decided together
+  decision_note    text CHECK (char_length(decision_note) <= 1000),  -- note of the administrator, or the reason of a suspension
   handled_at       timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX reports_queue_idx ON trust.reports (status, created_at);
+CREATE INDEX reports_target_idx ON trust.reports (target_user_id, status);
 CREATE INDEX reports_reporter_idx ON trust.reports (reporter_id, created_at);  -- limit of BR-023
 
 CREATE SCHEMA presence;
@@ -592,6 +601,7 @@ Retention periods come from ADR-0022 and [data-inventory-and-retention.md](../05
 | `platform.idempotency_keys` | `expires_at` | Delete |
 | `platform.audit_logs` | 1 year | Deleted by `app_maintenance` |
 | `trust.reports` | 1 year after closing | Delete |
+| Copies of reported pictures, `media` bucket, `evidence/{report_id}/` | 30 days after closing (`ASSUMPTION`) | Delete the objects (STORY-0902) |
 | `analytics.conversation_senders` | `day` > 35 days | Delete |
 | Data export packages (`exports/`) | 7 days | Bucket lifecycle rule |
 

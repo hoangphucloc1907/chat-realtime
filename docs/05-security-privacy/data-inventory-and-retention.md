@@ -57,6 +57,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Web Push subscriptions | `notification.push_subscriptions` | Confidential | `FR-080` | Until the device signs out/the account is deleted/the push service rejects it | Row deleted |
 | Blocks | `trust.blocks` | Confidential | `FR-090` | Until unblocked or either party deletes their account | Row deleted |
 | Reports and content snapshots | `trust.reports` | Confidential | Safety | 1 year after closing | Deleted; if the reporter deleted their account → `reporter_id = NULL` |
+| Copies of the pictures of a reported message | Object storage `media`, `evidence/` | Confidential | Evidence that stays when the message is recalled (`BR-023`) | 30 days after closing (`ASSUMPTION`) | Objects deleted |
 | Audit log (IDs, actions, IPs) | `platform.audit_logs` | Confidential | Security, accountability | 1 year | Retention job |
 | Domain events (with message content) | Redis Streams `events:*`, `platform.outbox_events` | Confidential | Internal integration | Streams: 24 hours once every consumer has confirmed the event, 7 days at most (ADR-0032); outbox: 7 days | Stream expiry; outbox deletion |
 | Answers to requests with an `Idempotency-Key` (group name, IDs) | `platform.idempotency_keys` | Confidential | A repeated request creates nothing twice | 24 hours | Retention job (STORY-1003); until then an expired row is only ignored |
@@ -104,7 +105,7 @@ A messaging service for individuals and groups; it processes identification data
 |---|---|---|---|---|
 | Message content exposed by an authorization bug | Low | High | TH-01, TH-02, negative tests | Low |
 | Account takeover | Medium | High | TH-03, TH-10 | Medium |
-| Administrators reading unrelated messages through reports (`RV-020`) | Low | Medium | 20-message limit, every opening audited | Low |
+| Administrators reading unrelated messages through reports (`RV-020`) | Low | Medium | 20-message limit; only the reported message is shown at first, others on request and without names; every opening audited (F19) | Low |
 | Deleted data remaining in backups | Certain (≤ 35 days) | Low | Stated in the policy; `erasure_log` replayed on restore | Accepted |
 | Message content remaining (anonymised) after account deletion | Certain | Medium | Stated in the policy; users can recall messages before deletion | `OQ-017` |
 | Edge decrypting traffic in the demo | Certain | Low for test data | Invited testers only | Accepted for the demo |

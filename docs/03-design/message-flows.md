@@ -89,7 +89,7 @@ sequenceDiagram
     end
 ```
 
-Failure points: Argon2id is CPU-intensive → rate limit before hashing, and each process computes only as many hashes at the same time as it has processors (`Auth__MaxConcurrentPasswordHashes`); the others wait up to 2 s (`ASSUMPTION`) and then get `503`. Administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa` (from STORY-0904; until then nobody has a second factor, and there is no admin endpoint).
+Failure points: Argon2id is CPU-intensive → rate limit before hashing, and each process computes only as many hashes at the same time as it has processors (`Auth__MaxConcurrentPasswordHashes`); the others wait up to 2 s (`ASSUMPTION`) and then get `503`. Administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa` (from STORY-0904, F19; until then nobody has a second factor, and there is no admin endpoint).
 
 **The answer shows nothing about the account** (TH-11): an unknown email, a wrong password and an account that is unverified, suspended or being deleted get the same `401` after the same statements and one Argon2id check with the same parameters. The audit entry has the reason. Measured on 2026-12-25 on the development machine with 300 requests of each kind in random order: median 27.71 ms (unknown email), 27.72 (wrong password), 27.56 (unverified) and 27.83 (suspended, right password), with half of the requests of one kind spread over about 3 ms.
 
@@ -944,8 +944,11 @@ sequenceDiagram
     X->>API: POST …/messages to the 1-1 conversation with V
     API->>API: before_persist (1-1 only): IBlockQuery and the state of V's account
     API-->>X: 422 conversation.cannot_send (the same for every reason)
-    AD->>API: GET /v1/admin/reports?status=open (amr contains otp)
-    AD->>API: POST /v1/admin/reports/{id}/resolve {status: actioned, action: user_locked}
+    AD->>API: GET /v1/admin/reports?status=open (amr contains otp): people and numbers, no content
+    AD->>API: GET /v1/admin/reports/{id}: reported message and note
+    API->>PG: audit admin.report.opened
+    AD->>API: POST /v1/auth/mfa/verify {code}, when the last code is older than 10 minutes
+    AD->>API: POST /v1/admin/reports/resolve {report_ids, status: actioned, action: user_locked}
     API->>PG: users.locked; revoke X's sessions; audit admin.user.locked; outbox user.locked, report.resolved
     Note over X: All of X's connections close with 4003 (≤ 5 s)
 ```
@@ -958,6 +961,18 @@ sequenceDiagram
 - Blocking a stranger also takes their request out of the list. Unblocking does not bring it back, and does not deliver what was refused.
 
 **Reports** (`BR-023`; STORY-0902 and STORY-0907): the limit is counted in `trust.reports` over the last 24 hours and not with the token bucket, so it survives a restart of Valkey, and `Retry-After` is the moment at which the oldest of the 20 no longer counts. Without `message_id` the snapshot is empty. Report and block are two requests: when only the report succeeds, the client says so and offers to block again. An `Idempotency-Key` makes sure that trying again after a lost answer reports once.
+
+**Pictures as evidence** (`BR-023`; STORY-0902, decided by the EM/PO on 2027-01-02): after `report.created` the worker copies the processed pictures of the reported message, at most 10, to `evidence/{report_id}/` in the bucket `media`. So the deletion of files after a recall stays as it is, and the copy survives it. Repeating the copy is harmless. A message that is recalled within the seconds before the copy has no picture any more, and the administration says so. The copies are deleted 30 days after the report was closed; reopening it stops that while it is open.
+
+**Handling reports** (`FR-093`; STORY-0904, decided by the EM/PO on 2027-01-02):
+
+- **The list has no content**, so that what nobody has opened never leaves the server. A report, the messages before it, each group of messages of people not involved and each picture are requests of their own, each audited (`admin.report.opened`, `admin.report.context_opened`, `admin.report.picture_opened`).
+- **One decision for several reports** names their IDs; all are of one person. In one transaction the rows are locked and decided, or, when one of them is not `open` any more, nothing happens and the answer is `409` with who decided what. A report that came meanwhile is not in the list and stays open. `message_removed` and `user_locked` happen with the decision, never without it.
+- **Order of the queue:** people with an `illegal` report first, then by the oldest open report.
+- **Own reports:** everything about a report whose target is the caller answers `404`; the list only says that there is one.
+- **Email to administrators:** a consumer of `report.created` sends the number of people waiting and a link, at most one email per hour (`ASSUMPTION`). Reports during that hour are in the next one.
+
+**The second factor of administrators** (`BR-027`, ADR-0013): `grant-admin` of `ChatCore.Host` prints a link with a token that works once within 1 hour; only its hash is stored. Whoever opens it is signed in with their password and sets up the codes with this token. `platform_role` becomes `admin` in the same transaction in which the first code is confirmed, and the owner gets an email. The same command for an administrator without a phone removes the old secret and ends all sessions. The session stores when the last code was entered (`sessions.otp_at`) and when the administration was used last (`sessions.admin_seen_at`), and the admin endpoints read both there, not in the access token. A code works once: the account stores the last time step that was accepted (RFC 6238 §5.2). After 5 wrong codes in a row the account waits for 15 minutes (`ASSUMPTION`) on that device, with the limits of F01.
 
 ## Recommendations & future extensions
 

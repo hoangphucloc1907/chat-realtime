@@ -193,6 +193,8 @@ paths:
       tags: [auth]
       operationId: loginMfa
       summary: Complete sign-in with a TOTP code
+      description: |
+        `401`: the `mfa_token` is older than 5 minutes, so the password is needed again. `422` `mfa.code_invalid`, `mfa.code_used` (each code works once). `429` after 5 wrong codes in a row.
       security: []
       requestBody:
         required: true
@@ -204,6 +206,23 @@ paths:
           description: Success
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/auth/mfa/verify:
+    post:
+      tags: [auth]
+      operationId: verifyMfa
+      summary: Enter a new code in a session that exists (BR-027, RV-019)
+      description: The administration is open again, and decisions are possible for 10 minutes. The errors are those of `/v1/auth/login/mfa`. `404` for accounts without a second factor.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+      responses:
+        '204': { description: Accepted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/auth/refresh:
     post:
@@ -516,7 +535,12 @@ paths:
       tags: [me]
       operationId: setupTotp
       summary: Start TOTP enrolment (mandatory for administrators, BR-027)
+      description: The token is in the link that `grant-admin` has printed on the server. It can start the enrolment again until the first code is confirmed. `410` when it was used or is older than 1 hour.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [setup_token], properties: { setup_token: { type: string, maxLength: 128 } } } } }
       responses:
+        '410': { $ref: '#/components/responses/TokenExpired' }
         '200':
           description: Secret and otpauth URI to scan
           content: { application/json: { schema: { type: object, required: [otpauth_uri], properties: { otpauth_uri: { type: string } } } } }
@@ -524,11 +548,14 @@ paths:
     post:
       tags: [me]
       operationId: confirmTotp
+      summary: Confirm the first code; from then on the account is an administrator
+      description: The client refreshes its access token afterwards, which then has `otp` in `amr`.
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+        content: { application/json: { schema: { type: object, required: [setup_token, code], properties: { setup_token: { type: string, maxLength: 128 }, code: { type: string, pattern: '^[0-9]{6}$' } } } } }
       responses:
         '204': { description: TOTP enabled }
+        '410': { $ref: '#/components/responses/TokenExpired' }
         '422': { $ref: '#/components/responses/BusinessRuleViolation' }
 
   /v1/me/blocks:
@@ -1335,7 +1362,10 @@ paths:
     get:
       tags: [admin]
       operationId: adminListReports
-      summary: Report queue (FR-093); requires an amr claim containing otp
+      summary: Report queue (FR-093), without content
+      description: |
+        While `open`, one entry for each reported person: those with an `illegal` report first, then the oldest. Otherwise one entry for each decision, newest first.
+        All endpoints below `/v1/admin` answer `403` with `admin.locked` when no code was entered in this session within 24 hours or the administration was not used for 1 hour (BR-027); the writing ones with `admin.code_required` when the last code is older than 10 minutes. `POST /v1/auth/mfa/verify` helps in both cases.
       security: [{ bearerAuth: [admin] }]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [open, actioned, dismissed], default: open } }
@@ -1343,39 +1373,114 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Reports
+          description: Reported people, or decisions
           content:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, open_people, own_reports]
                 properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+                  items: { type: array, items: { $ref: '#/components/schemas/ReportGroup' } }
+                  open_people: { type: integer, description: 'How many people are waiting, without the caller' }
+                  own_reports: { type: boolean, description: 'There is an open report about the caller, which somebody else has to handle' }
                   next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /v1/admin/reports/{report_id}/resolve:
-    post:
+  /v1/admin/reports/{report_id}:
+    get:
       tags: [admin]
-      operationId: adminResolveReport
+      operationId: adminGetReport
+      summary: One report with the reported message (FR-093); audited
+      description: The messages before it are not in the answer (RV-020). `404` also for a report about the caller.
       security: [{ bearerAuth: [admin] }]
       parameters:
         - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '200': { description: The report, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/{report_id}/context:
+    get:
+      tags: [admin]
+      operationId: adminGetReportContext
+      summary: The messages before the reported one (BR-023); audited
+      description: |
+        Without `from_seq` and `to_seq` all of them, but those of people who are neither reported nor reporting have no content. With both, only the messages of such people in that range, with content.
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: from_seq, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: to_seq, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Oldest first, at most 20
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ReportedMessage' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/{report_id}/pictures/{attachment_id}:
+    get:
+      tags: [admin]
+      operationId: adminGetReportPicture
+      summary: Link to the copy of a reported picture (BR-023); audited
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: attachment_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '200':
+          description: Works for 5 minutes
+          content: { application/json: { schema: { type: object, required: [url, expires_at], properties: { url: { type: string, format: uri }, expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/resolve:
+    post:
+      tags: [admin]
+      operationId: adminResolveReports
+      summary: Decide reports about one person together (FR-093); audited
+      description: |
+        All or nothing. `409` `report.already_handled`: another administrator was faster with at least one of them; the decision is in the details and nothing was recorded. `message_removed` removes the reported messages of these reports (BR-011); `user_locked` suspends the account as `/v1/admin/users/{user_id}/lock` does and needs `note`, which is the reason. `422` `report.different_people`; `report.target_is_admin` for `user_locked`; `report.nothing_to_remove` for `message_removed`.
+      security: [{ bearerAuth: [admin] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [status, action]
+              required: [report_ids, status, action]
               properties:
+                report_ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
                 status: { type: string, enum: [actioned, dismissed] }
                 action: { type: string, enum: [none, message_removed, user_locked] }
                 note: { type: string, maxLength: 1000 }
       responses:
-        '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+        '200': { description: Decided, content: { application/json: { schema: { $ref: '#/components/schemas/ReportGroup' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Already handled
+          content: { application/problem+json: { schema: { allOf: [{ $ref: '#/components/schemas/Problem' }, { type: object, properties: { decision: { $ref: '#/components/schemas/ReportGroup' } } }] } } }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/admin/reports/reopen:
+    post:
+      tags: [admin]
+      operationId: adminReopenReports
+      summary: Take a decision back (FR-093); audited
+      description: The reports of this decision are `open` again, and a suspension that came with it is lifted. `422` `report.message_removed`, because that cannot be undone. Reports that are open already stay so.
+      security: [{ bearerAuth: [admin] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [decision_id], properties: { decision_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } }
+      responses:
+        '204': { description: Open again }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
 
   /v1/admin/users/{user_id}/lock:
     post:
@@ -1538,22 +1643,72 @@ components:
         due_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
         completed_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
         download_url: { type: ['string', 'null'], format: uri }
+    ReportGroup:
+      type: object
+      description: The open reports about one person, or those that were decided together; no content
+      required: [target_user, target_is_admin, target_locked, earlier_violations, reporters, reports]
+      properties:
+        target_user: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
+        target_is_admin: { type: boolean }
+        target_locked: { type: boolean }
+        earlier_violations: { type: integer, description: 'Earlier decisions with the status `actioned`' }
+        reporters: { type: integer, description: 'From how many people the reports are' }
+        reports:
+          type: array
+          items:
+            type: object
+            required: [id, reason, in_group, has_message, earlier_messages, created_at]
+            properties:
+              id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+              reason: { type: string, enum: [spam, harassment, illegal, other] }
+              in_group: { type: ['boolean', 'null'], description: 'null without a message' }
+              has_message: { type: boolean }
+              earlier_messages: { type: integer, minimum: 0, maximum: 20 }
+              created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        decision:
+          type: object
+          description: Missing while the reports are open
+          required: [id, status, action, handled_by, handled_at]
+          properties:
+            id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+            status: { type: string, enum: [actioned, dismissed] }
+            action: { type: string, enum: [none, message_removed, user_locked] }
+            note: { type: ['string', 'null'] }
+            handled_by: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
+            handled_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
     Report:
       type: object
-      required: [id, reason, status, target_user, created_at]
+      required: [id, reason, status, created_at]
       properties:
         id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
         reason: { type: string, enum: [spam, harassment, illegal, other] }
-        note: { type: ['string', 'null'] }
+        note: { type: ['string', 'null'], description: 'What the reporter wrote' }
         status: { type: string, enum: [open, actioned, dismissed] }
-        action: { type: ['string', 'null'], enum: [none, message_removed, user_locked, null] }
-        target_user: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
-        snapshot:
-          type: array
-          description: Reported message and ≤ 20 preceding messages (BR-023)
-          items: { $ref: './schemas/message.schema.json#/$defs/Message' }
+        message: { oneOf: [{ $ref: '#/components/schemas/ReportedMessage' }, { type: 'null' }], description: 'null when no message was reported' }
         created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
-        handled_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
+    ReportedMessage:
+      type: object
+      description: A message as it was at the time of the report. Nobody but the reported person is named (RV-020)
+      required: [seq, author, created_at]
+      properties:
+        seq: { type: integer }
+        author: { type: string, enum: [target, reporter, other] }
+        text: { type: ['string', 'null'], description: 'Text or caption; missing when the content was left out' }
+        attachments:
+          type: array
+          description: Missing when the content was left out
+          items:
+            type: object
+            required: [id, kind, available]
+            properties:
+              id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+              kind: { type: string, enum: [picture, file] }
+              name: { type: ['string', 'null'], description: 'Of a file' }
+              width: { type: ['integer', 'null'] }
+              height: { type: ['integer', 'null'] }
+              available: { type: boolean, description: 'There is a copy to look at: only for pictures of the reported message' }
+        recalled_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }], description: 'The sender has recalled the message since' }
+        created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
 
   responses:
     ValidationError:
