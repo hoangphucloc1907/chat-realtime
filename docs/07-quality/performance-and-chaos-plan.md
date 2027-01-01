@@ -29,7 +29,7 @@ related:
 
 | Command | What it measures |
 |---|---|
-| `node tests/Load/load.mjs start` | Builds and starts the environment: two `api`, two gateways, one worker, metrics every 5 s |
+| `node tests/Load/load.mjs start` | Builds and starts the environment: two `api`, two gateways, one worker, metrics every 5 s, 2 GB for Valkey instead of 512 MB, because a series of runs fills that |
 | `node tests/Load/load.mjs run --seconds 1800` | `QS-001`, `QS-002` and `QS-019` together: 1,000 connections, 100 messages/second, 100 people with two devices |
 | `node tests/Load/load.mjs run --hot --seconds 300` | `QS-010`: the same and a group of 500 people with 20 messages/second |
 | `node tests/Load/load.mjs run --slow same --seconds 90`, and with `--all-read` for the comparison | `QS-011` under the load of `QS-001`: 50 further devices that hardly read |

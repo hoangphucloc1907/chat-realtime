@@ -73,6 +73,16 @@ internal sealed class TestHost : WebApplicationFactory<Program>
         }
     }
 
+    /// <summary>For a test that starts the program as a process of its own, with the same settings.</summary>
+    public void CopySettingsTo(IDictionary<string, string?> environment)
+    {
+        environment["DOTNET_ENVIRONMENT"] = _environment;
+        foreach (var (key, value) in _settings)
+        {
+            environment[key.Replace(":", "__", StringComparison.Ordinal)] = value;
+        }
+    }
+
     public void WriteSecret(string name, string value) => File.WriteAllText(Path.Combine(_secrets, name), value);
 
     public void DeleteSecret(string name) => File.Delete(Path.Combine(_secrets, name));

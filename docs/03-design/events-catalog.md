@@ -85,7 +85,7 @@ related:
 
 - Only `message.created.v1` and `message.edited.v1` carry message content; consumers MUST NOT write content to logs, traces or metrics (`NFR-030`).
 - Events contain no emails, passwords or tokens.
-- Event streams are kept for 7 days; after an account is deleted, old events containing the `user_id` expire with the stream (ADR-0022).
+- An event stays on its stream for 24 hours once every consumer has confirmed it, and for 7 days at most (ADR-0032); after an account is deleted, old events containing the `user_id` expire with the stream (ADR-0022).
 - Phase 2: AI consumers MUST implement `IPersonalDataHandler` for derived data.
 
 ## 5. Example

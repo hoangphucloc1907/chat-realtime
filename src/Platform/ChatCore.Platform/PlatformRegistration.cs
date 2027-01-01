@@ -161,6 +161,7 @@ public static class PlatformRegistration
         services.AddValidatedOptions<EventsOptions>(EventsOptions.Section);
         services.AddSingleton<ConsumerMetrics>();
         services.AddSingleton<ProcessedEvents>();
+        services.AddSingleton<EventStreamTrimmer>();
     }
 
     private static void AddRateLimiting(this IServiceCollection services)

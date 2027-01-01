@@ -33,11 +33,20 @@ app.UsePlatform();
 if (args is ["replay-outbox", var from, var until])
 {
     // RB-06: `replay-outbox 2026-12-25T10:00:00Z 2026-12-25T10:20:00Z` with the settings of the worker role.
-    var replayed = await app.Services.GetRequiredService<OutboxReplay>().RunAsync(
-        DateTimeOffset.Parse(from, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
-        DateTimeOffset.Parse(until, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
-        CancellationToken.None);
-    Console.WriteLine($"{replayed} events will be published again.");
+    try
+    {
+        var replayed = await app.Services.GetRequiredService<OutboxReplay>().RunAsync(
+            DateTimeOffset.Parse(from, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+            DateTimeOffset.Parse(until, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+            CancellationToken.None);
+        Console.WriteLine($"{replayed} events will be published again.");
+    }
+    catch (OutboxReplayRefusedException refused)
+    {
+        await Console.Error.WriteLineAsync(refused.Message);
+        Environment.ExitCode = 1;
+    }
+
     return;
 }
 

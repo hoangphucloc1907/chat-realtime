@@ -98,6 +98,9 @@ public sealed class Recorder
 
     public TimeSpan Delay { get; set; }
 
+    /// <summary>For consumers that are not equally fast; otherwise <see cref="Delay"/>.</summary>
+    public Func<string, TimeSpan>? DelayOf { get; set; }
+
     public Func<string, CloudEvent<JsonElement>, bool> Fails { get; set; } = (_, _) => false;
 
     public IReadOnlyCollection<(string Consumer, CloudEvent<JsonElement> Event)> Handled => _handled;
@@ -123,7 +126,7 @@ public sealed class RecordingConsumer(string name, Recorder recorder) : IEventCo
 {
     public async Task HandleAsync(CloudEvent<JsonElement> received, CancellationToken cancellationToken)
     {
-        await Task.Delay(recorder.Delay, cancellationToken);
+        await Task.Delay(recorder.DelayOf?.Invoke(name) ?? recorder.Delay, cancellationToken);
         recorder.Handle(name, received);
     }
 }
