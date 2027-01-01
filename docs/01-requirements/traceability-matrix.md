@@ -45,7 +45,7 @@ related:
 | FR-025 | Change roles | M | F18 | STORY-0204, STORY-0211 | AT-FR025, E2E-UJ03 |
 | FR-026 | Edit group details | S | — | STORY-0005, STORY-0206 | AT-FR026 |
 | FR-027 | Conversation list | M | F05 | STORY-0205, STORY-0315 | AT-FR027, E2E-UJ02, E2E-UJ04 |
-| FR-028 | Mute a conversation | S | — | STORY-0207 | AT-FR028, E2E-UJ06 |
+| FR-028 | Mute a conversation | S | — | STORY-0212 | AT-FR028, E2E-UJ06 |
 | FR-029 | Pin a conversation | S | — | STORY-0207 | AT-FR029 |
 | FR-030 | Archive a conversation | S | — | STORY-0207 | AT-FR030 |
 | FR-031 | Message requests from strangers | S | — | STORY-0208 | AT-FR031 |
@@ -71,7 +71,7 @@ related:
 | FR-072 | Catch-up after losing the connection | M | F05, F11, F12 | STORY-0404 | AT-FR072, E2E-UJ04 |
 | FR-080 | Enable Web Push | M | F10 | STORY-0801 | AT-FR080, E2E-UJ06 |
 | FR-081 | Push when offline, with grouping | M | F10 | STORY-0802, STORY-0803 | AT-FR081, E2E-UJ06 |
-| FR-082 | Respect notification settings | M | F10 | STORY-0802, STORY-0803 | AT-FR082, E2E-UJ06 |
+| FR-082 | Respect notification settings | M | F10 | STORY-0212, STORY-0802, STORY-0803 | AT-FR082, E2E-UJ06 |
 | FR-090 | Block a user | M | F19 | STORY-0901 | AT-FR090, E2E-UJ07 |
 | FR-091 | Report | M | F19 | STORY-0902 | AT-FR091, E2E-UJ07 |
 | FR-092 | Prevent spam with rate limits | M | F19 | STORY-0107, STORY-0903 | AT-FR092 |
