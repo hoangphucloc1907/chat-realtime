@@ -239,7 +239,7 @@ Realtime is lost; **sending and reading messages over REST still works** (`NFR-0
 ### Resolution
 
 1. Container stopped → `docker compose up -d valkey`. Corrupted AOF → run `valkey-check-aof --fix` on a copy of the AOF file first, then start.
-2. Out of memory (`used_memory` at `maxmemory`; writes answer `OOM command not allowed`) → messages are still stored and events wait in the outbox, but nothing arrives live and nobody can connect. Trying it in STORY-0316 showed that publishing, consumers and new messages go on by themselves once there is room.
+2. Out of memory (`used_memory` at `maxmemory`; writes answer `OOM command not allowed`) → messages are still stored and events wait in the outbox, but nothing arrives live and nobody can connect. **Sessions that end meanwhile** (sign-out, password change) stay usable over REST until there is room again, or until their access token expires (15 minutes at most), because the list of ended sessions cannot be written but still answers. Trying it in STORY-0316 showed that publishing, consumers and new messages go on by themselves once there is room.
    - Make room at once: `CONFIG SET maxmemory 1gb`, if the host has the memory. It lasts until Valkey restarts.
    - Find the cause: `XLEN events:messaging`, and `XINFO GROUPS events:messaging` for a group with a high `lag` or `pending`. Such a group holds events back for up to 7 days (ADR-0032). If its consumer is broken or off, repair it or switch it on. If it will never be used again: `XGROUP DESTROY events:messaging <group>`; events that all the others have confirmed then go within seconds, as soon as they are older than 24 hours.
    - Otherwise check for long gateway streams (`XLEN rt:gw:*`) and delete those of dead gateways (`DEL rt:gw:<old id>`).
