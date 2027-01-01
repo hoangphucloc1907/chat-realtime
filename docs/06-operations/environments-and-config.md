@@ -146,12 +146,12 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `accounts.profile` | on (`appsettings.json`) | FR-006; off: `PATCH /v1/me` and `PUT /v1/me/username` answer `404`; the profile can still be read |
 | `accounts.registration` | on (`appsettings.json`) | FR-001; off: `POST /v1/auth/register` answers `404`, so nobody can ask for another verification link either; links already sent keep working. Switch off when junk accounts appear (TH-07) |
 | `accounts.sign_in` | on (`appsettings.json`) | FR-003; off: `POST /v1/auth/login` answers `404`; sessions that exist go on, and refresh and sign-out keep working |
-| `analytics.consumer` | on (`appsettings.json`) | `KPI-01`; read at startup of the worker. Off: events wait on the stream, and those older than 7 days are missing in the metric when it is switched on again |
+| `analytics.consumer` | on (`appsettings.json`) | `KPI-01`; read at startup of the worker. Off: events wait on the stream for 7 days if the consumer has run before, otherwise for 24 hours (ADR-0032), and take memory in Valkey; older ones are missing in the metric when it is switched on again |
 | `conversations.add_members` | on (`appsettings.json`) | FR-023; off: `POST …/members` answers `404`. Removing and leaving have no flag: people must always be able to get out. Switch off when groups are used for unwanted invitations (until blocking, STORY-0901) |
 | `conversations.change_roles` | on (`appsettings.json`) | FR-025; off: `PATCH …/members/{user_id}` answers `404` for `admin` and `member`. The ownership can still be transferred, because an owner with other members cannot leave without it (`BR-007`) |
 | `conversations.create_direct` | on (`appsettings.json`) | FR-021; off: `POST /v1/conversations/direct` answers `404` for a new conversation and still opens those that exist. Switch off when strangers are bothered (until blocking, STORY-0901) |
 | `messaging.attachments` | on (`appsettings.json`) | FR-043, FR-044; off: messages of the types `media` and `file` are refused like an unknown type. Those already sent stay |
-| `messaging.fanout_repair` | on (`appsettings.json`) | FM-04; read at startup of the worker. Off: a message that the api could not hand to the gateways is seen only with the next one or the next sync; its event waits on the stream |
+| `messaging.fanout_repair` | on (`appsettings.json`) | FM-04; read at startup of the worker. Off: a message that the api could not hand to the gateways is seen only with the next one or the next sync; its event waits on the stream, for 7 days at most |
 | `messaging.receipts` | on (`appsettings.json`) | FR-060, FR-071; read at startup, so all roles have to restart. Off: `POST …/read`, `GET …/receipts` and `GET …/messages/{id}/receipts` answer `404`, the gateway ignores `ack_delivered` and `mark_read` and does not offer `receipts.v1`, and the worker leaves the reports on the stream. Pointers then move only by sending, so unread counts grow |
 | `users.lookup` | on (`appsettings.json`) | FR-020; off: `GET /v1/users/lookup` answers `404` for everybody. Switch off when usernames are being tried out (TH-11) |
 | `messages.edit`, `messages.recall`, `messages.reactions`, `messages.reply` | on when done | FR-045–048 |
@@ -163,7 +163,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `members.non_user` | **off** (on in tests only) | Bots/agents (extensibility §2.5) |
 | `media.downloads` | on (`appsettings.json`) | FR-044; off: `POST /v1/attachments/links` and `GET /v1/attachments/{id}/download` answer `404`, so nobody can open a file; links already given out work until they expire. Switch off when malicious files are being spread (TH-06) |
 | `media.malware_scan` | off | `OQ-015` |
-| `media.processing` | on (`appsettings.json`) | FR-043; read at startup of the worker. Off: uploaded files stay `uploaded` and wait on the stream; those older than 7 days are not processed any more when it is switched on again |
+| `media.processing` | on (`appsettings.json`) | FR-043; read at startup of the worker. Off: uploaded files stay `uploaded` and wait on the stream for 7 days if the consumer has run before, otherwise for 24 hours (ADR-0032); older ones are not processed any more when it is switched on again |
 | `media.uploads` | on (`appsettings.json`) | FR-043, FR-044; off: `POST /v1/attachments` and `…/complete` answer `404` |
 | `push.preview_default` | on | BR-020 |
 

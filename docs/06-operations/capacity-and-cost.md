@@ -32,7 +32,7 @@ The model is in [quality-attributes.md §1](../01-requirements/quality-attribute
 | PostgreSQL transactions/second | 2,300 (measured; the estimate was 150) | Most of them from the consumers, each of which commits for every event |
 | Redis/Valkey commands/second | 8,300 (measured; the estimate was 1,500) | Fan-out, registry, rate limits, heartbeat; 19,200 with the group of `QS-010` |
 | DB growth/year | ~31 GB, calculated: 120,000 messages a day, 700 bytes each (measured, 120 characters, with indexes) | Messages + indexes. In addition 1,775 bytes for each message of the last days: outbox and what consumers have handled |
-| Event stream in Valkey | ~1 GB, calculated: 7 days, 1,212 bytes for each message (measured) | **More than the limit in section 2.** Decision for the EM/PO: finding 3 of the report |
+| Event stream in Valkey | ~145 MB, calculated: 24 hours, 1,212 bytes for each message (measured) | ADR-0032. Up to 7 days, ~1 GB (calculated), while a consumer stands still: the limit in section 2 is then reached after about 3 days |
 | File growth/day | ~3 GB | `W-MEDIA` |
 
 ## 2. Demo profile: host size
@@ -42,7 +42,7 @@ Measured with 1,000 connections and 100 messages/second for 30 minutes. One core
 | Service | CPU, mean (highest), in cores | Memory, highest | Memory limit (`ASSUMPTION`) |
 |---|---|---|---|
 | `postgres` | 0.63 (1.77) | 494 MiB | 1.5 GB |
-| `valkey` | 0.35 (1.36) | 375 MiB, growing with the event stream | 512 MB: **too little for 7 days**, see section 1 |
+| `valkey` | 0.35 (1.36) | 375 MiB, growing with the event stream | 512 MB (`maxmemory` in `deploy/valkey/valkey.conf`). It counts the data; while the append-only file is rewritten the process needs more, and there is no limit for the container. Load tests use 2 GB |
 | `api` ×2 | 1.08 (1.54) | 2 × 137 MiB | 2 × 384 MB |
 | `gateway` ×2 | 0.58 (2.14) | 427 MiB together; 106 to 122 KiB for each idle connection | 2 × 384 MB |
 | `worker` | 1.10 (2.59) | 173 MiB | 384 MB |
