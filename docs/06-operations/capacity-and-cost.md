@@ -28,11 +28,11 @@ The model is in [quality-attributes.md §1](../01-requirements/quality-attribute
 |---|---|---|
 | Concurrent WebSocket connections | 1,000 | `W-CCU` |
 | Peak messages/second (load test) | 100 | `W-LOAD` |
-| Delivered frames/second | 461 (measured, only messages) | 100 × `W-FANOUT` would be 400; with the group of `QS-010` 4,190 |
-| PostgreSQL transactions/second | 2,280 (measured; the estimate was 150) | Most of them from the consumers, each of which commits for every event |
-| Redis/Valkey commands/second | 7,140 (measured; the estimate was 1,500) | Fan-out, registry, rate limits, heartbeat; 18,000 with the group of `QS-010` |
-| DB growth/year | ~31 GB, calculated: 120,000 messages a day, 700 bytes each (measured, 120 characters, with indexes) | Messages + indexes. In addition 1,715 bytes for each message of the last days: outbox and what consumers have handled |
-| Event stream in Valkey | ~1 GB, calculated: 7 days, 1,212 bytes for each message (measured) | **More than the limit in section 2.** Decision for the EM/PO: finding 4 of the report |
+| Delivered frames/second | 471 (measured, only messages) | 100 × `W-FANOUT` would be 400; with the group of `QS-010` 4,460 |
+| PostgreSQL transactions/second | 2,300 (measured; the estimate was 150) | Most of them from the consumers, each of which commits for every event |
+| Redis/Valkey commands/second | 8,300 (measured; the estimate was 1,500) | Fan-out, registry, rate limits, heartbeat; 19,200 with the group of `QS-010` |
+| DB growth/year | ~31 GB, calculated: 120,000 messages a day, 700 bytes each (measured, 120 characters, with indexes) | Messages + indexes. In addition 1,775 bytes for each message of the last days: outbox and what consumers have handled |
+| Event stream in Valkey | ~1 GB, calculated: 7 days, 1,212 bytes for each message (measured) | **More than the limit in section 2.** Decision for the EM/PO: finding 3 of the report |
 | File growth/day | ~3 GB | `W-MEDIA` |
 
 ## 2. Demo profile: host size
@@ -41,16 +41,16 @@ Measured with 1,000 connections and 100 messages/second for 30 minutes. One core
 
 | Service | CPU, mean (highest), in cores | Memory, highest | Memory limit (`ASSUMPTION`) |
 |---|---|---|---|
-| `postgres` | 0.76 (1.69) | 497 MiB | 1.5 GB |
-| `valkey` | 0.37 (1.41) | 387 MiB, growing with the event stream | 512 MB: **too little for 7 days**, see section 1 |
-| `api` ×2 | 1.20 (1.94) | 2 × 142 MiB | 2 × 384 MB |
-| `gateway` ×2 | 0.52 (2.00) | 440 MiB together; about 120 KiB for each idle connection | 2 × 384 MB |
-| `worker` | 1.18 (2.47) | 165 MiB | 384 MB |
-| `traefik` | 0.29 (0.55) | 279 MiB | 600 MB with `objectstore` and `mailpit`, which were not measured |
-| `lgtm` | 0.46 (3.57) | 3.9 GiB | 1.5 GB: it used more without a limit |
-| **Total** | **4.8** | **5.8 GiB** | **~6 GB** |
+| `postgres` | 0.63 (1.77) | 494 MiB | 1.5 GB |
+| `valkey` | 0.35 (1.36) | 375 MiB, growing with the event stream | 512 MB: **too little for 7 days**, see section 1 |
+| `api` ×2 | 1.08 (1.54) | 2 × 137 MiB | 2 × 384 MB |
+| `gateway` ×2 | 0.58 (2.14) | 427 MiB together; 106 to 122 KiB for each idle connection | 2 × 384 MB |
+| `worker` | 1.10 (2.59) | 173 MiB | 384 MB |
+| `traefik` | 0.29 (0.50) | 251 MiB | 600 MB with `objectstore` and `mailpit`, which were not measured |
+| `lgtm` | 0.38 (3.73) | 3.6 GiB | 1.5 GB: it used more without a limit |
+| **Total** | **4.4** | **5.5 GiB** | **~6 GB** |
 
-Minimum host: **4 vCPU, 8 GB RAM, 60 GB SSD** (`ASSUMPTION`). The measurement needed 4.8 cores of a fast notebook at the full load of the test, which is twice the daily peak; so 4 vCPU are tight for the test itself. A modern personal computer or a free 4-core/24 GB ARM VM (if obtainable) both qualify. k6 with 1,000 connections runs on another machine in the same network, or on the same machine if CPU is to spare.
+Minimum host: **4 vCPU, 8 GB RAM, 60 GB SSD** (`ASSUMPTION`). The measurement needed 4.4 cores of a fast notebook at the full load of the test, which is twice the daily peak; so 4 vCPU are tight for the test itself. A modern personal computer or a free 4-core/24 GB ARM VM (if obtainable) both qualify. k6 with 1,000 connections runs on another machine in the same network, or on the same machine if CPU is to spare.
 
 **Scaling limit of the demo profile:** one host; the stretch target of 10,000 connections (`QS-002`) may need an hourly VPS for that test round (ADR-0023 option D).
 

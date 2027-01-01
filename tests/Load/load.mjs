@@ -296,7 +296,7 @@ async function makeConversations(people, online, isHot) {
       for (const peer of some(3, user))
         work.push(() => call({ user, device: randomUUID() }, '/v1/conversations/direct', { user_id: peer }));
   }
-  else if (groups < SMALL_GROUPS + LARGE_GROUPS.length || directs < online.length * 2)
+  else if (groups < SMALL_GROUPS + LARGE_GROUPS.length || directs < online.length * 1.9) // Some pairs are chosen twice.
     throw new Error('An earlier run has not made all conversations: start the environment again without its volumes');
   if (isHot && hot === 0) work.push(group('load-hot', HOT_GROUP.people, online[Math.floor(online.length / 2)]));
   const next = async () => {
