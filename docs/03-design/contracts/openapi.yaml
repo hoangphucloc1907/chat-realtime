@@ -535,6 +535,8 @@ paths:
     get:
       tags: [trust]
       operationId: listBlocks
+      summary: People I have blocked (FR-090)
+      description: The client collapses their messages in groups by this list. Newest block first; not paged.
       responses:
         '200':
           description: People I have blocked
@@ -546,12 +548,15 @@ paths:
       tags: [trust]
       operationId: blockUser
       summary: Block a user (FR-090); idempotent
+      description: Takes effect at once; the other person is not told (BR-018). A request of theirs leaves the list of requests. Nobody can block themselves (INV-50), which is a `404` like an unknown person.
       responses:
         '204': { description: Blocked }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       tags: [trust]
       operationId: unblockUser
+      summary: Unblock a user (FR-090); idempotent
+      description: What was refused meanwhile is not delivered later.
       responses:
         '204': { description: Unblocked }
 
@@ -734,6 +739,7 @@ paths:
       tags: [conversations]
       operationId: respondMessageRequest
       summary: Accept or decline a message request (FR-031)
+      description: Only for the recipient. Writing to the sender accepts as well. The sender learns of the acceptance through `conversation.updated`, and never that the request was declined (BR-019). Repeating it changes nothing.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [accept, decline] } } } } }
@@ -902,6 +908,8 @@ paths:
       tags: [messages]
       operationId: sendMessage
       summary: Send a message (FR-040, 043, 044, 045); the response is the ACK after durable storage (ADR-0008)
+      description: |
+        `422` in a 1-1: `conversation.cannot_send`, the same for every reason that lies with the other person, so that a block is not told (BR-018); `conversation.request_limit` when 3 messages wait for the first acceptance (BR-019).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: './schemas/message.schema.json#/$defs/MessageDraft' } } }
@@ -1300,6 +1308,9 @@ paths:
       tags: [trust]
       operationId: createReport
       summary: Report a message or user (FR-091, BR-023)
+      description: |
+        With `message_id`, which needs `conversation_id`, the message and up to 20 before it are captured, as far as the caller may read them; `404` if the caller may not read the message or `target_user_id` has not written it. Without `message_id` no messages are captured.
+        `429` after 20 reports within 24 hours; `Retry-After` says when the next one is possible.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true

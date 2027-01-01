@@ -151,12 +151,14 @@ Recall is not a `status` value; it is the `deleted_at` attribute, applicable to 
 
 ```mermaid
 stateDiagram-v2
-    [*] --> none: prior shared conversation or feature off
-    [*] --> pending: first message from a stranger
-    pending --> accepted: recipient accepts
+    [*] --> none: the conversation had messages already, or the feature is off
+    [*] --> pending: first message, for its recipient
+    pending --> accepted: recipient accepts or writes
     pending --> declined: recipient declines
-    declined --> pending: sender sends again after 30 days
+    declined --> accepted: recipient writes
 ```
+
+Only the row of the recipient changes; the sender keeps `none`. A shared group changes nothing (`BR-019`). There is no way back from `declined` to `pending`: new attempts after a time would tell the sender that they were declined, and would exceed the 3 messages (EM/PO, 2027-01-01).
 
 ### 4.4. Main behaviour (commands)
 
@@ -197,7 +199,7 @@ stateDiagram-v2
 | ID | Invariant |
 |---|---|
 | `INV-30` | An attachment is attached to at most one message (`conversation_id`, `message_seq`) |
-| `INV-31` | Download right = right to read the message it is attached to (`INV-13`); an unattached attachment can be read only by its uploader. **Addition for profile pictures (STORY-0703, proposed by the EM/PO on 2027-01-01):** whoever may see a person, because they share a conversation or find them by their exact username, may read that person's *current* picture. An earlier picture can no longer be read by others. One place decides it (`FileRights`), so that blocking (STORY-0901) changes only that |
+| `INV-31` | Download right = right to read the message it is attached to (`INV-13`); an unattached attachment can be read only by its uploader. **Addition for profile pictures (STORY-0703, proposed by the EM/PO on 2027-01-01):** whoever may see a person, because they share a conversation or find them by their exact username, may read that person's *current* picture. An earlier picture can no longer be read by others. One place decides it (`FileRights`), so that blocking (STORY-0901) would change only that. Blocking leaves it as it is: a picture that disappears would tell the block (`BR-018`; EM/PO, 2027-01-01) |
 | `INV-32` | Only when `detected_mime` is on the allowlist (`BR-012`) can it move to `uploaded` |
 
 ## 6. Notification, Presence, Trust & Safety, Search, Analytics
@@ -206,7 +208,7 @@ stateDiagram-v2
 |---|---|---|
 | Notification | `PushSubscription` (per device); `NotificationState` (time of the latest push per user + conversation, for grouping) | `INV-40`: the endpoint belongs to the allowed host list (`FR-080`). `INV-41`: at most 1 push per 10 s per user per conversation (`BR-020`) |
 | Presence | No durable aggregate; TTL state in Redis/Valkey; durable `LastSeen` | `INV-45`: a person who hides their status is not published and cannot subscribe to others |
-| Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window |
+| Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window; without a message the snapshot is empty (`BR-023`) |
 | Search | Read-only projection of messages | `INV-55`: results are always filtered by `INV-13` at query time |
 | Analytics | Projection of messages without content: who wrote in which conversation on which day | None; the result does not depend on the order or the repetition of events |
 
