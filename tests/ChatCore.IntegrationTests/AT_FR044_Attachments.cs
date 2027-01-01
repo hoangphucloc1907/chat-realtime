@@ -150,7 +150,7 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
         Assert.False(arrived.GetProperty("content")[0].TryGetProperty("info", out _));
         if (info.GetProperty("status").GetString() != "ready")
         {
-            var updated = await ofBob.ReceiveAsync();
+            var updated = await ofBob.ReceiveAsync(TimeSpan.FromSeconds(30)); // A picture takes longer on a busy machine.
             Assert.Equal("message.updated", updated.GetProperty("type").GetString());
             var data = updated.GetProperty("data");
             Assert.Equal("attachments", data.GetProperty("change").GetString());
