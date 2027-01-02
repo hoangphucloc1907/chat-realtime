@@ -512,8 +512,7 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await expect(row(other)).toContainText('99+ unread messages');
 
     await scrollTo(other, 140);
-    const count = await countOf(other);
-    expect(count).toBe(200 - (await lowestOf(other)));
+    const count = await countAtRest(other, 200);
     await expect(row(other)).toContainText(`${String(count)} unread messages`);
     await scrollTo(other, 200);
     await expect.poll(() => isAtEnd(other)).toBe(true);
@@ -671,7 +670,7 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await expectLineAtTop(other);
     await expect(bubble(other, textOf(last + 1))).toBeInViewport();
     await scrollTo(other, 230);
-    expect(await countOf(other)).toBe(300 - (await lowestOf(other)));
+    await countAtRest(other, 300);
     expect(await gaps()).toEqual([]);
   });
 
