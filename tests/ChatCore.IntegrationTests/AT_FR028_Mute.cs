@@ -76,12 +76,12 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
 
         foreach (var device in (RealtimeClient[])[mine, myOther])
         {
-            var frame = await device.ReceiveAsync();
+            var frame = await ReceiveChangeAsync(device);
             Assert.Equal("conversation.updated", frame.GetProperty("type").GetString());
             Assert.Equal(answer.GetRawText(), frame.GetProperty("data").GetProperty("conversation").GetRawText());
         }
 
-        Assert.Empty(await theirs.DrainAsync());
+        Assert.DoesNotContain(await theirs.DrainAsync(), frame => !IsMessage(frame));
         foreach (var path in (string[])[$"/v1/conversations/{group}/members", "/v1/sync/inbox"])
         {
             using var response = await cluster.GetAsync(other, path);
@@ -193,7 +193,7 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.Client.SendAsync(request, gone.Token));
 
-        var frame = await myOther.ReceiveAsync();
+        var frame = await ReceiveChangeAsync(myOther);
         Assert.Equal("conversation.updated", frame.GetProperty("type").GetString());
         Assert.Equal("infinity", Until(frame.GetProperty("data").GetProperty("conversation")));
     }
@@ -210,6 +210,18 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    /// <summary>
+    /// The message that the group was made is delivered in the background, so a device that connects right afterwards may
+    /// still get it.
+    /// </summary>
+    private static async Task<JsonElement> ReceiveChangeAsync(RealtimeClient device)
+    {
+        var frame = await device.ReceiveAsync();
+        return IsMessage(frame) ? await device.ReceiveAsync() : frame;
+    }
+
+    private static bool IsMessage(JsonElement frame) => frame.GetProperty("type").GetString() == "message.new";
 
     private Task<HttpResponseMessage> PatchAsync(User member, Guid conversation, object body) =>
         cluster.CallAsync(HttpMethod.Patch, $"/v1/conversations/{conversation}/me", member, body);
