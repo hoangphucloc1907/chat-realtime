@@ -113,8 +113,13 @@ jobs:
       - name: Vulnerabilities, High and above
         run: node scripts/ci-run.mjs npm --prefix web audit --audit-level=high
 
-  # The web client in a real browser against the real API: journeys and the session across tabs.
+  # The web client in a real browser against the real API: journeys and the session across tabs. In three parts
+  # (web/e2e/parts.ts); `ci-ok` sees them as one job, which succeeds only when every part has.
   browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [reading, tabs, rest]
     runs-on: ubuntu-24.04
     timeout-minutes: 13
     permissions:
@@ -141,13 +146,15 @@ jobs:
       - name: Start api, worker, gateways, proxy, mailbox and the stand-in for Pwned Passwords
         run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit breached-passwords
       - name: Browser tests
-        run: node scripts/ci-run.mjs npm --prefix web run test:e2e
+        env:
+          CHATCORE_PART: ${{ matrix.part }}
+        run: node scripts/ci-run.mjs npm --prefix web run test:e2e -- --workers=2
       # Only the pictures. The other files of a failed test hold requests with their tokens, and traces would, too.
       - name: Pictures of the pages of failed tests
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-failures
+          name: browser-failures-${{ matrix.part }}
           path: web/test-results/**/*.png
           if-no-files-found: ignore
           retention-days: 7

@@ -1,0 +1,95 @@
+# Weekly updates of what this repo pins: docs/06-operations/ci-cd-and-release.md §2. They go to the default branch, `dev`.
+# Do not add `target-branch`: GitHub then ignores these options for security updates.
+# `update-types` limits only the weekly updates; a security update may still cross it.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      web:
+        update-types: [minor, patch]
+    ignore:
+      # By hand, by the table in docs/03-design/coding-guidelines.md §8.4.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # One version belongs to one Chromium.
+      - dependency-name: '@playwright/test'
+        update-types:
+          ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # typescript-eslint does not support more yet.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+
+  - package-ecosystem: nuget
+    directories:
+      - /
+      - /scripts/rule-samples
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      backend:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      dotnet-images:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      compose-images:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # Also named in tests/ChatCore.IntegrationTests, which Dependabot does not read: by hand, in both places.
+      - dependency-name: postgres
+      - dependency-name: valkey/valkey
+      - dependency-name: dxflrs/garage
+      - dependency-name: curlimages/curl
+      - dependency-name: axllent/mailpit
+      # Built here, in no registry.
+      - dependency-name: chat-core

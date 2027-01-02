@@ -69,9 +69,10 @@ The Stop hook does this when it runs every test, and CI in the jobs `backend-acc
   - more than 20, or a helper that the tests share: the whole suite, 3 times at normal speed and once in the hard mode.
 
   Repeat in the hard mode only to hunt a test that fails once in a while: 10 rounds of the larger files take more than an hour.
+- **Three parts in CI** ([parts.ts](web/e2e/parts.ts)): `reading`, `tabs` and `rest`, each on its own machine with 2 workers. A new file needs nothing: it belongs to `rest` until it is named in another part. `CHATCORE_PART=tabs npm --prefix web run test:e2e -- --workers=2` runs one part as CI does.
 - **`page.clock`** moves the time of the page, never that of the server. Use it only when nothing that the server says about time can arrive after the jump, or change that answer with `page.route` as `mute.e2e.ts` does.
 
-**A test that fails once in a while** is a fault until the cause is known, in the test or in the application: do not run it again until it is green, and do not raise its limit of time. The rules for setting one aside are in [test-strategy.md](docs/07-quality/test-strategy.md) §7. When the job `browser` fails, its run has the pictures of all pages of the failed tests (artifact `browser-failures`, 7 days).
+**A test that fails once in a while** is a fault until the cause is known, in the test or in the application: do not run it again until it is green, and do not raise its limit of time. The rules for setting one aside are in [test-strategy.md](docs/07-quality/test-strategy.md) §7. When the job `browser` fails, its run has the pictures of all pages of the failed tests (artifacts `browser-failures-<part>`, 7 days).
 
 **Backend tests with a WebSocket:** `CreateGroupAsync` sends the event "group created", which can arrive late. Where a test counts every frame, use `CreateConversationAsync`, which sends none, or wait with `AllDeliveredAsync` before the client connects.
 
