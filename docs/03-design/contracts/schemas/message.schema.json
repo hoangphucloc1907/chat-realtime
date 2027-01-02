@@ -131,7 +131,7 @@
         "created_at": { "$ref": "common.schema.json#/$defs/Timestamp" },
         "edited_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
         "deleted_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
-        "deleted_by_role": { "type": ["string", "null"], "enum": ["sender", "admin", null] }
+        "deleted_by_role": { "type": ["string", "null"], "enum": ["sender", "admin", "platform", null], "description": "admin: the owner or an administrator of the group; platform: an administrator of the platform, after a report (BR-011)" }
       }
     },
     "MessageDraft": {

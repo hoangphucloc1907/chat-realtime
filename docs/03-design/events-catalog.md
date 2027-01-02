@@ -55,7 +55,7 @@ related:
 | `EVT-023` | `chatcore.media.attachment.unavailable.v1` | Media | A message names a file that belongs to an earlier message or was deleted (`INV-30`) | `AttachmentUnavailableV1` | Messaging (as above) |
 | `EVT-030` | `chatcore.trust.user.blocked.v1` | Trust & Safety | User blocked | `UserBlockedV1` | Presence (removes presence subscriptions between the two people) |
 | `EVT-031` | `chatcore.trust.user.unblocked.v1` | Trust & Safety | User unblocked | `UserUnblockedV1` | Presence |
-| `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Administrator notification (internal email) |
+| `EVT-032` | `chatcore.trust.report.created.v1` | Trust & Safety | Report submitted | `ReportCreatedV1` | Trust & Safety in the worker: copies the pictures of the reported message (STORY-0902); email to administrators, at most one per hour (STORY-0904; F19) |
 | `EVT-033` | `chatcore.trust.report.resolved.v1` | Trust & Safety | Report resolved | `ReportResolvedV1` | Analytics (`KPI-10`) |
 | `EVT-034` | `chatcore.identity.user.registration_repeated.v1` | Identity | Somebody entered the email of an existing account to register (`FR-001`); the subject is that account | `UserRegistrationRepeatedV1` | Identity (not verified yet: sends another link, `FR-002`; verified: tells the owner) |
 | `EVT-035` | `chatcore.identity.user.verification_requested.v1` | Identity | Not written any more since STORY-0109 (`EVT-034` took its place). Before: an unverified user asked for another verification email | `UserVerificationRequestedV1` | Identity (sends it, for events that are still in the stream) |
