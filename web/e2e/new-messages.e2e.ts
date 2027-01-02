@@ -245,11 +245,14 @@ test('messages that arrive do not move what somebody reads further up', async ({
   page,
   request,
 }) => {
-  const { leave, sayMany } = await start({ browser, page, request });
+  const { id, leave, sayMany } = await start({ browser, page, request });
   await leave();
   await sayMany(60);
   await expect(row(page)).toContainText('60 unread messages', LIVE);
+  // What comes before the first sync is over belongs to the new ones of this visit.
+  const synced = page.waitForResponse((answer) => answer.url().includes(`/${id}/messages?`));
   await row(page).click();
+  await (await synced).finished();
   await expectLineAtTop(page);
   await expect(jump(page)).toBeVisible();
   const [before, count] = [await placeOf(page, textOf(2)), await countOf(page)];

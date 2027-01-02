@@ -1,5 +1,5 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { expectSignedOut, meet, openConversation, signOut } from './account';
+import { expect, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { atRest, expectSignedOut, meet, openConversation, signOut } from './account';
 import { test } from './test';
 
 // STORY-0405: the tabs of one browser share one connection, with the locks, channels and tabs of a real browser.
@@ -10,9 +10,18 @@ const header = (page: Page) => page.locator('main header');
 /** Shorter than the 15 s after which a page without a connection asks. */
 const LIVE = { timeout: 5_000 };
 
-/** The connections of each tab that the gateway has welcomed, and whether the last one is still open. */
+/**
+ * The connections of each tab that the gateway has welcomed, whether the last one is still open, and how many answers of
+ * the API are on their way.
+ */
 function watch(page: Page) {
-  const seen = { opened: 0, isOpen: false };
+  const seen = { opened: 0, isOpen: false, asking: 0 };
+  const count = (by: number) => (request: Request) => {
+    if (new URL(request.url()).pathname.startsWith('/v1/')) seen.asking += by;
+  };
+  page.on('request', count(1));
+  page.on('requestfinished', count(-1));
+  page.on('requestfailed', count(-1));
   page.on('websocket', (socket) => {
     if (!socket.url().includes('/rt/v1')) return;
     socket.on('framereceived', ({ payload }) => {
@@ -34,7 +43,8 @@ async function openTabs(context: BrowserContext, id: string, count: number) {
     tabs.push({ page, seen: watch(page) });
   }
   // At the same moment.
-  await Promise.all(tabs.map(({ page }) => openConversation(page, id)));
+  await Promise.all(tabs.map(({ page }) => page.goto(`/c/${id}`)));
+  for (const { page } of tabs) await expect(page.getByRole('textbox')).toBeVisible();
   await expect.poll(() => open(tabs.map(({ seen }) => seen))).toBe(1);
   return tabs;
 }
@@ -204,6 +214,13 @@ test.describe(() => {
     await page.waitForTimeout(2_000);
     const count = () =>
       first.page.evaluate(() => (window as unknown as { seen: { transactions: number } }).seen);
+    // Only the event comes here, the page itself goes on. So nothing that it has asked the API for may still be on its way,
+    // or the answer would be stored, which a page that is really frozen does not do.
+    await expect(async () => {
+      expect(first.seen.asking).toBe(0);
+      await atRest(first.page);
+      expect(first.seen.asking).toBe(0);
+    }).toPass({ timeout: 15_000 });
     // A frozen page in Chrome still hears what other tabs say; only the answers of the database do not come any more.
     await first.page.evaluate(() => document.dispatchEvent(new Event('freeze')));
     const before = await count();

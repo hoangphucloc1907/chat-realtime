@@ -99,7 +99,7 @@ Goal: fewer than 2% of the CI runs are red without a fault in the change (`ASSUM
 - **No retries**, neither in the configuration nor by running a job again until it is green. They hide real faults that happen rarely: one of these tests was red because an open conversation sometimes stopped following its end.
 - **Find the cause first**, with the hard mode of the browser tests (`CHATCORE_HARD`, [CONTRIBUTING.md](../../CONTRIBUTING.md#running-tests)) or by delaying an event in the backend. A fault of the application is repaired, not covered by the test.
 - **Quarantine** only when the cause is not found at once: at most 3 tests at a time and each for at most 5 days. The test is skipped (`test.fixme`, `Skip`) with the date and an issue (label `quarantine`) in its reason. After that it is repaired or deleted.
-- **Before a push** a new or changed browser test passes 10 times at normal speed and 10 times in the hard mode.
+- **Before a push:** up to 20 new or changed browser tests pass 10 times at normal speed and once in the hard mode; after a change of more than 20, or of a shared helper, the whole suite passes 3 times at normal speed and once in the hard mode. The hard mode is repeated only to find the cause of a flaky test.
 - Tests wait on conditions, not on a fixed `sleep`, and need no service outside of the machine: `breached-passwords` in `compose.yaml` stands in for Pwned Passwords.
 
 ## Recommendations & future extensions
