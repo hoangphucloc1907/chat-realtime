@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
-import { push, usePush, usePushQuestion, type Question } from '../../data/push';
+import { push, usePush, usePushQuestion, type Answer, type Question } from '../../data/push';
+import { useSession } from '../../data/session';
 import { PRODUCT_NAME } from '../../shared/brand';
 import { isPhone } from '../../shared/platform';
 import { Button, ButtonLink } from '../../shared/ui/Button';
@@ -108,14 +109,11 @@ function Sheet({ title, text, children }: { title: string; text: ReactNode; chil
   );
 }
 
-function Said({
-  said,
-  hiding,
-}: {
-  said: 'on' | 'hidden' | 'refused' | 'declined';
-  hiding: Question['hiding'];
-}) {
+function Said({ said, hiding }: { said: Answer; hiding: Question['hiding'] }) {
   const t = useTranslations('push');
+  const session = useSession();
+  // Of the account, so it may have been chosen long ago, or just now in the settings beside this.
+  const isQuoted = session.status === 'signedIn' && session.user.push_preview_enabled;
   const place = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -136,17 +134,17 @@ function Said({
   return (
     <div ref={place} className={styles.said}>
       <span role="status">
-        {hiding === 'failed'
-          ? t('hideFailed')
-          : said === 'on'
-            ? t('saidOn')
-            : said === 'hidden'
+        {said === 'refused'
+          ? t('saidRefused')
+          : said === 'declined'
+            ? t('saidDeclined')
+            : !isQuoted
               ? t('saidHidden')
-              : said === 'refused'
-                ? t('saidRefused')
-                : t('saidDeclined')}
+              : hiding === 'failed'
+                ? t('hideFailed')
+                : t('saidOn')}
       </span>
-      {said === 'on' && (
+      {said === 'on' && isQuoted && (
         <button
           type="button"
           className={styles.link}

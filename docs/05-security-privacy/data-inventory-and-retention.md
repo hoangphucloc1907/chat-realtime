@@ -38,6 +38,7 @@ Message content may contain sensitive personal data (health, finances…) entere
 |---|---|---|---|---|---|
 | Email | `identity.users` | Confidential | Sign-in, recovery, security notifications | Until account deletion | Set to `NULL` on deletion |
 | Password hash, TOTP secret | `identity.credentials` | Restricted | Authentication | Until account deletion | Row deleted |
+| Administrator accounts: email, name, chat account of the same person (ADR-0033) | `identity.users` | Confidential | Sign-in; hiding reports about oneself | While the person is an administrator; the row stays for the audit log | `remove-admin`: credentials and sessions deleted, email and chat account set to `NULL` |
 | Display name, username, profile picture, language, settings | `identity.users`, `media` | Internal | Profile | Until account deletion | Overwritten with "Deleted user", picture deleted |
 | Usernames that were given up, with the user they belonged to | `identity.username_holds` | Internal | Nobody can take over somebody's old name at once (`BR-001`) | 30 days | Retention job (STORY-1003), until then an expired row is only ignored; account deletion (STORY-1002) |
 | Sessions, devices, latest IP, user agent | `identity.sessions`, `devices` | Confidential | Security, `FR-007` | Expired/revoked sessions: 30 days | Retention job |
@@ -59,11 +60,12 @@ Message content may contain sensitive personal data (health, finances…) entere
 | Text, sender and name of the conversation in a push | The push service of the browser | Confidential | `FR-081`. Encrypted for the browser (RFC 8291): the push service sees only sizes, times and a hash as topic. Not in it when the person has turned the preview off | At most 5 minutes (`TTL`) | By the push service |
 | Blocks | `trust.blocks` | Confidential | `FR-090` | Until unblocked or either party deletes their account | Row deleted |
 | Reports and content snapshots | `trust.reports` | Confidential | Safety | 1 year after closing | Deleted; if the reporter deleted their account → `reporter_id = NULL` |
+| Copies of the pictures of a reported message | Object storage `media`, `evidence/` | Confidential | Evidence that stays when the message is recalled (`BR-023`) | 30 days after closing (`ASSUMPTION`) | Objects deleted |
 | Audit log (IDs, actions, IPs) | `platform.audit_logs` | Confidential | Security, accountability | 1 year | Retention job |
 | Domain events (with message content) | Redis Streams `events:*`, `platform.outbox_events` | Confidential | Internal integration | Streams: 24 hours once every consumer has confirmed the event, 7 days at most (ADR-0032); outbox: 7 days | Stream expiry; outbox deletion |
 | Answers to requests with an `Idempotency-Key` (group name, IDs) | `platform.idempotency_keys` | Confidential | A repeated request creates nothing twice | 24 hours | Retention job (STORY-1003); until then an expired row is only ignored |
 | Who wrote in which conversation on which day (IDs, time of the first and last message, no content) | `analytics.conversation_senders` | Confidential | Product metric `KPI-01` | 35 days (`ASSUMPTION`: the 4 weeks of baseline data of success-metrics plus the 7-day window) | Retention job (STORY-1003), until then rows stay; account deletion (STORY-1002) |
-| Search index | `search.message_index` | Confidential | `FR-100` | Same as the message | Removed on recall/deletion |
+| Search index | `search.message_index` | Confidential | `FR-100` | Same as the message | Replaced on edit, removed on recall/deletion. What people search for is not stored |
 | Data export packages | Object storage `exports/` | Confidential | `FR-010` | 7 days | Lifecycle rule |
 | Application logs (IDs, no content) | Loki | Confidential | Operations | 14 days | Loki retention |
 | Traces, metrics | Tempo, Prometheus | Internal | Operations | 7 days / 30 days | Retention |
@@ -107,7 +109,7 @@ A messaging service for individuals and groups; it processes identification data
 |---|---|---|---|---|
 | Message content exposed by an authorization bug | Low | High | TH-01, TH-02, negative tests | Low |
 | Account takeover | Medium | High | TH-03, TH-10 | Medium |
-| Administrators reading unrelated messages through reports (`RV-020`) | Low | Medium | 20-message limit, every opening audited | Low |
+| Administrators reading unrelated messages through reports (`RV-020`) | Low | Medium | 20-message limit; only the reported message is shown at first, others on request and without names; every opening audited (F19) | Low |
 | Deleted data remaining in backups | Certain (≤ 35 days) | Low | Stated in the policy; `erasure_log` replayed on restore | Accepted |
 | Message content remaining (anonymised) after account deletion | Certain | Medium | Stated in the policy; users can recall messages before deletion | `OQ-017` |
 | Edge decrypting traffic in the demo | Certain | Low for test data | Invited testers only | Accepted for the demo |

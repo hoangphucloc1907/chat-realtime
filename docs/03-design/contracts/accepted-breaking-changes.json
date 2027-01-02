@@ -220,5 +220,83 @@
     "story": "STORY-0203",
     "reason": "A former member does not get the size of the group (BR-008, OQ-029); current members always do. The schema is shared, so every answer with a conversation is reported; no client is released",
     "approved": "EM/PO, 2026-12-25"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the optional property 'items/items/action' from the response with the '200' status [response-optional-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the optional property 'items/items/handled_at' from the response with the '200' status [response-optional-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the optional property 'items/items/note' from the response with the '200' status [response-optional-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the optional property 'items/items/snapshot' from the response with the '200' status [response-optional-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the required property 'items/items/created_at' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the required property 'items/items/id' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the required property 'items/items/reason' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "GET /v1/admin/reports: removed the required property 'items/items/status' from the response with the '200' status [response-required-property-removed]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/admin/reports/{report_id}/resolve: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0904",
+    "reason": "The queue has no content, so that every opening can be audited (RV-020), and reports about one person are decided together (FR-093). Not built yet; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/auth/login: removed the success response with the status '202' [response-success-status-removed]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/auth/login/mfa: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/me/mfa/totp: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/me/mfa/totp/confirm: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
   }
 ]

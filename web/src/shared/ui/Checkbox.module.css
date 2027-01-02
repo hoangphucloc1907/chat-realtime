@@ -58,14 +58,14 @@ label.label {
 }
 
 /*
- * Room for two lines, the second in the space that follows anyway: whoever uses it leaves 1.5rem below. So nothing moves, and
- * only on a small phone an error may take a third one.
+ * Room for two lines, the second in the space that follows anyway: whoever uses it leaves 1.5rem below, of which 0.6875rem
+ * stay free. So nothing moves, and only on a small phone an error may take a third one.
  */
 .line {
   grid-column: 2;
   min-height: 2.625rem;
   margin-top: var(--space-1);
-  margin-bottom: -1.3125rem;
+  margin-bottom: -0.8125rem;
   line-height: 1.3125rem;
   font-weight: var(--weight-medium);
   font-size: var(--text-label);

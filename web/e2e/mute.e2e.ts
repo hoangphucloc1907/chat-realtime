@@ -113,11 +113,23 @@ for (const wrong of [-5, 5]) {
     expect(until - before).toBeGreaterThan(HOUR - 10_000);
     expect(until - before).toBeLessThan(HOUR + 30_000);
 
+    // From here on the page jumps ahead. The server would not, and the next answer of the list would take the jump back.
+    await page.route('**/v1/sync/inbox*', async (route) => {
+      const response = await route.fetch();
+      const now = (await page.evaluate(() => Date.now())) - wrong * HOUR;
+      const body = (await response.json()) as object;
+      await route.fulfill({
+        response,
+        json: { ...body, server_time: new Date(now).toISOString() },
+      });
+    });
+
     await page.clock.fastForward(HOUR - 120_000);
     await expect(row(page)).toContainText('Muted');
     await page.clock.fastForward(180_000);
     await expect(row(page)).not.toContainText('Muted');
     await expect(button(page, 'Mute')).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }
 
@@ -176,8 +188,12 @@ test('a change that fails says so and changes nothing, and one whose answer is l
     await route.fetch();
     await route.abort();
   });
+  const isLost = page.waitForEvent('requestfailed', (each) => each.url().endsWith('/me'));
   await button(page, '1 week').click();
   await expect(button(page, 'Turn notifications on again')).toBeVisible(LIVE);
+  // The other devices may be told before the answer is lost, and only then it could be shown as failed.
+  await isLost;
+  await page.waitForTimeout(300);
   await expect(failed).toBeHidden();
 });
 

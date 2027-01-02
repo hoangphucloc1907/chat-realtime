@@ -85,11 +85,11 @@ Template: *When [situation], I want to [motivation], so that [outcome]*.
 | `JTBD-05` | When I need to share an image or document, I want to send it right in the conversation, so that the recipient has the full context. | PER-01, PER-02 | Upload succeeds; the recipient can view and download it | Messages (images, files) | Must |
 | `JTBD-06` | When I am bothered or harassed, I want to block and report, so that I stop receiving messages from that person. | PER-01 | A blocked person cannot send 1-1 messages | Trust & Safety | Must |
 | `JTBD-07` | When I am worried about my account and data, I want to view and revoke sign-in sessions and export or delete my data, so that I stay in control. | PER-01, PER-02 | Revoked sessions lose access immediately; the export is received | Account | Must |
-| `JTBD-08` | When I receive an abuse report, I want to see the evidence and act quickly, so that I can protect other users. | PER-04 | Reports have a status; actions have an audit log | Trust & Safety (administration) | Should |
+| `JTBD-08` | When I receive an abuse report, I want to see the evidence and act quickly, so that I can protect other users. | PER-04 | Reports have a status; actions have an audit log | Trust & Safety (administration) | Must |
 
 ### Supporting jobs
 
-These support the main jobs; all are Should or Could.
+These support the main jobs; all are Should.
 
 | Job | Main job | Feature | Priority |
 |---|---|---|---|
@@ -98,7 +98,7 @@ These support the main jobs; all are Should or Could.
 | Fix a typo or take back a message sent by mistake | JTBD-01 | Edit, recall | Should |
 | Know that the other person is replying | JTBD-01 | Typing indicator | Should |
 | Keep important conversations on top and put old ones away | JTBD-02 | Pin, archive | Should |
-| Find information exchanged earlier | JTBD-02 | Message search | Could |
+| Find information exchanged earlier | JTBD-02 | Message search | Should |
 
 ## 3. Persona ↔ journey mapping
 
