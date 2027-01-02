@@ -42,7 +42,7 @@ export interface Writing {
   isGroup: boolean;
 }
 
-export type Answer = 'on' | 'hidden' | 'refused' | 'declined';
+export type Answer = 'on' | 'refused' | 'declined';
 
 export interface Question {
   /** The question stands above the own name from the first own message on, until it is answered. */
@@ -331,7 +331,7 @@ export function createPush() {
       return false;
     }
     session.update(data);
-    say({ said: 'hidden', hiding: 'no' });
+    say({ said: 'on', hiding: 'no' });
     return true;
   }
 
