@@ -58,6 +58,19 @@ dotnet test --solution ChatCore.slnx --no-build --filter-not-trait Process=accou
 
 The Stop hook does this when it runs every test, and CI in the jobs `backend-accounts` and `backend`. A new test class needs nothing: without the trait it belongs to the second command. Only a class with `[Collection(nameof(AccountTests))]` has the trait, through its collection; do not set it anywhere else. [ci-workflow.test.mjs](scripts/tests/ci-workflow.test.mjs) fails when CI, the hook and the trait no longer fit together.
 
+**Browser tests** (`web/e2e/`; how to start them: [README.md](README.md#run-locally)).
+
+- Import `test` from `./test`, not from `@playwright/test`: it closes the pages of each test and brings the hard mode.
+- Open a conversation with `openConversation` or `openAs`. They wait until the first sync is over; what arrives before that counts as new, and the list moves once more. Open `/c/{id}` by hand only when the test holds back what the sync asks for.
+- Wait for what the page shows, not for a time. A fixed time only proves that something does *not* happen.
+- **Hard mode:** `CHATCORE_HARD=slow,reread,cpu npm --prefix web run test:e2e`. Answers of the API come 700 to 800 ms late, the list is read again every second, and the processor of the pages is 6 times slower. Each name also works alone. Use 4 workers at most, because a slow processor is imitated by keeping the real one busy, and run the tests with about 1,000 messages apart (`--workers=1 --grep "1,000"`).
+- **Before a push** a new or changed browser test passes 10 times in a row at normal speed and 10 times in the hard mode: `npx playwright test <file> -g "<title>" --repeat-each=10`.
+- **`page.clock`** moves the time of the page, never that of the server. Use it only when nothing that the server says about time can arrive after the jump, or change that answer with `page.route` as `mute.e2e.ts` does.
+
+**A test that fails once in a while** is a fault until the cause is known, in the test or in the application: do not run it again until it is green, and do not raise its limit of time. The rules for setting one aside are in [test-strategy.md](docs/07-quality/test-strategy.md) §7. When the job `browser` fails, its run has the pictures of all pages of the failed tests (artifact `browser-failures`, 7 days).
+
+**Backend tests with a WebSocket:** `CreateGroupAsync` sends the event "group created", which can arrive late. Where a test counts every frame, use `CreateConversationAsync`, which sends none, or wait with `AllDeliveredAsync` before the client connects.
+
 When an architecture test fails, the message names the rule, the type and the forbidden dependency. A new module must be referenced by `ChatCore.Host` and added with its schema to `_schemaByModule` in [ModuleBoundaries.cs](tests/ChatCore.ArchitectureTests/ModuleBoundaries.cs).
 
 ## Security

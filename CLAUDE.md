@@ -14,6 +14,7 @@ A realtime 1-1 and group messaging platform (web first, multiple servers, produc
 | Backend tests (`ChatCore.IntegrationTests` needs Docker) | all: `dotnet test --solution ChatCore.slnx`, faster as two processes: the same with `--filter-not-trait Process=accounts`, beside `dotnet test --project tests/ChatCore.IntegrationTests --filter-trait Process=accounts` (build first, then `--no-build` for both) · one class: `dotnet test --project tests/ChatCore.ArchitectureTests --filter-class ChatCore.ArchitectureTests.LayerRuleTests` · one test: `--filter-method "*.Public_type_outside_contracts_is_reported"` |
 | Web | `npm --prefix web run build` (typecheck, lint, build) · `npm --prefix web run format:check` |
 | Web tests (Vitest) | all: `npm --prefix web test` · one file: `npm --prefix web test -- src/app/App.test.tsx` · one test: `npm --prefix web test -- -t "submitting twice"` |
+| Browser tests (Playwright; the environment first, README.md) | all: `npm --prefix web run test:e2e` · hard mode: `CHATCORE_HARD=slow,reread,cpu` · a new or changed test passes 10 times in both before a push (CONTRIBUTING.md) |
 | Migrations | `node scripts/check-migrations.mjs` · its tests: `node --test "scripts/tests/*.test.mjs"` |
 | Contracts | `npm --prefix web run lint:contracts` · `node scripts/check-contract-changes.mjs` (no breaking change since `dev`) · after changing a contract: `node scripts/generate-api-types.mjs` |
 | Documentation | `node scripts/check-docs.mjs` (links, IDs, contracts, backlog.csv) |

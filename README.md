@@ -89,6 +89,8 @@ npx --prefix web playwright install --only-shell chromium   # once
 npm --prefix web run test:e2e
 ```
 
+How to write and repeat them, and their hard mode: [CONTRIBUTING.md](CONTRIBUTING.md#running-tests).
+
 ### Repo layout
 
 | Path | Contents |

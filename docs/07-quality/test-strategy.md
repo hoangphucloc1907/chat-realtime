@@ -94,7 +94,13 @@ Verifies `KPI-13`, `KPI-18`, `KPI-19` (0 lost, 0 duplicated, 0 out of order) in 
 
 ## 7. Flaky tests
 
-Flaky tests are quarantined (label `quarantine`, does not block merging) for at most 5 days with an issue; after that they are fixed or deleted. Realtime tests wait on conditions, not on a fixed `sleep`.
+Goal: fewer than 2% of the CI runs are red without a fault in the change (`ASSUMPTION`). Counted on 2027-01-02: 19 of 96 first runs were red, nearly all of them in the browser tests.
+
+- **No retries**, neither in the configuration nor by running a job again until it is green. They hide real faults that happen rarely: one of these tests was red because an open conversation sometimes stopped following its end.
+- **Find the cause first**, with the hard mode of the browser tests (`CHATCORE_HARD`, [CONTRIBUTING.md](../../CONTRIBUTING.md#running-tests)) or by delaying an event in the backend. A fault of the application is repaired, not covered by the test.
+- **Quarantine** only when the cause is not found at once: at most 3 tests at a time and each for at most 5 days. The test is skipped (`test.fixme`, `Skip`) with the date and an issue (label `quarantine`) in its reason. After that it is repaired or deleted.
+- **Before a push** a new or changed browser test passes 10 times at normal speed and 10 times in the hard mode.
+- Tests wait on conditions, not on a fixed `sleep`, and need no service outside of the machine: `breached-passwords` in `compose.yaml` stands in for Pwned Passwords.
 
 ## Recommendations & future extensions
 
