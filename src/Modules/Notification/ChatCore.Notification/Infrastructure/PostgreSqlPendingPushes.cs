@@ -8,6 +8,10 @@ namespace ChatCore.Notification.Infrastructure;
 /// <summary>All times come from the worker: with two clocks a row could be due and not yet allowed, again and again.</summary>
 internal sealed class PostgreSqlPendingPushes(NpgsqlDataSource database, PushRules rules) : IPendingPushes
 {
+    // Whoever waits is looked at earlier only when that can change something: after the pause, and not for every message of a
+    // busy group. They may have been active at the last look and be away now (BR-020), or have a browser that works beside
+    // the one whose push service has failed.
+    //
     // Rows that wait anyway are left out before the insert, which would lock each of them for every message of a busy group.
     // A claim that comes in between has committed before its worker reads the messages, so it sees the one of this event.
     private const string Note = """
@@ -18,13 +22,12 @@ internal sealed class PostgreSqlPendingPushes(NpgsqlDataSource database, PushRul
            AND NOT EXISTS (
              SELECT FROM notification.pending_pushes w
               WHERE w.user_id = s.user_id AND w.conversation_id = @conversation AND w.due_at IS NOT NULL
-                AND (w.missing_on = '{}' OR w.due_at <= greatest(@now, w.looked_at + @pause)))
+                AND w.due_at <= greatest(@now, w.last_push_at + @pause, w.looked_at + @between))
          ORDER BY user_id
         ON CONFLICT (user_id, conversation_id) DO UPDATE SET due_at = CASE
              WHEN waiting.due_at IS NULL
                THEN greatest(@now, waiting.last_push_at + @pause, waiting.looked_at + @rest)
-             ELSE least(waiting.due_at, greatest(@now, waiting.looked_at + @pause)) END
-         WHERE waiting.due_at IS NULL OR waiting.missing_on <> '{}'
+             ELSE least(waiting.due_at, greatest(@now, waiting.last_push_at + @pause, waiting.looked_at + @between)) END
         """;
 
     private const string Claim = """
@@ -63,6 +66,9 @@ internal sealed class PostgreSqlPendingPushes(NpgsqlDataSource database, PushRul
     /// <summary>Between two looks that led to nothing, for somebody who has muted a very busy group.</summary>
     private static readonly TimeSpan _rest = TimeSpan.FromSeconds(1);
 
+    /// <summary>Between two looks at somebody who waits for something else.</summary>
+    private static readonly TimeSpan _between = TimeSpan.FromSeconds(5);
+
     public async Task NoteAsync(
         Guid conversationId, IReadOnlyCollection<Guid> people, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -77,6 +83,7 @@ internal sealed class PostgreSqlPendingPushes(NpgsqlDataSource database, PushRul
         command.Parameters.AddWithValue("now", now.UtcDateTime);
         command.Parameters.AddWithValue("pause", rules.Pause);
         command.Parameters.AddWithValue("rest", _rest);
+        command.Parameters.AddWithValue("between", _between);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

@@ -4,6 +4,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ChatCore.Identity.Contracts;
+using ChatCore.Notification.Application.Ports;
 using ChatCore.Presence.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -177,6 +179,26 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         await System.SentAsync(other, group, "not seen");
         Assert.Equal(
             $"{NameOf(other)}: not seen", Assert.Single(await PushSystem.ShownAsync(_services, browser, 1)).Body);
+    }
+
+    /// <summary>The first message waits for the second look. The next one finds nobody and must not wait as long.</summary>
+    [Fact]
+    public async Task Whoever_is_away_by_now_is_not_kept_waiting_by_an_earlier_message()
+    {
+        await using var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await push.SeenAsync(me, _clock.GetUtcNow().AddSeconds(-20));
+        await System.SentAsync(other, group, "1");
+        await AssertSilentAsync(browser);
+        _clock.Move(11);
+        await AssertSilentAsync(browser);
+
+        await System.SentAsync(other, group, "2");
+
+        // The second look at the first message is 17 s away.
+        Assert.Equal(
+            $"{NameOf(other)}: 2", Assert.Single(await PushSystem.ShownAsync(_services, browser, 1, seconds: 9)).Body);
     }
 
     [Theory]
@@ -560,6 +582,55 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         presence.IsAway = false;
 
         await PushSystem.ShownAsync(_services, browser, 1);
+    }
+
+    [Fact]
+    public async Task Short_interruption_of_the_database_does_not_cost_the_time_of_a_lease()
+    {
+        var failures = 1;
+        await using var worker = push.StartWorker(_services, _clock, configure: services => services.Decorate<INotificationProfiles>(
+            inner => new Interrupted<INotificationProfiles>(() => Interlocked.Decrement(ref failures) >= 0).Around(inner)));
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+
+        await System.SentAsync(other, group, "x");
+
+        await PushSystem.ShownAsync(_services, browser, 1, seconds: 12);
+        Assert.True(failures < 0);
+    }
+
+    [Fact]
+    public async Task What_was_sent_is_not_sent_again_when_the_notes_about_the_browser_cannot_be_stored()
+    {
+        await using var worker = push.StartWorker(_services, _clock, configure: services => services.Decorate<IPushSubscriptionStore>(
+            inner => new Interrupted<IPushSubscriptionStore>(method => method == nameof(IPushSubscriptionStore.RecordAsync)).Around(inner)));
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await System.SentAsync(other, group, "x");
+        await PushSystem.ShownAsync(_services, browser, 1);
+
+        await push.SettledAsync();
+        _clock.Move(46);
+
+        await AssertSilentAsync(browser, already: 1);
+    }
+
+    [Fact]
+    public async Task Success_elsewhere_does_not_shorten_what_a_push_service_has_asked_for()
+    {
+        var me = User.Create();
+        using var browser = await push.SubscribeAsync(me);
+        await using var worker = StartWorker();
+        var store = worker.Services.GetRequiredService<IPushSubscriptionStore>();
+        var id = Assert.Single(await store.FindAsync([me.Id], Token)).Id;
+        var now = TimeProvider.System.GetUtcNow();
+        await store.RecordAsync([new Attempt(id, IsReached: false, now.AddMinutes(10))], now, Token);
+
+        await store.RecordAsync([new Attempt(id, IsReached: true, RetryAt: null)], now, Token);
+        Assert.NotNull(Assert.Single(await store.FindAsync([me.Id], Token)).RetryAt);
+
+        await store.RecordAsync([new Attempt(id, IsReached: true, RetryAt: null)], now.AddMinutes(11), Token);
+        Assert.Null(Assert.Single(await store.FindAsync([me.Id], Token)).RetryAt);
     }
 
     [Fact]

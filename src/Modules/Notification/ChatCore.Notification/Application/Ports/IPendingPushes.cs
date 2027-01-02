@@ -29,8 +29,8 @@ internal interface IPendingPushes
 {
     /// <summary>
     /// Something new is in the conversation: those of these people who have a browser with notifications are looked at now,
-    /// or when their pause after the last push is over. Whoever waits already stays as they are, because every look reads
-    /// everything anew. Only who waits for a push service that failed is looked at earlier: their other browsers may work.
+    /// or when their pause after the last push is over. Whoever waits already is looked at some
+    /// seconds from now at the latest: they may have been active the last time and be away now.
     /// </summary>
     Task NoteAsync(
         Guid conversationId, IReadOnlyCollection<Guid> people, DateTimeOffset now, CancellationToken cancellationToken);

@@ -130,7 +130,9 @@ internal sealed class PostgreSqlPushSubscriptionStore(NpgsqlDataSource database)
             UPDATE notification.push_subscriptions stored
                SET last_success_at = CASE WHEN a.is_reached THEN @now ELSE stored.last_success_at END,
                    failure_count = CASE WHEN a.is_reached THEN 0 ELSE stored.failure_count + 1 END,
-                   retry_at = a.retry_at
+                   retry_at = greatest(
+                     -- What another look at the same person was told in the meantime.
+                     CASE WHEN stored.retry_at > @now THEN stored.retry_at END, a.retry_at)
               FROM attempt a WHERE stored.id = a.id
             """);
         command.Parameters.AddWithValue("ids", attempts.Select(attempt => attempt.Id).ToArray());

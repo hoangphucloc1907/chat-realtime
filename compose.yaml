@@ -171,6 +171,8 @@ services:
   worker:
     <<: *app
     profiles: [local, "${CHATCORE_DEMO_PROFILE:-demo-needs-env-file}"]
+    # Longer than the host takes at most (30 s): it finishes the notifications it has begun, or they would come twice.
+    stop_grace_period: 35s
     environment:
       <<: [*app-environment, *database-environment, *push-environment]
       APP_ROLE: worker

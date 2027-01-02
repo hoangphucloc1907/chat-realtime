@@ -545,6 +545,7 @@ sequenceDiagram
 
 - **The last message of a burst is never lost.** The row says "look at this person", not "send this message". What arrives in the 10 s after a push makes the person due when they are over, and the look finds the newest text and the right number.
 - **A restart and a second worker change nothing.** A claimed row has a lease of 45 s; when the worker dies, another one looks again. Then a push can come twice, with the same tag, so the second replaces the first. What was claimed when a worker stops in order is finished first.
+- **Whoever waits and is away by now is not kept waiting:** a new message brings the look forward, to 5 s after the last one at the latest (`ASSUMPTION`), but never into the 10 s after a push.
 - **Nobody knows who is active while Valkey is away:** everybody is looked at again 2 s later.
 
 **Who gets one.** Current members who have accepted the conversation (`BR-019`) and have a browser with notifications, except the author, on any device. Only messages that somebody wrote: `system.*` gives none and never takes the place of a message in the text. Accounts that are locked or being deleted get none. The number in the title is the unread count of the list (`BR-013`).

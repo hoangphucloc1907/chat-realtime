@@ -36,9 +36,10 @@ internal sealed partial class PushDispatcher(
     /// <summary>People who are being told at once. More than all push services together take (WebPushProvider.MaxAtOnce).</summary>
     private const int MaxRunning = 1_000;
 
-    /// <summary>A look with its requests ends before: see <see cref="_longestLook"/>.</summary>
+    /// <summary>Afterwards another worker may look, so everything that follows from a look ends before.</summary>
     private static readonly TimeSpan _lease = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan _longestLook = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _leaseMargin = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _longestLook = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _idle = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan _errorPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _busyPause = TimeSpan.FromSeconds(1);
@@ -75,8 +76,7 @@ internal sealed partial class PushDispatcher(
                 }
 
                 // Also when the worker stops now: what was claimed is finished and stored, or it would be pushed twice.
-                using var limit = new CancellationTokenSource(_longestLook, time);
-                running.AddRange(await LookAsync(due, limit.Token));
+                running.AddRange(await LookOrGiveBackAsync(due));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -92,6 +92,30 @@ internal sealed partial class PushDispatcher(
         }
 
         await Task.WhenAll(running);
+    }
+
+    private async Task<IReadOnlyList<Task>> LookOrGiveBackAsync(IReadOnlyList<PendingPush> due)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(_longestLook, time);
+            return await LookAsync(due, limit.Token);
+        }
+#pragma warning disable CA1031 // Whatever it was: nobody has been told yet, and nobody should wait for the end of the lease.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            LogInterrupted(logger, exception.GetType().Name, exception.StackTrace);
+            using var limit = new CancellationTokenSource(_longestLook, time);
+            foreach (var push in due)
+            {
+                // Changes nothing for those who are finished already.
+                var now = time.GetUtcNow();
+                await pending.FinishAsync(push, now + _errorPause, now, limit.Token);
+            }
+
+            return [];
+        }
     }
 
     /// <summary>One question to each module for all of them (FM-08). Returns the work that is still going on.</summary>
@@ -235,7 +259,8 @@ internal sealed partial class PushDispatcher(
         // Leaves the loop at once.
         await Task.Yield();
         // A limit of its own and not the end of the worker, which waits for it: a push that was sent has to be stored as such.
-        using var limit = new CancellationTokenSource(_longestLook, time);
+        var left = push.Lease - _leaseMargin - time.GetUtcNow();
+        using var limit = new CancellationTokenSource(left > TimeSpan.Zero ? left : TimeSpan.Zero, time);
         try
         {
             await TellAsync(push, state, profile, browsers, names, limit.Token);
@@ -265,7 +290,6 @@ internal sealed partial class PushDispatcher(
         var results = await Task.WhenAll(targets.Select(async browser =>
             (Browser: browser, Result: await SendAsync(browser, content, startedAt, cancellationToken))));
 
-        await RecordAsync(results, startedAt, cancellationToken);
         var missing = results.Where(each => IsWorthAnotherAttempt(each.Result.Outcome)).ToArray();
         var isReached = results.Any(each => each.Result.Outcome is PushOutcome.Sent);
         if (isReached && !isRest)
@@ -287,6 +311,8 @@ internal sealed partial class PushDispatcher(
             missing.Length == 0 ? null : now + missing.Min(each => PauseAfter(each.Result, failures)),
             now,
             cancellationToken);
+        // Last: when it fails, nobody gets the same push twice for it.
+        await RecordAsync(results, startedAt, cancellationToken);
     }
 
     private async Task<PushResult> SendAsync(
