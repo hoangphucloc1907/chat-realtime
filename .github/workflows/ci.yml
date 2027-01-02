@@ -35,8 +35,30 @@ jobs:
           cache-dependency-path: '**/packages.lock.json'
       - name: Build, warnings and High vulnerabilities are errors
         run: node scripts/ci-run.mjs dotnet build ChatCore.slnx
-      - name: Unit, architecture and integration tests
-        run: node scripts/ci-run.mjs dotnet test --solution ChatCore.slnx --no-build
+      # Every test without the trait, so a new class cannot be left out. Most of them wait most of the time: more threads
+      # than processors. Not 12: then tests with work to do exceeded their limits of time.
+      - name: Unit, architecture and integration tests, without the accounts
+        run: node scripts/ci-run.mjs dotnet test --solution ChatCore.slnx --no-build --filter-not-trait Process=accounts --max-threads 8
+
+  # These tests run one after the other (AccountSystem.cs), so they get a machine of their own.
+  backend-accounts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Build, warnings and High vulnerabilities are errors
+        run: node scripts/ci-run.mjs dotnet build ChatCore.slnx
+      - name: Integration tests of the accounts
+        run: node scripts/ci-run.mjs dotnet test --project tests/ChatCore.IntegrationTests --no-build --filter-trait Process=accounts
 
   format:
     runs-on: ubuntu-24.04
@@ -285,6 +307,7 @@ jobs:
     if: always()
     needs:
       - backend
+      - backend-accounts
       - format
       - web
       - browser
@@ -304,7 +327,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           summary=$(jq -r 'to_entries | map("\(.key)=\(.value.result)") | join(" ")' <<< "$RESULTS")
-          if jq -e 'length == 11 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
+          if jq -e 'length == 12 and all(.[]; .result == "success")' <<< "$RESULTS" > /dev/null; then
             echo "$summary"
           else
             echo "::error title=ci-ok::$summary"

@@ -47,7 +47,16 @@ Decisions that are hard to reverse or affect several modules need a new ADR base
 
 ## Running tests
 
-Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors), `dotnet test --solution ChatCore.slnx` (architecture, host and integration tests; the last need Docker), `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Migrations: `node scripts/check-migrations.mjs`. Contracts: `npm --prefix web run lint:contracts`, `node scripts/check-contract-changes.mjs` (compares with the commit where the branch left `dev`) and, after every change of a contract, `node scripts/generate-api-types.mjs`. Tests of the scripts: `node --test "scripts/tests/*.test.mjs"`. `npm test` is added by a later story.
+Builds and checks available today: `dotnet build ChatCore.slnx` (warnings are errors), `dotnet test --solution ChatCore.slnx` (architecture, host and integration tests; the last need Docker; faster in two processes, see below), `npm run build` in `web/` (typecheck + lint + build) and `node scripts/check-docs.mjs` (links, IDs, contracts, `backlog.csv`; needs `npm ci` in `web/`); see [README.md](README.md#run-locally). Migrations: `node scripts/check-migrations.mjs`. Contracts: `npm --prefix web run lint:contracts`, `node scripts/check-contract-changes.mjs` (compares with the commit where the branch left `dev`) and, after every change of a contract, `node scripts/generate-api-types.mjs`. Tests of the scripts: `node --test "scripts/tests/*.test.mjs"`. `npm test` is added by a later story.
+
+**Two processes for the backend tests.** The tests of the accounts (collection `AccountTests`) record the spans of their whole process, so they cannot run beside other tests in it. They carry the trait `Process=accounts` and run in a process of their own, all other tests in a second one. After `dotnet build ChatCore.slnx`, in two terminals:
+
+```bash
+dotnet test --project tests/ChatCore.IntegrationTests --no-build --filter-trait Process=accounts
+dotnet test --solution ChatCore.slnx --no-build --filter-not-trait Process=accounts
+```
+
+The Stop hook does this when it runs every test, and CI in the jobs `backend-accounts` and `backend`. A new test class needs nothing: without the trait it belongs to the second command. Only a class with `[Collection(nameof(AccountTests))]` has the trait, through its collection; do not set it anywhere else. [ci-workflow.test.mjs](scripts/tests/ci-workflow.test.mjs) fails when CI, the hook and the trait no longer fit together.
 
 When an architecture test fails, the message names the rule, the type and the forbidden dependency. A new module must be referenced by `ChatCore.Host` and added with its schema to `_schemaByModule` in [ModuleBoundaries.cs](tests/ChatCore.ArchitectureTests/ModuleBoundaries.cs).
 

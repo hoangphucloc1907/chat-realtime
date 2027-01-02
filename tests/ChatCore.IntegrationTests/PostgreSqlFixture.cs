@@ -15,7 +15,7 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
 
     public const string Password = "test-only";
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image)
-        .WithCommand("-c", "max_connections=400") // At most 284 were open at a time with 13 systems, nearly all of them idle.
+        .WithCommand("-c", "max_connections=500") // Up to 360 were open at a time with 16 threads, nearly all of them idle.
         .Build();
     private readonly SemaphoreSlim _roles = new(1);
     private int _databases;
