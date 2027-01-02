@@ -164,7 +164,7 @@ Port `FeatureFlags`, internal configuration adapter (Microsoft.FeatureManagement
 | `presence.status` | on (`appsettings.json`) | FR-062, FR-063; read at startup, so gateways and workers have to restart. A connection ends for others 60 s after its last frame, so `Gateway__HeartbeatSeconds` must stay well below that. Off: nothing is noted about who is online or was last seen, the gateway does not offer `presence.v1`, and clients show no status. Events about rights wait on the stream |
 | `presence.typing` | on | FR-064 |
 | `realtime.tickets` | on (`appsettings.json`) | FR-070; off: `POST /v1/realtime/tickets` answers `404`, so no new WebSocket is opened and clients go on over REST; open connections stay. Closing the connections of ended sessions has no flag |
-| `search.messages` | off | FR-100 (Could) |
+| `search.messages` | off until STORY-1101 and STORY-1102 are both done | FR-100. FR-101 (names) does not need it |
 | `members.non_user` | **off** (on in tests only) | Bots/agents (extensibility §2.5) |
 | `media.downloads` | on (`appsettings.json`) | FR-044; off: `POST /v1/attachments/links` and `GET /v1/attachments/{id}/download` answer `404`, so nobody can open a file; links already given out work until they expire. Switch off when malicious files are being spread (TH-06) |
 | `media.malware_scan` | off | `OQ-015` |

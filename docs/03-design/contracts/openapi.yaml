@@ -1609,10 +1609,17 @@ paths:
     get:
       tags: [search]
       operationId: searchMessages
-      summary: Search messages with/without diacritics (FR-100, Could); behind feature flag search.messages
+      summary: Search messages with/without diacritics (FR-100); behind feature flag search.messages
+      description: |
+        Order: messages that have every word as it was typed, newest first; after them those that have a word of `q` with diacritics only without any. A word of `q` without diacritics matches every form, so then there is only the first part (data-model §2.3).
+        The last word may be unfinished, unless a space or a quotation mark follows it. Words in quotation marks match as a phrase.
+        Nothing tells about messages that the caller may not read (BR-008) or has not accepted (BR-019): there is no total, and a page with fewer items than `limit` only means the end. Messages of people the caller has blocked are included; the client closes them (BR-018).
       parameters:
-        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 }, description: Never written to a log or a trace }
         - { name: conversation_id, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: sender_id, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: from, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }, description: Sent at this time or later }
+        - { name: before, in: query, schema: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }, description: Sent before this time }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -1625,7 +1632,16 @@ paths:
                 required: [items]
                 properties:
                   items: { type: array, items: { $ref: './schemas/message.schema.json#/$defs/Message' } }
+                  unaccented_ids:
+                    type: array
+                    items: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+                    description: The items of this page that belong to the second part of the order
                   next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
 components:
   securitySchemes:
