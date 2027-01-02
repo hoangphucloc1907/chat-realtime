@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { meet } from './account';
+import { test } from './test';
 
 // STORY-0505, BR-020: the frames that a real browser sends about the page that somebody has in front of them. Its tabs
 // share one connection, so the tab that sends is often not the one that somebody looks at.

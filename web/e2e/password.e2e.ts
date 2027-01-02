@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import {
   choose,
   expectSignedIn,
@@ -8,6 +8,7 @@ import {
   register,
   signIn,
 } from './account';
+import { test } from './test';
 
 const NEW = 'another long sentence 2026';
 

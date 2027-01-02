@@ -83,10 +83,13 @@ The development server forwards `/v1` to the Compose environment. Start that wit
 Browser tests, against the same environment started with another address:
 
 ```bash
-CHATCORE_APP_URL=http://localhost:4173 docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit
+export CHATCORE_APP_URL=http://localhost:4173 CHATCORE_PUSH=true CHATCORE_BREACHED_PASSWORDS_URL=http://127.0.0.1:8090
+docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit breached-passwords
 npx --prefix web playwright install --only-shell chromium   # once
 npm --prefix web run test:e2e
 ```
+
+How to write and repeat them, and their hard mode: [CONTRIBUTING.md](CONTRIBUTING.md#running-tests).
 
 ### Repo layout
 

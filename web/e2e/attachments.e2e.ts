@@ -1,7 +1,8 @@
 import { statSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { choose, meet, signIn, signOut } from './account';
 import { gif, pdf, picture } from './pictures';
+import { test } from './test';
 
 // STORY-0704, UJ-05: pictures and files between two people, with the real storage and the real processing.
 

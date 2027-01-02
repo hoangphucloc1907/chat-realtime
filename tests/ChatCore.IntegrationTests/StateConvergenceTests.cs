@@ -132,6 +132,14 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
             await SentAsync(System, bob, largeGroup.Value);
         }
 
+        // An event of the scene must not be a frame of the action.
+        await System.AllDeliveredAsync(oldGroup);
+        await System.AllDeliveredAsync(group);
+        if (largeGroup is { } large)
+        {
+            await System.AllDeliveredAsync(large);
+        }
+
         // Whoever writes in a large group is counted a moment later, which must not be a frame of the action.
         await System.AppliedAsync();
         if (hasLargeGroup)

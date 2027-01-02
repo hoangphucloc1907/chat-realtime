@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page, type Request } from '@playwright/test';
 
 const mailpit = process.env.CHATCORE_MAILPIT_URL ?? 'http://localhost:8025';
 
@@ -81,6 +81,50 @@ export async function tokenOf(request: APIRequestContext, { email, password }: A
   return { Authorization: `Bearer ${token}` };
 }
 
+/**
+ * Until nothing in the page has changed for 20 frames. Frames and not milliseconds: on a slow machine they take longer, as
+ * does what the page still has to do.
+ */
+export async function atRest(page: Page) {
+  await expect(async () => {
+    const isStill = await page.evaluate(async () => {
+      let changes = 0;
+      const observer = new MutationObserver(() => changes++);
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+      observer.disconnect();
+      return changes === 0;
+    });
+    expect(isStill).toBe(true);
+  }).toPass({ intervals: [0], timeout: 15_000 });
+}
+
+/**
+ * Opens a conversation and waits until its first sync is over. What arrives before that counts as new, and the list goes
+ * to another place once more when it ends. Not for tests that hold back what the sync asks for.
+ */
+export async function openConversation(page: Page, id: string, query = '') {
+  // Also one that fails is over.
+  const answered = (part: string) =>
+    new Promise<void>((resolve) => {
+      const see = (request: Request) => {
+        if (!request.url().includes(part)) return;
+        page.off('requestfinished', see);
+        page.off('requestfailed', see);
+        resolve();
+      };
+      page.on('requestfinished', see);
+      page.on('requestfailed', see);
+    });
+  // Those that the page before has asked for end with it.
+  await page.goto('about:blank');
+  const synced = [answered('/v1/sync/inbox'), answered(`/v1/conversations/${id}/messages?`)];
+  await page.goto(`/c/${id}${query}`);
+  await expect(page.getByRole('textbox', { includeHidden: true })).toBeAttached();
+  await Promise.all(synced);
+  await atRest(page);
+}
+
 /** Two people with an open 1-1, each in a browser of their own. */
 export async function meet(request: APIRequestContext) {
   const [anh, thu] = [await register(request), await register(request)];
@@ -101,8 +145,32 @@ export async function meet(request: APIRequestContext) {
   };
   const openAs = async (target: Page, who: typeof anh) => {
     await signIn(target, who);
-    await target.goto(`/c/${id}`);
+    await openConversation(target, id);
     await expect(target.getByRole('textbox')).toBeVisible();
   };
   return { id, anh, thu, say, openAs };
 }
+
+/** What this browser has stored of a conversation, in the order of seq. */
+export const stored = (page: Page, id: string) =>
+  page.evaluate(async (conversation) => {
+    const { name = '' } =
+      (await indexedDB.databases()).find((each) => each.name?.startsWith('chat-core.data.')) ?? {};
+    return new Promise<string[]>((resolve) => {
+      const opening = indexedDB.open(name);
+      opening.onsuccess = () => {
+        const all = opening.result
+          .transaction('messages')
+          .objectStore('messages')
+          .getAll(IDBKeyRange.bound([conversation, 0], [conversation, Infinity]));
+        all.onsuccess = () => {
+          opening.result.close();
+          resolve(
+            (all.result as { seq: number; id: string }[]).map(
+              (message) => `${String(message.seq)} ${message.id}`,
+            ),
+          );
+        };
+      };
+    });
+  }, id);

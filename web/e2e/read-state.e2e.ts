@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import { meet } from './account';
+import { expect, type Page } from '@playwright/test';
+import { meet, openConversation } from './account';
+import { test } from './test';
 
 // STORY-0502: two people, one of them with two devices, in front of the real servers (FR-060, FR-071, F06, F07).
 
@@ -54,7 +55,7 @@ test('sent, delivered, seen; and reading on one device clears the count on the o
   await say('Hai');
   await expect(row(laptop)).toContainText('2 unread messages', LIVE);
   await expect(row(phone)).toContainText('2 unread messages', LIVE);
-  await phone.goto(`/c/${id}`);
+  await openConversation(phone, id);
   await expect(log(phone).getByText('2 new messages')).toBeVisible();
   await expect(row(laptop)).not.toContainText('unread', LIVE);
   await laptop.reload();

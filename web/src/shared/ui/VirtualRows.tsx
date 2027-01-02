@@ -1,4 +1,4 @@
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { elementScroll, useVirtualizer } from '@tanstack/react-virtual';
 import {
   useCallback,
   useEffect,
@@ -146,6 +146,12 @@ function Rows<Row>({
           ? heightOfAll(rows) + paddingStart
           : heightOfAll(rows.slice(0, begin.row)),
     }),
+    scrollToFn: (offset, options, instance) => {
+      const before = scroller.scrollTop;
+      elementScroll(offset, options, instance);
+      // When it goes up by itself, because a row is lower than estimated, that is not the reader.
+      lastTop.current += Math.min(0, scroller.scrollTop - before);
+    },
     onChange: (_, isScrolling) => {
       // Before anything is drawn because of it, or rows that arrive now would take the reader back to the end.
       if (isScrolling) look();
@@ -188,6 +194,12 @@ function Rows<Row>({
     [virtualizer, scroller, isThere, tellSoon],
   );
 
+  // After everything that is drawn: a row that is measured lower than estimated takes the end, and who is there, up with
+  // it. Otherwise, when another row follows before the next look, that would pass for a reader who scrolls up.
+  useLayoutEffect(() => {
+    if (isAtEnd.current && way.current?.toEnd !== false && isThere())
+      lastTop.current = scroller.scrollTop;
+  });
   // Before all others, which ask for it.
   useLayoutEffect(() => {
     hasEnd.current = !goesOn;

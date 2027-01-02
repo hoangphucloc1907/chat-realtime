@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { register, tokenOf } from './account';
 import { picture } from './pictures';
+import { test } from './test';
 
 // STORY-0702. Everything about the processing itself is tested in the backend. This is about the image that runs it: its
 // file system cannot be written to, and it has to contain the decoder with its native library.

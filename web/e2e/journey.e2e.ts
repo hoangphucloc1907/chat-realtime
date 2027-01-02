@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { expectSignedIn, expectSignedOut, invent, linkFor, signOut } from './account';
+import { test } from './test';
 
 test('register, open the email, complete the account, reload, sign out', async ({
   page,
