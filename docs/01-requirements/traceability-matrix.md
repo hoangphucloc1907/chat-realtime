@@ -79,7 +79,8 @@ related:
 | FR-093 | Administration: handle reports | M | F19 | STORY-0904, STORY-0908, STORY-0909 | AT-FR093, E2E-UJ07 |
 | FR-094 | Administration: suspend an account | S | — | STORY-0905 | AT-FR094 |
 | FR-095 | Audit log | M | F19, F15 | STORY-0108, STORY-0104 | AT-FR095, AT-FR009 |
-| FR-100 | Search messages | C | — | STORY-1101 | AT-FR100 |
+| FR-100 | Search messages | S | — | STORY-1101, STORY-1102 | AT-FR100 |
+| FR-101 | Find a conversation by its name | S | — | STORY-1103 | AT-FR101 |
 | FR-110 | Multiple languages | S | — | STORY-0601 | AT-FR110 |
 
 ## 2. QS → test → story

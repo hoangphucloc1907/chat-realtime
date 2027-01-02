@@ -3468,12 +3468,18 @@ export interface paths {
     };
   };
   "/v1/search/messages": {
-    /** Search messages with/without diacritics (FR-100, Could); behind feature flag search.messages */
+    /** Search messages with/without diacritics (FR-100); behind feature flag search.messages */
     "get": {
       "parameters": {
         "query": {
+          /** Never written to a log or a trace */
           "q": string;
           "conversation_id"?: Schemas["Uuid"];
+          "sender_id"?: Schemas["Uuid"];
+          /** Sent at this time or later */
+          "from"?: Schemas["Timestamp"];
+          /** Sent before this time */
+          "before"?: Schemas["Timestamp"];
           "cursor"?: Schemas["Cursor"];
           "limit"?: number;
         };
@@ -3488,8 +3494,40 @@ export interface paths {
           "content": {
             "application/json": {
               "items": Schemas["Message"][];
+              /** The items of this page that belong to the second part of the order */
+              "unaccented_ids"?: Schemas["Uuid"][];
               "next_cursor"?: Schemas["Cursor"] | null;
             };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Does not exist or no access (not distinguished) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
           };
         };
       };

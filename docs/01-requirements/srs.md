@@ -293,8 +293,18 @@ Priority: **M** = Must · **S** = Should · **C** = Could.
 
 ### 2.8. Search
 
-**FR-100. Search messages** · C · JTBD-02
+**FR-100. Search messages** · S · JTBD-02
 - Given a keyword with or without diacritics, When searching, Then matching messages are shown only from conversations and `seq` ranges I am allowed to read (`BR-008`); recalled messages do not appear.
+- Given a word typed without diacritics, Then every form of it is found, newest first ("hop" finds "họp", "hợp" and "hộp"). Given a word typed with diacritics, Then only the same word is found ("họp" does not find "hợp"), and after those the messages in which it was typed without any ("hop") (EM/PO, 2027-01-02).
+- Given I am still typing, Then results appear already, also for an unfinished last word; words in quotes are found only as a phrase. Words are not changed to other forms: "meetings" does not find "Meeting" (EM/PO, 2027-01-02).
+- When searching everywhere (the default) or in one conversation, and limiting to a sender or to dates, Then a click on a result opens the conversation at that message, and one more click leads back to where I was (EM/PO, 2027-01-02).
+- Given a request I have not accepted or have ignored (`BR-019`), Then its messages are not found. Given messages of a person I blocked in a group, Then one closed row stands in their place (`BR-018`) (EM/PO, 2027-01-02).
+- Given messages outside my read window match, Then nothing shows that they exist, neither a number nor an empty page. What I search for is not stored (EM/PO, 2027-01-02).
+
+**FR-101. Find a conversation by its name** · S · JTBD-02 (EM/PO, 2027-01-02)
+- Given the field of `FR-100`, When typing the beginning of a word of a name, or a username, Then my conversations with it are shown above the messages by the same rule for diacritics, also those that the list has not loaded yet.
+- Given the name of somebody whose request waits (`BR-019`), Then it is shown last, marked as a request and without its text.
+- Given somebody I have never written to, Then this field does not find them: `FR-020` does.
 
 ### 2.9. Experience
 
@@ -326,14 +336,14 @@ Values labelled `ASSUMPTION` are starting values, accepted by the EM/PO as inter
 | `BR-015` | **Read details:** groups of ≤ 50 members have a per-person list; larger groups have only a count. |
 | `BR-016` | **Presence:** only people who share at least one conversation see each other's online/last seen status. Hiding is mutual: whoever hides their status also cannot see others'. |
 | `BR-017` | **Typing:** the client sends the signal at most once every 3 seconds; the indicator expires after 6 seconds; disabled for groups > 100 members (`ASSUMPTION`). |
-| `BR-018` | **Blocking:** applies to 1-1 conversations, group invitations and presence. In a shared group both people remain members; the blocker's client collapses the blocked person's messages (they can be expanded). The blocked person is not told: a 1-1 message is refused with the same code and text for every reason that lies with the other person (they have blocked the sender, or their account is suspended, being deleted or deleted), and name and picture stay visible to them. The blocker does not write to them either until unblocking. No push is sent for their messages in a group; they still count as unread (`BR-013`), and they are not marked as read by themselves, because the group would see that (EM/PO, 2027-01-01). |
-| `BR-019` | **Message requests** (Should): the first message between two people without an accepted conversation goes to the requests section; no push and no "read" receipt until accepted; the sender can send at most 3 messages before acceptance, in all: waiting brings no new ones. Members of a shared group are strangers too, because others can add somebody to a group; the request names the shared groups. Whoever writes to the sender has accepted. Conversations that have messages already when this is switched on stay as they are (EM/PO, 2027-01-01). |
+| `BR-018` | **Blocking:** applies to 1-1 conversations, group invitations and presence. In a shared group both people remain members; the blocker's client collapses the blocked person's messages (they can be expanded). The blocked person is not told: a 1-1 message is refused with the same code and text for every reason that lies with the other person (they have blocked the sender, or their account is suspended, being deleted or deleted), and name and picture stay visible to them. The blocker does not write to them either until unblocking. No push is sent for their messages in a group; they still count as unread (`BR-013`), and they are not marked as read by themselves, because the group would see that (EM/PO, 2027-01-01). The search shows their messages in a group as one closed row at their place, and openly when it is limited to this person; a 1-1 with them is searched like any other (EM/PO, 2027-01-02). |
+| `BR-019` | **Message requests** (Should): the first message between two people without an accepted conversation goes to the requests section; no push and no "read" receipt until accepted; the sender can send at most 3 messages before acceptance, in all: waiting brings no new ones. Members of a shared group are strangers too, because others can add somebody to a group; the request names the shared groups. Whoever writes to the sender has accepted. Conversations that have messages already when this is switched on stay as they are (EM/PO, 2027-01-01). The search does not find what a request says until it is accepted, only the name of its sender (EM/PO, 2027-01-02). |
 | `BR-020` | **Push:** sent when the recipient has no active device (a realtime connection with the page visible within the last 30 seconds, reported by the client through the `activity` frame, ADR-0004), the conversation is not muted, the recipient has not blocked the sender (`BR-018`), and the recipient has not read up to that message. A recipient who is active when the message arrives is checked **once more 30 seconds later**: if they have no active device then, and all other conditions still hold, the push is sent. So whoever had the page visible after the message arrived gets none, and whoever had just left gets it up to 30 seconds late (`OQ-039`, EM/PO 2027-01-01). Grouped per conversation: at most 1 notification every 10 seconds per conversation, with later notifications replacing earlier ones (`ASSUMPTION`). Content preview is on by default and can be turned off by the user. |
 | `BR-021` | **Account deletion:** 30-day grace period (`ASSUMPTION`); signing in during this time allows cancellation. After it expires: the profile, sessions, devices, push subscriptions and uploaded files are deleted; messages sent in shared conversations are kept and anonymised as "Deleted user"; the user leaves all groups according to `BR-007`. Data in backups expires with the backup lifecycle (ADR-0022). |
 | `BR-022` | **Data export:** ready within ≤ 48 hours; download link valid for 7 days; at most 1 request every 24 hours (`ASSUMPTION`). |
 | `BR-023` | **Reports:** capture the content of the reported message and up to 20 immediately preceding messages in the same conversation (which the reporter could already read). The reported person does not know who reported them. At most 20 reports per person within 24 hours (`ASSUMPTION`). A report of a person without a message captures no messages; in a 1-1 the client proposes the newest message of that person and shows it before sending (EM/PO, 2027-01-01). Pictures of the reported message are copied with the report, so that they stay when the message is recalled, and deleted 30 days after the report was closed (`ASSUMPTION`); those of the messages before it are not copied (EM/PO, 2027-01-02). |
 | `BR-024` | **Account suspension:** all sessions are revoked, sign-in is impossible, and the account cannot be found; messages already sent are kept. Lifting the suspension restores sign-in. |
-| `BR-025` | **Default rate limits** (`ASSUMPTION`, adjustable through configuration): sending messages 20/10 seconds per user and 60/10 seconds per conversation; creating new 1-1 conversations 30/hour; creating groups 10/hour; finding users by username 30/minute; uploading 60 files/hour; sign-in 10/15 minutes per account and 50/15 minutes per IP (only failures; per account counted apart for every address and for every device known to the account, because a stranger must not be able to lock an account for long, EM/PO, 2026-12-25; F01); WebSocket frames 20/second per connection. |
+| `BR-025` | **Default rate limits** (`ASSUMPTION`, adjustable through configuration): sending messages 20/10 seconds per user and 60/10 seconds per conversation; creating new 1-1 conversations 30/hour; creating groups 10/hour; finding users by username 30/minute; searching messages 60/minute; uploading 60 files/hour; sign-in 10/15 minutes per account and 50/15 minutes per IP (only failures; per account counted apart for every address and for every device known to the account, because a stranger must not be able to lock an account for long, EM/PO, 2026-12-25; F01); WebSocket frames 20/second per connection. |
 | `BR-026` | **Sessions:** one session per device; expire after 30 days of inactivity, at most 90 days from sign-in; at most 20 sessions per user, beyond which the oldest session is revoked (`ASSUMPTION`). |
 | `BR-027` | **Administrator accounts** MUST use multi-factor authentication (TOTP); ordinary users have no MFA in Phase 1 (`OQ-011`). They are accounts of their own, with an email of their own: they cannot chat, nobody finds them, and a chat account never becomes one. The administration has an address of its own (ADR-0033). An account is created with a command on the server, which prints a link for choosing the password and setting up the codes: it works once and for 1 hour (`ASSUMPTION`). Another command gives a new link after a lost phone or password; there are no recovery codes and no reset by email. Every decision needs a code entered within the last 10 minutes. After 1 hour without use the administration asks for a code, and 24 hours after the sign-in the session ends (`ASSUMPTION`, after NIST SP 800-63B-4, AAL2); the session of the chat has nothing to do with it (EM/PO, 2027-01-02). |
 | `BR-028` | **Reactions:** Unicode emoji only; each person can place several different emoji on a message; at most 20 different emoji per message. |
@@ -378,7 +388,7 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 | JTBD | FR |
 |---|---|
 | JTBD-01 | FR-021, 040, 041, 045–050, 060–065 |
-| JTBD-02 | FR-027, 042, 070–072, 100 |
+| JTBD-02 | FR-027, 042, 070–072, 100, 101 |
 | JTBD-03 | FR-022–026 |
 | JTBD-04 | FR-028, 080–082 |
 | JTBD-05 | FR-032, 043, 044 |
@@ -388,7 +398,7 @@ Phase 2: `member_type` `bot` and `agent` will have their own permissions granted
 
 The full FR ↔ sequence diagram ↔ story ↔ test matrix is in `traceability-matrix.md` (step 9).
 
-Count: 55 FRs (39 Must, 15 Should, 1 Could).
+Count: 56 FRs (39 Must, 17 Should, 0 Could).
 
 ## Recommendations & future extensions
 
