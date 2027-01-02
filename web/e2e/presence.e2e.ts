@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { choose, meet, signIn, signOut, type Account } from './account';
+import { expect, type Browser, type Page } from '@playwright/test';
+import { choose, meet, openConversation, signIn, signOut, type Account } from './account';
+import { test } from './test';
 
 // STORY-0504: two people in browsers of their own, in front of the real servers (FR-062, FR-063, flow F08).
 
@@ -36,7 +37,7 @@ test('comes online, stays with a second tab, and leaves', async ({ browser, page
 
   // The second tab takes the connection over, so the first one can go without a change.
   const second = await ofThu.context.newPage();
-  await second.goto(`/c/${id}`);
+  await openConversation(second, id);
   await expect(header(second)).toContainText('Online', CHANGE);
   await ofThu.page.close();
   const left = expect(header(page)).not.toContainText('Online', { timeout: 8_000 });
@@ -72,7 +73,7 @@ test('hides and shows again, in both directions', async ({ browser, page, reques
   // Nor after a reload, on either side.
   await page.reload();
   await expect(page.getByRole('textbox')).toBeVisible();
-  await ofThu.goto(`/c/${id}`);
+  await openConversation(ofThu, id);
   await expect(ofThu.getByRole('textbox')).toBeVisible();
   await ofThu.waitForTimeout(3_000);
   await expect(header(page)).toHaveText(new RegExp(`@${thu.username}$`));
@@ -201,7 +202,7 @@ for (const [locale, dated, recent] of [
       await page.evaluate((to) => {
         localStorage.setItem('chat-core.locale', to);
       }, locale);
-      await page.goto(`/c/${id}`);
+      await openConversation(page, id);
       const status = header(page).getByText(text);
       await expect(status).toBeVisible(CHANGE);
       // Every line of the text, inside of everything that could cut it off.

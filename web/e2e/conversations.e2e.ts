@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { register, settings, signIn, tokenOf } from './account';
+import { test } from './test';
 
 const INBOX = '**/v1/sync/inbox*';
 const list = (page: Page) => page.getByRole('navigation', { name: 'Conversations' });

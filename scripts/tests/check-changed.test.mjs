@@ -5,6 +5,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -76,7 +77,9 @@ function createRepo(t, behaviour) {
       existsSync(path.join(root, '.claude/runs'))
         ? readFileSync(path.join(root, '.claude/runs'), 'utf8').length
         : 0,
-    hook: ({ args = [], input = {}, limit = 60 } = {}) => {
+    hook: ({ args = [], input = {}, limit = 60, path: bin } = {}) => {
+      // Windows may spell it Path.
+      const name = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH');
       const { status, stdout, stderr } = spawnSync(
         process.execPath,
         ['.claude/hooks/check-changed.mjs', ...args],
@@ -84,7 +87,11 @@ function createRepo(t, behaviour) {
           cwd: root,
           encoding: 'utf8',
           input: JSON.stringify(input),
-          env: { ...process.env, CHECK_LIMIT_SECONDS: String(limit) },
+          env: {
+            ...process.env,
+            ...(bin && { [name]: `${bin}${path.delimiter}${process.env[name]}` }),
+            CHECK_LIMIT_SECONDS: String(limit),
+          },
         },
       );
       return { status, stdout, stderr };
@@ -220,4 +227,98 @@ test('the numbers of each test runner are found', () => {
     'Vitest: 53 passed (53)',
   ]);
   assert.deepEqual(findNumbers('All matched files use Prettier code style!'), []);
+});
+
+// The backend part, with a `dotnet` that only notes what it was asked to do.
+function createBackendRepo(t) {
+  const repo = createRepo(t, 'pass');
+  const tests = 'tests/ChatCore.IntegrationTests/';
+  repo.write(`${tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] }\n');
+  repo.write(`${tests}OtherTests.cs`, 'public sealed class OtherTests { [Fact] }\n');
+  repo.write('src/Platform/Core.cs', 'x\n');
+  repo.write('migrations/0001.sql', 'x\n');
+  repo.write(
+    'bin/fake.mjs',
+    `
+import { appendFileSync, existsSync } from 'node:fs';
+appendFileSync('.claude/dotnet', process.argv.slice(2).join(' ') + '\\n');
+if (process.argv[2] === 'test' && existsSync('.claude/broken')) process.exit(1);
+`,
+  );
+  repo.write('bin/dotnet.cmd', '@node "%~dp0fake.mjs" %*\n');
+  repo.write('bin/dotnet', '#!/bin/sh\nexec node "$(dirname "$0")/fake.mjs" "$@"\n');
+  chmodSync(path.join(repo.root, 'bin/dotnet'), 0o755);
+  // Of no interest here, and it would look for tests of the scripts.
+  repo.write('scripts/tests/empty.test.mjs', '');
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'base');
+  repo.git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
+  const log = path.join(repo.root, '.claude/dotnet');
+  return {
+    ...repo,
+    tests,
+    /** What `dotnet test` was asked to run, sorted: some of it runs at the same time. */
+    check: (...args) => {
+      rmSync(log, { force: true });
+      const result = repo.hook({ args, path: path.join(repo.root, 'bin') });
+      const lines = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+      return { ...result, tests: lines.filter((line) => line.startsWith('test ')).sort() };
+    },
+  };
+}
+const only = (name) => [
+  `test --project tests/ChatCore.IntegrationTests --no-build --filter-class ChatCore.IntegrationTests.${name}`,
+];
+const every = [
+  'test --project tests/ChatCore.IntegrationTests --no-build --filter-trait Process=accounts',
+  'test --solution ChatCore.slnx --no-build --filter-not-trait Process=accounts',
+];
+
+test('backend: only what changed since the last run that passed', (t) => {
+  const repo = createBackendRepo(t);
+  repo.write('migrations/0001.sql', 'y\n');
+  assert.deepEqual(repo.check().tests, every);
+  repo.write(`${repo.tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] /* y */ }\n');
+  assert.deepEqual(repo.check().tests, only('MuteTests'));
+  assert.deepEqual(repo.check().tests, []);
+  repo.write('migrations/0001.sql', 'x\n'); // Back to the file of dev is a change as well.
+  assert.deepEqual(repo.check().tests, every);
+});
+
+test('backend: a failure keeps its files in the scope until they pass', (t) => {
+  const repo = createBackendRepo(t);
+  repo.write(`${repo.tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] /* y */ }\n');
+  repo.write('.claude/broken', '');
+  const failed = repo.check();
+  assert.equal(failed.status, 2);
+  assert.match(failed.stderr, /Check failed: backend \(only MuteTests; CI runs the rest\)/);
+  rmSync(path.join(repo.root, '.claude/broken'));
+  repo.write(`${repo.tests}OtherTests.cs`, 'public sealed class OtherTests { [Fact] /* y */ }\n');
+  assert.match(repo.check().tests[0], /MuteTests --filter-class .*OtherTests$/);
+});
+
+test('backend: after a newer dev everything in which the branch differs counts again', (t) => {
+  const repo = createBackendRepo(t);
+  repo.write(`${repo.tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] /* y */ }\n');
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'own');
+  assert.deepEqual(repo.check().tests, only('MuteTests'));
+  repo.git('checkout', '-q', 'origin/dev');
+  repo.write('src/Platform/Core.cs', 'from dev\n');
+  repo.git('commit', '-qam', 'dev');
+  repo.git('update-ref', 'refs/remotes/origin/dev', 'HEAD');
+  repo.git('checkout', '-q', '-');
+  repo.git('merge', '-q', '--no-edit', 'origin/dev');
+  assert.deepEqual(repo.check().tests, only('MuteTests'));
+});
+
+test('backend: --full runs every test, once, and nothing to compare with runs every test', (t) => {
+  const repo = createBackendRepo(t);
+  repo.write(`${repo.tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] /* y */ }\n');
+  assert.match(repo.check('--report').stdout, /backend: passed\n {2}only MuteTests; CI runs the/);
+  assert.deepEqual(repo.check('--full').tests, every);
+  assert.deepEqual(repo.check('--full').tests, []);
+  repo.git('update-ref', '-d', 'refs/remotes/origin/dev');
+  repo.write(`${repo.tests}MuteTests.cs`, 'public sealed class MuteTests { [Fact] /* z */ }\n');
+  assert.deepEqual(repo.check().tests, every);
 });

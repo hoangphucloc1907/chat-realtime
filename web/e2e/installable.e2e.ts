@@ -2,9 +2,10 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { iconSvg, PNG_ICONS } from '../vite/icon';
-import { meet, register, signIn, tokenOf } from './account';
+import { meet, openConversation, register, signIn, tokenOf } from './account';
+import { test } from './test';
 
 // STORY-0603: installable, never stuck in an old version, and whole on a small phone.
 
@@ -215,7 +216,7 @@ test('on a phone without edges nothing lies under the corners or the line at the
 
   // So low that the dialog takes all there is.
   await page.setViewportSize({ width: 390, height: 300 });
-  await page.goto(`/c/${groupId}`);
+  await openConversation(page, groupId);
   await page.getByRole('textbox').fill('Chào cả nhà');
   await page.getByRole('textbox').press('Enter');
   await page

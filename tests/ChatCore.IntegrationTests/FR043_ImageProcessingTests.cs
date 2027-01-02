@@ -214,12 +214,14 @@ public sealed class FR043_ImageProcessingTests
     {
         var bomb = Pictures.Bomb();
         Assert.InRange(bomb.Length, 60, 150);
+        // Before the clock starts: drawing 60 million pixels is the work of this test.
+        var frames = Pictures.ManyFrames();
         var started = Stopwatch.GetTimestamp();
 
         var results = new[]
         {
             await _processor.ProcessAsync(bomb, "image/png", _message, Token),
-            await _processor.ProcessAsync(Pictures.ManyFrames(), "image/gif", _message, Token),
+            await _processor.ProcessAsync(frames, "image/gif", _message, Token),
         };
 
         Assert.All(results, result => Assert.Equal((null, RejectReason.TooManyPixels), (result.Image, result.RejectReason)));

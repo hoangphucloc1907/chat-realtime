@@ -1,5 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { meet, register, tokenOf, type Account } from './account';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { meet, openConversation, register, tokenOf, type Account } from './account';
+import { test } from './test';
 
 // STORY-0212: muting a conversation, and its details as a panel or a page (FR-028).
 
@@ -205,7 +206,7 @@ test('details that were asked for by their address: not of a conversation that i
   await say('Chào');
   await page.setViewportSize({ width: 390, height: 780 });
   await openAs(page, anh);
-  await page.goto(`/c/${id}?panel=mute`);
+  await openConversation(page, id, '?panel=mute');
   await expect(button(page, '1 hour')).toBeVisible();
   await page.goto(`/c/${crypto.randomUUID()}?panel=details`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -267,7 +268,7 @@ test('what happened in the details of one conversation is not shown in those of 
   const { id } = (await opened.json()) as { id: string };
   await page.setViewportSize(wide);
   await first.openAs(page, first.anh);
-  await page.goto(`/c/${id}?panel=details`);
+  await openConversation(page, id, '?panel=details');
   await expect(button(page, 'Mute')).toBeVisible();
   // As with the menu of the history, without anything in between.
   const go = (to: string) =>

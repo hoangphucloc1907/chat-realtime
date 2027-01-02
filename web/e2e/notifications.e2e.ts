@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { choose, meet, register, settings, signIn, signOut, tokenOf } from './account';
 import { comeBack, withPush } from './push';
+import { test } from './test';
 
 // STORY-0801: the question, the settings, and that a browser never serves two people (FR-080, FR-082).
 

@@ -29,7 +29,8 @@ public sealed class KPI01_WeeklyActiveConversationsTests(PostgreSqlFixture postg
         await using var system = await EventSystem.StartAsync(postgreSql, _valkey);
         StartWorker(system);
         var (alice, bob) = (User.Create(), User.Create());
-        const string Secret = "bí mật 4711";
+        // Letters that no identifier and no time can contain.
+        const string Secret = "bí mật xyzzy";
         var monologue = await system.System.CreateConversationAsync(alice.Id, bob.Id);
         await SendAsync(system, alice, monologue, Secret);
         await SendAsync(system, alice.OnAnotherDevice(), monologue, Secret);
@@ -45,7 +46,7 @@ public sealed class KPI01_WeeklyActiveConversationsTests(PostgreSqlFixture postg
         Assert.Equal(1, await CountActiveAsync(system));
         var stored = string.Join('\n', await RowsAsync(system));
         Assert.Contains(group.ToString(), stored, StringComparison.Ordinal);
-        Assert.DoesNotContain("4711", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("xyzzy", stored, StringComparison.Ordinal);
     }
 
     [Fact]

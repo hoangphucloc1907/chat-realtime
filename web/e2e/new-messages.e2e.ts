@@ -1,13 +1,13 @@
 import {
   expect,
-  test,
   type APIRequestContext,
   type Browser,
   type Page,
   type Route,
   type WebSocketRoute,
 } from '@playwright/test';
-import { meet, signIn, tokenOf } from './account';
+import { meet, openConversation, signIn, tokenOf } from './account';
+import { test } from './test';
 
 // STORY-0507, STORY-0508: what counts as read is what somebody has seen (FR-071), so a conversation opens where they
 // stopped reading, also when the messages there are not stored yet.
@@ -86,23 +86,54 @@ async function start({ browser, page, request }: Fixtures) {
   };
   return { ...met, ofThu, leave, sayMany };
 }
+/**
+ * Where it comes to rest: messages that arrive in two parts move the list twice, and when a sync ends the list goes to the
+ * line once more.
+ */
 const expectLineAtTop = async (page: Page) => {
   await expect(line(page)).toBeInViewport();
-  // Where it comes to rest: messages that arrive in two parts move the list twice, a few frames apart.
-  await line(page).evaluate(async (element) => {
-    let [top, still] = [NaN, 0];
-    while (still < 20) {
-      await new Promise(requestAnimationFrame);
-      const now = element.getBoundingClientRect().top;
-      still = now === top ? still + 1 : 0;
-      top = now;
-    }
-  });
-  const [box, frame] = [await line(page).boundingBox(), await log(page).boundingBox()];
-  const below = (box?.y ?? NaN) - (frame?.y ?? NaN);
-  expect(below).toBeGreaterThanOrEqual(0);
-  expect(below).toBeLessThan(150);
+  await expect(async () => {
+    await line(page).evaluate(async (element) => {
+      let [top, still] = [NaN, 0];
+      while (still < 20) {
+        await new Promise(requestAnimationFrame);
+        const now = element.getBoundingClientRect().top;
+        still = now === top ? still + 1 : 0;
+        top = now;
+      }
+    });
+    const [box, frame] = [await line(page).boundingBox(), await log(page).boundingBox()];
+    const below = (box?.y ?? NaN) - (frame?.y ?? NaN);
+    expect(below).toBeGreaterThanOrEqual(0);
+    expect(below).toBeLessThan(150);
+  }).toPass({ timeout: 5_000 });
 };
+/** The number of the last message that can be seen. */
+const lowestOf = (page: Page) =>
+  log(page).evaluate((list) => {
+    const { top, bottom } = list.getBoundingClientRect();
+    const numbers = [...list.querySelectorAll('[data-index]')]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.bottom > top && box.top < bottom;
+      })
+      .map((element) => Number(/Tin (\d+)/.exec(element.textContent)?.[1] ?? 0));
+    return Math.max(0, ...numbers);
+  });
+/** Scrolls down until this message has been in sight. */
+async function scrollTo(page: Page, number: number) {
+  await log(page).hover();
+  await expect(async () => {
+    if ((await lowestOf(page)) < number) {
+      await page.mouse.wheel(0, 600);
+      // Once it has moved, or the next step would come on top of this one.
+      await page.evaluate(async () => {
+        for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      });
+    }
+    expect(await lowestOf(page)).toBeGreaterThanOrEqual(number);
+  }).toPass({ intervals: [50], timeout: 40_000 });
+}
 
 test('200 new messages: at their line, and read as far as somebody scrolls', async ({
   browser,
@@ -124,16 +155,12 @@ test('200 new messages: at their line, and read as far as somebody scrolls', asy
   await expect(log(ofThu).getByText('Delivered', { exact: true })).toBeVisible();
   await expect(row(page)).toContainText('99+ unread messages');
 
-  await log(page).hover();
-  await expect(async () => {
-    await page.mouse.wheel(0, 1_500);
-    await expect(row(page)).toContainText(/\d unread messages/, { timeout: 200 });
-  }).toPass({ intervals: [50] });
+  await scrollTo(page, 110);
   const count = await countAtRest(page, 200);
   await expect(row(page)).toContainText(`${String(count)} unread messages`);
-  await page.mouse.wheel(0, 1_500);
-  await expect.poll(() => countOf(page)).toBeLessThan(count);
+  await scrollTo(page, 135);
   const left = await countAtRest(page, 200);
+  expect(left).toBeLessThan(count);
   // Up again: what was seen stays seen.
   await page.mouse.wheel(0, -3_000);
   await page.waitForTimeout(500);
@@ -189,7 +216,7 @@ test('what another device has read meanwhile is not new here', async ({
   await expect(row(phone)).not.toContainText('unread', LIVE);
   await phone.waitForTimeout(REPORTED);
   // The store of this browser still says that there are 40.
-  await page.goto(`/c/${id}`);
+  await openConversation(page, id);
   await expect(bubble(page, textOf(40))).toBeInViewport();
   await expect.poll(() => isAtEnd(page)).toBe(true);
   await expect(line(page)).toHaveCount(0);
@@ -218,11 +245,14 @@ test('messages that arrive do not move what somebody reads further up', async ({
   page,
   request,
 }) => {
-  const { leave, sayMany } = await start({ browser, page, request });
+  const { id, leave, sayMany } = await start({ browser, page, request });
   await leave();
   await sayMany(60);
   await expect(row(page)).toContainText('60 unread messages', LIVE);
+  // What comes before the first sync is over belongs to the new ones of this visit.
+  const synced = page.waitForResponse((answer) => answer.url().includes(`/${id}/messages?`));
   await row(page).click();
+  await (await synced).finished();
   await expectLineAtTop(page);
   await expect(jump(page)).toBeVisible();
   const [before, count] = [await placeOf(page, textOf(2)), await countOf(page)];
@@ -456,6 +486,8 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
       other.evaluate(() => (window as unknown as { found: { gaps: string[] } }).found.gaps);
     const expectNothingRead = async () => {
       await other.waitForTimeout(REPORTED);
+      // Her page has all of them, so its state is the one of the last.
+      await expect(bubble(met.ofThu, textOf(count))).toBeInViewport(LIVE);
       await expect(met.ofThu.getByText('Delivered', { exact: true })).toBeVisible();
       await expect(met.ofThu.getByText(/^Seen by/)).toHaveCount(0);
     };
@@ -472,27 +504,6 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     }).toPass({ intervals: [100] });
     return before;
   }
-  /** The number of the last message that can be seen. */
-  const lowestOf = (page: Page) =>
-    log(page).evaluate((list) => {
-      const { top, bottom } = list.getBoundingClientRect();
-      const numbers = [...list.querySelectorAll('[data-index]')]
-        .filter((element) => {
-          const box = element.getBoundingClientRect();
-          return box.bottom > top && box.top < bottom;
-        })
-        .map((element) => Number(/Tin (\d+)/.exec(element.textContent)?.[1] ?? 0));
-      return Math.max(0, ...numbers);
-    });
-  /** Scrolls down until this message has been in sight. */
-  async function scrollTo(page: Page, number: number) {
-    await log(page).hover();
-    await expect(async () => {
-      if ((await lowestOf(page)) < number) await page.mouse.wheel(0, 600);
-      expect(await lowestOf(page)).toBeGreaterThanOrEqual(number);
-    }).toPass({ intervals: [50], timeout: 40_000 });
-  }
-
   test('first opening: at the line, down until nothing is missing, then to the end', async ({
     browser,
     page,
@@ -512,8 +523,7 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await expect(row(other)).toContainText('99+ unread messages');
 
     await scrollTo(other, 140);
-    const count = await countOf(other);
-    expect(count).toBe(200 - (await lowestOf(other)));
+    const count = await countAtRest(other, 200);
     await expect(row(other)).toContainText(`${String(count)} unread messages`);
     await scrollTo(other, 200);
     await expect.poll(() => isAtEnd(other)).toBe(true);
@@ -671,7 +681,7 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await expectLineAtTop(other);
     await expect(bubble(other, textOf(last + 1))).toBeInViewport();
     await scrollTo(other, 230);
-    expect(await countOf(other)).toBe(300 - (await lowestOf(other)));
+    await countAtRest(other, 300);
     expect(await gaps()).toEqual([]);
   });
 
@@ -714,7 +724,7 @@ test.describe('the messages at the line are not stored (STORY-0508)', () => {
     await request.post(`/v1/conversations/${id}/read`, { headers, data: { read_seq: 250 } });
     await expect.poll(() => unreadOf(request, headers, id), LIVE).toBe(151);
     const second = await other.context().newPage();
-    await second.goto(`/c/${id}`);
+    await openConversation(second, id);
     await expect(bubble(second, textOf(250))).toBeInViewport(LIVE);
     await expectLineAtTop(second);
     // The first one begins anew after what was on screen in the second one.

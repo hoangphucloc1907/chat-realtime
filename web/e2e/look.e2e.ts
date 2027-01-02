@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { meet, register, settings, signIn, tokenOf } from './account';
+import { test } from './test';
 
 // STORY-0605: the parts of the look that can break something (design.md §2 and §3).
 
