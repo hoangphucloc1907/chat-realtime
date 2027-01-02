@@ -50,8 +50,8 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
     public async Task Messages_still_come_count_and_order_the_list()
     {
         var (me, other) = (User.Create(), User.Create());
-        var muted = await cluster.CreateGroupAsync(other, me);
-        var loud = await cluster.CreateGroupAsync(other, me);
+        var muted = await QuietGroupAsync(other, me);
+        var loud = await QuietGroupAsync(other, me);
         await MuteAsync(me, muted, new { muted_until = "infinity" });
         await using var socket = await RealtimeClient.ConnectAsync(cluster.Gateway1, me);
 
@@ -60,14 +60,14 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
         Assert.Equal("message.new", (await socket.ReceiveAsync()).GetProperty("type").GetString());
         var items = await InboxAsync(me);
         Assert.Equal([muted, loud], items.Select(item => item.GetProperty("id").GetGuid()));
-        Assert.Equal(2, items[0].GetProperty("me").GetProperty("unread_count").GetInt64());
+        Assert.Equal(1, items[0].GetProperty("me").GetProperty("unread_count").GetInt64());
     }
 
     [Fact]
     public async Task All_my_devices_are_told_and_nobody_else_learns_of_it()
     {
         var (me, other) = (User.Create(), User.Create());
-        var group = await cluster.CreateGroupAsync(other, me);
+        var group = await QuietGroupAsync(other, me);
         await using var mine = await RealtimeClient.ConnectAsync(cluster.Gateway1, me);
         await using var myOther = await RealtimeClient.ConnectAsync(cluster.Gateway2, me.OnAnotherDevice());
         await using var theirs = await RealtimeClient.ConnectAsync(cluster.Gateway1, other);
@@ -230,7 +230,7 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
     public async Task My_other_devices_are_told_also_when_the_one_that_asked_is_gone()
     {
         var (me, other) = (User.Create(), User.Create());
-        var group = await cluster.CreateGroupAsync(other, me);
+        var group = await QuietGroupAsync(other, me);
         await using var myOther = await RealtimeClient.ConnectAsync(cluster.Gateway1, me.OnAnotherDevice());
         using var gone = new CancellationTokenSource();
         var api = cluster.Start("api", services => services.Replace(ServiceDescriptor.Singleton<IInboxStore>(provider =>
@@ -260,6 +260,9 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    /// <summary>Made without an event: the news of a new group could arrive after a device has connected, before what a test waits for.</summary>
+    private Task<Guid> QuietGroupAsync(User owner, User member) => cluster.CreateConversationAsync(owner.Id, member.Id);
 
     private Task<HttpResponseMessage> PatchAsync(User member, Guid conversation, object body) =>
         cluster.CallAsync(HttpMethod.Patch, $"/v1/conversations/{conversation}/me", member, body);
