@@ -209,7 +209,7 @@ stateDiagram-v2
 | Notification | `PushSubscription` (per device); `NotificationState` (time of the latest push per user + conversation, for grouping) | `INV-40`: the endpoint belongs to the allowed host list (`FR-080`). `INV-41`: at most 1 push per 10 s per user per conversation (`BR-020`) |
 | Presence | No durable aggregate; TTL state in Redis/Valkey; durable `LastSeen` | `INV-45`: a person who hides their status is not published and cannot subscribe to others |
 | Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-52`: reports are decided only while they are `open`, several of one person together or none; nobody decides about a report about themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window; without a message the snapshot is empty (`BR-023`) |
-| Search | Read-only projection of messages | `INV-55`: results are always filtered by `INV-13` at query time |
+| Search | Read-only projection of messages | `INV-55`: results are always filtered by `INV-13` at query time, and by `request_state`: nothing from a request that is `pending` or `declined` (`BR-019`) |
 | Analytics | Projection of messages without content: who wrote in which conversation on which day | None; the result does not depend on the order or the repetition of events |
 
 ## 7. Domain events

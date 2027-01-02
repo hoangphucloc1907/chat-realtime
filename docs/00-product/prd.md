@@ -114,7 +114,8 @@ Details in [personas-and-jtbd.md](./personas-and-jtbd.md).
 | Trust & Safety | Block users, report messages/users, rate limiting against spam | Must | 06 |
 | | Administration: view and handle reports (EM/PO, 2027-01-01) | Must | 08 |
 | | Administration: suspend accounts | Should | 08 |
-| Search | Message search, Vietnamese with/without diacritics | Could | 02 |
+| Search | Message search, Vietnamese with/without diacritics (EM/PO, 2027-01-02) | Should | 02 |
+| | Finding a conversation by its name (EM/PO, 2027-01-02) | Should | 02 |
 | Experience | Multiple languages (vi, en); WCAG 2.2 level AA | Should | all |
 
 **Product rules fixed by default** (to become `BR-xxx` in the SRS):

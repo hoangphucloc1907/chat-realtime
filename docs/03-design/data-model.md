@@ -421,21 +421,31 @@ CREATE TABLE presence.last_seen (
   last_seen_at  timestamptz NOT NULL  -- never written while the person hides (BR-016)
 );
 
-CREATE SCHEMA search;   -- Could (FR-100)
-CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE SCHEMA search;   -- FR-100, STORY-1101
+CREATE EXTENSION IF NOT EXISTS btree_gin;
 CREATE TABLE search.message_index (
   conversation_id  uuid NOT NULL,
   seq              bigint NOT NULL,
   workspace_id     uuid NOT NULL,
   sender_id        uuid NOT NULL,
-  tsv              tsvector NOT NULL,           -- to_tsvector('simple', unaccent(text blocks))
+  words            tsvector NOT NULL,           -- the words of the text blocks as they were typed
+  words_plain      tsvector NOT NULL,           -- the same words without diacritics
   created_at       timestamptz NOT NULL,
   PRIMARY KEY (conversation_id, seq)
 );
-CREATE INDEX message_index_tsv_idx ON search.message_index USING gin (tsv);
+CREATE INDEX message_index_words_idx ON search.message_index USING gin (conversation_id, words);
+CREATE INDEX message_index_plain_idx ON search.message_index USING gin (conversation_id, words_plain);
 ```
 
-Vietnamese search with/without diacritics: both the content and the query go through `unaccent` with the `simple` configuration (PostgreSQL has no Vietnamese dictionary). Sufficient for the Could level; upgraded through the `SearchIndex` port.
+Vietnamese search with/without diacritics (`FR-100`) follows the asymmetric search of [Unicode UTS #10 §11.2](https://www.unicode.org/reports/tr10/#Asymmetric_Search), with one addition of our own: a word with diacritics also finds the one typed without any, listed last.
+
+| Word in the query | Looks in | Order |
+|---|---|---|
+| without diacritics, "hop" | `words_plain` for "hop" | newest first |
+| with diacritics, "họp" | `words` for "họp" | first, newest first |
+| | `words` for "hop", which finds only what was typed without | after those, newest first |
+
+One column without diacritics is not enough: it cannot tell "họp" from "hợp" (trial of 2027-01-02). The consumer splits the text into words itself (letters and digits after NFC, in lower case) and writes them with the `simple` configuration, because the parser of PostgreSQL keeps an address in one piece and PostgreSQL has no Vietnamese dictionary. The query and the marks in the web client use the same rule, with shared test cases. The last word of a query is a prefix (`:*`), quotes become `<->`. `conversation_id` is in the indexes, because every query is limited to the conversations of the user; in the trial (600,000 generated messages, one user, warm cache) the newest 20 of a conversation took 4-11 ms. That is not the target size: STORY-1101 measures again and may choose other indexes. Messages from before the index are added by a job in small batches that can be stopped and resumed. Later engines come through the `SearchIndex` port.
 
 ### 2.4. `platform`
 

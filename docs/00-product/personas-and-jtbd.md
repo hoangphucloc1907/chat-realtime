@@ -89,7 +89,7 @@ Template: *When [situation], I want to [motivation], so that [outcome]*.
 
 ### Supporting jobs
 
-These support the main jobs; all are Should or Could.
+These support the main jobs; all are Should.
 
 | Job | Main job | Feature | Priority |
 |---|---|---|---|
@@ -98,7 +98,7 @@ These support the main jobs; all are Should or Could.
 | Fix a typo or take back a message sent by mistake | JTBD-01 | Edit, recall | Should |
 | Know that the other person is replying | JTBD-01 | Typing indicator | Should |
 | Keep important conversations on top and put old ones away | JTBD-02 | Pin, archive | Should |
-| Find information exchanged earlier | JTBD-02 | Message search | Could |
+| Find information exchanged earlier | JTBD-02 | Message search | Should |
 
 ## 3. Persona ↔ journey mapping
 
