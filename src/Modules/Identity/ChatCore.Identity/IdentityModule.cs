@@ -49,6 +49,7 @@ public static class IdentityModule
                 services.AddSingleton<IEndedSessions, ValkeyEndedSessions>();
                 services.AddSingleton<IHiddenPeople, PostgreSqlHiddenPeople>();
                 services.AddSingleton<IUserDirectory, PostgreSqlUserDirectory>();
+                services.AddSingleton<INotificationProfiles, PostgreSqlNotificationProfiles>();
                 break;
             default:
                 break;

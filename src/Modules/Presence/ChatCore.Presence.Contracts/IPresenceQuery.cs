@@ -1,11 +1,15 @@
 namespace ChatCore.Presence.Contracts;
 
+/// <param name="At">When the page was visible last, on any device, by the clock of the gateway.</param>
+/// <param name="IsActive">That was within the last 30 seconds (BR-020).</param>
+public readonly record struct LastVisible(DateTimeOffset At, bool IsActive);
+
 /// <summary>What other modules may ask about people, only in the worker.</summary>
 public interface IPresenceQuery
 {
     /// <summary>
-    /// Those of these people who are active now: the page was visible on one of their devices within the last 30 seconds
-    /// (BR-020). Whoever nothing is known about is not. Throws while Valkey is away, because then nobody knows.
+    /// When these people had the page in front of them last. Missing: whoever had not for some minutes, longer than a message
+    /// gives a push. Throws while Valkey is away, because then nobody knows.
     /// </summary>
-    Task<IReadOnlySet<Guid>> FindActiveAsync(IReadOnlyCollection<Guid> userIds);
+    Task<IReadOnlyDictionary<Guid, LastVisible>> FindLastVisibleAsync(IReadOnlyCollection<Guid> userIds);
 }

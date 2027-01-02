@@ -126,7 +126,8 @@ jobs:
       contents: read
     env:
       CHATCORE_APP_URL: http://localhost:4173
-      CHATCORE_PUSH: 'true'
+      # Of web/e2e/push.ts. Nothing may be sent to a real push service.
+      CHATCORE_PUSH_HOSTS: push.invalid
       # Nothing outside of this machine decides about a test.
       CHATCORE_BREACHED_PASSWORDS_URL: http://127.0.0.1:8090
     steps:

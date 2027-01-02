@@ -504,18 +504,25 @@ sequenceDiagram
     API-->>B: 201
     Note over WK: There is a message.created for B's conversation
     WK->>R: XREADGROUP events:messaging (group notification)
-    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled; IBlockQuery (STORY-0901)
-    WK->>R: IPresenceQuery: HVALS presence:active:{B} (a device visible ≤ 30 s ago?)
-    alt Muted, already read up to seq, or sender blocked by B
-        WK->>WK: Skip (BR-020)
+    WK->>PG: pending_pushes: look at (B, c) now, or 10 s after the last push; confirm the event
+    Note over WK: The dispatcher, every 0.5 s
+    WK->>PG: Claim who is due (SKIP LOCKED, lease 45 s)
+    WK->>R: IPresenceQuery: HVALS presence:active:{B} (when was a device visible last, and ≤ 30 s ago?)
+    WK->>PG: Member, muted_until, last_read_seq, newest unread message, subscriptions, sessions, language, preview; IBlockQuery (STORY-0901)
+    alt Nothing unread and unseen of the last 5 minutes except from people B has blocked, muted, or no member
+        WK->>PG: Nothing to do (BR-020)
     else Active
-        WK->>WK: Decide once more 30 s after the message, with everything read anew; active again → skip
+        WK->>PG: Look again 30 s after the message
+    else The last push is less than 10 s old
+        WK->>PG: Look again when they are over
     else Push needed
-        WK->>R: Already pushed for (B, c) within 10 s? → group, only update the counter
-        WK->>PS: Web Push (VAPID, payload RFC 8291, Topic = c, TTL 5 minutes)
+        WK->>PS: Web Push (VAPID, payload RFC 8291, Topic = hash of (B, c), TTL: what is left of 5 minutes)
         alt 404/410 from the push service
             WK->>PG: Delete the subscription
+        else 429, 5xx, no answer, 401/403
+            WK->>PG: Look again later, only for the browsers that did not get it
         end
+        WK->>PG: Everything up to this message is done
     end
     PS-->>B: push
     B->>B: showNotification (tag = c replaces the old notification); preview by setting
@@ -526,13 +533,37 @@ sequenceDiagram
 
 1. The end of a session deletes what it stored or confirmed last (`EVT-004`), for every reason, also from another device. By session and not by device: the same device may have signed in again before the event arrives.
 2. A browser in which nobody is signed in, or somebody else, ends its subscription itself, without the server, and closes the notifications that are still shown.
-3. STORY-0802 looks at the session once more before it sends, and deletes the row of one that has expired: that leaves no event.
+3. The worker looks at the session once more before it sends, and deletes the row of one that has expired: that leaves no event.
 
 **What the client checks.** Browser, server and page can disagree, so nothing is believed from memory. When the app starts, when somebody comes back to it and when the settings open, the client compares the permission, the subscription of the browser and the key of the server. With the permission it repairs everything without asking: a missing subscription, one for another key, one that the browser has replaced, a row that the server has lost. Without the permission it says what has happened: taken away by the browser (`default`, although it was on here) or blocked by the user (`denied`). "Who has turned it on here" and "No thanks" are in `localStorage`. A sign-out turns notifications off; a session that ended by itself does not, and the same person has them back after signing in.
 
-**Who is active** (STORY-0505): `IPresenceQuery.FindActiveAsync` answers for many people at once, whichever gateway they are connected to. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5.
+**Who is active** (STORY-0505): `IPresenceQuery.FindLastVisibleAsync` answers for many people at once, whichever gateway they are connected to: when the page was visible last, and whether that makes them active. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5.
 
-**Just after somebody has left** (`OQ-039`, built in STORY-0802): for 30 s they still count as active, and a decision made then would skip the message for ever. So whoever is active is looked at once more 30 s after the message. Active at that moment means that the page was visible after the message had arrived, so they could see it, and there is no push. Otherwise everything is checked again (muted, read, member), because it may have changed. Once is enough: after the second look nothing is left open. The postponed decision MUST survive a restart of the worker, and the limit of 5 minutes for old pushes counts from the message.
+**Just after somebody has left** (`OQ-039`, STORY-0802): for 30 s they still count as active, and a decision made then would skip the message for ever. So whoever is active is looked at once more 30 s after the message. Active at that moment means that the page was visible after the message had arrived, so they could see it, and there is no push. The same holds for a look that comes late, for example after the worker was down: whoever is not active any more, but had the page visible after the message, gets none. For that the last time is kept for 6 minutes. Otherwise everything is checked again (muted, read, member), because it may have changed. Once is enough: after the second look nothing is left open. The postponed decision MUST survive a restart of the worker, and the limit of 5 minutes for old pushes counts from the message.
+
+**Two steps** (STORY-0802). The consumer only writes down who has to be looked at, in `notification.pending_pushes`, and confirms its event at once. So no waiting holds the stream back (ADR-0032), whatever the push services do. The dispatcher decides: it takes who is due, and reads everything anew. What follows from that:
+
+- **The last message of a burst is never lost.** The row says "look at this person", not "send this message". What arrives in the 10 s after a push makes the person due when they are over, and the look finds the newest text and the right number.
+- **A restart and a second worker change nothing.** A claimed row has a lease of 45 s; when the worker dies, another one looks again. Then a push can come twice, with the same tag, so the second replaces the first. What was claimed when a worker stops in order is finished first.
+- **Whoever waits and is away by now is not kept waiting:** a new message brings the look forward, to 5 s after the last one at the latest (`ASSUMPTION`), but never into the 10 s after a push.
+- **Nobody knows who is active while Valkey is away:** everybody is looked at again 2 s later.
+
+**Who gets one.** Current members who have accepted the conversation (`BR-019`) and have a browser with notifications, except the author, on any device. Only messages that somebody wrote: `system.*` gives none and never takes the place of a message in the text. Accounts that are locked or being deleted get none. The number in the title is the unread count of the list (`BR-013`).
+
+**Blocking is not checked yet** (`BR-018`, `BR-020`). STORY-0901 MUST add it to the dispatcher, where everything else is read anew, and not to the consumer: the block may come while somebody waits. In a group, messages of a person whom the recipient has blocked are left out when the newest unread message is chosen, as `system.*` is. So an older message of somebody else still gives a push, and the text never comes from the blocked person. They stay in the number, because they count as unread.
+
+**Push services** (`FM-06`). Each has at most 100 requests at once, 10 s for an answer, and a circuit breaker of its own: after half of at least 10 requests in 30 s have failed, it gets nothing for 15 s. All hosts of one entry of `Push__AllowedHosts` count as one service.
+
+| Answer | What happens |
+|---|---|
+| 2xx | Done for this browser |
+| `404`, `410` | The subscription is deleted |
+| `429`, `5xx` with `Retry-After` | This browser gets nothing before (`retry_at`, at most 1 hour); the others of the person go on |
+| `429`, `5xx`, no answer | Again after 2 s, doubled up to 30 s with jitter, until the message is 5 minutes old |
+| `401`, `403` | Our key is wrong: an error in the log once a minute, tried again in the same way, nothing is deleted |
+| Other | Given up for this message, and counted |
+
+**What it says** is finished on the server, in the language of the person: [design.md](./ui/design.md) §4. Without the preview (`push_preview_enabled`) nothing of the message is in the payload. Texts are cut between characters, so that the encrypted body stays within 4,096 bytes. The `Topic` is a hash, because the push service sees it: with the ID of the conversation it could tell who is in one together.
 
 ## F11. Gateway crash
 
@@ -659,7 +690,7 @@ sequenceDiagram
 
 **Accounts from before STORY-0109:** a verified one keeps its password and has no username yet (`PUT /v1/me/username`). For an unverified one, the link replaces the stored password and display name.
 
-**Changing the profile (STORY-0105):** `PATCH /v1/me` locks the row of the user, changes the fields that were sent, all or none, and writes `user.profile_updated` (`EVT-003`) with the names of the changed fields in the same transaction; no event when nothing changed, or only the language or the push preview. A user has 60 changes per hour (`UpdateProfilePerUser`, `ASSUMPTION`). `push_preview_enabled` is only stored until STORY-0803 applies it (`FR-082`). The picture comes with STORY-0702: `POST /v1/attachments {purpose: avatar}` as in F09, then `PATCH /v1/me {avatar_attachment_id}`; until then only `null` is accepted. The flag `accounts.profile` switches both changes off.
+**Changing the profile (STORY-0105):** `PATCH /v1/me` locks the row of the user, changes the fields that were sent, all or none, and writes `user.profile_updated` (`EVT-003`) with the names of the changed fields in the same transaction; no event when nothing changed, or only the language or the push preview. A user has 60 changes per hour (`UpdateProfilePerUser`, `ASSUMPTION`). `push_preview_enabled` decides what a push says (`FR-082`, F10). The picture comes with STORY-0702: `POST /v1/attachments {purpose: avatar}` as in F09, then `PATCH /v1/me {avatar_attachment_id}`; until then only `null` is accepted. The flag `accounts.profile` switches both changes off.
 
 **Changing the username (`BR-001`):**
 

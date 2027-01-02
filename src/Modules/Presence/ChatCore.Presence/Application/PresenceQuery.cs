@@ -6,10 +6,11 @@ namespace ChatCore.Presence.Application;
 
 internal sealed class PresenceQuery(IActivityStore store, TimeProvider time) : IPresenceQuery
 {
-    public async Task<IReadOnlySet<Guid>> FindActiveAsync(IReadOnlyCollection<Guid> userIds)
+    public async Task<IReadOnlyDictionary<Guid, LastVisible>> FindLastVisibleAsync(IReadOnlyCollection<Guid> userIds)
     {
         var latest = await store.ReadLatestAsync(userIds);
         var now = time.GetUtcNow();
-        return latest.Where(each => PresenceRules.IsActive(each.Value, now)).Select(each => each.Key).ToHashSet();
+        return latest.ToDictionary(
+            each => each.Key, each => new LastVisible(each.Value, PresenceRules.IsActive(each.Value, now)));
     }
 }

@@ -76,6 +76,7 @@ public static class MessagingModule
         if (configuration.GetAppRole() is AppRole.Worker)
         {
             services.AddSingleton<IMembershipQuery, PostgreSqlMembershipQuery>();
+            services.AddSingleton<IUnreadMessages, PostgreSqlUnreadMessages>();
             services.AddAttachmentUpdates();
         }
 

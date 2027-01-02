@@ -378,11 +378,29 @@ CREATE TABLE notification.push_subscriptions (
   created_at       timestamptz NOT NULL DEFAULT now(),
   confirmed_at     timestamptz NOT NULL DEFAULT now(),  -- whenever the app starts; of more than 10 the oldest goes
   last_success_at  timestamptz,
-  failure_count    int NOT NULL DEFAULT 0
+  failure_count    int NOT NULL DEFAULT 0,
+  retry_at         timestamptz               -- the push service wants nothing for it before (Retry-After)
 );
 CREATE INDEX push_user_idx ON notification.push_subscriptions (user_id);
 CREATE INDEX push_session_idx ON notification.push_subscriptions (session_id);
 -- app_readonly does not see endpoint, p256dh and auth.
+
+-- Who has to be looked at for a push, and when (BR-020, INV-41, flow F10). Deleted 10 minutes after the last look.
+CREATE TABLE notification.pending_pushes (
+  user_id          uuid NOT NULL,
+  conversation_id  uuid NOT NULL,
+  due_at           timestamptz,              -- the next look; NULL while nothing waits
+  leased_until     timestamptz,              -- a worker looks at it now; afterwards another one may
+  done_seq         bigint NOT NULL DEFAULT 0, -- up to here everything was pushed or seen
+  last_push_at     timestamptz,              -- at most one push in 10 s
+  sent_seq         bigint NOT NULL DEFAULT 0, -- the newest message that was sent
+  missing_on       uuid[] NOT NULL DEFAULT '{}', -- the subscriptions that have not got it yet
+  failures         int NOT NULL DEFAULT 0,
+  looked_at        timestamptz NOT NULL,
+  PRIMARY KEY (user_id, conversation_id)
+);
+CREATE INDEX pending_pushes_due_idx ON notification.pending_pushes (due_at) WHERE due_at IS NOT NULL;
+CREATE INDEX pending_pushes_leased_idx ON notification.pending_pushes (leased_until) WHERE leased_until IS NOT NULL;
 
 CREATE SCHEMA trust;
 CREATE TABLE trust.blocks (
@@ -575,7 +593,7 @@ No data exists only in Redis/Valkey without being rebuildable (principle 1, arch
 | `presence:state:{user_id}` | hash | 7 days (`ASSUMPTION`) | gateway, worker | gateway | `status` (`online`, `offline`) and `at`: what others were told, and when; `last`: "last seen" as told with `offline`; `seen`: the last sign of life; `saved`: when that was handed over for PostgreSQL; `hides`: written by the worker while the person hides, and then `last` is not kept. All times in Unix ms |
 | `presence:due` | sorted set | none; a person leaves it when they are offline and nothing waits | gateway | gateway | `user_id` → the time at which a gateway has to look at them again: a connection ends, or a change may be told (F08) |
 | `presence:unsaved` | hash | none; emptied by the worker | gateway | worker | `user_id` → "last seen" that is not in `presence.last_seen` yet |
-| `presence:active:{user_id}` | hash | 120 s for each device | gateway | worker (`IPresenceQuery`, for Notification) | `device_id` → when the page was visible last on this device, in Unix ms by the clock of the gateway. A later time is never replaced by an earlier one, and the end of a connection changes nothing. The rule of 30 s (`BR-020`) is in `PresenceRules` alone |
+| `presence:active:{user_id}` | hash | 6 minutes for each device, longer than a message gives a push | gateway | worker (`IPresenceQuery`, for Notification) | `device_id` → when the page was visible last on this device, in Unix ms by the clock of the gateway. A later time is never replaced by an earlier one, and the end of a connection changes nothing. The rule of 30 s (`BR-020`) is in `PresenceRules` alone |
 | `presence:hidden:{user_id}` | string | 10 minutes | worker | gateway | `1` when nobody may see this person, nor they anybody (`BR-016`), otherwise `0`. Missing: not known |
 | `presence:acl-version:{user_id}` | string | 1 hour | worker | worker | Raised whenever something about the rights of this person is forgotten, so that an answer looked up before that is not stored (F08) |
 | `presence:asked` | set | none; emptied by the worker | gateway | worker | `viewer:{user_id}` or `person:{user_id}`: whose `user:shares` and `presence:hidden`, or whose `presence:hidden` and "last seen", a gateway has not found |

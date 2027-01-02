@@ -1,6 +1,7 @@
 using ChatCore.Notification.Application.Ports;
 using ChatCore.Platform.Identity;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace ChatCore.Notification.Infrastructure;
 
@@ -16,7 +17,8 @@ internal sealed class PostgreSqlPushSubscriptionStore(NpgsqlDataSource database)
           id = CASE WHEN stored.user_id = excluded.user_id THEN stored.id ELSE excluded.id END,
           created_at = CASE WHEN stored.user_id = excluded.user_id THEN stored.created_at ELSE now() END,
           user_id = excluded.user_id, device_id = excluded.device_id, session_id = excluded.session_id,
-          p256dh = excluded.p256dh, auth = excluded.auth, confirmed_at = now(), failure_count = 0
+          p256dh = excluded.p256dh, auth = excluded.auth, confirmed_at = now(), failure_count = 0,
+          retry_at = CASE WHEN stored.user_id = excluded.user_id THEN stored.retry_at END
         RETURNING id
         """;
 
@@ -74,6 +76,72 @@ internal sealed class PostgreSqlPushSubscriptionStore(NpgsqlDataSource database)
         await using var command = database.CreateCommand(
             "DELETE FROM notification.push_subscriptions WHERE session_id = @session");
         command.Parameters.AddWithValue("session", sessionId);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SubscribedBrowser>> FindAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+    {
+        await using var command = database.CreateCommand("""
+            SELECT id, user_id, session_id, endpoint, p256dh, auth, retry_at
+              FROM notification.push_subscriptions WHERE user_id = ANY(@users) AND provider = 'webpush'
+            """);
+        command.Parameters.AddWithValue("users", userIds.ToArray());
+        await using var row = await command.ExecuteReaderAsync(cancellationToken);
+        var found = new List<SubscribedBrowser>();
+        while (await row.ReadAsync(cancellationToken))
+        {
+            found.Add(ToBrowser(row));
+        }
+
+        return found;
+    }
+
+    private static SubscribedBrowser ToBrowser(NpgsqlDataReader row) => new(
+        row.GetGuid(0),
+        row.GetGuid(1),
+        row.GetGuid(2),
+        new PushAddress(row.GetString(3), row.GetString(4), row.GetString(5)),
+        row.IsDBNull(6) ? null : new DateTimeOffset(row.GetDateTime(6)));
+
+    public async Task DeleteAsync(IReadOnlyCollection<SubscribedBrowser> browsers, CancellationToken cancellationToken)
+    {
+        await using var command = database.CreateCommand("""
+            DELETE FROM notification.push_subscriptions stored
+             USING unnest(@ids, @sessions) AS gone (id, session_id)
+             WHERE stored.id = gone.id AND stored.session_id = gone.session_id
+            """);
+        command.Parameters.AddWithValue("ids", browsers.Select(browser => browser.Id).ToArray());
+        command.Parameters.AddWithValue("sessions", browsers.Select(browser => browser.SessionId).ToArray());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task RecordAsync(
+        IReadOnlyCollection<Attempt> attempts, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // In the order of the IDs, so that two looks at the same person do not wait for each other.
+        await using var command = database.CreateCommand("""
+            WITH attempt AS (
+              SELECT s.id, a.is_reached, a.retry_at
+                FROM notification.push_subscriptions s
+                JOIN unnest(@ids, @reached, @retry) AS a (id, is_reached, retry_at) ON a.id = s.id
+               ORDER BY s.id FOR UPDATE OF s
+            )
+            UPDATE notification.push_subscriptions stored
+               SET last_success_at = CASE WHEN a.is_reached THEN @now ELSE stored.last_success_at END,
+                   failure_count = CASE WHEN a.is_reached THEN 0 ELSE stored.failure_count + 1 END,
+                   retry_at = greatest(
+                     -- What another look at the same person was told in the meantime.
+                     CASE WHEN stored.retry_at > @now THEN stored.retry_at END, a.retry_at)
+              FROM attempt a WHERE stored.id = a.id
+            """);
+        command.Parameters.AddWithValue("ids", attempts.Select(attempt => attempt.Id).ToArray());
+        command.Parameters.AddWithValue("reached", attempts.Select(attempt => attempt.IsReached).ToArray());
+        command.Parameters.AddWithValue(
+            "retry",
+            NpgsqlDbType.Array | NpgsqlDbType.TimestampTz,
+            attempts.Select(attempt => attempt.RetryAt?.UtcDateTime).ToArray());
+        command.Parameters.AddWithValue("now", now.UtcDateTime);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

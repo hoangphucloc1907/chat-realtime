@@ -349,14 +349,14 @@ High push error rate (not counting 404/410, which are expired subscriptions); or
 ### Diagnosis
 
 1. `chat_push_sent_total` by `result`: `429` from the push service (too fast)? `401/403` (wrong VAPID key)? timeouts (network)?
-2. Is the `PushProvider` circuit breaker open?
-3. Notification storm: which group generates many pushes? (`notification` consumer log by `conversation_id`)
+2. Is the circuit breaker of a push service open? `chat_push_circuit_open`, and the log "The push service … fails most of the time".
+3. Notification storm: which group generates many pushes? `SELECT conversation_id, count(*) FROM notification.pending_pushes WHERE last_push_at > now() - interval '1 minute' GROUP BY 1 ORDER BY 2 DESC LIMIT 10`
 
 ### Resolution
 
-1. `429` → temporarily widen the coalescing window (`Push__CoalesceSeconds` from 10 to 30).
+1. `429` → temporarily widen the coalescing window (`Push__CoalesceSeconds` from 10 to 30, at most 300; restart the worker).
 2. `401/403` → check that the secret `vapid_private_key` matches the public key; if the key must be changed: all subscriptions become invalid and clients resubscribe when the app is opened (RB-11).
-3. Storm from one group → check that per-conversation coalescing works (`chat_push_coalesced_total` rising?); if not, it is a code bug → temporarily turn off the push flag for large groups.
+3. Storm from one group → check that per-conversation coalescing works (`chat_push_coalesced_total` rising?); if not, it is a code bug → temporarily turn off `notifications.push` (for everybody; there is no flag for large groups). Messages of that time give no push later.
 
 ### Verification
 

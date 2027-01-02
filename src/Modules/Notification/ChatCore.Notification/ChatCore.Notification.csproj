@@ -6,13 +6,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Lib.Net.Http.WebPush" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Polly.Core" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Platform\ChatCore.Platform\ChatCore.Platform.csproj" />
     <ProjectReference Include="..\ChatCore.Notification.Contracts\ChatCore.Notification.Contracts.csproj" />
     <ProjectReference Include="..\..\Identity\ChatCore.Identity.Contracts\ChatCore.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Messaging\ChatCore.Messaging.Contracts\ChatCore.Messaging.Contracts.csproj" />
+    <ProjectReference Include="..\..\Presence\ChatCore.Presence.Contracts\ChatCore.Presence.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

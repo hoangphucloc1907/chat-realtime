@@ -49,13 +49,27 @@ internal sealed class PushHosts
     /// Whether the server may send to this address: https, one of the hosts as a whole name, and nothing else before the
     /// path, so no port, no user name and no other spelling that a second parser could read in another way.
     /// </summary>
-    public bool Allow(string endpoint) =>
+    public bool Allow(string endpoint) => FindService(endpoint) is not null;
+
+    /// <summary>
+    /// The entry of the list that allows the address, null when none does. All addresses of one push service have the same,
+    /// however many hosts it has.
+    /// </summary>
+    public string? FindService(string endpoint) => Read(endpoint) is not { } host
+        ? null
+        : _exact.TryGetValue(host, out var exact)
+            ? exact
+            : _suffixes.Find(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) is { } found
+                ? "*" + found
+                : null;
+
+    private static string? Read(string endpoint) =>
         endpoint.Length <= MaxEndpointLength
         && Uri.TryCreate(endpoint, UriKind.Absolute, out var url)
         && url.HostNameType is UriHostNameType.Dns
         && endpoint.StartsWith($"https://{url.Host}/", StringComparison.OrdinalIgnoreCase)
         && url.Fragment.Length == 0
         && !endpoint.Any(character => character is <= ' ' or '\\' or > '~')
-        && (_exact.Contains(url.Host)
-            || _suffixes.Exists(suffix => url.Host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)));
+            ? url.Host
+            : null;
 }

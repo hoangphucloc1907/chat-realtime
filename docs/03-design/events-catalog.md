@@ -71,7 +71,7 @@ related:
 | Consumer (group) | Role | Stream | Idempotency | Notes |
 |---|---|---|---|---|
 | `push-subscriptions` | worker | `events:identity` | Deleting twice changes nothing | Deletes the subscriptions of a session that has ended (`EVT-004`); also while `notifications.push` is off |
-| `notification` | worker | `events:messaging` | By `(user_id, conversation_id, seq)` | Decides on push per `BR-020` |
+| `notification` | worker | `events:messaging` | One row for each person and conversation, which says only that somebody has to look | Notes who may need a push, and confirms at once; a dispatcher of the worker decides per `BR-020` and sends (F10). Flag `notifications.push`, read at startup; off: events are confirmed and nothing is sent |
 | `media-binding` | worker | `events:messaging`, `events:identity` | The row of the file is locked; a file with this place already is left alone | ADR-0012 (`RV-008`). `EVT-015`: attaches the files of a message. `EVT-003` with `avatar`: the current picture belongs to the person, earlier ones to nothing |
 | `message-attachments` | worker | `events:media` | Reads the current state; nothing changes when it is stored already | `EVT-021`, `EVT-022`, `EVT-023` with a place: changes the message and sends `message.updated` (F09) |
 | `media-processing`, `media-processing-gif` | worker | `events:media` | By attachment state; the keys of the copies follow from the ID | `EVT-020`: scanning, image processing (F09); the second one only for GIFs, which take far longer. Flag `media.processing`, read at startup |

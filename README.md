@@ -80,10 +80,10 @@ npm run format:check
 
 The development server forwards `/v1` to the Compose environment. Start that with `CHATCORE_APP_URL=http://localhost:5173`, so that the links in the emails (Mailpit) open the web client, and so that the API lets it refresh the session and the gateway lets it open the WebSocket.
 
-Browser tests, against the same environment started with another address:
+Browser tests, against the same environment started with another address, and with a push service that does not exist, so that no notification leaves the machine:
 
 ```bash
-export CHATCORE_APP_URL=http://localhost:4173 CHATCORE_PUSH=true CHATCORE_BREACHED_PASSWORDS_URL=http://127.0.0.1:8090
+export CHATCORE_APP_URL=http://localhost:4173 CHATCORE_PUSH_HOSTS=push.invalid CHATCORE_BREACHED_PASSWORDS_URL=http://127.0.0.1:8090
 docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit breached-passwords
 npx --prefix web playwright install --only-shell chromium   # once
 npm --prefix web run test:e2e

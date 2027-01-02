@@ -30,6 +30,7 @@ internal static partial class LogFields
             ["AttachmentId"] = "attachment_id",
             ["ExitCode"] = "exit_code",
             ["ProcessingResult"] = "processing_result", // "ready" or a reason of RejectReason.
+            ["PushService"] = "push_service", // An entry of Push__AllowedHosts, never an address.
             ["ErrorType"] = "error_type",
             ["StackTrace"] = "stack_trace",
         };
