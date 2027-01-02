@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { meet } from './account';
+import { test } from './test';
 
 // STORY-0502: two people, one of them with two devices, in front of the real servers (FR-060, FR-071, F06, F07).
 

@@ -1,6 +1,5 @@
 import {
   expect,
-  test,
   type APIRequestContext,
   type Browser,
   type Page,
@@ -8,6 +7,7 @@ import {
   type WebSocketRoute,
 } from '@playwright/test';
 import { meet, signIn, tokenOf } from './account';
+import { test } from './test';
 
 // STORY-0507, STORY-0508: what counts as read is what somebody has seen (FR-071), so a conversation opens where they
 // stopped reading, also when the messages there are not stored yet.

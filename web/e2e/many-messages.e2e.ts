@@ -1,5 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { register, signIn, tokenOf } from './account';
+import { test } from './test';
 
 // STORY-0409: about 1,000 messages arrive within seconds while the page is open, in front of the real servers.
 

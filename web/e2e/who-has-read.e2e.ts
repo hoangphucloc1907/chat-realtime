@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { register, signIn, tokenOf, type Account } from './account';
+import { test } from './test';
 
 // STORY-0503: a group of people in browsers of their own, in front of the real servers (FR-061, BR-015, F07).
 

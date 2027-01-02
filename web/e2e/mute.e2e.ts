@@ -1,5 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { meet, register, tokenOf, type Account } from './account';
+import { test } from './test';
 
 // STORY-0212: muting a conversation, and its details as a panel or a page (FR-028).
 

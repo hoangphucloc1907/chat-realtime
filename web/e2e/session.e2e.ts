@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import {
   expectSignedIn,
   expectSignedOut,
@@ -8,6 +8,7 @@ import {
   signIn,
   signOut,
 } from './account';
+import { test } from './test';
 
 const REFRESH = '**/v1/auth/refresh';
 /** From this age on the server replaces a refresh token when it is used (ADR-0030: 20 s). */

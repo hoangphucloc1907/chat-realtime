@@ -1,5 +1,6 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { expectSignedOut, meet, signOut } from './account';
+import { test } from './test';
 
 // STORY-0405: the tabs of one browser share one connection, with the locks, channels and tabs of a real browser.
 

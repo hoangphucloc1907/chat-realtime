@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 import { choose, meet, signIn, signOut, type Account } from './account';
+import { test } from './test';
 
 // STORY-0504: two people in browsers of their own, in front of the real servers (FR-062, FR-063, flow F08).
 
