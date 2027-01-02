@@ -1,7 +1,7 @@
 ---
 title: "ADR-0033: The administration has an address and accounts of its own"
-status: review
-adr_status: proposed
+status: approved
+adr_status: accepted
 related:
   - ./ADR-0013-authentication-sessions.md
   - ./ADR-0023-demo-on-demand-deployment.md
@@ -16,7 +16,7 @@ related:
 
 Decides where administrators handle reports and with which account. Supplements [ADR-0013](./ADR-0013-authentication-sessions.md) item 9; **everything else in ADR-0013 stays in force**. Audience: engineers who work on sign-in, the administration or the deployment, Security Engineer.
 
-**Who decided what.** On 2027-01-02 the EM/PO decided that the administration gets an address and accounts of its own, and approved the sketch of it. How this is done (items 1 to 7 below) is proposed here.
+**Who decided what.** On 2027-01-02 the EM/PO decided that the administration gets an address and accounts of its own, and approved the sketch of it. How this is done (items 1 to 7 below) was proposed here and accepted by the EM/PO on the same day.
 
 ## Context
 
