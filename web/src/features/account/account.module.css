@@ -4,7 +4,9 @@
   grid-template-columns: minmax(0, 416px);
   place-content: safe center;
   min-height: 100dvh;
-  padding: var(--space-6) var(--space-4);
+  padding: max(var(--space-6), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right)) max(var(--space-6), env(safe-area-inset-bottom))
+    max(var(--space-4), env(safe-area-inset-left));
   background: var(--account);
 }
 

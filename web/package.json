@@ -13,6 +13,7 @@
     "lint": "eslint . --max-warnings 0",
     "lint:contracts": "redocly lint rest realtime --config ../redocly.yaml",
     "format": "prettier --write .",
+    "icons": "node vite/makeIcons.ts",
     "format:check": "prettier --check .",
     "build": "tsc -b && eslint . --max-warnings 0 && vite build",
     "preview": "vite preview",

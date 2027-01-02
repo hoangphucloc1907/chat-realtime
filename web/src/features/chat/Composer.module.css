@@ -49,7 +49,8 @@
 .input {
   flex: 1;
   min-width: 0;
-  max-height: 168px;
+  /* Lower where hardly anything of the messages would be left, as above the keyboard of a small phone. */
+  max-height: min(168px, 0.4 * var(--visible-height, 100dvh));
   padding: 10px var(--space-2);
   border: 0;
   background: transparent;

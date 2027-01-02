@@ -1,7 +1,16 @@
 /* It scrolls itself, so that the arrow keys move it while the focus is on its button. */
 .dialog {
-  width: min(26rem, calc(100vw - 2 * var(--space-4)));
-  max-height: min(36rem, calc(100dvh - 2 * var(--space-4)));
+  /* In the middle of what is clear of the corners and edges of a phone. */
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  width: min(
+    26rem,
+    calc(100vw - 2 * var(--space-4) - env(safe-area-inset-left) - env(safe-area-inset-right))
+  );
+  max-height: min(
+    36rem,
+    calc(100dvh - 2 * var(--space-4) - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+  );
   padding: 0 var(--space-5) var(--space-5);
   overflow-y: auto;
   border: 1px solid transparent;

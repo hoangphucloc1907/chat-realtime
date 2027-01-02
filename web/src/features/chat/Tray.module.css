@@ -1,6 +1,8 @@
 /* The input stays in sight, however many there are and however large the text is. */
 .all {
-  max-height: 45dvh;
+  --height: var(--visible-height, 100dvh);
+
+  max-height: min(0.45 * var(--height), max(2.5rem, var(--height) - 12rem));
   overflow-y: auto;
 }
 

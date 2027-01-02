@@ -5,6 +5,7 @@ import { App } from './app/App';
 import { deleteStoresWithoutSession } from './data/engine';
 import { forgetOpenedOnSignOut } from './data/openedConversations';
 import { watchAddressForToken } from './features/account/linkToken';
+import { startServiceWorker } from './shared/serviceWorker';
 import './shared/styles/tokens.css';
 import './shared/styles/fonts.css';
 import './shared/styles/base.css';
@@ -14,6 +15,7 @@ watchAddressForToken();
 forgetOpenedOnSignOut();
 deleteStoresWithoutSession();
 session.start();
+startServiceWorker();
 
 const container = document.getElementById('root');
 if (container === null) {

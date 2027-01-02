@@ -5,7 +5,8 @@
   height: 100dvh;
   max-height: none;
   margin: 0;
-  padding: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   border: 0;
   background: var(--viewer);
   color: var(--on-viewer);
