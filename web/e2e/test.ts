@@ -5,8 +5,8 @@ import { HARD } from './hard.ts';
 
 const hardened = new WeakSet<BrowserContext>();
 /** Before the first page of a context is opened. */
-async function harden(context: BrowserContext) {
-  if (hardened.has(context)) return;
+async function harden(context: BrowserContext, isCalm: boolean) {
+  if (isCalm || hardened.has(context)) return;
   hardened.add(context);
   if (HARD.has('cpu')) {
     const slowDown = async (page: Page) => {
@@ -26,16 +26,27 @@ async function harden(context: BrowserContext) {
   }
 }
 
-export const test = base.extend<{ closesContexts: undefined }, { opened: BrowserContext[] }>({
+interface Options {
+  /** For tests that stop a page themselves: neither a slow processor nor a list that is read again. */
+  isCalm: boolean;
+}
+
+interface Opened {
+  contexts: BrowserContext[];
+  isCalm: boolean;
+}
+
+export const test = base.extend<Options & { ofThisTest: undefined }, { opened: Opened }>({
+  isCalm: [false, { option: true }],
   // The contexts that a test opens itself, next to the one of its `page`.
   opened: [
     async ({ browser }, run) => {
-      const opened: BrowserContext[] = [];
+      const opened: Opened = { contexts: [], isCalm: false };
       const open = browser.newContext.bind(browser);
       browser.newContext = async (options) => {
         const context = await open(options);
-        opened.push(context);
-        await harden(context);
+        opened.contexts.push(context);
+        await harden(context, opened.isCalm);
         return context;
       };
       await run(opened);
@@ -43,16 +54,17 @@ export const test = base.extend<{ closesContexts: undefined }, { opened: Browser
     },
     { scope: 'worker', auto: true },
   ],
-  // Or their pages would go on beside all later tests: each keeps a connection, asks for its list and draws.
-  closesContexts: [
-    async ({ opened }, run) => {
+  ofThisTest: [
+    async ({ opened, isCalm }, run) => {
+      opened.isCalm = isCalm;
       await run(undefined);
-      await Promise.all(opened.splice(0).map((context) => context.close()));
+      // Or their pages would go on beside all later tests: each keeps a connection, asks for its list and draws.
+      await Promise.all(opened.contexts.splice(0).map((context) => context.close()));
     },
     { auto: true },
   ],
-  context: async ({ context }, run) => {
-    await harden(context);
+  context: async ({ context, isCalm }, run) => {
+    await harden(context, isCalm);
     await run(context);
   },
 });

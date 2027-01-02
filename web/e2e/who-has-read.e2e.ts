@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { register, signIn, tokenOf, type Account } from './account';
+import { openConversation, register, signIn, tokenOf, type Account } from './account';
 import { test } from './test';
 
 // STORY-0503: a group of people in browsers of their own, in front of the real servers (FR-061, BR-015, F07).
@@ -46,7 +46,7 @@ async function openAs(target: Page | Browser, who: Account | undefined, id: stri
   if (who === undefined) throw new Error('Nobody');
   const page = 'newContext' in target ? await (await target.newContext()).newPage() : target;
   await signIn(page, who);
-  await page.goto(`/c/${id}`);
+  await openConversation(page, id);
   await expect(page.getByRole('textbox')).toBeVisible();
   return page;
 }

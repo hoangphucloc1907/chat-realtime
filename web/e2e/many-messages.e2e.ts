@@ -1,5 +1,6 @@
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import { register, signIn, tokenOf } from './account';
+import { openConversation, register, signIn, tokenOf, stored } from './account';
+import { HARD } from './hard';
 import { test } from './test';
 
 // STORY-0409: about 1,000 messages arrive within seconds while the page is open, in front of the real servers.
@@ -72,35 +73,10 @@ async function gather(page: Page, request: APIRequestContext) {
   };
   await signIn(page, anh);
   const open = async (id: string) => {
-    await page.goto(`/c/${id}`);
-    await expect(page.getByRole('textbox')).toBeVisible();
+    await openConversation(page, id);
   };
   return { createGroup, say, flood, onServer, open };
 }
-
-/** What this browser has stored of a conversation, in the order of seq. */
-const stored = (page: Page, id: string) =>
-  page.evaluate(async (conversation) => {
-    const { name = '' } =
-      (await indexedDB.databases()).find((each) => each.name?.startsWith('chat-core.data.')) ?? {};
-    return new Promise<string[]>((resolve) => {
-      const opening = indexedDB.open(name);
-      opening.onsuccess = () => {
-        const all = opening.result
-          .transaction('messages')
-          .objectStore('messages')
-          .getAll(IDBKeyRange.bound([conversation, 0], [conversation, Infinity]));
-        all.onsuccess = () => {
-          opening.result.close();
-          resolve(
-            (all.result as { seq: number; id: string }[]).map(
-              (message) => `${String(message.seq)} ${message.id}`,
-            ),
-          );
-        };
-      };
-    });
-  }, id);
 
 /** Each message once and in order, in time: a question to the store waits for its turn, so a timeout alone says nothing. */
 async function expectStored(page: Page, id: string, all: string[]) {
@@ -117,6 +93,7 @@ test.describe('about 1,000 messages within seconds', () => {
     page,
     request,
   }) => {
+    test.skip(HARD.has('cpu'), 'It has a goal of time, for a machine that is not slowed down.');
     const { createGroup, say, flood, onServer, open } = await gather(page, request);
     const id = await createGroup('Nhóm đông');
     await say(id, 'Đầu tiên');

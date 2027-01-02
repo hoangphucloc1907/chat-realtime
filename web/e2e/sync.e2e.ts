@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { expectSignedOut, meet, signOut, tokenOf } from './account';
+import { expectSignedOut, meet, openConversation, signOut, tokenOf, stored } from './account';
 import { test } from './test';
 
 const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
@@ -94,7 +94,7 @@ test('two tabs: every message is in both, once and in the same order', async ({
   await socket.ready();
   const second = await context.newPage();
   const socketOfSecond = watchSocket(second);
-  await second.goto(`/c/${id}`);
+  await openConversation(second, id);
   await expect(composer(second)).toBeVisible();
   const connections = socket.opened.length;
 
@@ -136,7 +136,7 @@ test('signing out in one tab deletes the messages for all of them (FR-004)', asy
   await openAs(page, anh);
   await say('Secret');
   const second = await context.newPage();
-  await second.goto(`/c/${id}`);
+  await openConversation(second, id);
   await expect(bubble(second, 'Secret')).toBeVisible();
   const stored = () =>
     second.evaluate(async () =>
@@ -192,9 +192,9 @@ test('after an interruption everything that was missed is there, also in convers
       data: { client_msg_id: crypto.randomUUID(), type: 'text', content: [{ type: 'text', text }] },
     });
   await sayInGroup('Nhóm 1');
-  await page.goto(`/c/${groupId}`);
+  await openConversation(page, groupId);
   await expect(bubble(page, 'Nhóm 1')).toBeVisible();
-  await page.goto(`/c/${id}`);
+  await openConversation(page, id);
   await expect(bubble(page, 'Before')).toBeVisible();
 
   isBlocked = true;
@@ -214,7 +214,9 @@ test('after an interruption everything that was missed is there, also in convers
   await page.waitForTimeout(1_000);
   await say('Live');
   await expect(bubble(page, 'Live')).toBeVisible(LIVE);
-  // The group was caught up in the background: it is complete without any request for its messages.
+  // The group is caught up in the background: "created", the first one and the five that were missed.
+  await expect.poll(async () => (await stored(page, groupId)).length, { timeout: 15_000 }).toBe(7);
+  // Complete without any request for its messages.
   await page.route(`**/v1/conversations/${groupId}/messages*`, (route) => route.abort());
   await page.getByRole('link', { name: /Đà Lạt/ }).click();
   await expect(bubble(page, 'Nhóm missed 5')).toBeVisible();
