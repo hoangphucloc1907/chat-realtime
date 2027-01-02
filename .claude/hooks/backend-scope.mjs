@@ -134,11 +134,17 @@ export function findScope(root, changed) {
   return { classes: [...new Set(classes)].sort(), projects: [...projects].sort() };
 }
 
+/** Every test: those of the accounts cannot run beside others in one process, so they get their own. As in ci.yml. */
+const every = [
+  `dotnet test --project ${integration} --no-build --filter-trait Process=accounts`,
+  'dotnet test --solution ChatCore.slnx --no-build --filter-not-trait Process=accounts',
+];
+
 /** @returns {(string | string[])[]} one after the other; those in a list run at the same time */
 export function findCommands(scope) {
   const build = 'dotnet build ChatCore.slnx --nologo -v quiet';
   const format = 'dotnet format ChatCore.slnx --verify-no-changes';
-  if (scope.all) return [build, format, 'dotnet test --solution ChatCore.slnx --no-build'];
+  if (scope.all) return [build, format, every];
   const filters = scope.classes.map((name) => `--filter-class ChatCore.IntegrationTests.${name}`);
   const tests = [
     ...(filters.length > 0

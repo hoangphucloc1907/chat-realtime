@@ -21,7 +21,9 @@ using Npgsql;
 namespace ChatCore.IntegrationTests;
 
 // Not in parallel with other tests: LogRecorder sees the spans of the whole process, which would slow them down.
+// With the trait they get a process of their own in CI and in the Stop hook, beside all tests without it.
 [CollectionDefinition(nameof(AccountTests), DisableParallelization = true)]
+[Trait("Process", "accounts")]
 public sealed class AccountTests : ICollectionFixture<AccountSystem>;
 
 public sealed record Mail(string To, string From, string Subject, string Text);

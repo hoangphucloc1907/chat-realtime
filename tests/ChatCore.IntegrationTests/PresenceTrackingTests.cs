@@ -5,13 +5,20 @@ using StackExchange.Redis;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>
-/// The tests about presence share one system and run one after the other: a system of their own for each class would leave
-/// too few connections of the shared PostgreSQL server to the other tests.
+/// The tests about presence share two systems, and those of one system run one after the other: a system of their own for
+/// each class would leave too few connections of the shared PostgreSQL server to the other tests.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class PresenceTests : ICollectionFixture<PresenceSystem>
 {
     public const string Name = "Presence";
+}
+
+/// <summary>The second system: what other people see. Apart only to save time, so that two halves of equal length run.</summary>
+[CollectionDefinition(Name)]
+public sealed class PresenceOfOthersTests : ICollectionFixture<PresenceSystem>
+{
+    public const string Name = "Presence of others";
 }
 
 /// <summary>For the same reason, but each class has a system of its own, whose Valkey server it stops or empties.</summary>

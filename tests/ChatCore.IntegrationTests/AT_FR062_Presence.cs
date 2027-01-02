@@ -4,7 +4,7 @@ using StackExchange.Redis;
 namespace ChatCore.IntegrationTests;
 
 /// <summary>FR-062 and BR-016: who is online, told to those who may know it. The viewer and the person use two gateways.</summary>
-[Collection(PresenceTests.Name)]
+[Collection(PresenceOfOthersTests.Name)]
 public sealed class AT_FR062_Presence(PresenceSystem presence)
 {
     /// <summary>FR-062, second criterion.</summary>

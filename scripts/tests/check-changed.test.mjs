@@ -257,19 +257,22 @@ if (process.argv[2] === 'test' && existsSync('.claude/broken')) process.exit(1);
   return {
     ...repo,
     tests,
-    /** What `dotnet test` was asked to run. */
+    /** What `dotnet test` was asked to run, sorted: some of it runs at the same time. */
     check: (...args) => {
       rmSync(log, { force: true });
       const result = repo.hook({ args, path: path.join(repo.root, 'bin') });
       const lines = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
-      return { ...result, tests: lines.filter((line) => line.startsWith('test ')) };
+      return { ...result, tests: lines.filter((line) => line.startsWith('test ')).sort() };
     },
   };
 }
 const only = (name) => [
   `test --project tests/ChatCore.IntegrationTests --no-build --filter-class ChatCore.IntegrationTests.${name}`,
 ];
-const every = ['test --solution ChatCore.slnx --no-build'];
+const every = [
+  'test --project tests/ChatCore.IntegrationTests --no-build --filter-trait Process=accounts',
+  'test --solution ChatCore.slnx --no-build --filter-not-trait Process=accounts',
+];
 
 test('backend: only what changed since the last run that passed', (t) => {
   const repo = createBackendRepo(t);
