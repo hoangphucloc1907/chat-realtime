@@ -66,6 +66,7 @@ related:
 | Muting a conversation | Built together with the push notifications and not after them: STORY-0212 (Must), split from STORY-0207, because `FR-082` cannot be used without it. STORY-0207 keeps pinning and archiving. Look and steps of the notifications approved from a sketch, [design.md](./03-design/ui/design.md) §3 | EM/PO, 2027-01-01 |
 | Actions on messages | Look and steps of replying, reacting, editing and recalling approved from a sketch, [design.md](./03-design/ui/design.md) §3. With it: who has reacted (`FR-065`, STORY-0318, Should); the owner and admins may recall their own messages after 24 hours too (`BR-011`); "Write again" after a recall, from the memory of the page only (`FR-048`); copying text (STORY-0310); `reply_to` names the writer (STORY-0312). The button "i" beside a message goes into the menu | EM/PO, 2027-01-01 |
 | Strangers and safety | Look and steps of blocking, reporting and message requests approved from a sketch, [design.md](./03-design/ui/design.md) §3. One refusal for every reason, so that a block is not told, and the picture stays visible (`BR-018`); members of a shared group are strangers, and declining is final and not told (`BR-019`); a report without a message captures none (`BR-023`). Handling reports is Must (`FR-093`, STORY-0904), because somebody has to read them. New for the web client: STORY-0906 and 0907 (Must), STORY-0213 (Should). `OQ-002` is closed | EM/PO, 2027-01-01 |
+| Administration | Look and steps of handling reports approved from a sketch, [design.md](./03-design/ui/design.md) §3: together for each person, without content in the list, people not involved without names, one input for the code. Administrators remove a message only through a report about it (`BR-011`); pictures are copied as evidence for 30 days (`BR-023`); administrators have an address and accounts of their own, created on the server with a single-use link, without recovery codes (`BR-027`; how: ADR-0033); an email about new reports, and nobody handles a report about themselves (`FR-093`). New: STORY-0908 and STORY-0909 (Must) | EM/PO, 2027-01-02 |
 | Object storage keys | Separate keys for `api` and `worker` with least privilege (STORY-0701) | EM/PO, 2026-12-25; ADR-0021 |
 | Replaced refresh token | Accepted for 10 seconds (`ASSUMPTION`); any other reuse ends the session | EM/PO, 2026-12-25; ADR-0030 |
 | Sign-in on a new device during an attack | The risk that somebody with many networks keeps the owner out there is accepted; no separate story | EM/PO, 2026-12-25; threat-model `TH-10` |
@@ -106,7 +107,7 @@ The `status` field at the top of each file is the source of truth. This table li
 |---|---|---|
 | [Load test report, 2027-01-01](./07-quality/reports/2027-01-01-m2-load.md) | `review` | Approval of the EM/PO and the decisions of its §6 |
 
-### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0029 on 2026-12-25; 0031 on 2026-12-31; 0032 on 2027-01-01)
+### 5.1. ADR list (`accepted`: 0001–0023 at G1, 0024–0029 on 2026-12-25; 0031 on 2026-12-31; 0032 on 2027-01-01; 0033 on 2027-01-02)
 
 | ADR | Topic | ADR | Topic |
 |---|---|---|---|
@@ -126,6 +127,7 @@ The `status` field at the top of each file is the source of truth. This table li
 | [0027](./04-decisions/ADR-0027-automatic-outbox-replay.md) | Automatic outbox replay | [0028](./04-decisions/ADR-0028-no-client-msg-id-for-system-messages.md) | No `client_msg_id` for system messages |
 | [0029](./04-decisions/ADR-0029-accepted-breaking-changes.md) | Breaking contract changes accepted one by one; ends with STORY-0010 | [0030](./04-decisions/ADR-0030-refresh-token-grace.md) | Grace for a replaced refresh token; supplements ADR-0013 item 3 |
 | [0031](./04-decisions/ADR-0031-tabs-share-one-connection.md) | One connection, an engine in every tab; supplements ADR-0018 | [0032](./04-decisions/ADR-0032-event-stream-retention.md) | Event streams for 24 hours once confirmed; supplements ADR-0014 item 8 |
+| [0033](./04-decisions/ADR-0033-separate-administration.md) | Address and accounts of its own for the administration; supplements ADR-0013 item 9 | | |
 
 ## 6. Conventions
 

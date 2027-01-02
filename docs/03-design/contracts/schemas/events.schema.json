@@ -177,7 +177,7 @@
         "message_id": { "$ref": "common.schema.json#/$defs/Uuid" },
         "attachment_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/Uuid" } },
         "recalled_by": { "$ref": "common.schema.json#/$defs/Uuid" },
-        "recalled_by_role": { "type": "string", "enum": ["sender", "admin"] },
+        "recalled_by_role": { "type": "string", "enum": ["sender", "admin", "platform"] },
         "recalled_at": { "$ref": "common.schema.json#/$defs/Timestamp" }
       }
     },

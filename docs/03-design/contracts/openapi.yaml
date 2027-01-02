@@ -22,6 +22,8 @@ servers:
     variables:
       demoHost:
         default: chat-core-demo.example
+  - url: http://admin.localhost:18080
+    description: Local, only `/v1/admin` (ADR-0033)
 tags:
   - name: auth
   - name: me
@@ -175,11 +177,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TokenResponse' }
-        '202':
-          description: MFA step required (administrator accounts, BR-027)
-          content:
-            application/json:
-              schema: { type: object, required: [mfa_token], properties: { mfa_token: { type: string } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/InvalidCredentials' }
         '404': { description: 'Sign-in is switched off (flag `accounts.sign_in`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
@@ -187,23 +184,6 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
-
-  /v1/auth/login/mfa:
-    post:
-      tags: [auth]
-      operationId: loginMfa
-      summary: Complete sign-in with a TOTP code
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object, required: [mfa_token, code], properties: { mfa_token: { type: string }, code: { type: string, pattern: '^[0-9]{6}$' } } }
-      responses:
-        '200':
-          description: Success
-          content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
-        '401': { $ref: '#/components/responses/InvalidCredentials' }
 
   /v1/auth/refresh:
     post:
@@ -510,26 +490,6 @@ paths:
       responses:
         '204': { description: Cancelled }
         '404': { $ref: '#/components/responses/NotFound' }
-
-  /v1/me/mfa/totp:
-    post:
-      tags: [me]
-      operationId: setupTotp
-      summary: Start TOTP enrolment (mandatory for administrators, BR-027)
-      responses:
-        '200':
-          description: Secret and otpauth URI to scan
-          content: { application/json: { schema: { type: object, required: [otpauth_uri], properties: { otpauth_uri: { type: string } } } } }
-  /v1/me/mfa/totp/confirm:
-    post:
-      tags: [me]
-      operationId: confirmTotp
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } }
-      responses:
-        '204': { description: TOTP enabled }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
 
   /v1/me/blocks:
     get:
@@ -1331,11 +1291,151 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 
   # ---------------------------------------------------------------- admin
+  /v1/admin/auth/setup/check:
+    post:
+      tags: [admin]
+      operationId: adminCheckSetupLink
+      summary: Check the link of `create-admin` or `reset-admin` without using it up (BR-027, ADR-0033)
+      description: For the page behind the link, when it is opened. The token is only in the body, never in the URL.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [setup_token], properties: { setup_token: { type: string, maxLength: 128 } } } } }
+      responses:
+        '200':
+          description: The link can be used now
+          content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/admin/auth/setup:
+    post:
+      tags: [admin]
+      operationId: adminSetUp
+      summary: Choose the password and get the secret for the codes (BR-002, BR-027)
+      description: The link stays valid until the first code is confirmed, so this can be repeated; the last password and the last secret count.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [setup_token, password], properties: { setup_token: { type: string, maxLength: 128 }, password: { type: string, minLength: 12, maxLength: 128 } } } } }
+      responses:
+        '200':
+          description: Secret and otpauth URI to scan
+          content: { application/json: { schema: { type: object, required: [otpauth_uri], properties: { otpauth_uri: { type: string } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '422': { $ref: '#/components/responses/PasswordRejected' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/admin/auth/setup/confirm:
+    post:
+      tags: [admin]
+      operationId: adminConfirmSetup
+      summary: Confirm the first code; the account can be used and is signed in
+      description: Uses up the link. `422` `mfa.code_invalid`. `429` after 5 wrong codes in a row.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [setup_token, code], properties: { setup_token: { type: string, maxLength: 128 }, code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminSignedIn' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/TokenExpired' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/admin/auth/login:
+    post:
+      tags: [admin]
+      operationId: adminLogin
+      summary: Sign in to the administration, first step (BR-027, ADR-0033)
+      description: An unknown email, a wrong password, a chat account and an administrator whose setup is not finished get the same `401` after the same work.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string, format: email }, password: { type: string, maxLength: 128 } } } } }
+      responses:
+        '202':
+          description: The password is right; the code comes next
+          content: { application/json: { schema: { type: object, required: [mfa_token], properties: { mfa_token: { type: string } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /v1/admin/auth/login/mfa:
+    post:
+      tags: [admin]
+      operationId: adminLoginMfa
+      summary: Complete the sign-in with a code; the session ends after 24 hours
+      description: |
+        `401`: the `mfa_token` is older than 5 minutes, so the password is needed again. `422` `mfa.code_invalid`, `mfa.code_used` (each code works once). `429` after 5 wrong codes in a row.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [mfa_token, code], properties: { mfa_token: { type: string }, code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminSignedIn' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/InvalidCredentials' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/admin/auth/verify:
+    post:
+      tags: [admin]
+      operationId: adminVerifyCode
+      summary: Enter a new code in a session that exists (BR-027, RV-019)
+      description: The administration is open again, and decisions are possible for 10 minutes. The errors are those of `/v1/admin/auth/login/mfa`.
+      security: [{ bearerAuth: [admin] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, pattern: '^[0-9]{6}$' } } } } }
+      responses:
+        '204': { description: Accepted }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /v1/admin/auth/refresh:
+    post:
+      tags: [admin]
+      operationId: adminRefresh
+      summary: Rotate the refresh token of the administration, issue a new access token (ADR-0030, ADR-0033)
+      description: As `POST /v1/auth/refresh`, with the cookie of the administration. The request needs an `Origin` header with the origin of the administration.
+      security:
+        - adminRefreshCookie: []
+      responses:
+        '200': { $ref: '#/components/responses/AdminSignedIn' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OriginNotAllowed' }
+
+  /v1/admin/auth/logout:
+    post:
+      tags: [admin]
+      operationId: adminLogout
+      summary: Sign out of the administration
+      description: As `POST /v1/auth/logout`, with the cookie of the administration. A session of the chat in the same browser stays. The request needs an `Origin` header with the origin of the administration.
+      security:
+        - bearerAuth: [admin]
+        - adminRefreshCookie: []
+        - {}
+      responses:
+        '204':
+          description: Session revoked, cookie deleted
+          headers:
+            Set-Cookie: { schema: { type: string } }
+        '403': { $ref: '#/components/responses/OriginNotAllowed' }
+
   /v1/admin/reports:
     get:
       tags: [admin]
       operationId: adminListReports
-      summary: Report queue (FR-093); requires an amr claim containing otp
+      summary: Report queue (FR-093), without content
+      description: |
+        While `open`, one entry for each reported person: those with an `illegal` report first, then the oldest. Otherwise one entry for each decision, newest first.
+        All endpoints below `/v1/admin` exist only on the host of the administration and refuse the access tokens of the chat (ADR-0033). Those outside `/v1/admin/auth` answer `403` with `admin.locked` when the administration was not used for 1 hour (BR-027); the writing ones with `admin.code_required` when the last code is older than 10 minutes. `POST /v1/admin/auth/verify` helps in both cases.
       security: [{ bearerAuth: [admin] }]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [open, actioned, dismissed], default: open } }
@@ -1343,39 +1443,114 @@ paths:
         - $ref: '#/components/parameters/Limit'
       responses:
         '200':
-          description: Reports
+          description: Reported people, or decisions
           content:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [items, open_people, own_reports]
                 properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/Report' } }
+                  items: { type: array, items: { $ref: '#/components/schemas/ReportGroup' } }
+                  open_people: { type: integer, description: 'How many people are waiting, without the caller' }
+                  own_reports: { type: boolean, description: 'There is an open report about the chat account of the caller, which somebody else has to handle' }
                   next_cursor: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Cursor' }, { type: 'null' }] }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /v1/admin/reports/{report_id}/resolve:
-    post:
+  /v1/admin/reports/{report_id}:
+    get:
       tags: [admin]
-      operationId: adminResolveReport
+      operationId: adminGetReport
+      summary: One report with the reported message (FR-093); audited
+      description: The messages before it are not in the answer (RV-020). `404` also for a report about the chat account of the caller.
       security: [{ bearerAuth: [admin] }]
       parameters:
         - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '200': { description: The report, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/{report_id}/context:
+    get:
+      tags: [admin]
+      operationId: adminGetReportContext
+      summary: The messages before the reported one (BR-023); audited
+      description: |
+        Without `from_seq` and `to_seq` all of them, but those of people who are neither reported nor reporting have no content. With both, only the messages of such people in that range, with content.
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: from_seq, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: to_seq, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Oldest first, at most 20
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ReportedMessage' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/{report_id}/pictures/{attachment_id}:
+    get:
+      tags: [admin]
+      operationId: adminGetReportPicture
+      summary: Link to the copy of a reported picture (BR-023); audited
+      security: [{ bearerAuth: [admin] }]
+      parameters:
+        - { name: report_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+        - { name: attachment_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
+      responses:
+        '200':
+          description: Works for 5 minutes
+          content: { application/json: { schema: { type: object, required: [url, expires_at], properties: { url: { type: string, format: uri }, expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/reports/resolve:
+    post:
+      tags: [admin]
+      operationId: adminResolveReports
+      summary: Decide reports about one person together (FR-093); audited
+      description: |
+        All or nothing. `409` `report.already_handled`: another administrator was faster with at least one of them; the decision is in the details and nothing was recorded. `message_removed` removes the reported messages of these reports (BR-011); `user_locked` suspends the account as `/v1/admin/users/{user_id}/lock` does and needs `note`, which is the reason. `422` `report.different_people`; `report.nothing_to_remove` for `message_removed`.
+      security: [{ bearerAuth: [admin] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [status, action]
+              required: [report_ids, status, action]
               properties:
+                report_ids: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
                 status: { type: string, enum: [actioned, dismissed] }
                 action: { type: string, enum: [none, message_removed, user_locked] }
                 note: { type: string, maxLength: 1000 }
       responses:
-        '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+        '200': { description: Decided, content: { application/json: { schema: { $ref: '#/components/schemas/ReportGroup' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Already handled
+          content: { application/problem+json: { schema: { allOf: [{ $ref: '#/components/schemas/Problem' }, { type: object, properties: { decision: { $ref: '#/components/schemas/ReportGroup' } } }] } } }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+
+  /v1/admin/reports/reopen:
+    post:
+      tags: [admin]
+      operationId: adminReopenReports
+      summary: Take a decision back (FR-093); audited
+      description: The reports of this decision are `open` again, and a suspension that came with it is lifted. `422` `report.message_removed`, because that cannot be undone. Reports that are open already stay so.
+      security: [{ bearerAuth: [admin] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [decision_id], properties: { decision_id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } }
+      responses:
+        '204': { description: Open again }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
 
   /v1/admin/users/{user_id}/lock:
     post:
@@ -1439,6 +1614,11 @@ components:
       in: cookie
       name: __Secure-chatcore_refresh
       description: Cookie HttpOnly; Secure; SameSite=Strict; Path=/v1/auth. Uses the __Secure- prefix (not __Host-, because the cookie has a Path other than "/").
+    adminRefreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-chatcore_admin
+      description: Cookie HttpOnly; Secure; SameSite=Strict; Path=/, only for the host of the administration (ADR-0033).
 
   parameters:
     ConversationId:
@@ -1489,6 +1669,22 @@ components:
           description: Per-field errors (validation)
           items: { type: object, properties: { pointer: { type: string }, code: { type: string }, detail: { type: string } } }
         retry_after_seconds: { type: integer }
+    AdminTokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, session_expires_at, user]
+      properties:
+        access_token: { type: string, description: 'With the audience of the administration (ADR-0033)' }
+        token_type: { const: Bearer }
+        expires_in: { type: integer, examples: [300] }
+        session_expires_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp', description: '24 hours after the sign-in' }
+        user:
+          type: object
+          required: [id, email, display_name, locale]
+          properties:
+            id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+            email: { type: string, format: email }
+            display_name: { type: string }
+            locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
     TokenResponse:
       type: object
       required: [access_token, token_type, expires_in, user]
@@ -1514,8 +1710,8 @@ components:
         locale: { $ref: './schemas/common.schema.json#/$defs/Locale' }
         presence_hidden: { type: boolean }
         push_preview_enabled: { type: boolean }
-        platform_role: { type: string, enum: [none, admin] }
-        mfa_enabled: { type: boolean }
+        platform_role: { type: string, enum: [none, admin], description: 'Always `none`: administrators have accounts of their own (ADR-0033)' }
+        mfa_enabled: { type: boolean, description: 'Always `false` in Phase 1 (OQ-011)' }
     Session:
       type: object
       required: [id, device_name, created_at, last_seen_at, current]
@@ -1538,24 +1734,79 @@ components:
         due_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
         completed_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
         download_url: { type: ['string', 'null'], format: uri }
+    ReportGroup:
+      type: object
+      description: The open reports about one person, or those that were decided together; no content
+      required: [target_user, target_is_admin, target_locked, earlier_violations, reporters, reports]
+      properties:
+        target_user: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
+        target_is_admin: { type: boolean, description: 'This is the chat account of another administrator' }
+        target_locked: { type: boolean }
+        earlier_violations: { type: integer, description: 'Earlier decisions with the status `actioned`' }
+        reporters: { type: integer, description: 'From how many people the reports are' }
+        reports:
+          type: array
+          items:
+            type: object
+            required: [id, reason, in_group, has_message, earlier_messages, created_at]
+            properties:
+              id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+              reason: { type: string, enum: [spam, harassment, illegal, other] }
+              in_group: { type: ['boolean', 'null'], description: 'null without a message' }
+              has_message: { type: boolean }
+              earlier_messages: { type: integer, minimum: 0, maximum: 20 }
+              created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
+        decision:
+          type: object
+          description: Missing while the reports are open
+          required: [id, status, action, handled_by, handled_at]
+          properties:
+            id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+            status: { type: string, enum: [actioned, dismissed] }
+            action: { type: string, enum: [none, message_removed, user_locked] }
+            note: { type: ['string', 'null'] }
+            handled_by: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
+            handled_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
     Report:
       type: object
-      required: [id, reason, status, target_user, created_at]
+      required: [id, reason, status, created_at]
       properties:
         id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
         reason: { type: string, enum: [spam, harassment, illegal, other] }
-        note: { type: ['string', 'null'] }
+        note: { type: ['string', 'null'], description: 'What the reporter wrote' }
         status: { type: string, enum: [open, actioned, dismissed] }
-        action: { type: ['string', 'null'], enum: [none, message_removed, user_locked, null] }
-        target_user: { $ref: './schemas/common.schema.json#/$defs/UserPublic' }
-        snapshot:
-          type: array
-          description: Reported message and ≤ 20 preceding messages (BR-023)
-          items: { $ref: './schemas/message.schema.json#/$defs/Message' }
+        message: { oneOf: [{ $ref: '#/components/schemas/ReportedMessage' }, { type: 'null' }], description: 'null when no message was reported' }
         created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
-        handled_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }] }
+    ReportedMessage:
+      type: object
+      description: A message as it was at the time of the report. Nobody but the reported person is named (RV-020)
+      required: [seq, author, created_at]
+      properties:
+        seq: { type: integer }
+        author: { type: string, enum: [target, reporter, other] }
+        text: { type: ['string', 'null'], description: 'Text or caption; missing when the content was left out' }
+        attachments:
+          type: array
+          description: Missing when the content was left out
+          items:
+            type: object
+            required: [id, kind, available]
+            properties:
+              id: { $ref: './schemas/common.schema.json#/$defs/Uuid' }
+              kind: { type: string, enum: [picture, file] }
+              name: { type: ['string', 'null'], description: 'Of a file' }
+              width: { type: ['integer', 'null'] }
+              height: { type: ['integer', 'null'] }
+              available: { type: boolean, description: 'There is a copy to look at: only for pictures of the reported message' }
+        recalled_at: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { type: 'null' }], description: 'The sender has recalled the message since' }
+        created_at: { $ref: './schemas/common.schema.json#/$defs/Timestamp' }
 
   responses:
+    AdminSignedIn:
+      description: Signed in to the administration. Refresh token in the cookie `__Host-chatcore_admin`
+      headers:
+        Set-Cookie: { schema: { type: string } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/AdminTokenResponse' } } }
     ValidationError:
       description: Invalid input
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }

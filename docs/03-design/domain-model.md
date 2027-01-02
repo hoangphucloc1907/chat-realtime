@@ -98,7 +98,7 @@ stateDiagram-v2
 | `INV-02` | Only an `active` User can create a new session (except the cancel-deletion flow of `pending_deletion`) |
 | `INV-03` | A refresh token is replaced when it is used; the replaced one is accepted for 10 more seconds and gives the same new one; every other use of a replaced token revokes the session (ADR-0030) |
 | `INV-04` | Sessions of `locked`, `pending_deletion` and `deleted` Users are all revoked |
-| `INV-05` | A platform administrator (`platform_role = admin`) must have TOTP enabled to call the admin API |
+| `INV-05` | An account is for the chat or for the administration (`platform_role = admin`) from its creation to its end, never for both (ADR-0033). An administrator has no username, is in no conversation, and must have TOTP enabled to sign in |
 
 ## 4. Messaging
 
@@ -208,7 +208,7 @@ stateDiagram-v2
 |---|---|---|
 | Notification | `PushSubscription` (per device); `NotificationState` (time of the latest push per user + conversation, for grouping) | `INV-40`: the endpoint belongs to the allowed host list (`FR-080`). `INV-41`: at most 1 push per 10 s per user per conversation (`BR-020`) |
 | Presence | No durable aggregate; TTL state in Redis/Valkey; durable `LastSeen` | `INV-45`: a person who hides their status is not published and cannot subscribe to others |
-| Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window; without a message the snapshot is empty (`BR-023`) |
+| Trust & Safety | `Block` (directed pair), `Report` (`open → actioned \| dismissed`) | `INV-50`: nobody can block themselves. `INV-52`: reports are decided only while they are `open`, several of one person together or none; nobody decides about a report about themselves. `INV-51`: a report snapshots the content at the time of reporting, only within the reporter's read window; without a message the snapshot is empty (`BR-023`) |
 | Search | Read-only projection of messages | `INV-55`: results are always filtered by `INV-13` at query time |
 | Analytics | Projection of messages without content: who wrote in which conversation on which day | None; the result does not depend on the order or the repetition of events |
 
