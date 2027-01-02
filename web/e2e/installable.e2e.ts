@@ -73,7 +73,10 @@ test('a new version is there with the next load, also with several tabs open', a
     await expect
       .poll(async () => {
         const [worker] = context.serviceWorkers().slice(-1);
-        return worker?.evaluate(() => (self as unknown as { version?: number }).version);
+        // A worker that is being replaced cannot be asked: ask again.
+        return worker
+          ?.evaluate(() => (self as unknown as { version?: number }).version)
+          .catch(() => undefined);
       })
       .toBe(2);
     const states = () =>
@@ -274,6 +277,12 @@ test('the composer stays above a keyboard that lies over the page', async ({ pag
   const name = page.getByRole('heading', { level: 1 });
   await expect.poll(async () => (await name.boundingBox())?.y).toBeGreaterThan(120);
   await expect.poll(() => bottom(page.getByRole('button', { name: 'Send' }))).toBeLessThan(600);
+  // So little is left that a long message must not take all of it.
+  await page.getByRole('textbox').fill('Chào\n'.repeat(12));
+  await keyboard(480);
+  const height = async () => (await page.getByRole('textbox').boundingBox())?.height;
+  await expect.poll(height).toBeLessThanOrEqual(120);
+  await page.getByRole('textbox').fill('');
   await keyboard(0);
   await expect.poll(() => bottom(page.getByRole('button', { name: 'Send' }))).toBeGreaterThan(700);
 
@@ -281,8 +290,10 @@ test('the composer stays above a keyboard that lies over the page', async ({ pag
   await page.goto('/password');
   const field = page.getByLabel('New password', { exact: true });
   await field.focus();
-  await keyboard(480);
-  await expect.poll(() => bottom(field)).toBeLessThan(300);
+  // Without scrolling it would be hidden.
+  const hidden = 780 - (await bottom(field)) + 24;
+  await keyboard(hidden);
+  await expect.poll(() => bottom(field)).toBeLessThanOrEqual(780 - hidden);
 });
 
 test('signing in works from the smallest phone, without scrolling sideways', async ({
