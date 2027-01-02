@@ -20,10 +20,13 @@ export function Composer({
   thread,
   files,
   label,
+  onSent,
 }: {
   thread: Thread;
   files: ChosenFiles;
   label: string;
+  /** What was written is in this browser and on its way. */
+  onSent: () => void;
 }) {
   const t = useTranslations('messages');
   const tFiles = useTranslations('files');
@@ -56,7 +59,10 @@ export function Composer({
     const taken = files.take();
     void thread.send(text.trim(), taken.filter(isFine)).then((isStored) => {
       setNotStored(!isStored);
-      if (isStored) return;
+      if (isStored) {
+        onSent();
+        return;
+      }
       files.putBack(taken);
       // Before what was written meanwhile, and also when another conversation is open by now.
       const since = thread.draft();

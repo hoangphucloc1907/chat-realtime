@@ -1,6 +1,6 @@
 .field {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   align-items: center;
   column-gap: var(--space-3);
 }
@@ -9,15 +9,68 @@
   width: 24px;
   height: 24px;
   margin: 0;
+  border-radius: var(--space-1);
   accent-color: var(--accent);
+  cursor: pointer;
 }
 
-.field label {
+.box[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.label {
+  grid-column: 2;
+}
+
+label.label {
   cursor: pointer;
+}
+
+/* A veil around the box, whether the pointer is on it or on its label; the browser draws the box itself. */
+.field:has(label:hover) .box,
+.box:hover {
+  box-shadow: 0 0 0 6px var(--veil);
+}
+
+.field:has(label:active) .box,
+.box:active,
+.field[data-busy] .box {
+  box-shadow: 0 0 0 6px var(--veil-pressed);
+}
+
+.field[data-busy] .box,
+.field[data-busy] label {
+  cursor: progress;
+}
+
+.box:disabled,
+.box:disabled + label {
+  box-shadow: none;
+  color: var(--mute);
+  cursor: default;
 }
 
 .hint {
   grid-column: 2;
   color: var(--mute);
   font-size: var(--text-label);
+}
+
+/*
+ * Room for two lines, the second in the space that follows anyway: whoever uses it leaves 1.5rem below, of which 0.6875rem
+ * stay free. So nothing moves, and only on a small phone an error may take a third one.
+ */
+.line {
+  grid-column: 2;
+  min-height: 2.625rem;
+  margin-top: var(--space-1);
+  margin-bottom: -0.8125rem;
+  line-height: 1.3125rem;
+  font-weight: var(--weight-medium);
+  font-size: var(--text-label);
+}
+
+.error {
+  color: var(--danger);
 }

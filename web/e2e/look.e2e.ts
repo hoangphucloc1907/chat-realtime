@@ -180,8 +180,11 @@ test('a line only where something is hidden: under the header, and at the end of
   });
   await expect(frame).not.toHaveAttribute('data-scrolled');
 
-  // So low that the only row does not fit.
-  await page.setViewportSize({ width: 1024, height: 160 });
+  // So low that the only row does not fit into its half of the window.
+  await page.setViewportSize({ width: 1024, height: 100 });
+  expect(
+    await list.evaluate((element) => element.scrollHeight - element.clientHeight),
+  ).toBeGreaterThan(1);
   await expect(list).toHaveAttribute('data-goes-on');
   await list.evaluate((element) => {
     element.scrollTop = element.scrollHeight;

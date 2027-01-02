@@ -1,0 +1,93 @@
+/* ChatPage.module.css places it. */
+.panel {
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-content: start;
+  width: min(25rem + 2 * var(--space-4), 100%);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4) var(--space-6);
+}
+
+.content section + section {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target);
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.header h1,
+.header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* As the titles of the other pages. */
+.header h1 {
+  font-weight: var(--weight-medium);
+  font-size: var(--text-title);
+  line-height: 1.33;
+  letter-spacing: -0.02em;
+}
+
+.header h2 {
+  font-weight: var(--weight-strong);
+  font-size: var(--text-name);
+  line-height: 1.5rem;
+}
+
+/* They take the focus only to be read. */
+.header h1:focus,
+.header h2:focus {
+  outline: 0;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--veil);
+}
+
+.close:active {
+  background: var(--veil-pressed);
+}
+
+@media (width >= 760px) {
+  .content {
+    padding-top: var(--space-6);
+  }
+}
+
+@media (width >= 1200px) {
+  .content {
+    padding-top: var(--space-3);
+  }
+
+  .header {
+    margin: 0 calc(-1 * var(--space-3)) 0 0;
+  }
+}

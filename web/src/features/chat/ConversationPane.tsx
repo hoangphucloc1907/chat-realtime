@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { useConversation, useInbox, useIsOffline, type Conversation } from '../../data/inbox';
 import { usePresence } from '../../data/presence';
+import { push } from '../../data/push';
 import { useThread } from '../../data/threads';
 import { BackToList } from '../../shared/ui/BackToList';
 import { Button, ButtonLink } from '../../shared/ui/Button';
@@ -222,6 +223,9 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
               thread={thread}
               files={files}
               label={kind === 'group' ? tMessages('writeToGroup') : tMessages('write', { name })}
+              onSent={() => {
+                push.wrote({ name, isGroup: kind === 'group' });
+              }}
             />
           ) : (
             <p className={styles.left}>{tMessages('left')}</p>

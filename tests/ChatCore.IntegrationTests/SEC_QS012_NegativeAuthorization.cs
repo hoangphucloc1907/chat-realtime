@@ -86,6 +86,12 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
             nameof(AT_FR043_Uploads.Upload_of_somebody_else_looks_like_one_that_does_not_exist),
         [$"POST {Conversation}/read"] =
             nameof(AT_FR071_ReadState.Report_of_an_outsider_changes_nothing_and_looks_like_one_about_nothing),
+        ["GET /v1/push/vapid-public-key"] =
+            nameof(AT_FR080_PushSubscriptions.Browser_gets_the_key_and_stores_its_subscription_for_this_person_and_device),
+        ["POST /v1/push/subscriptions"] =
+            nameof(AT_FR080_PushSubscriptions.Browser_that_somebody_else_signs_in_to_belongs_to_them_alone),
+        ["DELETE /v1/push/subscriptions/{subscription_id}"] =
+            nameof(AT_FR080_PushSubscriptions.Turning_it_off_deletes_only_the_own_one),
         ["POST /v1/realtime/tickets"] = nameof(Ticket_belongs_to_the_caller_whoever_the_body_names),
         ["POST /v1/auth/password/change"] = nameof(SEC_QS012_OtherPeoplesPasswords.Change_concerns_only_the_caller),
     };
@@ -124,9 +130,6 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "GET /v1/conversations/{conversation_id}/messages/{message_id}/reactions",
         "PUT /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
         "DELETE /v1/conversations/{conversation_id}/messages/{message_id}/reactions/{emoji}",
-        "GET /v1/push/vapid-public-key",
-        "POST /v1/push/subscriptions",
-        "DELETE /v1/push/subscriptions/{subscription_id}",
         "POST /v1/reports",
         "POST /v1/admin/auth/setup/check",
         "POST /v1/admin/auth/setup",

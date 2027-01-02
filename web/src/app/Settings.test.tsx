@@ -38,6 +38,7 @@ describe('the settings menu (design.md §3)', () => {
       [...(menu()?.querySelectorAll('a, button') ?? [])].map((item) => item.textContent),
     ).toEqual([
       'Profile picture',
+      'Notifications ',
       'Online status',
       'Change password',
       'Language English',

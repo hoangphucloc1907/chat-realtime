@@ -2609,6 +2609,7 @@ export interface paths {
     };
   };
   "/v1/push/vapid-public-key": {
+    /** The key with which a browser subscribes (FR-080) */
     "get": {
       "parameters": {
         "query"?: never;
@@ -2624,6 +2625,18 @@ export interface paths {
             "application/json": {
               "public_key": string;
             };
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** This server sends no notifications (flag `notifications.push`), so a client offers none */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
           };
         };
       };
@@ -2650,7 +2663,7 @@ export interface paths {
         };
       };
       "responses": {
-        /** Stored */
+        /** Stored or confirmed */
         201: {
           "content": {
             "application/json": {
@@ -2658,8 +2671,44 @@ export interface paths {
             };
           };
         };
-        /** Business rule violation (code tells which BR) */
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** This server sends no notifications (flag `notifications.push`) */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** `push.endpoint_not_allowed`: the address is not `https`, names a port or a user, or its host is not a known push service */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2682,6 +2731,18 @@ export interface paths {
         /** Deleted */
         204: {
           "content"?: never;
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The person has no such subscription; one of somebody else gets the same answer */
+        404: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
         };
       };
     };

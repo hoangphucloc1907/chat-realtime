@@ -36,6 +36,7 @@ public enum RateLimitScope
     WrongPasswordPerUser,
     UploadPerUser,
     FileLinksPerUser,
+    PushSubscriptionPerUser,
 }
 
 /// <summary>One bucket: a limit and whom it is counted for.</summary>

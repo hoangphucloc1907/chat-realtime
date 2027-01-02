@@ -3,10 +3,12 @@ import { Link } from 'react-router';
 import { useLocale, useTranslations } from 'use-intl';
 import type { Schema } from '../../api/generated/contract';
 import { session } from '../../api/session';
+import { usePush } from '../../data/push';
 import { useChooseLocale } from '../../shared/i18n/locale';
 import { chooseTheme, useTheme } from '../../shared/theme';
 import { Notice } from '../../shared/ui/Notice';
 import styles from './Account.module.css';
+import { usePanel } from './panels';
 import { Picture } from './Picture';
 
 /** Something to operate, so the focus belongs there. A heading takes it only to be read (ScreenTitle). */
@@ -118,6 +120,7 @@ function Pages({ onLeave }: { onLeave: () => void }) {
       <Link to="/picture" className={styles.item} onClick={onLeave}>
         {t('picture')}
       </Link>
+      <Notifications onLeave={onLeave} />
       <Link to="/status" className={styles.item} onClick={onLeave}>
         {t('status')}
       </Link>
@@ -125,6 +128,21 @@ function Pages({ onLeave }: { onLeave: () => void }) {
         {t('changePassword')}
       </Link>
     </>
+  );
+}
+
+/** Whether they are on is said only once it is known, so that no word changes before the eyes of somebody. */
+function Notifications({ onLeave }: { onLeave: () => void }) {
+  const t = useTranslations('push');
+  const { status } = usePush();
+  const { linkTo } = usePanel();
+  if (status === 'none') return null;
+  const isKnown = status !== 'unknown' && status !== 'failed';
+  return (
+    <Link {...linkTo('notifications')} className={styles.item} onClick={onLeave}>
+      {t('title')}{' '}
+      <span className={styles.value}>{isKnown && (status === 'on' ? t('on') : t('off'))}</span>
+    </Link>
   );
 }
 

@@ -1231,14 +1231,21 @@ paths:
     get:
       tags: [push]
       operationId: getVapidPublicKey
+      summary: The key with which a browser subscribes (FR-080)
       responses:
         '200': { description: VAPID public key (base64url), content: { application/json: { schema: { type: object, required: [public_key], properties: { public_key: { type: string } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'This server sends no notifications (flag `notifications.push`), so a client offers none', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /v1/push/subscriptions:
     post:
       tags: [push]
       operationId: createPushSubscription
       summary: Store the Web Push subscription for the current device (FR-080); the endpoint must belong to an allowed host (INV-40)
+      description: >-
+        Also confirms one that is stored; a client does so whenever it starts. The subscription belongs to the person who
+        sent it last, and to the session of the request: it is deleted when that session ends. Of one device only the newest
+        stays, and of one person at most 10 (`ASSUMPTION`): the one confirmed longest ago makes room.
       requestBody:
         required: true
         content:
@@ -1250,8 +1257,14 @@ paths:
                 endpoint: { type: string, format: uri, maxLength: 2048 }
                 keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }
       responses:
-        '201': { description: Stored, content: { application/json: { schema: { type: object, required: [id], properties: { id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } } }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '201': { description: Stored or confirmed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { $ref: './schemas/common.schema.json#/$defs/Uuid' } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'This server sends no notifications (flag `notifications.push`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { description: '`push.endpoint_not_allowed`: the address is not `https`, names a port or a user, or its host is not a known push service', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/push/subscriptions/{subscription_id}:
     delete:
@@ -1261,6 +1274,8 @@ paths:
         - { name: subscription_id, in: path, required: true, schema: { $ref: './schemas/common.schema.json#/$defs/Uuid' } }
       responses:
         '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'The person has no such subscription; one of somebody else gets the same answer', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   # ---------------------------------------------------------------- trust
   /v1/reports:

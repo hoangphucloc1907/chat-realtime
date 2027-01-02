@@ -4,6 +4,7 @@ import { session } from './api/session';
 import { App } from './app/App';
 import { deleteStoresWithoutSession } from './data/engine';
 import { forgetOpenedOnSignOut } from './data/openedConversations';
+import { push } from './data/push';
 import { watchAddressForToken } from './features/account/linkToken';
 import { startServiceWorker } from './shared/serviceWorker';
 import './shared/styles/tokens.css';
@@ -14,6 +15,7 @@ import './shared/styles/base.css';
 watchAddressForToken();
 forgetOpenedOnSignOut();
 deleteStoresWithoutSession();
+push.start();
 session.start();
 startServiceWorker();
 

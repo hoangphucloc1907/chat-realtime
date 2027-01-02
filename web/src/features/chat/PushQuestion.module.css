@@ -1,0 +1,99 @@
+.sheet,
+.said {
+  margin: var(--space-1) var(--space-3);
+  border: 1px solid transparent; /* Seen in forced colours. */
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: var(--shade-sheet);
+  animation: fade var(--motion-fade) var(--ease-fade);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet {
+  display: grid;
+  gap: var(--space-2);
+  padding: 11px;
+}
+
+.title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.title svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.title span {
+  min-width: 0;
+}
+
+.text {
+  color: var(--mute);
+  font-size: var(--text-label);
+}
+
+.failed {
+  color: var(--danger);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* So that both stand side by side in the list. */
+.buttons > :is(a, button) {
+  padding-inline: var(--space-4);
+  font-size: var(--text-body);
+}
+
+.said {
+  padding: 5px var(--space-3);
+  line-height: 2rem;
+  font-size: var(--text-label);
+}
+
+.said span {
+  display: inline-block;
+  margin-right: var(--space-1);
+  padding: 5px 0;
+  line-height: var(--leading);
+  vertical-align: middle;
+}
+
+.link {
+  min-height: 2rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--space-1);
+  background: none;
+  color: inherit;
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.link:hover {
+  background: var(--veil);
+}
+
+.link:active,
+.link[aria-disabled] {
+  background: var(--veil-pressed);
+}
+
+.link[aria-disabled] {
+  cursor: progress;
+}

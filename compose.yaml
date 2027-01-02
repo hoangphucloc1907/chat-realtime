@@ -73,6 +73,8 @@ x-api: &api
     Public__AppUrl: ${CHATCORE_APP_URL:-http://localhost:${CHATCORE_HTTP_PORT:-18080}}
     # Where the clients open the WebSocket; handed out with every ticket.
     Public__RealtimeUrl: ${CHATCORE_REALTIME_URL:-ws://localhost:${CHATCORE_HTTP_PORT:-18080}/rt/v1}
+    # Off until pushes are really sent (STORY-0802): then nobody is offered notifications. The browser tests switch it on.
+    Features__notifications.push: ${CHATCORE_PUSH:-false}
     # Where browsers send files: another origin than the application (ADR-0012).
     Public__FilesUrl: ${CHATCORE_FILES_URL:-http://localhost:${CHATCORE_FILES_PORT:-9000}}
     ObjectStorage__Endpoint: http://objectstore:9000
@@ -84,6 +86,7 @@ x-api: &api
     - jwt_signing_keys
     - objectstore_api_access_key
     - objectstore_api_secret_key
+    - vapid_public_key
   depends_on:
     migrate: { condition: service_completed_successfully }
     valkey: { condition: service_healthy }
@@ -332,6 +335,7 @@ secrets:
   cursor_hmac_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/cursor_hmac_key" }
   jwt_signing_keys: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/jwt_signing_keys" }
   redis_password: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/redis_password" }
+  vapid_public_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/vapid_public_key" }
   objectstore_rpc_secret: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_rpc_secret" }
   objectstore_admin_token: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_admin_token" }
   objectstore_api_access_key: { file: "${CHATCORE_SECRETS_DIR:-./.secrets}/objectstore_api_access_key" }

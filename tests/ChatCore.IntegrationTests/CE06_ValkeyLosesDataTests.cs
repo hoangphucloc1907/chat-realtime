@@ -24,6 +24,8 @@ public sealed class CE06_ValkeyLosesDataTests(PostgreSqlFixture postgreSql)
         var sending = senders.Select(sender => SendUntilStoppedAsync(sender)).ToArray();
 
         await Task.Delay(1_500, TestContext.Current.CancellationToken);
+        // On a busy computer that is not long enough for a real load.
+        await EventSystem.EventuallyAsync(() => Task.FromResult(acknowledged.Count > 100), "there is a load");
         var killedAt = TimeProvider.System.GetUtcNow();
         await valkey.KillAsync();
         await Task.Delay(1_000, TestContext.Current.CancellationToken);
@@ -36,7 +38,6 @@ public sealed class CE06_ValkeyLosesDataTests(PostgreSqlFixture postgreSql)
         await worker.Services.GetRequiredService<OutboxReplay>().RunAsync(
             killedAt.AddMinutes(-5), TimeProvider.System.GetUtcNow().AddMinutes(1), TestContext.Current.CancellationToken);
 
-        Assert.True(acknowledged.Count > 100, $"Only {acknowledged.Count} messages were sent, so the test proves little");
         var stored = await system.CountAsync("messaging.messages");
         Assert.Equal(stored, await system.CountAsync("platform.outbox_events"));
         // 0 acknowledged messages lost.

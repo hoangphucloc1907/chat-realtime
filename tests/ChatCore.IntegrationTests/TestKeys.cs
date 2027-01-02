@@ -34,3 +34,27 @@ public sealed class TestKey(string kid)
     public static string SetOf(params TestKey[] keys) => JsonSerializer.Serialize(
         new { keys = keys.Select((key, index) => key.ToJwk(signs: index == 0)) });
 }
+
+/// <summary>The keys with which the server of a test signs its pushes.</summary>
+public sealed class VapidKeys
+{
+    public static VapidKeys Current { get; } = new();
+
+    private VapidKeys()
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        Public = Encode(key);
+        Private = Base64Url.EncodeToString(key.ExportParameters(includePrivateParameters: true).D);
+    }
+
+    public string Public { get; }
+
+    public string Private { get; }
+
+    /// <summary>The point without compression, in base64url.</summary>
+    public static string Encode(ECDiffieHellman key)
+    {
+        var point = key.ExportParameters(includePrivateParameters: false).Q;
+        return Base64Url.EncodeToString([0x04, .. point.X!, .. point.Y!]);
+    }
+}
