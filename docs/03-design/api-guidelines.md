@@ -105,9 +105,10 @@ The web client sends an `Idempotency-Key` for every `POST` with side effects and
 
 - `Authorization: Bearer <access token>` for every endpoint except register, sign in, verify, forgot/reset password and refresh.
 - Every request: verify the JWT (`ES256` only, `kid`, `typ` `at+jwt`, issuer, audience, expiry with 30 s of tolerance, `SEC-070`); check that `sid` is not in the revocation set (ADR-0013).
-- `POST /v1/auth/refresh` and `/v1/auth/logout` also need the `Origin` of the web client (`Public__AppUrl`); otherwise `403` with the code `origin_not_allowed`.
+- `POST /v1/auth/refresh` and `/v1/auth/logout` also need the `Origin` of the web client (`Public__AppUrl`); otherwise `403` with the code `origin_not_allowed`. Those below `/v1/admin/auth` need the one of the administration (`Public__AdminUrl`).
 - **Authorization in the handler, not only at the route:** all access to conversation data goes through `IMembershipQuery` with the read window. Every endpoint has negative authorization tests (outsider, former member, person in a different window) (`NFR-021`).
-- `/v1/admin/*` endpoints: `platform_role = admin` and an `amr` claim containing `otp`; write operations require TOTP re-authentication within the last 10 minutes (`RV-019`, threat model).
+- `/v1/admin/*` endpoints exist only on the host of the administration and accept only access tokens with its audience, which are accepted nowhere else (ADR-0033). They require `platform_role = admin` and an `amr` claim containing `otp`; write operations also a code entered within the last 10 minutes (`POST /v1/admin/auth/verify`; `403` with `admin.code_required` otherwise), and all of them no pause longer than 1 hour (`admin.locked`; `BR-027`, `RV-019`, F19).
+- Administrator accounts do not exist for the chat: wherever a request names a person, the answer for one is that for an unknown ID.
 - No bulk operations on other people's resources through client-supplied IDs without checking each ID.
 
 ## 8. Data representation

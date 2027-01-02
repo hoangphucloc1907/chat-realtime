@@ -35,7 +35,7 @@ related:
 | `SEC-041` | Authentication | Verification/reset tokens: random ≥ 128 bits, stored hashed, single use, expiring; a password reset revokes all sessions | AT | TH-03 |
 | `SEC-050` | Session Management | Per-device sessions, 30-day sliding and 90-day absolute expiry; revocation ≤ 5 s on REST and WebSocket; signing out deletes local data | AT | TH-03 |
 | `SEC-051` | Session Management | Refresh tokens rotate on use; reuse of any earlier one detected → session revoked + audit; grace of 10 s (ADR-0030) | AT | TH-03 |
-| `SEC-060` | Authorization | Group permission matrix (`BR-006`) checked on the server; administrator rights separated (`platform_role`), re-authentication for write operations | AT | TH-12, TH-22 |
+| `SEC-060` | Authorization | Group permission matrix (`BR-006`) checked on the server; administrators have accounts, a host and an audience of their own (ADR-0033), re-authentication for write operations | AT | TH-12, TH-22 |
 | `SEC-070` | Self-contained Tokens | Asymmetrically signed JWTs (EdDSA/ES256), checking a fixed `alg`, `exp`, `iss`, `aud`, `kid`; 30 s clock tolerance; revocation list by `sid` | AT | TH-03, TH-04 |
 | `SEC-080` | Cryptography | Use only standard .NET libraries; TOTP secrets encrypted at rest (AES-GCM, key from a secret); no home-grown algorithms | CR | — |
 | `SEC-090` | Secure Communication | TLS 1.2+ at the edge; HSTS; WebSocket only over `wss` outside local; the internal network is not public | CFG | TH-20 |
@@ -54,7 +54,7 @@ related:
 | API2 Broken Authentication | Argon2id, rate limits, rotating refresh tokens, TOTP for administrators | SEC-040, 041, 051 |
 | API3 Broken Object Property Level Authorization | Requests are read into a DTO containing only writable fields, unknown fields are ignored (ADR-0016, api-guidelines §1); explicit response DTOs that do not return other people's fields | SEC-002, 021 |
 | API4 Unrestricted Resource Consumption | Rate limits, size limits, pagination capped at 100, connection limits | SEC-002, 003 |
-| API5 Broken Function Level Authorization | Admin endpoints in a separate group, checking `platform_role` + `amr` | SEC-060 |
+| API5 Broken Function Level Authorization | Admin endpoints only on the host of the administration, checking audience, `platform_role` and `amr` | SEC-060 |
 | API6 Unrestricted Access to Sensitive Business Flows | Limits on conversation creation, reports, username lookup | SEC-003 |
 | API7 Server Side Request Forgery | Web Push host allowlist; Phase 2 webhooks block internal IPs | TH-17 |
 | API8 Security Misconfiguration | Security headers, CSP, no error disclosure, configuration as code | SEC-010, 100 |

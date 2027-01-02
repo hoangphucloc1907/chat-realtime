@@ -12,6 +12,12 @@ const question = (page: Page) => page.getByRole('region', { name: /^Tell you whe
 const panel = (page: Page) => page.getByRole('region', { name: 'Notifications' });
 const box = (page: Page) => page.getByLabel('Notify me');
 const openSettings = (page: Page) => choose(page, 'Notifications');
+/** The box shows a choice at once. Only when it takes clicks again is the choice stored, here and at the server. */
+const change = async (page: Page, isOn: boolean) => {
+  await box(page).click();
+  await expect(box(page)).toBeChecked({ checked: isOn });
+  await expect(box(page)).not.toHaveAttribute('aria-disabled');
+};
 const yOf = async (what: Locator) => (await what.boundingBox())?.y;
 
 test('from the first own message it takes two clicks to turn them on, and a third to hide what they say', async ({
@@ -149,9 +155,8 @@ test('what the browser has lost or the server has changed is repaired without as
   const browser = await withPush(page);
   await signIn(page, await register(request));
   await openSettings(page);
-  await box(page).click();
-  await expect(box(page)).toBeChecked();
-  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await change(page, true);
+  expect((await browser.read()).subscription).not.toBeNull();
   const first = (await browser.read()).subscription?.endpoint;
 
   await browser.set({ subscription: null });
@@ -183,8 +188,8 @@ test('a browser that somebody signs out of, or that loses its session, serves no
   const [anh, thu] = [await register(request), await register(request)];
   await signIn(page, anh);
   await openSettings(page);
-  await box(page).click();
-  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await change(page, true);
+  expect((await browser.read()).subscription).not.toBeNull();
   await signOut(page);
   await expect.poll(async () => (await browser.read()).subscription).toBeNull();
 
@@ -193,8 +198,8 @@ test('a browser that somebody signs out of, or that loses its session, serves no
   await expect(box(page)).toBeVisible();
   await expect(box(page)).not.toBeChecked();
   expect((await browser.read()).subscription).toBeNull();
-  await box(page).click();
-  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await change(page, true);
+  expect((await browser.read()).subscription).not.toBeNull();
 
   // The session ends elsewhere while the page is closed.
   await page.goto('about:blank');
@@ -206,6 +211,74 @@ test('a browser that somebody signs out of, or that loses its session, serves no
   // The same person gets them back, because they did not turn them off.
   await signIn(page, thu);
   await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+});
+
+test('what is said after turning them on agrees with the settings of the account', async ({
+  page,
+  request,
+}) => {
+  await withPush(page);
+  const { anh, openAs } = await meet(request);
+  // Hidden on another device, long ago.
+  const headers = await tokenOf(request, anh);
+  const hidden = await request.patch('/v1/me', { headers, data: { push_preview_enabled: false } });
+  expect(hidden.status()).toBe(200);
+  await openAs(page, anh);
+  await send(page, 'Chào');
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await expect(page.getByText('Turned on, without what messages say.')).toBeVisible();
+
+  // Shown again in the settings, while the answer can still be read.
+  await openSettings(page);
+  await page.getByLabel('Show what messages say').click();
+  await expect(page.getByLabel('Show what messages say')).toBeChecked();
+  await expect(page.getByText('Turned on, without what messages say.')).toBeHidden();
+});
+
+test('after a sign-out nothing of the person before is left, not even for themselves', async ({
+  page,
+  request,
+}) => {
+  const browser = await withPush(page);
+  await page.addInitScript(() => {
+    // Those that are on the screen of the system; this Chromium shows none.
+    Object.assign(window, { taken: 0 });
+    ServiceWorkerRegistration.prototype.getNotifications = () =>
+      Promise.resolve([
+        { close: () => ((window as unknown as { taken: number }).taken += 1) },
+      ] as unknown as Notification[]);
+  });
+  const { anh, thu, say, openAs } = await meet(request);
+  await say('Mai mấy giờ mình đi nhỉ?');
+  // Without loading the page again: what it remembers has to go, too.
+  const signInHere = async ({ email, password }: typeof anh) => {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(settings(page)).toBeVisible();
+  };
+  await openAs(page, anh);
+  await openSettings(page);
+  await change(page, true);
+  expect((await browser.read()).subscription).not.toBeNull();
+  const taken = () => page.evaluate(() => (window as unknown as { taken: number }).taken);
+  const before = await taken();
+  await signOut(page);
+  await expect.poll(taken).toBeGreaterThan(before);
+
+  await signInHere(anh);
+  await openSettings(page);
+  await expect(box(page)).toBeVisible();
+  await expect(box(page)).not.toBeChecked();
+  expect((await browser.read()).subscription).toBeNull();
+
+  await page.getByRole('navigation').getByRole('link').first().click();
+  await send(page, 'Chào');
+  await expect(question(page)).toBeVisible();
+  await signOut(page);
+  await signInHere(thu);
+  await page.waitForTimeout(500);
+  await expect(question(page)).toBeHidden();
 });
 
 test('who turns them off is not asked at once, nor after the next message', async ({
@@ -220,8 +293,7 @@ test('who turns them off is not asked at once, nor after the next message', asyn
   await expect(page.getByText('Turned on.')).toBeVisible();
   await send(page, 'Chào lần nữa');
   await openSettings(page);
-  await box(page).click();
-  await expect(box(page)).not.toBeChecked();
+  await change(page, false);
   await page.waitForTimeout(300);
   await expect(question(page)).toBeHidden();
   await page.reload();
@@ -237,8 +309,8 @@ test('turning them on again that fails says so and can be tried again', async ({
   const browser = await withPush(page);
   await signIn(page, await register(request));
   await openSettings(page);
-  await box(page).click();
-  await expect.poll(async () => (await browser.read()).subscription).not.toBeNull();
+  await change(page, true);
+  expect((await browser.read()).subscription).not.toBeNull();
   await browser.set({ permission: 'default', subscription: null });
   await page.goto('/');
   await page.route('**/v1/push/subscriptions', (route) => route.abort());
@@ -468,6 +540,8 @@ test('every entry of the settings menu can be reached in a low window, also with
   await withPush(page);
   await page.setViewportSize({ width: 1024, height: 480 });
   await signIn(page, await register(request));
+  // It takes the focus when it comes, and then the keyboard would go on from there.
+  await expect(page.getByRole('heading', { name: 'Write to somebody first' })).toBeVisible();
   for (const size of ['100%', '200%']) {
     await page.evaluate((to) => {
       document.documentElement.style.fontSize = to;

@@ -40,8 +40,8 @@ related:
 | F15 | Forgotten password, change password | FR-005, FR-009 |
 | F16 | Session list, sign-out, remote sign-out | FR-004, FR-007, FR-008 |
 | F17 | Data export, account deletion | FR-010, FR-011 |
-| F18 | Find people, open a 1-1, manage groups, mute | FR-020–FR-025, FR-028 |
-| F19 | Blocking, reports, rate limits, audit | FR-090–FR-092, FR-095 |
+| F18 | Find people, open a 1-1, manage groups, mute, message requests | FR-020–FR-025, FR-028, FR-031 |
+| F19 | Blocking, reports, rate limits, audit | FR-090–FR-093, FR-095 |
 
 ---
 
@@ -89,7 +89,7 @@ sequenceDiagram
     end
 ```
 
-Failure points: Argon2id is CPU-intensive → rate limit before hashing, and each process computes only as many hashes at the same time as it has processors (`Auth__MaxConcurrentPasswordHashes`); the others wait up to 2 s (`ASSUMPTION`) and then get `503`. Administrator accounts receive `202 mfa_token` and continue with `POST /v1/auth/login/mfa` (from STORY-0904; until then nobody has a second factor, and there is no admin endpoint).
+Failure points: Argon2id is CPU-intensive → rate limit before hashing, and each process computes only as many hashes at the same time as it has processors (`Auth__MaxConcurrentPasswordHashes`); the others wait up to 2 s (`ASSUMPTION`) and then get `503`. Administrators have a sign-in of their own with a second factor (F19, ADR-0033); here they get the `401` of a wrong password.
 
 **The answer shows nothing about the account** (TH-11): an unknown email, a wrong password and an account that is unverified, suspended or being deleted get the same `401` after the same statements and one Argon2id check with the same parameters. The audit entry has the reason. Measured on 2026-12-25 on the development machine with 300 requests of each kind in random order: median 27.71 ms (unknown email), 27.72 (wrong password), 27.56 (unverified) and 27.83 (suspended, right password), with half of the requests of one kind spread over about 3 ms.
 
@@ -504,9 +504,9 @@ sequenceDiagram
     API-->>B: 201
     Note over WK: There is a message.created for B's conversation
     WK->>R: XREADGROUP events:messaging (group notification)
-    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled
+    WK->>PG: Members within the window, muted_until, last_read_seq, push_preview_enabled; IBlockQuery (STORY-0901)
     WK->>R: IPresenceQuery: HVALS presence:active:{B} (a device visible ≤ 30 s ago?)
-    alt Muted, or already read up to seq
+    alt Muted, already read up to seq, or sender blocked by B
         WK->>WK: Skip (BR-020)
     else Active
         WK->>WK: Decide once more 30 s after the message, with everything read anew; active again → skip
@@ -927,8 +927,16 @@ An account that is suspended between this check and the commit is still brought 
 
 | Account | `peer` |
 |---|---|
-| Active, suspended, being deleted | Name, username and picture, `deleted: false`. A suspension or a deletion in its grace period can be undone and concerns only that person, so it is not told. Such a person cannot be found by username |
+| Active, suspended, being deleted | Name, username and picture, `deleted: false`. A suspension or a deletion in its grace period can be undone and concerns only that person, so it is not told. Such a person cannot be found by username, and with STORY-0901 a message to them is refused like one to somebody who has blocked the sender (F19) |
 | Deleted, or without a row | `display_name` "Deleted user", `username` and `avatar_attachment_id` null, `deleted: true`, whatever is still in the row (ADR-0022) |
+
+**Message requests** (`FR-031`, `BR-019`; to be built in STORY-0208, decided by the EM/PO on 2027-01-01):
+
+- The first message of a 1-1 (`seq` 1) sets `request_state` of its recipient to `pending`, in the send transaction. Conversations that have messages already are not touched, also when nobody has answered.
+- Until the recipient accepts or writes, only the sender has written. So the limit of 3 is `last_seq < 3`, checked under the lock of the conversation that the send transaction holds anyway: two messages at the same time cannot exceed it, and no query is added. The fourth is refused with `422` `conversation.request_limit`.
+- A message of the recipient sets `accepted`. The sender learns of the acceptance through `conversation.updated`, and of nothing when declined: `me.awaiting_acceptance` stays `true`. Messages that are sent after declining are stored and count towards the 3; the conversation stays hidden.
+- The requests of the inbox name up to 3 groups that both are in now (`shared_groups`). Only the recipient gets them.
+- The client sends `decline` when its message with "Undo" goes away, so there is no request for taking it back. If the page ends before, the request is simply there again.
 
 ## F19. Blocking, reports, rate limits, audit
 
@@ -939,24 +947,55 @@ sequenceDiagram
     participant API as api
     participant PG as PostgreSQL
     participant X as Harasser
-    participant AD as Administrator (TOTP)
+    participant AD as Administrator (own host, own account)
 
     X->>API: POST …/messages ×25 trong 10 s
     API-->>X: 429 Retry-After (BR-025, FR-092)
     V->>API: POST /v1/reports {target_user_id: X, message_id, reason: harassment}
+    Note over API: At most 20 reports in 24 hours, counted in trust.reports
     API->>PG: Snapshot the reported message + ≤ 20 preceding messages within V's window (BR-023); reports (open); audit; outbox report.created
     API-->>V: 201 → suggest blocking
     V->>API: PUT /v1/me/blocks/{X}
     API->>PG: blocks; outbox user.blocked; audit
     API-->>V: 204
     X->>API: POST …/messages to the 1-1 conversation with V
-    API->>API: before_persist: IBlockQuery → blocked
-    API-->>X: 422 generic message (does not reveal the block)
-    AD->>API: GET /v1/admin/reports?status=open (amr contains otp)
-    AD->>API: POST /v1/admin/reports/{id}/resolve {status: actioned, action: user_locked}
+    API->>API: before_persist (1-1 only): IBlockQuery and the state of V's account
+    API-->>X: 422 conversation.cannot_send (the same for every reason)
+    AD->>API: GET /v1/admin/reports?status=open (amr contains otp): people and numbers, no content
+    AD->>API: GET /v1/admin/reports/{id}: reported message and note
+    API->>PG: audit admin.report.opened
+    AD->>API: POST /v1/admin/auth/verify {code}, when the last code is older than 10 minutes
+    AD->>API: POST /v1/admin/reports/resolve {report_ids, status: actioned, action: user_locked}
     API->>PG: users.locked; revoke X's sessions; audit admin.user.locked; outbox user.locked, report.resolved
     Note over X: All of X's connections close with 4003 (≤ 5 s)
 ```
+
+**Blocking** (`BR-018`; to be built in STORY-0901 and STORY-0906, decided by the EM/PO on 2027-01-01):
+
+- **One refusal for every reason.** A message in a 1-1 gets `422` `conversation.cannot_send` when one of the two has blocked the other, and when the account of the other person is suspended, being deleted or deleted. An error that came only from a block would name it. Both checks always run, so that the time of the answer does not differ either; they are one hook of `before_persist`, outside the transaction, and do not run for groups. Until STORY-0901 a message to a suspended account is stored.
+- What cannot be hidden: the status disappears (F08), and somebody may draw their conclusions from refused messages.
+- **In groups nothing changes on the server** except the push (F10). The client collapses messages by its list from `GET /v1/me/blocks`, because stored messages and history have no mark; it reads the list at the start, after every reconnection and when the page becomes visible again, so another device follows then. The read pointer follows the usual rule, and a collapsed row on the screen counts like a message, because the pointer is one number and passes over these messages anyway. The client never moves it only because blocked people have written: the group would see a false "seen".
+- Blocking a stranger also takes their request out of the list. Unblocking does not bring it back, and does not deliver what was refused.
+
+**Reports** (`BR-023`; STORY-0902 and STORY-0907): the limit is counted in `trust.reports` over the last 24 hours and not with the token bucket, so it survives a restart of Valkey, and `Retry-After` is the moment at which the oldest of the 20 no longer counts. Without `message_id` the snapshot is empty. Report and block are two requests: when only the report succeeds, the client says so and offers to block again. An `Idempotency-Key` makes sure that trying again after a lost answer reports once.
+
+**Pictures as evidence** (`BR-023`; STORY-0902, decided by the EM/PO on 2027-01-02): after `report.created` the worker copies the processed pictures of the reported message, at most 10, to `evidence/{report_id}/` in the bucket `media`. So the deletion of files after a recall stays as it is, and the copy survives it. Repeating the copy is harmless. A message that is recalled within the seconds before the copy has no picture any more, and the administration says so. The copies are deleted 30 days after the report was closed; reopening it stops that while it is open.
+
+**Handling reports** (`FR-093`; STORY-0904, decided by the EM/PO on 2027-01-02):
+
+- **The list has no content**, so that what nobody has opened never leaves the server. A report, the messages before it, each group of messages of people not involved and each picture are requests of their own, each audited (`admin.report.opened`, `admin.report.context_opened`, `admin.report.picture_opened`).
+- **One decision for several reports** names their IDs; all are of one person. In one transaction the rows are locked and decided, or, when one of them is not `open` any more, nothing happens and the answer is `409` with who decided what. A report that came meanwhile is not in the list and stays open. `message_removed` and `user_locked` happen with the decision, never without it.
+- **Order of the queue:** people with an `illegal` report first, then by the oldest open report.
+- **Own reports:** everything about a report whose target is the chat account of the caller (`users.chat_user_id`) answers `404`; the list only says that there is one. For other administrators the queue says whose chat account it is, and it can be suspended like any other.
+- **Email to administrators:** a consumer of `report.created` sends the number of people waiting and a link, at most one email per hour (`ASSUMPTION`). Reports during that hour are in the next one.
+
+**Administrator accounts** (`BR-027`, ADR-0033; STORY-0909, decided by the EM/PO on 2027-01-02):
+
+- **Creating one:** `create-admin` of `ChatCore.Host` stores the account with its email, its name and, if it was given, the chat account of the same person, and prints a link to the administration. The token in it works once within 1 hour and is in the fragment of the address; only its hash is stored. The page behind it shows the email and asks for a password (`BR-002`), then for the first code. In the transaction that confirms the code the link is used up and the session starts; the owner gets an email. Until then nobody can sign in.
+- **`reset-admin`** after a lost phone or password deletes the password and the secret, ends all sessions and prints a new link. `remove-admin` does the same without a link; the row stays, because the audit log and decisions name it.
+- **Sign-in** is at `/v1/admin/auth` on the host of the administration, with the password and then the code, and with the limits of F01. Chat accounts get the same `401` there as a wrong password, and administrators get it at `/v1/auth/login`. `POST /v1/auth/password/forgot` sends nothing for the email of an administrator, and its answer is the usual one.
+- **Codes:** the session stores when the last one was entered (`sessions.otp_at`) and when the administration was used last (`sessions.admin_seen_at`), and the admin endpoints read both there, not in the access token. A code works once: the account stores the last time step that was accepted (RFC 6238 §5.2). After 5 wrong codes in a row the account waits for 15 minutes (`ASSUMPTION`) on that device.
+- **The session** ends 24 hours after the sign-in. After 1 hour without use a code opens it again.
 
 ## Recommendations & future extensions
 
