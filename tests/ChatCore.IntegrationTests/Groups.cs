@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ChatCore.Platform.Realtime;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using StackExchange.Redis;
 
 namespace ChatCore.IntegrationTests;
 
@@ -20,6 +24,25 @@ internal static class Groups
             new { title = "x", member_ids = members.Select(member => member.Id) });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("id").GetGuid();
+    }
+
+    /// <summary>
+    /// Until every message that was sent before has gone to those who are connected. Who connects afterwards gets none of
+    /// them as an event, also not one that is late.
+    /// </summary>
+    public static async Task AllDeliveredAsync(this TestSystem system, Guid group)
+    {
+        var database = system.Api.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+        var last = await system.LastSeqAsync(group);
+        var watch = Stopwatch.StartNew();
+        for (var seq = 1L; seq <= last; seq++)
+        {
+            while (!await database.KeyExistsAsync(GatewayKeys.FanoutDone(group, seq)))
+            {
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"Message {seq} was not delivered.");
+                await Task.Delay(20, Token);
+            }
+        }
     }
 
     public static Task<HttpResponseMessage> AddAsync(
