@@ -186,7 +186,7 @@ public sealed class WebPushProviderTests : IDisposable
             _provider.GetRequiredService<IHttpClientFactory>(),
             PushHosts.Parse(PushServices.AllHosts)!,
             _signatures,
-            ActivatorUtilities.CreateInstance<NotificationMetrics>(_provider),
+            ActivatorUtilities.CreateInstance<PushServiceMetrics>(_provider),
             _clock,
             NullLogger<WebPushProvider>.Instance);
     }

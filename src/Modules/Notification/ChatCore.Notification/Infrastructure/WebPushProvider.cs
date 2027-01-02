@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
-using ChatCore.Notification.Application;
 using ChatCore.Notification.Application.Ports;
 using ChatCore.Notification.Domain;
 using Lib.Net.Http.WebPush;
@@ -21,7 +20,7 @@ internal sealed partial class WebPushProvider(
     IHttpClientFactory clients,
     PushHosts hosts,
     VapidSignatures signatures,
-    NotificationMetrics metrics,
+    PushServiceMetrics metrics,
     TimeProvider time,
     ILogger<WebPushProvider> logger) : IPushProvider
 {

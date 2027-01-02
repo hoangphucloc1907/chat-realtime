@@ -96,6 +96,7 @@ public static class NotificationModule
             .AddHttpMessageHandler<WithoutBody>()
             // They write the address, too: whoever knows it can recognise the browser by it.
             .RemoveAllLoggers();
+        services.AddSingleton<PushServiceMetrics>();
         services.AddSingleton<IPushProvider, WebPushProvider>();
         services.AddSingleton<NotificationMetrics>();
         services.AddSingleton<IPendingPushes, PostgreSqlPendingPushes>();
