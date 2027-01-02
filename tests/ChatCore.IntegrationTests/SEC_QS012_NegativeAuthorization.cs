@@ -108,6 +108,7 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
     private static readonly string[] _notBuilt =
     [
         "POST /v1/auth/login/mfa",
+        "POST /v1/auth/mfa/verify",
         "POST /v1/me/data-exports",
         "GET /v1/me/data-exports/{request_id}",
         "POST /v1/me/deletion",
@@ -132,7 +133,11 @@ public sealed partial class SEC_QS012_NegativeAuthorization(Cluster cluster, Val
         "DELETE /v1/push/subscriptions/{subscription_id}",
         "POST /v1/reports",
         "GET /v1/admin/reports",
-        "POST /v1/admin/reports/{report_id}/resolve",
+        "GET /v1/admin/reports/{report_id}",
+        "GET /v1/admin/reports/{report_id}/context",
+        "GET /v1/admin/reports/{report_id}/pictures/{attachment_id}",
+        "POST /v1/admin/reports/resolve",
+        "POST /v1/admin/reports/reopen",
         "POST /v1/admin/users/{user_id}/lock",
         "POST /v1/admin/users/{user_id}/unlock",
         "GET /v1/search/messages",
