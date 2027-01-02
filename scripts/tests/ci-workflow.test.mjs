@@ -1,11 +1,12 @@
-// Proves that no CI job can be left out of the required check `ci-ok`, and no backend test out of the jobs. Run: node --test "scripts/tests/*.test.mjs"
+// Proves that no CI job can be left out of the required check `ci-ok`, and no backend or browser test out of the jobs. Run: node --test "scripts/tests/*.test.mjs"
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { findCommands } from '../../.claude/hooks/backend-scope.mjs';
+import { findFiles, PARTS } from '../../web/e2e/parts.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const { parse } = createRequire(path.join(root, 'web/package.json'))('yaml');
@@ -47,6 +48,31 @@ test('together the two backend jobs run every test, and so does the hook', () =>
     accounts,
     /^\[CollectionDefinition\(nameof\(AccountTests\).*\]\r?\n\[Trait\("Process"/m,
   );
+});
+
+test('the parts of the browser job run every file of tests once', () => {
+  const { strategy, steps } = jobs.browser;
+  // Nothing beside `part`: an `exclude` would leave one out.
+  assert.deepEqual(strategy, { 'fail-fast': false, matrix: { part: [...PARTS] } });
+  const run = steps.find(({ run = '' }) => run.includes('test:e2e'));
+  assert.equal(run.env.CHATCORE_PART, '${{ matrix.part }}');
+  assert.ok(!('if' in run));
+  // Two parts with the same name would fail to upload, or replace the pictures of each other.
+  const upload = steps.find(({ uses = '' }) => uses.startsWith('actions/upload-artifact@'));
+  assert.ok(upload.with.name.endsWith('-${{ matrix.part }}'));
+
+  const cwd = path.join(root, 'web/e2e');
+  const filesOf = (part) => {
+    const { testMatch, testIgnore } = findFiles(part);
+    for (const name of [...testMatch, ...testIgnore])
+      assert.notEqual(globSync(name, { cwd }).length, 0, `${name} does not exist`);
+    const ignored = globSync(testIgnore, { cwd });
+    return globSync(testMatch, { cwd }).filter((file) => !ignored.includes(file));
+  };
+  const all = globSync('**/*.e2e.ts', { cwd }).sort();
+  assert.deepEqual(PARTS.flatMap(filesOf).sort(), all);
+  assert.deepEqual(filesOf().sort(), all);
+  assert.throws(() => findFiles('tab'), /CHATCORE_PART knows/);
 });
 
 test('no job or step may fail silently', () => {

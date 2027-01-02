@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { HARD } from './e2e/hard.ts';
+import { findFiles } from './e2e/parts.ts';
 
 // Tests in a real browser against the real API: the built client (with its CSP) in front of the Compose environment.
 // Start that first with CHATCORE_APP_URL=http://localhost:4173, the only origin that may refresh a session.
@@ -13,7 +14,7 @@ const preview = (port: number) => ({
 
 export default defineConfig({
   testDir: 'e2e',
-  testMatch: '*.e2e.ts',
+  ...findFiles(process.env.CHATCORE_PART),
   fullyParallel: true,
   workers: 4,
   // Much more happens one after the other in the hard mode. The limits of the single steps stay the same.
