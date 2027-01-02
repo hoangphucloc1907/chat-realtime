@@ -98,7 +98,7 @@ Details in [personas-and-jtbd.md](./personas-and-jtbd.md).
 | Conversations | 1-1 chat; find people by exact username | Must | 01 |
 | | Group chat with up to 500 members: create, add/remove members, owner/admin/member roles | Must | 03 |
 | | Conversation list ordered by latest message, with unread counts | Must | 02 |
-| | Message requests from strangers (accepted before the conversation enters the main list) | Should (`OQ-002`) | 06 |
+| | Message requests from strangers (accepted before the conversation enters the main list) | Should | 06 |
 | | Mute, pin and archive conversations | Should | 04 |
 | Messages | Text, history, pagination while scrolling | Must | 01, 02 |
 | | Images and files | Must | 05 |
@@ -112,7 +112,8 @@ Details in [personas-and-jtbd.md](./personas-and-jtbd.md).
 | Multi-device | Sign-in on several devices, synchronised read state | Must | 02 |
 | Notifications | Web Push when offline, respecting mute settings, with grouping | Must | 04 |
 | Trust & Safety | Block users, report messages/users, rate limiting against spam | Must | 06 |
-| | Basic admin tools: view reports, suspend accounts | Should | 08 |
+| | Administration: view and handle reports (EM/PO, 2027-01-01) | Must | 08 |
+| | Administration: suspend accounts | Should | 08 |
 | Search | Message search, Vietnamese with/without diacritics | Could | 02 |
 | Experience | Multiple languages (vi, en); WCAG 2.2 level AA | Should | all |
 
@@ -151,7 +152,7 @@ Not built in Phase 1, but the design must have an extension path (details in `ex
 | `UJ-04` | Lose the network or switch devices → come back | Sees all missed messages in order, without duplicates; unread counts match across devices | Must |
 | `UJ-05` | Send an image or file | Sees upload progress; the recipient sees a thumbnail and can download the file | Must |
 | `UJ-06` | Offline → receive push → tap → the right conversation | No notification storm; muted conversations stay silent | Must |
-| `UJ-07` | Block and report; an administrator handles it | A blocked person cannot send 1-1 messages; the report is recorded | Must (admin handling: Should) |
+| `UJ-07` | Block and report; an administrator handles it | A blocked person cannot send 1-1 messages; the report is recorded, and an administrator can handle it | Must |
 | `UJ-08` | View sign-in sessions, sign out remotely, export data, delete the account | Revoked sessions lose access immediately; the data export is received | Must |
 
 `UJ-01` is the activation journey and the path of the walking skeleton in M0:
@@ -220,7 +221,7 @@ No dates yet; range estimates are in `roadmap-and-milestones.md` (step 8).
 
 ## Recommendations & future extensions
 
-1. **Lower "message requests" to Should.** The default in question 4 included this feature, but it is not in the original scope table. Rate limiting, blocking and reporting (all Must) already cover the spam risk at launch scale. Currently recorded as Should, pending `OQ-002`.
+1. **Lower "message requests" to Should.** The default in question 4 included this feature, but it is not in the original scope table. Rate limiting, blocking and reporting (all Must) already cover the spam risk at launch scale. Recorded as Should; `OQ-002` was closed with this value on 2027-01-01.
 2. **Recruit 10–30 testers for the closed beta.** Enough to validate the metrics pipeline and collect qualitative feedback, without extra infrastructure cost.
 3. **Record a scripted demo** (sending through two gateways, killing one gateway, catch-up) as evidence for portfolio reviewers; the script comes straight from `UJ-02` and `UJ-04`.
 4. **Direction after Phase 1:** the proposed order is AI agents (Phase 2), native mobile, then enterprise workspaces. Reason: Phase 2 is the product's differentiator; the other two expand the market but do not change the core.
@@ -229,7 +230,7 @@ No dates yet; range estimates are in `roadmap-and-milestones.md` (step 8).
 
 | ID | Question | Impact | Interim value | Decision maker |
 |---|---|---|---|---|
-| `OQ-002` | Is "message requests from strangers" Must or Should? | M3 scope, conversation model (pending state) | Should. **G0: use the interim value**; revisit before M3 | EM/PO |
+| `OQ-002` | Is "message requests from strangers" Must or Should? | M3 scope, conversation model (pending state) | **Closed on 2027-01-01:** Should | EM/PO |
 | `OQ-003` | Managed Postgres (default in question 6) or self-hosted with a synchronous replica, given a minimal budget? | Cost, RPO, ADR-0006, ADR-0019 | **Closed at G1:** near-zero budget, demo profile (ADR-0023) | EM/PO |
 | `OQ-004` | Does the production environment run 24/7 or only for demos and testing? | How the 99.9% availability is measured, cost | **Closed at G1:** started only when needed (ADR-0023) | EM/PO |
 | `OQ-005` | Will the closed beta invite real users, and how many? | Ability to validate product metrics | Yes, 10–30 people (`ASSUMPTION`) | EM/PO, before M4 |

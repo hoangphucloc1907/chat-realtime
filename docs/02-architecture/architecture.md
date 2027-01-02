@@ -83,7 +83,7 @@ flowchart TB
     future["Phase 2: AI agents,<br/>LLM providers, webhooks"]
 
     user -- "HTTPS (REST), WSS" --> system
-    admin -- "HTTPS, MFA" --> system
+    admin -- "HTTPS, own host (ADR-0033), MFA" --> system
     system -- "Web Push (VAPID, RFC 8030/8291)" --> push
     push -- "Notifications" --> user
     system -- "SMTP/API" --> email
