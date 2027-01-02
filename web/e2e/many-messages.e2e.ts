@@ -134,7 +134,10 @@ test.describe('about 1,000 messages within seconds', () => {
   }) => {
     const { createGroup, say, flood, onServer, open } = await gather(page, request);
     const id = await createGroup('Nhóm đông');
+    await say(id, 'Đầu tiên');
     await open(id);
+    // What arrives before the first sync has ended is new, and the list would begin at its line instead of the end.
+    await expect(bubble(page, 'Đầu tiên')).toBeInViewport();
     for (let count = 0; count < 40; count++) await say(id, `Trước ${String(count)}`);
     await expect(bubble(page, 'Trước 39')).toBeInViewport();
     await log(page).hover();
