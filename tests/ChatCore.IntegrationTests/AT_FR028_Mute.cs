@@ -123,6 +123,9 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
     [Theory]
     [InlineData("""{"muted_until":"tomorrow"}""", "/muted_until")]
     [InlineData("""{"muted_until":1}""", "/muted_until")]
+    [InlineData("""{"muted_until":"2027-06-01T10:00:00"}""", "/muted_until")]
+    [InlineData("""{"muted_until":"2027-06-01"}""", "/muted_until")]
+    [InlineData("""{"muted_until":"0001-01-01T00:00:00Z"}""", "/muted_until")]
     [InlineData("""{"muted_for_seconds":59}""", "/muted_for_seconds")]
     [InlineData("""{"muted_for_seconds":99999999999}""", "/muted_for_seconds")]
     [InlineData("""{"muted_for_seconds":"3600"}""", "/muted_for_seconds")]
@@ -140,6 +143,53 @@ public sealed class AT_FR028_Mute(Cluster cluster) : IClassFixture<Cluster>
             field,
             (await FLOW_F02_SendAcrossGateways.ReadAsync(response)).GetProperty("errors")[0].GetProperty("pointer").GetString());
         Assert.Null(Until(await EntryAsync(me, group)));
+    }
+
+    [Fact]
+    public async Task A_moment_in_utc_is_stored_as_it_is()
+    {
+        var (me, other) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(other, me);
+
+        Assert.Equal("2099-06-01T10:00:00Z", Until(await MuteAsync(me, group, new { muted_until = "2099-06-01T10:00:00Z" })));
+    }
+
+    [Theory]
+    [InlineData("status = 'archived'")]
+    [InlineData("workspace_id = gen_random_uuid()")]
+    public async Task One_that_is_closed_or_of_another_workspace_cannot_be_muted(string change)
+    {
+        var (me, other) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(other, me);
+        await cluster.ExecuteAsync($"UPDATE messaging.conversations SET {change} WHERE id = '{group}'");
+
+        using var refused = await PatchAsync(me, group, new { muted_until = "infinity" });
+
+        Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        Assert.Equal(0, await PostgreSqlFixture.QueryAsync<long>(
+            cluster.AdminConnectionString,
+            $"SELECT count(*) FROM messaging.conversation_members WHERE conversation_id = '{group}' AND settings_version > 0",
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Too_many_changes_are_refused_for_this_person_alone()
+    {
+        var api = cluster.Start("api", ("RateLimits:ConversationSettingsPerUser:Permits", "2"));
+        var (me, other) = (User.Create(), User.Create());
+        var group = await cluster.CreateGroupAsync(other, me);
+        var body = new { muted_until = "infinity" };
+        for (var change = 0; change < 2; change++)
+        {
+            using var accepted = await cluster.CallAsync(HttpMethod.Patch, $"/v1/conversations/{group}/me", me, body, api: api);
+            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        }
+
+        using var refused = await cluster.CallAsync(HttpMethod.Patch, $"/v1/conversations/{group}/me", me, body, api: api);
+        using var somebodyElse = await cluster.CallAsync(HttpMethod.Patch, $"/v1/conversations/{group}/me", other, body, api: api);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, somebodyElse.StatusCode);
     }
 
     [Theory]

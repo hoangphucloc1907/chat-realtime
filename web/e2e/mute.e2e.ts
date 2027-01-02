@@ -176,8 +176,12 @@ test('a change that fails says so and changes nothing, and one whose answer is l
     await route.fetch();
     await route.abort();
   });
+  const isLost = page.waitForEvent('requestfailed', (each) => each.url().endsWith('/me'));
   await button(page, '1 week').click();
   await expect(button(page, 'Turn notifications on again')).toBeVisible(LIVE);
+  // The other devices may be told before the answer is lost, and only then it could be shown as failed.
+  await isLost;
+  await page.waitForTimeout(300);
   await expect(failed).toBeHidden();
 });
 

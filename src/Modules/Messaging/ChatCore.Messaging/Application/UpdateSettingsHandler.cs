@@ -140,9 +140,11 @@ internal sealed partial class UpdateSettingsHandler(
             JsonValueKind.Null => new Change(IsEmpty: false, new MuteChange(For: null, Until: null)),
             JsonValueKind.String when until.ValueEquals("infinity") =>
                 new Change(IsEmpty: false, new MuteChange(For: null, DateTimeOffset.MaxValue)),
-            JsonValueKind.String when until.TryGetDateTimeOffset(out var moment) =>
+            // Without the Z it would be read by the time zone of the server. The smallest moment is stored as '-infinity'.
+            JsonValueKind.String when until.GetString()!.EndsWith('Z')
+                && until.TryGetDateTimeOffset(out var moment) && moment > DateTimeOffset.MinValue =>
                 new Change(IsEmpty: false, new MuteChange(For: null, moment)),
-            _ => Failure.Invalid(UntilField, "invalid_format", "The value is a moment, infinity or null."),
+            _ => Failure.Invalid(UntilField, "invalid_format", "The value is a moment in UTC with a Z, infinity or null."),
         };
     }
 
