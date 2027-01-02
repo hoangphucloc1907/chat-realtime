@@ -98,7 +98,7 @@ stateDiagram-v2
 | `INV-02` | Only an `active` User can create a new session (except the cancel-deletion flow of `pending_deletion`) |
 | `INV-03` | A refresh token is replaced when it is used; the replaced one is accepted for 10 more seconds and gives the same new one; every other use of a replaced token revokes the session (ADR-0030) |
 | `INV-04` | Sessions of `locked`, `pending_deletion` and `deleted` Users are all revoked |
-| `INV-05` | A platform administrator (`platform_role = admin`) must have TOTP enabled to call the admin API |
+| `INV-05` | An account is for the chat or for the administration (`platform_role = admin`) from its creation to its end, never for both (ADR-0033). An administrator has no username, is in no conversation, and must have TOTP enabled to sign in |
 
 ## 4. Messaging
 

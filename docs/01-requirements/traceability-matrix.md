@@ -76,7 +76,7 @@ related:
 | FR-090 | Block a user | M | F19 | STORY-0901, STORY-0906 | AT-FR090, E2E-UJ07 |
 | FR-091 | Report | M | F19 | STORY-0902, STORY-0907 | AT-FR091, E2E-UJ07 |
 | FR-092 | Prevent spam with rate limits | M | F19 | STORY-0107, STORY-0903 | AT-FR092 |
-| FR-093 | Administration: handle reports | M | F19 | STORY-0904, STORY-0908 | AT-FR093, E2E-UJ07 |
+| FR-093 | Administration: handle reports | M | F19 | STORY-0904, STORY-0908, STORY-0909 | AT-FR093, E2E-UJ07 |
 | FR-094 | Administration: suspend an account | S | — | STORY-0905 | AT-FR094 |
 | FR-095 | Audit log | M | F19, F15 | STORY-0108, STORY-0104 | AT-FR095, AT-FR009 |
 | FR-100 | Search messages | C | — | STORY-1101 | AT-FR100 |

@@ -227,14 +227,6 @@ export interface paths {
             "application/json": Schemas["TokenResponse"];
           };
         };
-        /** MFA step required (administrator accounts, BR-027) */
-        202: {
-          "content": {
-            "application/json": {
-              "mfa_token": string;
-            };
-          };
-        };
         /** Invalid input */
         400: {
           "content": {
@@ -273,93 +265,6 @@ export interface paths {
         };
         /** Dependency temporarily failing (e.g. hook timeout); may be retried */
         503: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/auth/login/mfa": {
-    /** Complete sign-in with a TOTP code */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody": {
-        "content": {
-          "application/json": {
-            "mfa_token": string;
-            "code": string;
-          };
-        };
-      };
-      "responses": {
-        /** Success */
-        200: {
-          "content": {
-            "application/json": Schemas["TokenResponse"];
-          };
-        };
-        /** Wrong credentials (generic message) */
-        401: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Business rule violation (code tells which BR) */
-        422: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Rate limit exceeded (BR-025) */
-        429: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/auth/mfa/verify": {
-    /** Enter a new code in a session that exists (BR-027, RV-019) */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody": {
-        "content": {
-          "application/json": {
-            "code": string;
-          };
-        };
-      };
-      "responses": {
-        /** Accepted */
-        204: {
-          "content"?: never;
-        };
-        /** Does not exist or no access (not distinguished) */
-        404: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Business rule violation (code tells which BR) */
-        422: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Rate limit exceeded (BR-025) */
-        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -1070,77 +975,6 @@ export interface paths {
         };
         /** Does not exist or no access (not distinguished) */
         404: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/me/mfa/totp": {
-    /** Start TOTP enrolment (mandatory for administrators, BR-027) */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody": {
-        "content": {
-          "application/json": {
-            "setup_token": string;
-          };
-        };
-      };
-      "responses": {
-        /** Secret and otpauth URI to scan */
-        200: {
-          "content": {
-            "application/json": {
-              "otpauth_uri": string;
-            };
-          };
-        };
-        /** Verification/reset token unknown, expired or already used (not distinguished) */
-        410: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-      };
-    };
-  };
-  "/v1/me/mfa/totp/confirm": {
-    /** Confirm the first code; from then on the account is an administrator */
-    "post": {
-      "parameters": {
-        "query"?: never;
-        "header"?: never;
-        "path"?: never;
-        "cookie"?: never;
-      };
-      "requestBody": {
-        "content": {
-          "application/json": {
-            "setup_token": string;
-            "code": string;
-          };
-        };
-      };
-      "responses": {
-        /** TOTP enabled */
-        204: {
-          "content"?: never;
-        };
-        /** Verification/reset token unknown, expired or already used (not distinguished) */
-        410: {
-          "content": {
-            "application/problem+json": Schemas["Problem"];
-          };
-        };
-        /** Business rule violation (code tells which BR) */
-        422: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -2899,6 +2733,358 @@ export interface paths {
       };
     };
   };
+  "/v1/admin/auth/setup/check": {
+    /** Check the link of `create-admin` or `reset-admin` without using it up (BR-027, ADR-0033) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "setup_token": string;
+          };
+        };
+      };
+      "responses": {
+        /** The link can be used now */
+        200: {
+          "content": {
+            "application/json": {
+              "email": string;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/setup": {
+    /** Choose the password and get the secret for the codes (BR-002, BR-027) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "setup_token": string;
+            "password": string;
+          };
+        };
+      };
+      "responses": {
+        /** Secret and otpauth URI to scan */
+        200: {
+          "content": {
+            "application/json": {
+              "otpauth_uri": string;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Password does not satisfy BR-002; `code` is `password.too_short`, `password.too_long` or `password.breached` */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/setup/confirm": {
+    /** Confirm the first code; the account can be used and is signed in */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "setup_token": string;
+            "code": string;
+          };
+        };
+      };
+      "responses": {
+        /** Signed in to the administration. Refresh token in the cookie `__Host-chatcore_admin` */
+        200: {
+          "content": {
+            "application/json": Schemas["AdminTokenResponse"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Verification/reset token unknown, expired or already used (not distinguished) */
+        410: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/login": {
+    /** Sign in to the administration, first step (BR-027, ADR-0033) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "email": string;
+            "password": string;
+          };
+        };
+      };
+      "responses": {
+        /** The password is right; the code comes next */
+        202: {
+          "content": {
+            "application/json": {
+              "mfa_token": string;
+            };
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Dependency temporarily failing (e.g. hook timeout); may be retried */
+        503: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/login/mfa": {
+    /** Complete the sign-in with a code; the session ends after 24 hours */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "mfa_token": string;
+            "code": string;
+          };
+        };
+      };
+      "responses": {
+        /** Signed in to the administration. Refresh token in the cookie `__Host-chatcore_admin` */
+        200: {
+          "content": {
+            "application/json": Schemas["AdminTokenResponse"];
+          };
+        };
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Wrong credentials (generic message) */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/verify": {
+    /** Enter a new code in a session that exists (BR-027, RV-019) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody": {
+        "content": {
+          "application/json": {
+            "code": string;
+          };
+        };
+      };
+      "responses": {
+        /** Accepted */
+        204: {
+          "content"?: never;
+        };
+        /** Business rule violation (code tells which BR) */
+        422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/refresh": {
+    /** Rotate the refresh token of the administration, issue a new access token (ADR-0030, ADR-0033) */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Signed in to the administration. Refresh token in the cookie `__Host-chatcore_admin` */
+        200: {
+          "content": {
+            "application/json": Schemas["AdminTokenResponse"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The `Origin` header is missing or names another site; `code` is `origin_not_allowed` */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
+  "/v1/admin/auth/logout": {
+    /** Sign out of the administration */
+    "post": {
+      "parameters": {
+        "query"?: never;
+        "header"?: never;
+        "path"?: never;
+        "cookie"?: never;
+      };
+      "requestBody"?: never;
+      "responses": {
+        /** Session revoked, cookie deleted */
+        204: {
+          "content"?: never;
+        };
+        /** The `Origin` header is missing or names another site; `code` is `origin_not_allowed` */
+        403: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+      };
+    };
+  };
   "/v1/admin/reports": {
     /** Report queue (FR-093), without content */
     "get": {
@@ -2921,7 +3107,7 @@ export interface paths {
               "items": Schemas["ReportGroup"][];
               /** How many people are waiting, without the caller */
               "open_people": number;
-              /** There is an open report about the caller, which somebody else has to handle */
+              /** There is an open report about the chat account of the caller, which somebody else has to handle */
               "own_reports": boolean;
               "next_cursor"?: Schemas["Cursor"] | null;
             };
@@ -3269,6 +3455,20 @@ export interface Schemas {
     }[];
     "retry_after_seconds"?: number;
   };
+  "AdminTokenResponse": {
+    /** With the audience of the administration (ADR-0033) */
+    "access_token": string;
+    "token_type": "Bearer";
+    "expires_in": number;
+    /** 24 hours after the sign-in */
+    "session_expires_at": Schemas["Timestamp"];
+    "user": {
+      "id": Schemas["Uuid"];
+      "email": string;
+      "display_name": string;
+      "locale": Schemas["Locale"];
+    };
+  };
   "TokenResponse": {
     "access_token": string;
     "token_type": "Bearer";
@@ -3290,7 +3490,9 @@ export interface Schemas {
     "locale": Schemas["Locale"];
     "presence_hidden": boolean;
     "push_preview_enabled": boolean;
+    /** Always `none`: administrators have accounts of their own (ADR-0033) */
     "platform_role"?: "none" | "admin";
+    /** Always `false` in Phase 1 (OQ-011) */
     "mfa_enabled"?: boolean;
   };
   "Session": {
@@ -3317,6 +3519,7 @@ export interface Schemas {
   /** The open reports about one person, or those that were decided together; no content */
   "ReportGroup": {
     "target_user": Schemas["UserPublic"];
+    /** This is the chat account of another administrator */
     "target_is_admin": boolean;
     "target_locked": boolean;
     /** Earlier decisions with the status `actioned` */

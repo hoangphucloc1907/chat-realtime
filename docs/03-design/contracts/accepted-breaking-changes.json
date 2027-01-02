@@ -276,15 +276,27 @@
     "approved": "EM/PO, 2027-01-02"
   },
   {
-    "change": "POST /v1/me/mfa/totp: added required request body [request-body-added-required]",
-    "story": "STORY-0904",
-    "reason": "The codes are set up only with the single-use link of grant-admin, so that a stolen password is not enough (BR-027). Not built yet; no client is released",
+    "change": "POST /v1/auth/login: removed the success response with the status '202' [response-success-status-removed]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
     "approved": "EM/PO, 2027-01-02"
   },
   {
-    "change": "POST /v1/me/mfa/totp/confirm: added the new required request property 'setup_token' [new-required-request-property]",
-    "story": "STORY-0904",
-    "reason": "The codes are set up only with the single-use link of grant-admin, so that a stolen password is not enough (BR-027). Not built yet; no client is released",
+    "change": "POST /v1/auth/login/mfa: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/me/mfa/totp: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
+    "approved": "EM/PO, 2027-01-02"
+  },
+  {
+    "change": "POST /v1/me/mfa/totp/confirm: API path removed without deprecation [api-path-removed-without-deprecation]",
+    "story": "STORY-0909",
+    "reason": "Administrators have accounts and a sign-in of their own below /v1/admin/auth (BR-027, ADR-0033), and nobody else has a second factor in Phase 1. Never answered or built; no client is released",
     "approved": "EM/PO, 2027-01-02"
   }
 ]
