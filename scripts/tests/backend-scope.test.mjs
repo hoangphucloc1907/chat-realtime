@@ -84,6 +84,8 @@ test('a module needs its tests, security, the contract and the architecture', ()
   for (const name of [
     'AT_FR080_PushSubscriptions',
     'AT_FR080_EndedSessions',
+    'AT_FR081_Pushes',
+    'BR020_PushRulesTests',
     'ContractTests',
     'SEC070_AccessTokenTests',
     'SEC_QS012_NegativeAuthorization',

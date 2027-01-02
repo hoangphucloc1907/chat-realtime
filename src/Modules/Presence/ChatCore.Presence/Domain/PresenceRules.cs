@@ -30,8 +30,11 @@ internal static class PresenceRules
     /// </summary>
     private static readonly TimeSpan _activeFor = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long the time of a device is kept: longer than anybody asks for it, also with clocks that differ.</summary>
-    public static readonly TimeSpan ActivityLifetime = TimeSpan.FromSeconds(120);
+    /// <summary>
+    /// How long the time of a device is kept: longer than a message gives a push (5 minutes, FM-07), also with clocks that
+    /// differ. A worker that looks late still has to know who has seen it.
+    /// </summary>
+    public static readonly TimeSpan ActivityLifetime = TimeSpan.FromMinutes(6);
 
     /// <summary>The longest time until a gateway looks for people whose state is due.</summary>
     public static readonly TimeSpan SweepInterval = TimeSpan.FromSeconds(1);

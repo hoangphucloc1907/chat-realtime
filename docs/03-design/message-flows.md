@@ -507,9 +507,9 @@ sequenceDiagram
     WK->>PG: pending_pushes: look at (B, c) now, or 10 s after the last push; confirm the event
     Note over WK: The dispatcher, every 0.5 s
     WK->>PG: Claim who is due (SKIP LOCKED, lease 45 s)
-    WK->>R: IPresenceQuery: HVALS presence:active:{B} (a device visible ≤ 30 s ago?)
+    WK->>R: IPresenceQuery: HVALS presence:active:{B} (when was a device visible last, and ≤ 30 s ago?)
     WK->>PG: Member, muted_until, last_read_seq, newest unread message, subscriptions, sessions, language, preview; IBlockQuery (STORY-0901)
-    alt Nothing unread of the last 5 minutes except from people B has blocked, muted, or no member
+    alt Nothing unread and unseen of the last 5 minutes except from people B has blocked, muted, or no member
         WK->>PG: Nothing to do (BR-020)
     else Active
         WK->>PG: Look again 30 s after the message
@@ -537,9 +537,9 @@ sequenceDiagram
 
 **What the client checks.** Browser, server and page can disagree, so nothing is believed from memory. When the app starts, when somebody comes back to it and when the settings open, the client compares the permission, the subscription of the browser and the key of the server. With the permission it repairs everything without asking: a missing subscription, one for another key, one that the browser has replaced, a row that the server has lost. Without the permission it says what has happened: taken away by the browser (`default`, although it was on here) or blocked by the user (`denied`). "Who has turned it on here" and "No thanks" are in `localStorage`. A sign-out turns notifications off; a session that ended by itself does not, and the same person has them back after signing in.
 
-**Who is active** (STORY-0505): `IPresenceQuery.FindActiveAsync` answers for many people at once, whichever gateway they are connected to. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5.
+**Who is active** (STORY-0505): `IPresenceQuery.FindLastVisibleAsync` answers for many people at once, whichever gateway they are connected to: when the page was visible last, and whether that makes them active. Whoever nothing is known about is not active: one notification too many is better than one that never comes. While Valkey is away it throws, and the consumer has to try again. How the times get there: [realtime-protocol](./realtime-protocol.md) §5.
 
-**Just after somebody has left** (`OQ-039`, STORY-0802): for 30 s they still count as active, and a decision made then would skip the message for ever. So whoever is active is looked at once more 30 s after the message. Active at that moment means that the page was visible after the message had arrived, so they could see it, and there is no push. Otherwise everything is checked again (muted, read, member), because it may have changed. Once is enough: after the second look nothing is left open. The postponed decision MUST survive a restart of the worker, and the limit of 5 minutes for old pushes counts from the message.
+**Just after somebody has left** (`OQ-039`, STORY-0802): for 30 s they still count as active, and a decision made then would skip the message for ever. So whoever is active is looked at once more 30 s after the message. Active at that moment means that the page was visible after the message had arrived, so they could see it, and there is no push. The same holds for a look that comes late, for example after the worker was down: whoever is not active any more, but had the page visible after the message, gets none. For that the last time is kept for 6 minutes. Otherwise everything is checked again (muted, read, member), because it may have changed. Once is enough: after the second look nothing is left open. The postponed decision MUST survive a restart of the worker, and the limit of 5 minutes for old pushes counts from the message.
 
 **Two steps** (STORY-0802). The consumer only writes down who has to be looked at, in `notification.pending_pushes`, and confirms its event at once. So no waiting holds the stream back (ADR-0032), whatever the push services do. The dispatcher decides: it takes who is due, and reads everything anew. What follows from that:
 

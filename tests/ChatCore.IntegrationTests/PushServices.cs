@@ -141,6 +141,16 @@ public sealed class PushSystem(PostgreSqlFixture postgreSql) : IAsyncLifetime
     public Task SeenAsync(User user, DateTimeOffset at) =>
         new ValkeyActivityStore(Client).SaveAsync([new(user.Id, user.DeviceId, at)]);
 
+    /// <summary>
+    /// The page was visible last before everything that is sent from now on. Messages have the time of the database, which a
+    /// moved clock does not change.
+    /// </summary>
+    public async Task LeftAsync(User user)
+    {
+        await Client.GetDatabase().KeyDeleteAsync($"presence:active:{user.Id}");
+        await SeenAsync(user, TimeProvider.System.GetUtcNow().AddSeconds(-1));
+    }
+
     /// <summary>The worker has handled every event, and nobody is being looked at.</summary>
     public Task SettledAsync() => EventSystem.EventuallyAsync(
         async () => await System.QueryAsync<long>("""

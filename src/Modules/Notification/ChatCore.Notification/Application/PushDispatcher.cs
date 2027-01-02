@@ -129,7 +129,7 @@ internal sealed partial class PushDispatcher(
             metrics.RecordQueueDelay(now - push.DueAt);
         }
 
-        if (await FindActiveAsync(people, cancellationToken) is not { } active)
+        if (await FindLastVisibleAsync(people, cancellationToken) is not { } visible)
         {
             foreach (var push in due)
             {
@@ -140,9 +140,14 @@ internal sealed partial class PushDispatcher(
         }
 
         var unread = await messages.FindAsync(
-            [.. due.Select(push => new UnreadQuestion(push.UserId, push.ConversationId, push.DoneSeq))],
+            [
+                .. due.Select(push => new UnreadQuestion(
+                    push.UserId,
+                    push.ConversationId,
+                    push.DoneSeq,
+                    rules.SeenUntil(visible.TryGetValue(push.UserId, out var last) ? last.At : null, now))),
+            ],
             since: now - PushRules.Lifetime,
-            before: now - rules.SecondLook,
             cancellationToken);
         var settings = await profiles.FindAsync(people, cancellationToken);
         var browsers = (await FindBrowsersAsync(people, cancellationToken)).ToLookup(browser => browser.UserId);
@@ -155,7 +160,7 @@ internal sealed partial class PushDispatcher(
                 : PushDecision.For(
                     new PushSituation(
                         state.IsMuted,
-                        active.Contains(push.UserId),
+                        visible.GetValueOrDefault(push.UserId).IsActive,
                         state.Newest?.Seq,
                         state.LastBefore,
                         state.FirstAfter,
@@ -199,12 +204,12 @@ internal sealed partial class PushDispatcher(
     }
 
     /// <summary>Null when nobody knows, because Valkey is away. Then nobody is told, and nobody is forgotten.</summary>
-    private async Task<IReadOnlySet<Guid>?> FindActiveAsync(
+    private async Task<IReadOnlyDictionary<Guid, LastVisible>?> FindLastVisibleAsync(
         IReadOnlyCollection<Guid> people, CancellationToken cancellationToken)
     {
         try
         {
-            return await presence.FindActiveAsync(people);
+            return await presence.FindLastVisibleAsync(people);
         }
 #pragma warning disable CA1031 // The port does not say which exceptions, and each means the same.
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)

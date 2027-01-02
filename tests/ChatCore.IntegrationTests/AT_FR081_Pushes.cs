@@ -14,13 +14,18 @@ namespace ChatCore.IntegrationTests;
 
 /// <summary>FR-081, FR-082, BR-020, INV-41: who gets a push, when, and what it says (flow F10).</summary>
 [Collection(PushTests.Name)]
-public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
+public sealed class AT_FR081_Pushes(PushSystem push) : IAsyncDisposable
 {
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(2);
     private readonly PushServices _services = new();
     private readonly MovedClock _clock = new();
 
-    public void Dispose() => _services.Dispose();
+    /// <summary>What still waits when a test ends, at times of its own clock, would keep the next ones waiting.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        _services.Dispose();
+        await System.ExecuteAsync("DELETE FROM notification.pending_pushes");
+    }
 
     private TestSystem System => push.System;
 
@@ -133,6 +138,31 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         await AssertSilentAsync(browser, already: 2);
     }
 
+    [Fact]
+    public async Task INV41_message_that_arrives_while_the_one_before_is_being_sent_comes_as_well()
+    {
+        var mayAnswer = new TaskCompletionSource();
+        _services.Answer = async (_, cancellationToken) =>
+        {
+            await mayAnswer.Task.WaitAsync(cancellationToken);
+            return PushServices.Status(HttpStatusCode.Created);
+        };
+        await using var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await System.SentAsync(other, group, "1");
+        await PushSystem.ShownAsync(_services, browser, 1);
+        await System.SentAsync(other, group, "2");
+        await EventSystem.EventuallyAsync(
+            async () => await System.CountAsync(
+                $"notification.pending_pushes WHERE user_id = '{me.Id}' AND due_at IS NOT NULL AND leased_until IS NOT NULL") == 1,
+            "the second one is noted while the first is being sent");
+
+        mayAnswer.SetResult();
+
+        Assert.Equal($"{NameOf(other)}: 2", (await PushSystem.ShownAsync(_services, browser, 2))[1].Body);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -142,7 +172,7 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         var worker = StartWorker();
         var (me, other, group) = await GroupAsync();
         using var browser = await push.SubscribeAsync(me);
-        await push.SeenAsync(me, _clock.GetUtcNow());
+        await push.SeenAsync(me, _clock.GetUtcNow().AddSeconds(-1));
         await System.SentAsync(other, group, "Bạn còn đó không?");
         _clock.Move(27);
         await AssertSilentAsync(browser);
@@ -176,6 +206,31 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
             $"notification.pending_pushes WHERE user_id = '{me.Id}' AND due_at IS NOT NULL"));
 
         _clock.Move(31); // Left long ago.
+        await push.LeftAsync(me);
+        await System.SentAsync(other, group, "not seen");
+        Assert.Equal(
+            $"{NameOf(other)}: not seen", Assert.Single(await PushSystem.ShownAsync(_services, browser, 1)).Body);
+    }
+
+    /// <summary>They saw it and left, and the worker was down when the second look was due.</summary>
+    [Fact]
+    public async Task Late_look_tells_nobody_what_they_have_seen_but_what_came_afterwards()
+    {
+        var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await push.SeenAsync(me, _clock.GetUtcNow());
+        await System.SentAsync(other, group, "seen");
+        await push.SettledAsync();
+        await worker.DisposeAsync();
+        _clock.Move(5);
+        await push.SeenAsync(me, _clock.GetUtcNow());
+
+        _clock.Move(120);
+        await using var later = StartWorker();
+
+        await AssertSilentAsync(browser);
+        await push.LeftAsync(me);
         await System.SentAsync(other, group, "not seen");
         Assert.Equal(
             $"{NameOf(other)}: not seen", Assert.Single(await PushSystem.ShownAsync(_services, browser, 1)).Body);
@@ -234,13 +289,15 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         await AssertSilentAsync(browser);
     }
 
-    [Fact]
-    public async Task FR082_muted_conversation_is_silent_and_turning_it_on_brings_nothing_old_back()
+    [Theory]
+    [InlineData("infinity")]
+    [InlineData("2099-06-01T10:00:00Z")]
+    public async Task FR082_muted_conversation_is_silent_and_turning_it_on_brings_nothing_old_back(string until)
     {
         await using var worker = StartWorker();
         var (me, other, group) = await GroupAsync();
         using var browser = await push.SubscribeAsync(me);
-        await MuteAsync(me, group, "infinity");
+        await MuteAsync(me, group, until);
         await System.SentAsync(other, group, "while muted");
         await AssertSilentAsync(browser);
 
@@ -334,6 +391,42 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
 
         var (title, body, _) = Assert.Single(await PushSystem.ShownAsync(_services, browser, 1));
         Assert.Equal(("chat-core", "2 new messages in x"), (title, body));
+    }
+
+    /// <summary>A session that only runs out leaves no event, so it is looked at before anything is sent.</summary>
+    [Theory]
+    [InlineData("idle_expires_at")]
+    [InlineData("absolute_expires_at")]
+    public async Task Browser_of_an_expired_session_gets_nothing_and_is_forgotten(string limit)
+    {
+        await using var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var ofExpired = await push.SubscribeAsync(me);
+        using var ofValid = await push.SubscribeAsync(me.OnAnotherDevice());
+        foreach (var browser in (PushBrowser[])[ofExpired, ofValid])
+        {
+            await System.ExecuteAsync($"""
+                INSERT INTO identity.devices (id, user_id, name)
+                SELECT device_id, user_id, 'x' FROM notification.push_subscriptions WHERE endpoint = '{browser.Endpoint}';
+                INSERT INTO identity.sessions
+                  (id, user_id, device_id, refresh_family_hash, refresh_token_hash, idle_expires_at, absolute_expires_at)
+                SELECT session_id, user_id, device_id, sha256(session_id::text::bytea), sha256(device_id::text::bytea),
+                       now() + interval '1 day', now() + interval '1 day'
+                  FROM notification.push_subscriptions WHERE endpoint = '{browser.Endpoint}'
+                """);
+        }
+
+        await System.ExecuteAsync($"""
+            UPDATE identity.sessions SET {limit} = now() - interval '1 s'
+             WHERE id = (SELECT session_id FROM notification.push_subscriptions WHERE endpoint = '{ofExpired.Endpoint}')
+            """);
+
+        await System.SentAsync(other, group, "x");
+
+        await PushSystem.ShownAsync(_services, ofValid, 1);
+        await AssertSilentAsync(ofExpired);
+        Assert.Equal(0, await push.CountAsync(ofExpired));
+        Assert.Equal(1, await push.CountAsync(ofValid));
     }
 
     [Fact]
@@ -739,61 +832,12 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
 
         public int Questions => Volatile.Read(ref _questions);
 
-        public Task<IReadOnlySet<Guid>> FindActiveAsync(IReadOnlyCollection<Guid> userIds)
+        public Task<IReadOnlyDictionary<Guid, LastVisible>> FindLastVisibleAsync(IReadOnlyCollection<Guid> userIds)
         {
             Interlocked.Increment(ref _questions);
             return IsAway
-                ? Task.FromException<IReadOnlySet<Guid>>(new TimeoutException("Valkey is away"))
-                : Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
+                ? Task.FromException<IReadOnlyDictionary<Guid, LastVisible>>(new TimeoutException("Valkey is away"))
+                : Task.FromResult<IReadOnlyDictionary<Guid, LastVisible>>(new Dictionary<Guid, LastVisible>());
         }
     }
-}
-
-/// <summary>A session that only runs out leaves no event, so it is looked at before anything is sent.</summary>
-[Collection(nameof(AccountTests))]
-public sealed class AT_FR081_ExpiredSessions(AccountSystem accounts)
-{
-    [Theory]
-    [InlineData("idle_expires_at")]
-    [InlineData("absolute_expires_at")]
-    public async Task Browser_of_an_expired_session_gets_nothing_and_is_forgotten(string limit)
-    {
-        using var services = new PushServices();
-        var api = accounts.Start("api", ("Push:AllowedHosts", PushServices.Host));
-        accounts.Start(
-            "worker",
-            registered => registered.AddHttpClient(Notification.Infrastructure.WebPushProvider.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => services),
-            ("Auth:DevTokens", "false"));
-        var email = await accounts.RegisterVerifiedAsync();
-        var (expired, valid) = (await SignInAsync(email), await SignInAsync(email));
-        using var ofExpired = await SubscribeAsync(expired, api);
-        using var ofValid = await SubscribeAsync(valid, api);
-        await accounts.System.ExecuteAsync(
-            $"UPDATE identity.sessions SET {limit} = now() - interval '1 s' WHERE id = '{expired.SessionId}'");
-        var (me, other) = (new User(valid.UserId, valid.DeviceId), User.Create());
-        var conversation = await accounts.System.CreateConversationAsync(other.Id, me.Id);
-
-        await accounts.System.SentAsync(other, conversation, "x");
-
-        await EventSystem.EventuallyAsync(async () => await CountAsync(ofExpired) == 0, "it is deleted");
-        Assert.Equal(1, await CountAsync(ofValid));
-        Assert.Empty(services.To(ofExpired));
-    }
-
-    private async Task<TestSession> SignInAsync(string email) => await TestSession.ReadAsync(await accounts.SignInAsync(email));
-
-    private static async Task<PushBrowser> SubscribeAsync(TestSession session, RoleHost api)
-    {
-        var browser = new PushBrowser(PushServices.Host);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/push/subscriptions");
-        request.Headers.Authorization = new("Bearer", session.AccessToken);
-        request.Content = global::System.Net.Http.Json.JsonContent.Create(browser.Subscription);
-        using var response = await api.Client.SendAsync(request, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return browser;
-    }
-
-    private Task<long> CountAsync(PushBrowser browser) => accounts.QueryAsync<long>(
-        $"SELECT count(*) FROM notification.push_subscriptions WHERE endpoint = '{browser.Endpoint}'");
 }

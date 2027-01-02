@@ -21,7 +21,7 @@ const common = {
 export const rules = [
   { paths: /^src\/.*\.(csproj|json|md)$/, all: 'project file' },
   { paths: /^src\/Modules\/\w+\/ChatCore\.\w+\.Contracts\//, all: 'contract between modules' },
-  { paths: /^src\/Modules\/Notification\//, files: /^AT_FR080_/, common },
+  { paths: /^src\/Modules\/Notification\//, files: /^(AT_FR080_|AT_FR081_|BR020_PushRulesTests)/, common },
   { paths: /^src\/Modules\/Analytics\//, files: /^KPI01_/, common },
   {
     paths: /^src\/(Modules\/Media|ChatCore\.ImageProcessor)\//,

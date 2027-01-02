@@ -2,8 +2,12 @@ using System.Text.Json;
 
 namespace ChatCore.Messaging.Contracts;
 
-/// <summary>A person in a conversation, and up to where its messages do not matter any more.</summary>
-public readonly record struct UnreadQuestion(Guid UserId, Guid ConversationId, long AfterSeq);
+/// <summary>A person in a conversation.</summary>
+/// <param name="UserId">The person.</param>
+/// <param name="ConversationId">The conversation.</param>
+/// <param name="AfterSeq">Up to here its messages do not matter any more.</param>
+/// <param name="Before">Divides the others: <see cref="UnreadState.LastBefore"/> and <see cref="UnreadState.FirstAfter"/>.</param>
+public readonly record struct UnreadQuestion(Guid UserId, Guid ConversationId, long AfterSeq, DateTimeOffset Before);
 
 /// <summary>Carries message content: never log it (NFR-030).</summary>
 public sealed record UnreadMessage(
@@ -43,6 +47,5 @@ public interface IUnreadMessages
     Task<IReadOnlyDictionary<(Guid UserId, Guid ConversationId), UnreadState>> FindAsync(
         IReadOnlyCollection<UnreadQuestion> questions,
         DateTimeOffset since,
-        DateTimeOffset before,
         CancellationToken cancellationToken);
 }

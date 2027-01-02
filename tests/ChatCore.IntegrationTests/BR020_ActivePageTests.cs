@@ -35,7 +35,8 @@ public sealed class BR020_ActivePageTests(PresenceSystem presence)
 
     private PresenceQuery Query => new(new ValkeyActivityStore(presence.Client), _clock);
 
-    private async Task<bool> IsActiveAsync(User user) => (await Query.FindActiveAsync([user.Id])).Contains(user.Id);
+    private async Task<bool> IsActiveAsync(User user) =>
+        (await Query.FindLastVisibleAsync([user.Id])).GetValueOrDefault(user.Id).IsActive;
 
     /// <summary>The gateway has read what was sent before, and has had the time to note it.</summary>
     private static async Task SettleAsync(RealtimeClient client)
@@ -255,9 +256,12 @@ public sealed class BR020_ActivePageTests(PresenceSystem presence)
             new VisiblePage(person, Cluster.NewId(), now.AddSeconds(index % 2 == 0 ? -5 : -40)))]);
         await using var worker = System.Start("worker");
 
-        var active = await worker.Services.GetRequiredService<IPresenceQuery>().FindActiveAsync(people);
+        var visible = await worker.Services.GetRequiredService<IPresenceQuery>().FindLastVisibleAsync(people);
 
-        Assert.Equal(people.Where((_, index) => index % 2 == 0).Order(), active.Order());
+        Assert.Equal(people.Order(), visible.Keys.Order());
+        Assert.Equal(
+            people.Where((_, index) => index % 2 == 0).Order(),
+            visible.Where(each => each.Value.IsActive).Select(each => each.Key).Order());
     }
 
     [Fact]
@@ -272,7 +276,7 @@ public sealed class BR020_ActivePageTests(PresenceSystem presence)
         var latest = Assert.Single(await store.ReadLatestAsync([user, user, Cluster.NewId()]));
         Assert.Equal(now.ToUnixTimeMilliseconds(), latest.Value.ToUnixTimeMilliseconds());
         var left = (await database.HashFieldGetTimeToLiveAsync($"presence:active:{user}", [device.ToString()]))[0];
-        Assert.InRange(left, 110_000, 120_000);
+        Assert.InRange(left, 350_000, 360_000);
     }
 }
 
@@ -370,7 +374,7 @@ public sealed class ActivePageWithoutValkeyTests(PresenceSystem presence) : ICla
         {
             try
             {
-                if ((await query.FindActiveAsync([alice.Id])).Contains(alice.Id))
+                if ((await query.FindLastVisibleAsync([alice.Id])).GetValueOrDefault(alice.Id).IsActive)
                 {
                     return;
                 }

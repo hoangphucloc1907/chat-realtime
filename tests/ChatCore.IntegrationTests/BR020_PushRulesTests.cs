@@ -49,6 +49,23 @@ public sealed class BR020_PushRulesTests
         Assert.Equal(new PushDecision(PushVerdict.Nothing, 5), Decide(active with { FirstAfter = null }));
         Assert.Equal(new PushDecision(PushVerdict.Later, null, _now.AddSeconds(18)), Decide(active with { LastBefore = 0 }));
     }
+
+    [Fact]
+    public void Whoever_has_left_is_not_told_what_they_have_seen()
+    {
+        Assert.Equal(new PushDecision(PushVerdict.Nothing, 7), Decide(_away with { LastBefore = 7, FirstAfter = null }));
+        Assert.Equal(new PushDecision(PushVerdict.Send, 7), Decide(_away with { LastBefore = 5 }));
+    }
+
+    [Theory]
+    [InlineData(-2, -30)] // Visible now: the younger ones wait for the second look.
+    [InlineData(-45, -45)] // The look is late.
+    public void Seen_is_what_was_sent_before_the_page_was_visible_last(int lastVisible, int seenUntil) =>
+        Assert.Equal(_now.AddSeconds(seenUntil), _rules.SeenUntil(_now.AddSeconds(lastVisible), _now));
+
+    [Fact]
+    public void Nothing_is_seen_by_somebody_about_whom_nothing_is_known() =>
+        Assert.Equal(DateTimeOffset.UnixEpoch, _rules.SeenUntil(null, _now));
 }
 
 /// <summary>The words, as in the approved sketch (design.md §4).</summary>

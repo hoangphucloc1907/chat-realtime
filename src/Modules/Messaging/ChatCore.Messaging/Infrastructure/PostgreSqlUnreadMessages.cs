@@ -9,7 +9,7 @@ internal sealed class PostgreSqlUnreadMessages(NpgsqlDataSource dataSource) : IU
     // For each question at most 300 messages from the end, by primary key: somebody may have been away for months.
     private const string Find = """
         WITH asked AS (
-          SELECT * FROM unnest(@users, @conversations, @after) AS each (user_id, conversation_id, after_seq)
+          SELECT * FROM unnest(@users, @conversations, @after, @before) AS each (user_id, conversation_id, after_seq, before)
         )
         SELECT a.user_id, a.conversation_id, c.workspace_id, c.kind = 'group', c.title,
                coalesce(m.muted_until > clock_timestamp(), false),
@@ -23,8 +23,8 @@ internal sealed class PostgreSqlUnreadMessages(NpgsqlDataSource dataSource) : IU
           JOIN messaging.conversations c ON c.id = a.conversation_id AND c.status = 'active'
           CROSS JOIN LATERAL (
             SELECT max(seq) AS newest,
-                   max(seq) FILTER (WHERE created_at <= @before) AS last_before,
-                   min(created_at) FILTER (WHERE created_at > @before) AS first_after,
+                   max(seq) FILTER (WHERE created_at <= a.before) AS last_before,
+                   min(created_at) FILTER (WHERE created_at > a.before) AS first_after,
                    count(*)::int AS count
               FROM (
                 SELECT seq, created_at, sender_id, type, deleted_at
@@ -40,7 +40,6 @@ internal sealed class PostgreSqlUnreadMessages(NpgsqlDataSource dataSource) : IU
     public async Task<IReadOnlyDictionary<(Guid UserId, Guid ConversationId), UnreadState>> FindAsync(
         IReadOnlyCollection<UnreadQuestion> questions,
         DateTimeOffset since,
-        DateTimeOffset before,
         CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(Find);
@@ -48,7 +47,7 @@ internal sealed class PostgreSqlUnreadMessages(NpgsqlDataSource dataSource) : IU
         command.Parameters.AddWithValue("conversations", questions.Select(question => question.ConversationId).ToArray());
         command.Parameters.AddWithValue("after", questions.Select(question => question.AfterSeq).ToArray());
         command.Parameters.AddWithValue("since", since.UtcDateTime);
-        command.Parameters.AddWithValue("before", before.UtcDateTime);
+        command.Parameters.AddWithValue("before", questions.Select(question => question.Before.UtcDateTime).ToArray());
         await using var row = await command.ExecuteReaderAsync(cancellationToken);
         var found = new Dictionary<(Guid, Guid), UnreadState>();
         while (await row.ReadAsync(cancellationToken))
