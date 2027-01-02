@@ -2,17 +2,21 @@
 // Exit code 2 sends the output back to Claude. State is kept in .claude/.cache/ (ignored by git).
 // `node .claude/hooks/check-changed.mjs --report` runs the same checks during a turn and prints their numbers. The Stop
 // hook then skips the parts that passed, so nobody runs a suite by hand and has the hook repeat it.
+// For the backend only the tests of what changed since the last run that passed (backend-scope.mjs); `--full` is a report
+// with all of them.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { describe, findCommands, findScope } from './backend-scope.mjs';
 import { findNumbers, summarize } from './summarize-failure.mjs';
 
 // As Windows spells it: VS Code starts the hook in c:\…, and Vitest finds no tests when the drive letter is a small one.
 const root = realpathSync.native(path.resolve(import.meta.dirname, '../..'));
 const stateFile = path.join(root, '.claude/.cache/check-changed.json');
 const lockFile = path.join(root, '.claude/.cache/check-changed.lock');
-const isReport = process.argv.includes('--report');
+const isFull = process.argv.includes('--full');
+const isReport = isFull || process.argv.includes('--report');
 // Shorter than the timeout in .claude/settings.json: whoever is stopped from outside can neither save nor say anything.
 const limitSeconds = Number(process.env.CHECK_LIMIT_SECONDS ?? 840);
 
@@ -31,11 +35,7 @@ const parts = {
       '.editorconfig',
       'global.json',
     ],
-    commands: [
-      'dotnet build ChatCore.slnx --nologo -v quiet',
-      'dotnet format ChatCore.slnx --verify-no-changes',
-      'dotnet test --solution ChatCore.slnx --no-build',
-    ],
+    isScoped: true,
   },
   web: {
     paths: ['web', 'docs/03-design/ui/design.md', 'tests/StateConvergence'],
@@ -84,16 +84,22 @@ const parts = {
   },
 };
 
-function fingerprint(paths) {
-  const files = execFileSync(
-    'git',
-    ['ls-files', '-co', '--exclude-standard', '-z', '--', ...paths],
-    { cwd: root, encoding: 'utf8' },
-  )
-    .split('\0')
-    .filter(Boolean);
+const git = (...args) =>
+  execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe', maxBuffer: 2 ** 26 });
+const listFiles = (...args) =>
+  [
+    ...new Set(
+      git(...args)
+        .split('\0')
+        .filter(Boolean),
+    ),
+  ].sort();
+const findFiles = (paths) =>
+  listFiles('ls-files', '-co', '--exclude-standard', '-z', '--', ...paths);
+
+function fingerprint(files) {
   const hash = createHash('sha256');
-  for (const file of [...new Set(files)].sort()) {
+  for (const file of files) {
     hash.update(file);
     try {
       hash.update(readFileSync(path.join(root, file)));
@@ -106,14 +112,47 @@ function fingerprint(paths) {
 
 /** After pulling dev: CI has checked these files already. */
 function isUnchangedDev() {
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
   try {
     git('merge-base', '--is-ancestor', 'HEAD', 'origin/dev');
     return git('status', '--porcelain') === '';
   } catch {
     return false;
   }
+}
+
+/** Where the branch left dev. CI has checked that commit. */
+function findBase() {
+  try {
+    return git('merge-base', 'HEAD', 'origin/dev').trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Since the last run that passed. After taking over a newer dev: everything in which the branch differs from it. */
+function findChanged(paths, hashes, base, last) {
+  if (last.files && last.base === base) {
+    const all = new Set([...Object.keys(hashes), ...Object.keys(last.files)]);
+    return [...all].filter((file) => hashes[file] !== last.files[file]).sort();
+  }
+  const differing = listFiles('diff', '--no-renames', '--name-only', '-z', base, '--', ...paths);
+  const added = listFiles('ls-files', '-o', '--exclude-standard', '-z', '--', ...paths);
+  return [...differing, ...added];
+}
+
+/** What to run for the backend, and what to remember of it when it passes. */
+function planBackend(paths, files, last) {
+  const base = findBase();
+  const hashes = Object.fromEntries(files.map((file) => [file, fingerprint([file])]));
+  let scope;
+  if (isFull) scope = { all: '--full' };
+  else if (!base) scope = { all: 'origin/dev, which is not there to compare with' };
+  else scope = findScope(root, findChanged(paths, hashes, base, last));
+  return {
+    commands: findCommands(scope),
+    scope: describe(scope),
+    memory: { base, files: hashes, isFull: Boolean(scope.all) },
+  };
 }
 
 /**
@@ -187,11 +226,15 @@ function stopAll() {
 
 async function check(commands) {
   const numbers = [];
-  for (const command of commands) {
-    const { code, output } = await run(command);
-    if (isOutOfTime) return { unfinished: command };
-    if (code !== 0) return { error: `$ ${command} (exit ${code})\n${summarize(output)}` };
-    numbers.push(...findNumbers(output));
+  for (const step of commands) {
+    const group = [step].flat();
+    const results = await Promise.all(group.map(run));
+    if (isOutOfTime) return { unfinished: group.join('; ') };
+    const errors = results.flatMap(({ code, output }, index) =>
+      code === 0 ? [] : [`$ ${group[index]} (exit ${code})\n${summarize(output)}`],
+    );
+    if (errors.length > 0) return { error: errors.join('\n\n') };
+    numbers.push(...results.flatMap(({ output }) => findNumbers(output)));
   }
   return { numbers };
 }
@@ -214,20 +257,26 @@ function save(name, result) {
   writeFileSync(stateFile, JSON.stringify(state, null, 2));
 }
 
-async function checkPart([name, { paths, commands }]) {
-  const current = fingerprint(paths);
+async function checkPart([name, { paths, commands, isScoped }]) {
+  const files = findFiles(paths);
+  const current = fingerprint(files);
   const last = state[name] ?? {};
-  if (last.passed === current) return { name, numbers: last.numbers, isEarlier: true };
+  const isEnough = !isFull || !isScoped || last.isFull;
+  if (last.passed === current && isEnough)
+    return { name, numbers: last.numbers, scope: last.scope, isEarlier: true };
   // Already reported and nothing changed since: let Claude stop, so it can ask the user.
   if (input.stop_hook_active && last.failed === current) return { name, repeated: true };
-  const result = await check(commands);
+  const plan = isScoped ? planBackend(paths, files, last) : { commands };
+  const { scope } = plan;
+  const result = await check(plan.commands);
   // At once, so that a part that has passed counts even if another one does not finish.
   if (result.error) save(name, { ...last, failed: current });
-  else if (result.numbers) save(name, { passed: current, numbers: result.numbers });
-  return { name, ...result };
+  else if (result.numbers)
+    save(name, { passed: current, numbers: result.numbers, scope, ...plan.memory });
+  return { name, scope, ...result };
 }
 
-if (isUnchangedDev()) {
+if (!isFull && isUnchangedDev()) {
   if (isReport)
     console.log('Nothing to check: these are the files of origin/dev, which CI has checked.');
 } else if (!lock()) {
@@ -253,18 +302,24 @@ function report(results) {
       ),
   ];
   if (isReport) {
-    for (const { name, numbers, isEarlier } of results.filter(
+    for (const { name, numbers, scope, isEarlier } of results.filter(
       (result) => result.numbers || result.isEarlier,
     )) {
       const source = isEarlier ? ' (earlier, same files)' : '';
-      console.log([`${name}: passed${source}`, ...(numbers ?? [])].join('\n  '));
+      console.log(
+        [`${name}: passed${source}`, ...(scope ? [scope] : []), ...(numbers ?? [])].join('\n  '),
+      );
     }
   }
   if (failures.length > 0) {
     console.error(
-      [...failures.map(({ name, error }) => `Check failed: ${name}\n${error}`), ...warnings].join(
-        '\n\n',
-      ),
+      [
+        ...failures.map(
+          ({ name, scope, error }) =>
+            `Check failed: ${name}${scope ? ` (${scope})` : ''}\n${error}`,
+        ),
+        ...warnings,
+      ].join('\n\n'),
     );
     process.exitCode = 2;
   } else if (warnings.length > 0) {
