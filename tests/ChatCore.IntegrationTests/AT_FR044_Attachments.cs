@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Amazon.S3;
 using ChatCore.Media.Application;
+using ChatCore.Media.Application.Ports;
 using ChatCore.Messaging.Contracts;
 using ChatCore.Platform.Events;
 using Microsoft.Extensions.DependencyInjection;
@@ -566,9 +567,22 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
             }
         }
 
+        // All test classes share the storage, and each has its own database: for this one the files of the others are orphans.
+        var ofOthers = $"incoming/{TestSystem.WorkspaceId}/{Cluster.NewId():N}";
+        using (var client = files.Storage.Connect(ObjectStorageFixture.Api))
+        {
+            await client.PutObjectAsync(new() { BucketName = "uploads", Key = ofOthers, ContentBody = "x" }, Token);
+        }
+
         var clock = new MovedClock();
         var api = System.Start(
-            "api", services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)), files.Settings);
+            "api",
+            services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock));
+                services.Decorate<IObjectStorage>(inner => new OnlyThese(inner, [.. orphans, key]));
+            },
+            files.Settings);
         var sweep = api.Services.GetRequiredService<OrphanSweep>();
         await sweep.RunAsync(Token);
         Assert.True(await files.ExistsAsync("uploads", orphans[0]));
@@ -582,6 +596,7 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
         }
 
         Assert.True(await files.ExistsAsync("uploads", key));
+        Assert.True(await files.ExistsAsync("uploads", ofOthers));
     }
 
     [Fact]
@@ -610,4 +625,28 @@ public sealed class AT_FR044_Attachments(FileSystemOfTests files) : IClassFixtur
             return response.StatusCode;
         }
     }
+}
+
+/// <summary>The storage, as if nothing else were in it.</summary>
+internal sealed class OnlyThese(IObjectStorage inner, string[] keys) : IObjectStorage
+{
+    public async Task<(IReadOnlyList<StoredObject> Objects, string? Next)> ListAsync(
+        string? next, CancellationToken cancellationToken)
+    {
+        var (objects, following) = await inner.ListAsync(next, cancellationToken);
+        return ([.. objects.Where(each => keys.Contains(each.Key))], following);
+    }
+
+    public UploadForm CreateUploadForm(string key, long sizeBytes, DateTimeOffset expiresAt) =>
+        inner.CreateUploadForm(key, sizeBytes, expiresAt);
+
+    public Task<long?> CopyAsync(string key, string newKey, CancellationToken cancellationToken) =>
+        inner.CopyAsync(key, newKey, cancellationToken);
+
+    public Task<byte[]> ReadAsync(string key, long offset, int length, CancellationToken cancellationToken) =>
+        inner.ReadAsync(key, offset, length, cancellationToken);
+
+    public string CreateDownloadLink(StoredFile file, DateTimeOffset expiresAt) => inner.CreateDownloadLink(file, expiresAt);
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken) => inner.DeleteAsync(key, cancellationToken);
 }
