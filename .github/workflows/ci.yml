@@ -122,6 +122,8 @@ jobs:
     env:
       CHATCORE_APP_URL: http://localhost:4173
       CHATCORE_PUSH: 'true'
+      # Nothing outside of this machine decides about a test.
+      CHATCORE_BREACHED_PASSWORDS_URL: http://127.0.0.1:8090
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,8 +138,8 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps --only-shell chromium
       - run: node scripts/dev-secrets.mjs
-      - name: Start api, worker, gateways, proxy and mailbox
-        run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit
+      - name: Start api, worker, gateways, proxy, mailbox and the stand-in for Pwned Passwords
+        run: node scripts/ci-run.mjs docker compose --profile local up --build --wait api worker gateway-1 gateway-2 traefik mailpit breached-passwords
       - name: Browser tests
         run: node scripts/ci-run.mjs npm --prefix web run test:e2e
       - name: Logs of api, worker and gateways
