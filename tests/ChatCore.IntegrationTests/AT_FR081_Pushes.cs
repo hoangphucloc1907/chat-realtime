@@ -350,12 +350,57 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
             async () => await System.CountAsync(
                 $"notification.pending_pushes WHERE user_id = '{me.Id}' AND due_at IS NOT NULL") == 1,
             "the event is noted");
-        await Task.Delay(700, Token);
+        await Task.Delay(2_500, Token); // Due after 1 s.
         Assert.Empty(_services.To(browser)); // The other one may still be at work.
 
         _clock.Move(46);
 
         await PushSystem.ShownAsync(_services, browser, 1);
+    }
+
+    /// <summary>Nothing new has arrived since, so only the lease says that something was left undone.</summary>
+    [Fact]
+    public async Task What_a_dead_worker_had_taken_is_taken_also_when_nothing_new_arrives()
+    {
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await using var worker = StartWorker();
+        await System.SentAsync(other, group, "x");
+        await PushSystem.ShownAsync(_services, browser, 1);
+        await push.SettledAsync();
+
+        // As if it had died after sending and before it could store that.
+        await System.ExecuteAsync($"""
+            UPDATE notification.pending_pushes
+               SET leased_until = now() + interval '45 s', due_at = NULL, done_seq = 0, last_push_at = NULL
+             WHERE user_id = '{me.Id}'
+            """);
+        _clock.Move(46);
+
+        var shown = await PushSystem.ShownAsync(_services, browser, 2);
+        Assert.Equal(shown[0], shown[1]); // The same tag, so the second one takes the place of the first.
+    }
+
+    [Fact]
+    public async Task Push_that_fails_all_the_time_is_given_up_when_the_message_is_5_minutes_old()
+    {
+        _services.AnswerWith(_ => PushServices.Status(HttpStatusCode.ServiceUnavailable));
+        await using var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await System.SentAsync(other, group, "x");
+        await PushSystem.ShownAsync(_services, browser, 1);
+
+        _clock.Move(301);
+
+        await EventSystem.EventuallyAsync(
+            async () => await System.CountAsync(
+                $"notification.pending_pushes WHERE user_id = '{me.Id}' AND (due_at IS NOT NULL OR leased_until IS NOT NULL)") == 0,
+            "nobody waits any more");
+        var tried = _services.To(browser).Count;
+        await Task.Delay(1_000, Token);
+        Assert.Equal(tried, _services.To(browser).Count);
+        Assert.InRange(tried, 1, 2);
     }
 
     [Theory]
