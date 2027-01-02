@@ -19,6 +19,7 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
                c.status, c.member_count, c.last_seq, c.last_mod_seq,
                c.membership_version, m.role, m.member_type, m.joined_at_seq, m.left_at_seq, m.last_read_seq,
                m.last_delivered_seq, m.muted_until, m.pinned_at, m.archived_at, m.request_state, m.user_id,
+               m.settings_version,
                LEAST(c.last_seq, m.left_at_seq) AS visible_seq,
                LEAST(c.last_activity_at, m.left_at) AS activity,
                m.pinned_at IS NOT NULL AS is_pinned
@@ -36,7 +37,8 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
                l.created_at, l.edited_at, l.deleted_at, p.user_id,
                CASE WHEN p.kind = 'direct' THEN (
                  SELECT other.user_id FROM messaging.conversation_members other
-                  WHERE other.conversation_id = p.id AND other.user_id <> p.user_id LIMIT 1) END
+                  WHERE other.conversation_id = p.id AND other.user_id <> p.user_id LIMIT 1) END,
+               p.settings_version
           FROM page p
           LEFT JOIN messaging.messages l
             ON l.conversation_id = p.id AND l.seq = p.visible_seq AND p.visible_seq > p.joined_at_seq
@@ -44,6 +46,7 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
 
     private const int UserIdColumn = 32;
     private const int PeerIdColumn = 33;
+    private const int SettingsVersionColumn = 34;
 
     // Starts from the memberships of the user (members_user_idx), which are read completely for every page.
     //
@@ -152,5 +155,6 @@ internal sealed class PostgreSqlInboxStore(NpgsqlDataSource dataSource) : IInbox
         row.GetString(18),
         new InboxPosition(!row.IsDBNull(16), new DateTimeOffset(row.GetDateTime(19)), row.GetGuid(0)),
         row.IsDBNull(20) ? null : MessageRow.Read(row, row.GetGuid(0), firstColumn: 20),
-        row.IsDBNull(PeerIdColumn) ? null : row.GetGuid(PeerIdColumn));
+        row.IsDBNull(PeerIdColumn) ? null : row.GetGuid(PeerIdColumn),
+        row.GetInt64(SettingsVersionColumn));
 }

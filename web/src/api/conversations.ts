@@ -1,6 +1,7 @@
 import { authorized } from './authorized';
 import type { Schema } from './generated/contract';
 import { problemOf, resultOf } from './problem';
+import { learnServerTime } from '../shared/serverClock';
 
 /** ADR-0008: how long a request waits for its answer. */
 const timeout = () => AbortSignal.timeout(10_000);
@@ -13,10 +14,30 @@ export async function readInbox(cursor: string | null) {
       signal: timeout(),
     }),
   );
+  if (result.data?.server_time !== undefined) learnServerTime(result.data.server_time);
   // Something in between may answer 200 with a page of its own.
   return result.data === null || Array.isArray(result.data.items)
     ? result
     : { data: null, problem: { code: 'unknown' } };
+}
+
+/** So many seconds from now, until turned on again, or not at all. */
+export type MuteTime = number | 'infinity' | null;
+
+/** Only for this user, on all their devices (FR-028). Returns the conversation as it is now. */
+export async function muteConversation(conversationId: string, time: MuteTime) {
+  const result = await resultOf<Schema<'ConversationSummary'>>(
+    authorized.PATCH('/v1/conversations/{conversation_id}/me', {
+      params: { path: { conversation_id: conversationId } },
+      // The server counts the seconds: the clock of this device may be wrong.
+      body: typeof time === 'number' ? { muted_for_seconds: time } : { muted_until: time },
+      signal: timeout(),
+    }),
+  );
+  // The flag is off, or this user has just left. The general text for 404 is the one of the registration.
+  return result.problem?.code === 'not_found'
+    ? { data: null, problem: { ...result.problem, code: 'muting.closed' } }
+    : result;
 }
 
 /** The person with exactly this username (FR-020). */

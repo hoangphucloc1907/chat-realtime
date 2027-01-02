@@ -33,6 +33,53 @@
   padding-block: var(--space-2);
 }
 
+.about {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  /* As high as it is for the pointer, without changing the edges of the conversation. */
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-1) var(--space-3);
+}
+
+.about .title {
+  flex: 1;
+}
+
+.details {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--mute);
+}
+
+.details::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  content: '';
+}
+
+.details:hover::after {
+  background: var(--veil);
+}
+
+.details:active::after {
+  background: var(--veil-pressed);
+}
+
+.details:focus-visible {
+  outline: 0;
+}
+
+.details:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 @media (width < 760px) {
   .header .inner {
     padding-left: var(--space-1);

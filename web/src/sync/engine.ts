@@ -514,6 +514,17 @@ export function createEngine(userId: string) {
     }
   }
 
+  /** Stores what the server has answered about a conversation. Returns why it could not. */
+  async function takeOver(conversation: Conversation): Promise<Problem | null> {
+    if (!isActive()) return null;
+    try {
+      readDropped(await store.putConversations([conversation]));
+      return null;
+    } catch {
+      return unknown;
+    }
+  }
+
   /** Opens the 1-1 with this person, also when it is new. */
   async function open(personId: string): Promise<Result<Conversation>> {
     const result = await openDirect(personId);
@@ -1659,6 +1670,7 @@ export function createEngine(userId: string) {
     loadMore,
     find,
     open,
+    takeOver,
     openThread,
     readThread,
     loadOlder,

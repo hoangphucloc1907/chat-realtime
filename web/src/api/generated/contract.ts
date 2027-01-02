@@ -1423,27 +1423,60 @@ export interface paths {
       "requestBody": {
         "content": {
           "application/merge-patch+json": {
+            /** `infinity`: until turned on again; `null`: no longer muted */
             "muted_until"?: Schemas["Timestamp"] | "infinity" | null;
+            /** For so long from now, by the clock of the server: right also when the clock of the device is wrong. Not together with `muted_until` */
+            "muted_for_seconds"?: number;
             "pinned"?: boolean;
             "archived"?: boolean;
           };
         };
       };
       "responses": {
-        /** Updated; my other devices receive conversation.updated */
+        /** Updated; my devices receive conversation.updated */
         200: {
           "content": {
             "application/json": Schemas["ConversationSummary"];
           };
         };
-        /** Does not exist or no access (not distinguished) */
+        /** Invalid input */
+        400: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Missing or invalid token */
+        401: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Not a current member, or muting is switched off (flag `conversations.mute`) */
         404: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
         };
-        /** Business rule violation (code tells which BR) */
+        /** Size limit exceeded (BR-009, BR-012) */
+        413: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** The body is not JSON, or a file has a type that is not allowed or does not match its content */
+        415: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** `conversation.setting_not_available`: pinning and archiving come with STORY-0207 */
         422: {
+          "content": {
+            "application/problem+json": Schemas["Problem"];
+          };
+        };
+        /** Rate limit exceeded (BR-025) */
+        429: {
           "content": {
             "application/problem+json": Schemas["Problem"];
           };
@@ -3717,6 +3750,8 @@ export interface Schemas {
     "pinned_at"?: Schemas["Timestamp"] | null;
     "archived_at"?: Schemas["Timestamp"] | null;
     "request_state": Schemas["RequestState"];
+    /** Counts the changes of muted_until, pinned_at and archived_at. Of two states of a conversation the settings of the one with the larger number count, whichever has the newer messages. Absent: 0, never changed */
+    "settings_version"?: number;
     /** Only in a 1-1, true for the person who has written first until the other one accepts or writes; also true after the request was declined, which is not told (BR-019) */
     "awaiting_acceptance"?: boolean;
   };

@@ -40,7 +40,7 @@ related:
 | F15 | Forgotten password, change password | FR-005, FR-009 |
 | F16 | Session list, sign-out, remote sign-out | FR-004, FR-007, FR-008 |
 | F17 | Data export, account deletion | FR-010, FR-011 |
-| F18 | Find people, open a 1-1, manage groups, message requests | FR-020–FR-025, FR-031 |
+| F18 | Find people, open a 1-1, manage groups, mute, message requests | FR-020–FR-025, FR-028, FR-031 |
 | F19 | Blocking, reports, rate limits, audit | FR-090–FR-093, FR-095 |
 
 ---
@@ -225,7 +225,7 @@ The number of `XADD` commands is proportional to the number of gateways (2), not
 - After 60 s the marks have expired, and nobody knows any more what was delivered. Then only the newest message of a conversation is sent, and to people who have left their last one: clients find everything before it by `seq`, and a long backlog does not send everything again.
 - Measured on 2026-12-27 in the `local` profile on the development machine, with 100 messages per second, bursts of 300 and the api killed in the middle of each: 3,860 messages in two runs, about 1,000 of them delivered by the repair, none missing, the slowest after 6.4 s. Far above the planned load (about 600 per second, `W-LOAD` is 100) nothing was missing either, but the slowest took 16 s, because events are handled one after the other.
 
-**What else is sent:** `message.updated` goes to everybody whose read window contains the message, also to people who have left (`BR-008`, `OQ-029`); `conversation.updated` goes to all devices of the people it concerns. The use cases that send them come with STORY-0206, STORY-0207, STORY-0310, STORY-0311 and STORY-0313: they call `RealtimeUpdates` after their commit. Whoever missed a change finds it with `GET …/changes` (ADR-0009).
+**What else is sent:** `message.updated` goes to everybody whose read window contains the message, also to people who have left (`BR-008`, `OQ-029`); `conversation.updated` goes to all devices of the people it concerns. Muting sends it (STORY-0212, F18), only to the person who mutes. The other use cases that send them come with STORY-0206, STORY-0207, STORY-0310, STORY-0311 and STORY-0313: they call `RealtimeUpdates` after their commit. Whoever missed a change finds it with `GET …/changes` (ADR-0009).
 
 **The web client** ([sync/](../../web/src/sync/), STORY-0305, ADR-0018):
 
@@ -907,6 +907,15 @@ sequenceDiagram
 | `PATCH …/members/{user_id}` with `owner` | `422` `group.cannot_be_owner`: nobody could take the ownership back from an account that nobody can use. `admin` and `member` work, because the owner can change them again |
 
 An account that is suspended between this check and the commit is still brought in, as if the request had come a moment earlier. That is harmless, because nobody can sign in to it, and avoiding it would need a transaction across modules (ADR-0002). Blocks (STORY-0901) belong to the same places, with the same answers, and into the lookup.
+
+**Muting (`FR-028`, STORY-0212).** `PATCH /v1/conversations/{id}/me` changes one row, the own one in `conversation_members`, without locking the conversation: nobody who sends a message waits for it. It is for current members only; everybody else gets `404`.
+
+- **Whose clock:** the client sends `muted_for_seconds`, and the database adds them to its own time. `muted_until` takes a moment too, for clients that want one, and `infinity` or `null`. What is shown follows the clock of the server as well: the web client takes it from `server_time` of the inbox and looks every 5 s (`ASSUMPTION`), and when somebody comes back to the page, so a computer that was asleep notices the end too. Nothing is written when the time is over.
+- **Who learns of it:** the answer goes to the device that asked, `conversation.updated` to all devices of this person. There is no event, no system message and nothing in the list of members.
+- **Which state is newer:** muting does not change `head`. So each change raises `settings_version`, and a client keeps the settings with the larger number (realtime-protocol §7).
+- **What stays:** messages arrive, count and order the list as before. Somebody who is removed keeps the setting in their row, cannot change it any more, and finds it again when they are added again (`OQ-029`).
+- **Not yet:** `pinned` and `archived` are refused with `422` `conversation.setting_not_available` until STORY-0207, and nothing else in the request is stored then. Ignoring them would look like a success.
+- **A device that was offline** learns of it with the next sync, for every conversation that is in the list on screen. One further down that has been quiet since is not read by a sync (ADR-0009 §1); its sign is right as soon as the list is opened that far.
 
 **Names of members.** Messages carry only `sender_id`. `GET …/members` gives the current members of a group or a 1-1 with their public data, for current members only; everybody else gets `404`. One statement checks the reader and reads the page, ordered by user ID; when it is over, one question to `IUserDirectory` brings the names of the whole page. Clients keep the list and read it again when `membership_version` in the head has changed. A member without a row in Identity is shown like a deleted account, as in `peer` below. Somebody who has left is not in the list, although their messages are still in the history, and a former member gets no list at all: a client that has no name for a `sender_id` shows "Former member" in the language of the reader until `OQ-035` is decided.
 

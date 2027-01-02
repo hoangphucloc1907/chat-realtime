@@ -83,6 +83,9 @@ a.row:focus-visible {
 }
 
 .time {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
   justify-self: end; /* The count below may be wider. */
   color: var(--mute);
   font-size: var(--text-small);
@@ -120,6 +123,13 @@ a.row:focus-visible {
   font-size: var(--text-small);
   line-height: calc(1.25rem - 2px);
   text-align: center;
+}
+
+/* Of a muted conversation: it is there, and does not call (design.md §3). */
+.count[data-quiet] {
+  border-color: var(--line);
+  background: var(--bubble-in);
+  color: var(--mute);
 }
 
 .spoken {

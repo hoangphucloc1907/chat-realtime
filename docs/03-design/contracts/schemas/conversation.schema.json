@@ -31,6 +31,7 @@
         "pinned_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
         "archived_at": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Timestamp" }, { "type": "null" }] },
         "request_state": { "$ref": "#/$defs/RequestState" },
+        "settings_version": { "type": "integer", "minimum": 0, "description": "Counts the changes of muted_until, pinned_at and archived_at. Of two states of a conversation the settings of the one with the larger number count, whichever has the newer messages. Absent: 0, never changed" },
         "awaiting_acceptance": { "type": "boolean", "description": "Only in a 1-1, true for the person who has written first until the other one accepts or writes; also true after the request was declined, which is not told (BR-019)" }
       }
     },

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useTranslations } from 'use-intl';
 import { useConversation, useInbox, useIsOffline, type Conversation } from '../../data/inbox';
 import { usePresence } from '../../data/presence';
@@ -7,6 +7,7 @@ import { push } from '../../data/push';
 import { useThread } from '../../data/threads';
 import { BackToList } from '../../shared/ui/BackToList';
 import { Button, ButtonLink } from '../../shared/ui/Button';
+import { Icon } from '../../shared/ui/Icon';
 import { ScreenTitle } from '../../shared/ui/ScreenTitle';
 import { LoadFailed } from './ConversationList';
 import styles from './ConversationPane.module.css';
@@ -17,6 +18,7 @@ import { DropTarget } from './DropTarget';
 import { FindPerson } from './FindPerson';
 import { MessageList } from './MessageList';
 import { useConversationName } from './names';
+import { usePanel } from './panels';
 import { ConversationPicture } from './Picture';
 import { usePresenceText } from './presenceText';
 
@@ -107,6 +109,8 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
   const name = useConversationName()(conversation);
   const { kind, peer, member_count: count, me } = conversation;
   const presence = usePresenceText()(usePresence(peer?.id ?? null));
+  const tMuting = useTranslations('muting');
+  const { linkTo } = usePanel();
   const username = peer?.username ? `@${peer.username}` : null;
 
   // Nobody has access any more, for example because the last member has left the group (BR-007).
@@ -121,23 +125,35 @@ function OpenConversation({ conversation: listed }: { conversation: Conversation
       <header className={styles.header}>
         <div className={styles.inner}>
           <BackToList />
-          <ConversationPicture of={conversation} name={name} />
-          <div className={styles.title}>
-            <ScreenTitle>{name}</ScreenTitle>
-            {kind === 'group' ? (
-              <p className={styles.detail}>{count && t('memberCount', { count })}</p>
-            ) : (
-              (username ?? presence) !== null && (
-                <p className={styles.person}>
-                  {username !== null && <span className={styles.username}>{username}</span>}
-                  {presence !== null && (
-                    <span className={styles.presence}>
-                      {username !== null && <span className={styles.dot}>{' · '}</span>}
-                      <span>{presence}</span>
-                    </span>
-                  )}
-                </p>
-              )
+          <div className={styles.about}>
+            <ConversationPicture of={conversation} name={name} />
+            <div className={styles.title}>
+              <ScreenTitle>{name}</ScreenTitle>
+              {kind === 'group' ? (
+                <p className={styles.detail}>{count && t('memberCount', { count })}</p>
+              ) : (
+                (username ?? presence) !== null && (
+                  <p className={styles.person}>
+                    {username !== null && <span className={styles.username}>{username}</span>}
+                    {presence !== null && (
+                      <span className={styles.presence}>
+                        {username !== null && <span className={styles.dot}>{' · '}</span>}
+                        <span>{presence}</span>
+                      </span>
+                    )}
+                  </p>
+                )
+              )}
+            </div>
+            {/* Over all of it, so that the name stays a heading. Somebody who has left has nothing to set there. */}
+            {me.left_at_seq == null && (
+              <Link
+                {...linkTo('details')}
+                className={styles.details}
+                aria-label={`${tMuting(kind === 'group' ? 'detailsGroup' : 'details')}: ${name}`}
+              >
+                <Icon name="next" />
+              </Link>
             )}
           </div>
         </div>

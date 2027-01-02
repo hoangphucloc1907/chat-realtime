@@ -46,6 +46,7 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
         ["media"] = (cluster, it) => SentFileAsync(cluster, it.Alice, it.Group, "image/jpeg", "ready"),
         ["file"] = (cluster, it) => SentFileAsync(cluster, it.Alice, it.Group, "application/pdf", "ready"),
         [FileIsReady] = (cluster, it) => ReadyAsync(cluster, it.Group, it.File!.Value),
+        ["conversation.updated-muted"] = (cluster, it) => MutedAsync(cluster, it.Bob.OnAnotherDevice(), it.Group),
         [InLargeGroup] = (cluster, it) => ReportedAsync(cluster, it.Carol, it.LargeGroup!.Value, new { read_seq = 2 }),
     };
 
@@ -183,6 +184,13 @@ public sealed partial class StateConvergenceTests(RepairSystem servers) : IClass
     {
         using var response = await cluster.SendAsync(sender, conversation, "x");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    private static async Task MutedAsync(TestSystem cluster, User member, Guid conversation)
+    {
+        using var response = await cluster.CallAsync(
+            HttpMethod.Patch, $"/v1/conversations/{conversation}/me", member, new { muted_for_seconds = 3600 });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private static async Task ReportedAsync(TestSystem cluster, User reader, Guid conversation, object body)

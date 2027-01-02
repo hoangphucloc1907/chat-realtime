@@ -5,8 +5,12 @@ import { useLocation, useNavigate, type Location, type To } from 'react-router';
  * the way back of a phone closes it, and only one thing is open at a time. The conversation stays as it is, with everything
  * that is being written there.
  */
-export type PanelName = 'notifications';
-const names: readonly string[] = ['notifications'] satisfies PanelName[];
+export type PanelName =
+  | 'notifications'
+  /** About the open conversation; `mute` with the choice for how long. */
+  | 'details'
+  | 'mute';
+const names: readonly string[] = ['notifications', 'details', 'mute'] satisfies PanelName[];
 
 const PARAMETER = 'panel';
 /** On the entry of the history that a click here has made, so that closing goes back instead of adding another one. */

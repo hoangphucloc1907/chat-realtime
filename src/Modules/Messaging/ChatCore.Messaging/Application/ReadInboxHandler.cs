@@ -23,7 +23,8 @@ internal sealed record MyMembershipView(
     object? MutedUntil,
     DateTime? PinnedAt,
     DateTime? ArchivedAt,
-    string RequestState);
+    string RequestState,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long SettingsVersion);
 
 /// <summary>ConversationSummary in conversation.schema.json. Without a member count for a former member (BR-008).</summary>
 internal sealed record ConversationSummaryView(
@@ -148,7 +149,8 @@ internal sealed class ReadInboxHandler(
                 entry.MutedUntil == DateTime.MaxValue ? "infinity" : entry.MutedUntil,
                 entry.PinnedAt,
                 entry.ArchivedAt,
-                entry.RequestState));
+                entry.RequestState,
+                entry.SettingsVersion));
     }
 
     /// <summary>Somebody without an account any more looks like a deleted account, so a 1-1 always has a peer.</summary>

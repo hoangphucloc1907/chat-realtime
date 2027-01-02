@@ -23,6 +23,7 @@ const texts: Record<string, keyof Messages['errors']> = {
   'password_reset.closed': 'passwordResetClosed',
   'password_change.closed': 'passwordChangeClosed',
   'profile.closed': 'profileClosed',
+  'muting.closed': 'profileClosed',
   'display_name.required': 'displayNameRequired',
   'display_name.too_long': 'displayNameTooLong',
   'display_name.invalid_format': 'displayNameInvalid',

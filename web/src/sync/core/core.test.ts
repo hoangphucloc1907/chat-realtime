@@ -339,6 +339,25 @@ describe('the summary of a conversation', () => {
     expect(newerConversation(both.stored, both.received)).toBe(both[expected]);
   });
 
+  test('own settings follow their own number of changes, whichever state has the newer messages', () => {
+    const at = (last: number, me: Partial<Conversation['me']>) =>
+      conversation({ head: { last_seq: last, last_mod_seq: 0, membership_version: 1 } }, me);
+    const muted = { settings_version: 2, muted_until: 'infinity' } as const;
+    const off = { settings_version: 3, muted_until: null };
+    // A message came before the news of the other device.
+    expect(newerConversation(at(6, {}), at(5, muted))).toMatchObject({
+      head: { last_seq: 6 },
+      me: muted,
+    });
+    // An answer that is older than the last change, with or without a newer message.
+    expect(newerConversation(at(5, off), at(5, muted)).me).toMatchObject(off);
+    expect(newerConversation(at(5, off), at(6, muted))).toMatchObject({
+      head: { last_seq: 6 },
+      me: off,
+    });
+    expect(newerConversation(at(5, muted), at(5, off)).me).toMatchObject(off);
+  });
+
   test('the list has the order of the server: pinned, then activity to the microsecond, then ID', async () => {
     const at = (id: string, activity: string, pinned: string | null = null) =>
       conversation(

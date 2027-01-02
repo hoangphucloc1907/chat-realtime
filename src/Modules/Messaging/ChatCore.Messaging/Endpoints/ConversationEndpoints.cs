@@ -35,8 +35,18 @@ internal sealed record AdvanceReceiptsRequest(long? DeliveredSeq, long? ReadSeq)
     public Dictionary<string, JsonElement>? UnknownFields { get; init; }
 }
 
+// A merge patch: a field that is left out is not the same as null.
+internal sealed record UpdateSettingsRequest(
+    JsonElement MutedUntil, JsonElement MutedForSeconds, JsonElement Pinned, JsonElement Archived)
+{
+    /// <summary>Ignored, only counted (ADR-0016).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownFields { get; init; }
+}
+
 internal static class ConversationEndpoints
 {
+    private const string SettingsRoute = "/v1/conversations/{conversation_id:guid}/me";
     private const string ReadRoute = "/v1/conversations/{conversation_id:guid}/read";
     private const string ReceiptsRoute = "/v1/conversations/{conversation_id:guid}/receipts";
 
@@ -46,6 +56,28 @@ internal static class ConversationEndpoints
         endpoints.MapPost(CreateGroupHandler.Route, CreateGroupAsync);
         endpoints.MapPost(ReadRoute, AdvanceReceiptsAsync);
         endpoints.MapGet(ReceiptsRoute, ReadReceiptsAsync);
+        endpoints.MapPatch(SettingsRoute, UpdateSettingsAsync);
+    }
+
+    private static async Task<IResult> UpdateSettingsAsync(
+        Guid conversation_id,
+        UpdateSettingsRequest request,
+        ClaimsPrincipal user,
+        UpdateSettingsHandler handler,
+        MessagingMetrics metrics,
+        CancellationToken cancellationToken)
+    {
+        metrics.CountUnknownFields(SettingsRoute, request.UnknownFields?.Count ?? 0);
+        var result = await handler.HandleAsync(
+            new UpdateSettingsCommand(
+                Caller.From(user),
+                conversation_id,
+                request.MutedUntil,
+                request.MutedForSeconds,
+                request.Pinned,
+                request.Archived),
+            cancellationToken);
+        return result.IsSuccess ? TypedResults.Json(result.Value) : result.Failure.ToProblem();
     }
 
     private static async Task<IResult> ReadReceiptsAsync(

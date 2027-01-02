@@ -678,6 +678,10 @@ paths:
       tags: [conversations]
       operationId: updateMyConversationSettings
       summary: Mute, pin, archive (FR-028–030)
+      description: >-
+        Changes the fields that are sent. Only the caller's own devices learn of it, with `conversation.updated`. So far only
+        muting works; `pinned` and `archived` are refused until STORY-0207. An empty object changes nothing and returns the
+        conversation.
       requestBody:
         required: true
         content:
@@ -685,13 +689,19 @@ paths:
             schema:
               type: object
               properties:
-                muted_until: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { const: infinity }, { type: 'null' }] }
+                muted_until: { oneOf: [{ $ref: './schemas/common.schema.json#/$defs/Timestamp' }, { const: infinity }, { type: 'null' }], description: '`infinity`: until turned on again; `null`: no longer muted' }
+                muted_for_seconds: { type: integer, minimum: 60, maximum: 31622400, description: 'For so long from now, by the clock of the server: right also when the clock of the device is wrong. Not together with `muted_until`' }
                 pinned: { type: boolean }
                 archived: { type: boolean }
       responses:
-        '200': { description: Updated; my other devices receive conversation.updated, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/BusinessRuleViolation' }
+        '200': { description: Updated; my devices receive conversation.updated, content: { application/json: { schema: { $ref: './schemas/conversation.schema.json#/$defs/ConversationSummary' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'Not a current member, or muting is switched off (flag `conversations.mute`)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { description: '`conversation.setting_not_available`: pinning and archiving come with STORY-0207', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /v1/conversations/{conversation_id}/request:
     parameters: [{ $ref: '#/components/parameters/ConversationId' }]

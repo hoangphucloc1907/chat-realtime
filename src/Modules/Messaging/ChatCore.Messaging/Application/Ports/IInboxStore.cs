@@ -39,7 +39,8 @@ internal sealed record InboxEntry(
     string RequestState,
     InboxPosition Position,
     Message? LastMessage,
-    Guid? PeerId = null);
+    Guid? PeerId = null,
+    long SettingsVersion = 0);
 
 internal interface IInboxStore
 {

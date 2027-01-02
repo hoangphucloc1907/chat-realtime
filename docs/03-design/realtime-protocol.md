@@ -147,6 +147,8 @@ The promises are in [ADR-0008](../04-decisions/ADR-0008-delivery-semantics.md). 
      - smaller `joined_at_seq`: ignore.
      - no `conversation`: the group was archived because its last member has left, and nobody has access any more (`BR-007`). Delete the conversation and its messages. People who left it earlier get no frame. So when a conversation is missing after a complete sync of the inbox, ask for its messages: `404` means the same, anything else means that it only moved between two pages.
 
+     `conversation.updated` is compared in the same way, and the newer `head` counts. Own settings (`muted_until`, `pinned_at`, `archived_at`) change without a message, so they follow `me.settings_version`: whichever state has the newer head, those with the larger number stay (STORY-0212). Absent means 0.
+
      "Store" replaces the whole conversation: for a former member `member_count` is absent, and `title` and `avatar_attachment_id` are those of the removal (`BR-008`), so a value from before must not stay.
 
      A sync of the inbox that shows a larger `joined_at_seq` starts a new window in the same way.
