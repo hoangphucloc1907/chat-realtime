@@ -366,11 +366,29 @@ CREATE TABLE notification.push_subscriptions (
   created_at       timestamptz NOT NULL DEFAULT now(),
   confirmed_at     timestamptz NOT NULL DEFAULT now(),  -- whenever the app starts; of more than 10 the oldest goes
   last_success_at  timestamptz,
-  failure_count    int NOT NULL DEFAULT 0
+  failure_count    int NOT NULL DEFAULT 0,
+  retry_at         timestamptz               -- the push service wants nothing for it before (Retry-After)
 );
 CREATE INDEX push_user_idx ON notification.push_subscriptions (user_id);
 CREATE INDEX push_session_idx ON notification.push_subscriptions (session_id);
 -- app_readonly does not see endpoint, p256dh and auth.
+
+-- Who has to be looked at for a push, and when (BR-020, INV-41, flow F10). Deleted 10 minutes after the last look.
+CREATE TABLE notification.pending_pushes (
+  user_id          uuid NOT NULL,
+  conversation_id  uuid NOT NULL,
+  due_at           timestamptz,              -- the next look; NULL while nothing waits
+  leased_until     timestamptz,              -- a worker looks at it now; afterwards another one may
+  done_seq         bigint NOT NULL DEFAULT 0, -- up to here everything was pushed or seen
+  last_push_at     timestamptz,              -- at most one push in 10 s
+  sent_seq         bigint NOT NULL DEFAULT 0, -- the newest message that was sent
+  missing_on       uuid[] NOT NULL DEFAULT '{}', -- the subscriptions that have not got it yet
+  failures         int NOT NULL DEFAULT 0,
+  looked_at        timestamptz NOT NULL,
+  PRIMARY KEY (user_id, conversation_id)
+);
+CREATE INDEX pending_pushes_due_idx ON notification.pending_pushes (due_at) WHERE due_at IS NOT NULL;
+CREATE INDEX pending_pushes_leased_idx ON notification.pending_pushes (leased_until) WHERE leased_until IS NOT NULL;
 
 CREATE SCHEMA trust;
 CREATE TABLE trust.blocks (

@@ -385,8 +385,8 @@ paths:
       operationId: updateMe
       summary: Update profile and settings (FR-006, FR-063, FR-082, FR-110)
       description: >-
-        Changes the fields that are sent, all or none. The settings are stored; hiding the status and the push preview take
-        effect with the features they belong to. The username has its own operation.
+        Changes the fields that are sent, all or none. Hiding the status and the push preview take effect at once, for
+        everything that is sent afterwards. The username has its own operation.
       requestBody:
         required: true
         content:
