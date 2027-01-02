@@ -269,6 +269,21 @@ public sealed class AT_FR081_Pushes(PushSystem push) : IDisposable
         await AssertSilentAsync(ofFormer);
     }
 
+    [Fact]
+    public async Task Event_of_the_group_does_not_take_the_place_of_what_somebody_wrote()
+    {
+        await using var worker = StartWorker();
+        var (me, other, group) = await GroupAsync();
+        using var browser = await push.SubscribeAsync(me);
+        await push.SeenAsync(me, _clock.GetUtcNow());
+        await System.SentAsync(other, group, "Chào");
+        await System.AddedAsync(other, group, User.Create());
+
+        _clock.Move(31);
+
+        Assert.Equal($"{NameOf(other)}: Chào", Assert.Single(await PushSystem.ShownAsync(_services, browser, 1)).Body);
+    }
+
     /// <summary>BR-019: as STORY-0208 will store it.</summary>
     [Fact]
     public async Task Request_that_is_not_accepted_gives_none()
